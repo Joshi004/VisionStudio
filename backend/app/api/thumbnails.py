@@ -2,8 +2,8 @@
 flow of a project, for a story and for an explainer.
 
 1. `POST .../thumbnail-concepts/run` starts the `write_thumbnail_concepts` job: the story model
-   writes four different thumbnail concepts from the script. The body may hold `feedback`, the
-   owner's note on the newest version.
+   finds what would make people click, then writes four different thumbnail concepts from it.
+   The body may hold `feedback`, the owner's note on the newest version.
 2. `PUT .../thumbnail-concepts` saves the owner's edit of the four concepts as a new version.
 3. `POST .../thumbnails` makes one picture for each chosen concept of a version (GPU work).
 4. `PUT .../thumbnails/{id}/headline` changes a headline and draws the picture again (no GPU).
@@ -65,8 +65,6 @@ class PersonIn(BaseModel):
 
     id: str = Field(max_length=100)
     look: str = Field(max_length=100)
-    expression: str = Field(max_length=500)
-    pose: str = Field(max_length=500)
 
 
 class ConceptIn(BaseModel):
@@ -75,16 +73,16 @@ class ConceptIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     label: str = Field(max_length=500)
-    idea: str = Field(max_length=2000)
-    composition: str = Field(max_length=2000)
-    background: str = Field(max_length=2000)
-    mood: str = Field(max_length=500)
+    strategy: str = Field(max_length=100)
+    hook_id: str = Field(max_length=100)
+    click_reason: str = Field(max_length=2000)
     headline: str = Field(max_length=500)
     text_area: TextArea
     people: list[PersonIn] = Field(max_length=writer.MAX_PEOPLE)
     # The id of the place that is the setting, or None. The service checks it again.
     environment: str | None = Field(default=None, max_length=100)
     people_reason: str = Field(max_length=1000)
+    image_prompt: str = Field(max_length=5000)
 
 
 class ConceptsIn(BaseModel):
@@ -98,25 +96,57 @@ class ConceptsIn(BaseModel):
 class PersonOut(BaseModel):
     id: str
     look: str
-    expression: str
-    pose: str
+    # Only in a person of an idea made before the click hooks (the model's `image_prompt` now
+    # says how the person looks in the picture).
+    expression: str | None = None
+    pose: str | None = None
 
 
 class ConceptOut(BaseModel):
+    """One concept. The fields from `strategy` to `image_prompt` are in an idea made with the
+    click hooks; `idea`, `composition`, `background` and `mood` only in an older one, which can
+    still be drawn but not edited.
+    """
+
     label: str
-    idea: str
-    composition: str
-    background: str
-    mood: str
     headline: str
     text_area: TextArea
     people: list[PersonOut]
     # The id of the place that is the setting. None for none, and for ideas made before places.
     environment: str | None = None
     people_reason: str
+    strategy: str | None = None
+    hook_id: str | None = None
+    click_reason: str | None = None
+    image_prompt: str | None = None
+    idea: str | None = None
+    composition: str | None = None
+    background: str | None = None
+    mood: str | None = None
+
+
+class HookOut(BaseModel):
+    """One thing in the video that would make the viewer press play."""
+
+    id: str
+    hook: str
+    strategy: str
+    emotion: str
+    visual: str
+    delivered_by: str
+
+
+class HooksOut(BaseModel):
+    """What the model found clickable: who the viewer is, what the video promises, and the hooks."""
+
+    viewer: str
+    promise: str
+    hooks: list[HookOut]
 
 
 class ConceptsContent(BaseModel):
+    # None for ideas made before the click hooks.
+    hooks: HooksOut | None = None
     concepts: list[ConceptOut]
 
 

@@ -4,8 +4,9 @@ the headline on it, and choosing one.
 The concepts are `services/thumbnail_concepts.py`. This module takes one concept of one version
 and:
 
-1. builds the picture's prompt in code from the concept's fields (`image_prompt`), so what the
-   model decided (who appears, where the headline goes) is what the picture is asked for;
+1. builds the picture's prompt in code (`image_prompt`) around the prompt the model wrote for the
+   concept, so what the model decided (who appears, where the headline goes) is what the picture
+   is asked for;
 2. starts one Image lab run per concept: text to image when nobody and no place is used,
    Qwen-Image-2.1's edit endpoint otherwise, with the person's look picture as the first
    reference ("image 1" in the prompt) and the place's picture after it (YTF-006);
@@ -93,17 +94,25 @@ def image_prompt(
     image 1). `place_name` is the place that is the setting, when there is one: its picture is
     the reference after the people's. With no people and no place the prompt is for text to
     image. `shape` is the picture's shape, for example `16:9`.
+
+    A concept with an `image_prompt` (the model wrote the picture's whole description) gets, in
+    this order: the shape, what each reference picture is, that prompt, and the closing rules
+    (the empty area for the headline, no text). A concept made before that has no
+    `image_prompt`, and its prompt is put together from its older fields (`idea`, `composition`,
+    `background`, `mood` and the person's `expression` and `pose`).
     """
     area = _AREA_WORDS.get(str(concept["text_area"]), "one side")
+    written = concept.get("image_prompt")
     parts = [f"A bold, eye-catching video thumbnail picture, {shape} shape."]
     for number, (name, look) in enumerate(people, start=1):
-        expression = _sentence(f"{name} has this expression: {look['expression']}")
-        pose = _sentence(f"{name} is posed like this: {look['pose']}")
         parts.append(
             f"Image {number} shows {name}. Draw {name} in the new picture with exactly the face, "
             f"hair, skin and clothes of image {number}, and do not copy the plain backdrop of "
-            f"image {number}. {expression} {pose}"
+            f"image {number}."
         )
+        if not written:
+            parts.append(_sentence(f"{name} has this expression: {look['expression']}"))
+            parts.append(_sentence(f"{name} is posed like this: {look['pose']}"))
     if place_name is not None:
         number = len(people) + 1
         parts.append(
@@ -111,10 +120,13 @@ def image_prompt(
             f"picture, with its look, materials and colours, and do not copy any person that is "
             f"in image {number}."
         )
-    parts.append(_sentence(f"The idea: {concept['idea']}"))
-    parts.append(_sentence(f"Composition: {concept['composition']}"))
-    parts.append(_sentence(f"Background: {concept['background']}"))
-    parts.append(_sentence(f"Mood and colours: {concept['mood']}"))
+    if written:
+        parts.append(_sentence(str(written)))
+    else:
+        parts.append(_sentence(f"The idea: {concept['idea']}"))
+        parts.append(_sentence(f"Composition: {concept['composition']}"))
+        parts.append(_sentence(f"Background: {concept['background']}"))
+        parts.append(_sentence(f"Mood and colours: {concept['mood']}"))
     parts.append(
         f"Keep the {area} of the picture empty, plain and calm, with nothing important in it, "
         "because a headline is added there later. Sharp focus, strong contrast, clear and easy "

@@ -3,20 +3,25 @@ description of it, the people who may appear and the places that may appear, and
 different thumbnail concepts. Code checks them (`services/thumbnail_concept_writer.py`). The model
 reads text only: no frame of a render and no photo is sent (YTF-006).
 
+There are two calls. The first reads the script and finds the hooks: what would make the viewer
+press play, each tagged with a strategy of the click playbook. The second turns the hooks into
+four concepts with four different strategies, each with the prompt for the image model. The
+script is not sent in the second call.
+
 `services/thumbnail_concepts.start_run` creates the job with a copy of everything it needs,
 taken when the button was pressed: `context` (what the model is told about the video, the people
 and the places), `looks_of` (who may appear with which look, for the checks), `place_ids` (the
 places that may appear, for the checks), `saved_inputs` (the provenance the version will carry)
 and the owner's note with the earlier concepts when there is one.
 
-There is one call. The result is saved as the project's next version, in the same transaction
-that marks the job succeeded.
+The result (the hooks and the four concepts) is saved as the project's next version, in the same
+transaction that marks the job succeeded. When the second call fails nothing is saved.
 
 The model is the **story role** (`llm_target.STORY_MODEL_KEY`). A paid job, so the rules in
-`jobs/llm_call.py` hold: at most 2 attempts, a refusal never retried, every answer saved the
-moment it arrives, and a restart does not run it again (`never_rerun`): the owner asks again with
-a fresh job. Logs hold the job id, what each attempt did and its token counts, never the Story
-Bible, the script, the note or the answers.
+`jobs/llm_call.py` hold: at most 2 attempts per call, a refusal never retried, every answer
+saved the moment it arrives, and a restart does not run it again (`never_rerun`): the owner
+asks again with a fresh job. Logs hold the job id, what each attempt did and its token counts,
+never the Story Bible, the script, the note or the answers.
 """
 
 from __future__ import annotations
@@ -40,6 +45,7 @@ _logger = logging.getLogger(__name__)
 
 JOB_TYPE: Final = concepts_service.JOB_TYPE
 # The longest one call may take: the whole script goes in, and the model thinks before it writes.
+# It applies to each of the two calls.
 REQUEST_TIMEOUT_S: Final = 600.0
 
 _BAD_INPUT = "This job has no description of the video to read."
@@ -87,15 +93,33 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
     )
 
 
-def _concepts_reader(looks_of: dict[str, set[str]], place_ids: set[str]) -> llm_call.ReadAnswer:
-    """Reads the model's answer: the stored content, or why the answer cannot be used."""
+def _hooks_reader() -> llm_call.ReadAnswer:
+    """Reads the first call's answer: the checked hooks, or why the answer cannot be used."""
 
     def read(result: llm.ChatResult) -> tuple[str | None, dict[str, Any] | None]:
         if result.finish_reason == "length":
             return _TOO_LONG, None
         try:
             answer = writer.parse_answer(result.content)
-            content = writer.check_content(answer, looks_of, place_ids)
+            hooks = writer.check_hooks(answer)
+        except ValueError as exc:
+            return str(exc), None
+        return None, hooks
+
+    return read
+
+
+def _concepts_reader(
+    looks_of: dict[str, set[str]], place_ids: set[str], hooks: dict[str, Any]
+) -> llm_call.ReadAnswer:
+    """Reads the second call's answer: the stored content, or why the answer cannot be used."""
+
+    def read(result: llm.ChatResult) -> tuple[str | None, dict[str, Any] | None]:
+        if result.finish_reason == "length":
+            return _TOO_LONG, None
+        try:
+            answer = writer.parse_answer(result.content)
+            content = writer.check_content(answer, looks_of, place_ids, hooks)
         except ValueError as exc:
             return str(exc), None
         return None, content
@@ -127,27 +151,63 @@ class WriteThumbnailConceptsHandler(JobHandler):
             return
 
         await self._phase(job_id, phases.PREPARING_PROMPT)
-        body = writer.build_request(task.context, model=target.model, feedback=task.feedback)
+        hooks_body = writer.build_hooks_request(
+            task.context, model=target.model, feedback=task.feedback
+        )
         job_input.update(
             server_url=docker_mapped(target.base_url),
             endpoint=llm_target.endpoint(target),
             calls_sent={
-                "concepts": {
-                    "instructions_sha256": llm_call.instructions_sha256(body),
-                    "request": body,
+                "hooks": {
+                    "instructions_sha256": llm_call.instructions_sha256(hooks_body),
+                    "request": hooks_body,
                 }
             },
         )
         async with SessionLocal() as session:
             await store.update_input(session, job_id, job_input)
 
+        await self._phase(job_id, phases.FINDING_THUMBNAIL_HOOKS)
+        hooks_outcome = await llm_call.ask_model(
+            job_id,
+            target,
+            hooks_body,
+            _hooks_reader(),
+            timeout_s=REQUEST_TIMEOUT_S,
+        )
+        hooks: dict[str, Any] | None = hooks_outcome.value
+        if hooks is None:
+            await self._fail(
+                job_id, f"What would make people click could not be found: {hooks_outcome.failure}"
+            )
+            return
+        calls: dict[str, Any] = {"hooks": hooks_outcome.record()}
+
+        concepts_body = writer.build_request(
+            task.context, hooks, model=target.model, feedback=task.feedback
+        )
+        sent = dict(job_input["calls_sent"])
+        sent["concepts"] = {
+            "instructions_sha256": llm_call.instructions_sha256(concepts_body),
+            "request": concepts_body,
+        }
+        job_input["calls_sent"] = sent
+        async with SessionLocal() as session:
+            await store.update_input(session, job_id, job_input)
+
+        await self._phase(job_id, phases.WRITING_THUMBNAIL_CONCEPTS)
         outcome = await llm_call.ask_model(
             job_id,
             target,
-            body,
-            _concepts_reader(task.looks_of, task.place_ids),
+            concepts_body,
+            _concepts_reader(task.looks_of, task.place_ids, hooks),
             timeout_s=REQUEST_TIMEOUT_S,
+            keep={"calls": dict(calls)},
         )
+        calls["concepts"] = outcome.record()
+        usage: dict[str, int] = dict(hooks_outcome.usage or {})
+        for key, count in (outcome.usage or {}).items():
+            usage[key] = usage.get(key, 0) + count
         content: dict[str, Any] | None = outcome.value
         if content is None:
             await self._fail(job_id, f"The thumbnail ideas could not be written: {outcome.failure}")
@@ -163,8 +223,8 @@ class WriteThumbnailConceptsHandler(JobHandler):
                 content=content,
             )
             output = {
-                "calls": {"concepts": outcome.record()},
-                "usage": outcome.usage or {},
+                "calls": calls,
+                "usage": usage,
                 "thumbnail_concepts_id": row.id,
                 "version": row.version,
                 "seconds": round(time.monotonic() - started, 1),
@@ -180,7 +240,7 @@ class WriteThumbnailConceptsHandler(JobHandler):
             job_id,
             row.version,
             project_id,
-            outcome.usage,
+            usage,
         )
         await self._start_follow_up_picture(job_id, project_id, row.version, job_input)
 

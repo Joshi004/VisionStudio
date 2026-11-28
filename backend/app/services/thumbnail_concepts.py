@@ -2,16 +2,18 @@
 concepts, saving the owner's edits, and reading the versions back.
 
 Every version is a new `thumbnail_concepts` row and a stored row is never changed (the artifact
-provenance convention, DATABASE_STRUCTURE.md Section 2.1). `content` is `{concepts: [4 items]}`
-(`services/thumbnail_concept_writer`). `inputs` records the Story Bible the version was written
-from and the hash of the script, so whether the version is out of date is worked out when it is
-read and never stored. A render has no part in it: the model reads text only (YTF-006).
+provenance convention, DATABASE_STRUCTURE.md Section 2.1). `content` is
+`{hooks, concepts: [4 items]}` (`services/thumbnail_concept_writer`; a version made before the
+hooks has only `concepts`). `inputs` records the Story Bible the version was written from and
+the hash of the script, so whether the version is out of date is worked out when it is read and
+never stored. A render has no part in it: the model reads text only (YTF-006).
 
 Two ways make a version:
 
-- `start_run` queues the `write_thumbnail_concepts` job: one call to the story model writes the
-  four concepts from the script, and code checks them.
-- `save_manual` stores the owner's edit of the newest version, checked by the same rules.
+- `start_run` queues the `write_thumbnail_concepts` job: one call to the story model finds the
+  hooks of the script, a second writes the four concepts from them, and code checks both.
+- `save_manual` stores the owner's edit of the newest version, checked by the same rules. A
+  version made before the hooks existed cannot be edited: it is written again instead.
 
 **Who may appear.** An explainer: its presenter. A story: every character linked to the project.
 Each person is offered with the looks that have a picture (the character's usual look, and each
@@ -42,6 +44,7 @@ from app.db.models import (
     ProjectCharacterLink,
     StoryRender,
     ThumbnailConcepts,
+    YouTubeDraft,
 )
 from app.db.state_memo import memoized_state
 from app.jobs import store
@@ -69,6 +72,10 @@ DEFAULT_LOOK: Final = "default"
 NO_BIBLE_MESSAGE: Final = "Write the Story Bible first: the thumbnail follows its tone."
 NO_CONCEPTS_MESSAGE: Final = "There are no thumbnail ideas yet, so there is nothing to change."
 BEING_WRITTEN_MESSAGE: Final = "The thumbnail ideas are already being written."
+OLD_IDEAS_MESSAGE: Final = (
+    "These ideas were made before the click hooks existed and cannot be edited. "
+    "Write the ideas again."
+)
 
 _ABOUT_MAX_CHARS: Final = 300
 _LOOK_TEXT_MAX_CHARS: Final = 150
@@ -443,6 +450,20 @@ async def scene_titles(session: AsyncSession, project_id: int) -> list[str]:
     return titles
 
 
+async def youtube_title(session: AsyncSession, project_id: int) -> str | None:
+    """The title of the project's newest YouTube draft, or None when it has none."""
+    statement = (
+        select(YouTubeDraft)
+        .where(YouTubeDraft.project_id == project_id)
+        .order_by(YouTubeDraft.version.desc())
+        .limit(1)
+    )
+    draft = (await session.execute(statement)).scalars().first()
+    content = draft.content if draft is not None else None
+    title = content.get("title") if isinstance(content, dict) else None
+    return title.strip() if isinstance(title, str) and title.strip() else None
+
+
 async def start_run(
     session: AsyncSession,
     project: Project,
@@ -475,6 +496,7 @@ async def start_run(
         await scene_titles(session, project.id),
         [option.for_model() for option in options],
         [place.for_model() for place in places],
+        await youtube_title(session, project.id),
     )
     job_input: dict[str, Any] = {
         "context": context,
@@ -502,22 +524,24 @@ async def save_manual(
 ) -> ThumbnailConcepts:
     """Stores the owner's edit of the concepts as the next version (`source` is `manual`), and
     commits. `concepts` is the complete list of four, in the shape of the stored content. The
-    checks are the model's, except that a headline may be left empty. The inputs are those of
-    the version that was edited, so an edit never makes old ideas look new. Refused while a job
-    is writing the concepts. Raises ThumbnailConceptsError.
+    checks are the model's, and the hooks are those of the version that was edited. The inputs
+    are those of the version that was edited, so an edit never makes old ideas look new. Refused
+    while a job is writing the concepts, and for a version made before the hooks existed.
+    Raises ThumbnailConceptsError.
     """
     newest = await latest(session, project.id)
     if newest is None:
         raise ThumbnailConceptsError(NO_CONCEPTS_MESSAGE)
+    hooks = newest.content.get("hooks")
+    if not isinstance(hooks, dict):
+        raise ThumbnailConceptsError(OLD_IDEAS_MESSAGE)
     active = await store.latest_job(session, project.id, JOB_TYPE)
     if active is not None and active.status in store.ACTIVE_STATUSES:
         raise ThumbnailConceptsError(BEING_WRITTEN_MESSAGE)
     options = await cast_options(session, project)
     place_ids = {place.id for place in await place_options(session, project)}
     try:
-        content = writer.check_content(
-            {"concepts": concepts}, looks_of(options), place_ids, require_headline=False
-        )
+        content = writer.check_content({"concepts": concepts}, looks_of(options), place_ids, hooks)
     except ValueError as exc:
         raise ThumbnailConceptsError(str(exc)) from exc
     older = newest.inputs if isinstance(newest.inputs, dict) else {}

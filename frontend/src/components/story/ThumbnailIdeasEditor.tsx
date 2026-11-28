@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ActionIcon,
   Alert,
+  Badge,
   Button,
   Checkbox,
   Group,
@@ -9,6 +10,7 @@ import {
   Select,
   Stack,
   Text,
+  Textarea,
   TextInput,
 } from "@mantine/core";
 
@@ -25,6 +27,36 @@ import type {
 const MAX_PEOPLE = 1;
 /** The longest headline the backend accepts. */
 const MAX_HEADLINE_CHARS = 40;
+
+/** The longest image prompt the backend accepts. */
+const MAX_IMAGE_PROMPT_CHARS = 1200;
+
+/** A strategy id such as "curiosity_gap" as words. */
+function strategyLabel(strategy: string): string {
+  return strategy.replace(/_/g, " ");
+}
+
+/**
+ * A stored idea as the owner edits it. Only an idea made with the click hooks can be edited:
+ * one made before them has no image prompt and is shown as it is.
+ */
+function toInput(concept: ThumbnailConcept): ThumbnailConceptInput {
+  return {
+    label: concept.label,
+    strategy: concept.strategy ?? "",
+    hook_id: concept.hook_id ?? "",
+    click_reason: concept.click_reason ?? "",
+    headline: concept.headline,
+    text_area: concept.text_area,
+    people: concept.people.map((person) => ({
+      id: person.id,
+      look: person.look,
+    })),
+    environment: concept.environment ?? null,
+    people_reason: concept.people_reason,
+    image_prompt: concept.image_prompt ?? "",
+  };
+}
 
 const TEXT_AREA_LABELS: Record<ThumbnailTextArea, string> = {
   left: "Left",
@@ -60,9 +92,11 @@ type ThumbnailIdeasEditorProps = {
 };
 
 /**
- * The four ideas, one card each. The owner can change the headline, where it goes and who is on
- * the picture. Saving adds a version written by the owner. Ticked ideas are the ones that
- * "Make pictures" turns into pictures; it only works on saved ideas.
+ * The four ideas, one card each. The owner can change the headline, where it goes, who is on
+ * the picture and the prompt the image model draws from. Saving adds a version written by the
+ * owner. Ticked ideas are the ones that "Make pictures" turns into pictures; it only works on
+ * saved ideas. Ideas made before the click hooks cannot be edited: they are shown as they are,
+ * and can still be made into pictures.
  */
 export function ThumbnailIdeasEditor({
   concepts,
@@ -76,11 +110,13 @@ export function ThumbnailIdeasEditor({
   onSave,
   onMake,
 }: ThumbnailIdeasEditorProps) {
-  const [draft, setDraft] = useState<ThumbnailConceptInput[]>(concepts);
+  const saved = concepts.map(toInput);
+  const editable = concepts.every((concept) => concept.image_prompt != null);
+  const [draft, setDraft] = useState<ThumbnailConceptInput[]>(saved);
   const [ticked, setTicked] = useState<number[]>(() =>
     concepts.map((_, index) => index),
   );
-  const changed = JSON.stringify(draft) !== JSON.stringify(concepts);
+  const changed = JSON.stringify(draft) !== JSON.stringify(saved);
 
   const change = (index: number, patch: Partial<ThumbnailConceptInput>) =>
     setDraft((current) =>
@@ -98,6 +134,13 @@ export function ThumbnailIdeasEditor({
 
   return (
     <Stack gap="sm">
+      {!editable && (
+        <Alert color="gray" title="These ideas cannot be edited">
+          They were made before the model looked for what makes people click.
+          You can still make pictures from them, or write the ideas again to get
+          ideas you can edit.
+        </Alert>
+      )}
       {draft.map((concept, index) => (
         <Paper key={index} withBorder p="md" radius="md">
           <Stack gap="xs">
@@ -108,17 +151,43 @@ export function ThumbnailIdeasEditor({
                 checked={ticked.includes(index)}
                 onChange={(event) => toggle(index, event.currentTarget.checked)}
               />
+              {concept.strategy !== "" && (
+                <Badge variant="light" color="grape">
+                  {strategyLabel(concept.strategy)}
+                </Badge>
+              )}
             </Group>
-            <Text size="sm">{concept.idea}</Text>
-            <Text size="xs" c="dimmed">
-              Picture: {concept.composition} Background: {concept.background}{" "}
-              Mood: {concept.mood}
-            </Text>
+            {editable ? (
+              <Text size="sm">{concept.click_reason}</Text>
+            ) : (
+              <>
+                <Text size="sm">{concepts[index].idea}</Text>
+                <Text size="xs" c="dimmed">
+                  Picture: {concepts[index].composition} Background:{" "}
+                  {concepts[index].background} Mood: {concepts[index].mood}
+                </Text>
+              </>
+            )}
+            {editable && (
+              <Textarea
+                label="Image prompt"
+                description={`What the image model draws, up to ${MAX_IMAGE_PROMPT_CHARS} characters. When you change the person, change their name here too. Do not describe their face or clothes: their photo gives that.`}
+                autosize
+                minRows={3}
+                maxRows={10}
+                maxLength={MAX_IMAGE_PROMPT_CHARS}
+                value={concept.image_prompt}
+                onChange={(event) =>
+                  change(index, { image_prompt: event.currentTarget.value })
+                }
+              />
+            )}
             <Group align="flex-end" grow>
               <TextInput
                 label="Headline"
-                description="Up to 6 words. Drawn on the picture by the app, not by the image model."
+                description="Up to 6 words, or empty for no text. Drawn on the picture by the app, not by the image model."
                 maxLength={MAX_HEADLINE_CHARS}
+                disabled={!editable}
                 value={concept.headline}
                 onChange={(event) =>
                   change(index, { headline: event.currentTarget.value })
@@ -127,6 +196,7 @@ export function ThumbnailIdeasEditor({
               <Select
                 label="Where the headline goes"
                 allowDeselect={false}
+                disabled={!editable}
                 data={TEXT_AREA_OPTIONS}
                 value={concept.text_area}
                 onChange={(value) =>
@@ -141,6 +211,7 @@ export function ThumbnailIdeasEditor({
                 description="The setting of the picture. Its picture is shown to the image model."
                 placeholder="No place"
                 clearable
+                disabled={!editable}
                 data={places.map((place) => ({
                   value: place.id,
                   label: place.name,
@@ -152,6 +223,7 @@ export function ThumbnailIdeasEditor({
             <PeopleEditor
               people={concept.people}
               cast={cast}
+              disabled={!editable}
               reason={concept.people_reason}
               onChange={(people) => change(index, { people })}
             />
@@ -175,7 +247,7 @@ export function ThumbnailIdeasEditor({
             variant="default"
             onClick={() => onSave(draft)}
             loading={saving}
-            disabled={!changed || busy}
+            disabled={!changed || busy || !editable}
           >
             Save as my version
           </Button>
@@ -183,7 +255,7 @@ export function ThumbnailIdeasEditor({
             <Button
               variant="subtle"
               color="gray"
-              onClick={() => setDraft(concepts)}
+              onClick={() => setDraft(saved)}
             >
               Undo changes
             </Button>
@@ -212,11 +284,21 @@ type PeopleEditorProps = {
   people: ThumbnailConceptInput["people"];
   cast: ThumbnailCastOption[];
   reason: string;
+  disabled: boolean;
   onChange: (people: ThumbnailConceptInput["people"]) => void;
 };
 
-/** Who is on the picture: nobody, or one person from the cast with a look. */
-function PeopleEditor({ people, cast, reason, onChange }: PeopleEditorProps) {
+/**
+ * Who is on the picture: nobody, or one person from the cast with a look. How they look in the
+ * picture (expression, pose) is in the idea's image prompt.
+ */
+function PeopleEditor({
+  people,
+  cast,
+  reason,
+  disabled,
+  onChange,
+}: PeopleEditorProps) {
   const looksOf = (id: string) =>
     cast.find((option) => option.id === id)?.looks ?? [];
 
@@ -233,10 +315,7 @@ function PeopleEditor({ people, cast, reason, onChange }: PeopleEditorProps) {
   const add = () => {
     const first = cast[0];
     if (!first || !first.looks[0]) return;
-    onChange([
-      ...people,
-      { id: first.id, look: first.looks[0].slug, expression: "", pose: "" },
-    ]);
+    onChange([...people, { id: first.id, look: first.looks[0].slug }]);
   };
 
   return (
@@ -251,7 +330,9 @@ function PeopleEditor({ people, cast, reason, onChange }: PeopleEditorProps) {
           variant="subtle"
           size="compact-sm"
           onClick={add}
-          disabled={people.length >= MAX_PEOPLE || cast.length === 0}
+          disabled={
+            disabled || people.length >= MAX_PEOPLE || cast.length === 0
+          }
         >
           Add a person
         </Button>
@@ -266,6 +347,7 @@ function PeopleEditor({ people, cast, reason, onChange }: PeopleEditorProps) {
           <Select
             label="Person"
             allowDeselect={false}
+            disabled={disabled}
             data={cast.map((option) => ({
               value: option.id,
               label: option.name,
@@ -279,6 +361,7 @@ function PeopleEditor({ people, cast, reason, onChange }: PeopleEditorProps) {
           <Select
             label="Look"
             allowDeselect={false}
+            disabled={disabled}
             data={looksOf(person.id).map((look) => ({
               value: look.slug,
               label: look.slug,
@@ -286,24 +369,11 @@ function PeopleEditor({ people, cast, reason, onChange }: PeopleEditorProps) {
             value={person.look}
             onChange={(value) => value && update(at, { look: value })}
           />
-          <TextInput
-            label="Expression"
-            value={person.expression}
-            onChange={(event) =>
-              update(at, { expression: event.currentTarget.value })
-            }
-          />
-          <TextInput
-            label="Pose"
-            value={person.pose}
-            onChange={(event) =>
-              update(at, { pose: event.currentTarget.value })
-            }
-          />
           <ActionIcon
             variant="subtle"
             color="red"
             aria-label="Remove this person"
+            disabled={disabled}
             onClick={() => onChange(people.filter((_, index) => index !== at))}
           >
             ×

@@ -207,7 +207,9 @@ IMPORTING_FOOTAGE: Final = "checking and copying the footage"
 SAVING_CALLOUT_LOOK: Final = "saving the callout look"
 
 # --- Running: the thumbnail concepts ------------------------------------------------------
-# `write_thumbnail_concepts` also uses PREPARING_PROMPT and `asking_model` from above (one call).
+# `write_thumbnail_concepts` also uses PREPARING_PROMPT and `asking_model` from above (two calls).
+FINDING_THUMBNAIL_HOOKS: Final = "finding what would make people click"
+WRITING_THUMBNAIL_CONCEPTS: Final = "designing the thumbnail ideas"
 SAVING_THUMBNAIL_CONCEPTS: Final = "saving the thumbnail ideas"
 
 # --- Running: the YouTube draft (YT-003) --------------------------------------------------

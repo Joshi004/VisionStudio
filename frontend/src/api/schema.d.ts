@@ -8561,14 +8561,12 @@ export interface components {
         ConceptIn: {
             /** Label */
             label: string;
-            /** Idea */
-            idea: string;
-            /** Composition */
-            composition: string;
-            /** Background */
-            background: string;
-            /** Mood */
-            mood: string;
+            /** Strategy */
+            strategy: string;
+            /** Hook Id */
+            hook_id: string;
+            /** Click Reason */
+            click_reason: string;
             /** Headline */
             headline: string;
             /**
@@ -8582,19 +8580,18 @@ export interface components {
             environment?: string | null;
             /** People Reason */
             people_reason: string;
+            /** Image Prompt */
+            image_prompt: string;
         };
-        /** ConceptOut */
+        /**
+         * ConceptOut
+         * @description One concept. The fields from `strategy` to `image_prompt` are in an idea made with the
+         *     click hooks; `idea`, `composition`, `background` and `mood` only in an older one, which can
+         *     still be drawn but not edited.
+         */
         ConceptOut: {
             /** Label */
             label: string;
-            /** Idea */
-            idea: string;
-            /** Composition */
-            composition: string;
-            /** Background */
-            background: string;
-            /** Mood */
-            mood: string;
             /** Headline */
             headline: string;
             /**
@@ -8608,9 +8605,26 @@ export interface components {
             environment?: string | null;
             /** People Reason */
             people_reason: string;
+            /** Strategy */
+            strategy?: string | null;
+            /** Hook Id */
+            hook_id?: string | null;
+            /** Click Reason */
+            click_reason?: string | null;
+            /** Image Prompt */
+            image_prompt?: string | null;
+            /** Idea */
+            idea?: string | null;
+            /** Composition */
+            composition?: string | null;
+            /** Background */
+            background?: string | null;
+            /** Mood */
+            mood?: string | null;
         };
         /** ConceptsContent */
         ConceptsContent: {
+            hooks?: components["schemas"]["HooksOut"] | null;
             /** Concepts */
             concepts: components["schemas"]["ConceptOut"][];
         };
@@ -11872,6 +11886,36 @@ export interface components {
             description: string;
             at: components["schemas"]["AnchorOut"];
         };
+        /**
+         * HookOut
+         * @description One thing in the video that would make the viewer press play.
+         */
+        HookOut: {
+            /** Id */
+            id: string;
+            /** Hook */
+            hook: string;
+            /** Strategy */
+            strategy: string;
+            /** Emotion */
+            emotion: string;
+            /** Visual */
+            visual: string;
+            /** Delivered By */
+            delivered_by: string;
+        };
+        /**
+         * HooksOut
+         * @description What the model found clickable: who the viewer is, what the video promises, and the hooks.
+         */
+        HooksOut: {
+            /** Viewer */
+            viewer: string;
+            /** Promise */
+            promise: string;
+            /** Hooks */
+            hooks: components["schemas"]["HookOut"][];
+        };
         /** IdeasState */
         IdeasState: {
             latest: components["schemas"]["ConceptsOut"] | null;
@@ -14526,10 +14570,6 @@ export interface components {
             id: string;
             /** Look */
             look: string;
-            /** Expression */
-            expression: string;
-            /** Pose */
-            pose: string;
         };
         /** PersonOut */
         PersonOut: {
@@ -14538,9 +14578,9 @@ export interface components {
             /** Look */
             look: string;
             /** Expression */
-            expression: string;
+            expression?: string | null;
             /** Pose */
-            pose: string;
+            pose?: string | null;
         };
         /** PhotoDescribeIn */
         PhotoDescribeIn: {

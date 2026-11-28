@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Accordion,
   Alert,
   Badge,
   Button,
@@ -21,6 +22,7 @@ import {
   useRunThumbnailIdeas,
   useSaveThumbnailIdeas,
   useThumbnails,
+  type ThumbnailHooks,
 } from "../../api/thumbnails";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ThumbnailCard } from "./ThumbnailCard";
@@ -30,9 +32,47 @@ type ThumbnailsPanelProps = {
   projectId: number;
 };
 
+/** What the model found clickable in the video: the viewer, the promise and the hooks. */
+function HooksSection({ hooks }: { hooks: ThumbnailHooks }) {
+  return (
+    <Accordion variant="contained">
+      <Accordion.Item value="hooks">
+        <Accordion.Control>What the model found clickable</Accordion.Control>
+        <Accordion.Panel>
+          <Stack gap="xs">
+            <Text size="sm">
+              <b>Viewer:</b> {hooks.viewer}
+            </Text>
+            <Text size="sm">
+              <b>Promise:</b> {hooks.promise}
+            </Text>
+            {hooks.hooks.map((hook) => (
+              <Stack key={hook.id} gap={2}>
+                <Group gap="xs">
+                  <Badge variant="light" color="grape">
+                    {hook.strategy.replace(/_/g, " ")}
+                  </Badge>
+                  <Text size="xs" c="dimmed">
+                    {hook.id}, {hook.emotion}
+                  </Text>
+                </Group>
+                <Text size="sm">{hook.hook}</Text>
+                <Text size="xs" c="dimmed">
+                  Picture: {hook.visual} Paid off by: {hook.delivered_by}
+                </Text>
+              </Stack>
+            ))}
+          </Stack>
+        </Accordion.Panel>
+      </Accordion.Item>
+    </Accordion>
+  );
+}
+
 /**
- * The optional thumbnail step. The model writes four ideas (headline, where the headline goes,
- * who is on the picture); the owner edits them; each ticked idea becomes one picture; the app
+ * The optional thumbnail step. The model first finds what would make people click, then writes
+ * four ideas with different strategies (the picture prompt, the headline, where the headline
+ * goes, who is on the picture); the owner edits them; each ticked idea becomes one picture; the app
  * draws the headline on it. One picture can be chosen. Nothing is deleted when the story
  * changes: old pictures stay and are marked out of date.
  */
@@ -66,10 +106,11 @@ export function ThumbnailsPanel({ projectId }: ThumbnailsPanelProps) {
           <Stack gap={2}>
             <Title order={4}>Thumbnail</Title>
             <Text size="sm" c="dimmed">
-              An optional picture to represent the video. The model suggests
-              four ideas, you edit them, and each idea you tick is made into one
-              picture. The headline is drawn on top by the app, so the letters
-              are always correct.
+              An optional picture to represent the video. The model looks for
+              what would make people click, suggests four different ideas, you
+              edit them, and each idea you tick is made into one picture. The
+              headline is drawn on top by the app, so the letters are always
+              correct.
             </Text>
           </Stack>
 
@@ -155,6 +196,9 @@ export function ThumbnailsPanel({ projectId }: ThumbnailsPanelProps) {
             <Text size="sm" c="dimmed">
               Your note: {latest.feedback}
             </Text>
+          )}
+          {latest.content.hooks && (
+            <HooksSection hooks={latest.content.hooks} />
           )}
           <ThumbnailIdeasEditor
             key={latest.version}
