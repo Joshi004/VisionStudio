@@ -45,7 +45,7 @@ from typing import Any, Final, Literal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Job, Project, ShotDefinition, ShotPlan, StoryBible
+from app.db.models import Job, Project, ShotDefinition, ShotPlan, ShotTake, StoryBible
 from app.db.state_memo import memoized_state
 from app.jobs import store
 from app.services import (
@@ -161,6 +161,9 @@ class SceneEntry:
     blocked_reason: str | None
     # Whether any shot of the scene may be defined now.
     can_run: bool
+    # The shots of the plan that are left out of the H3 chain because footage or graphic overlays
+    # hide them completely and they have no take yet (FTG-016). Never defined, never made.
+    hidden: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -907,6 +910,35 @@ def _shot_key(scene_id: str, shot_id: str) -> str:
     return f"{scene_id}/{shot_id}"
 
 
+async def _shots_with_takes(session: AsyncSession, project_id: int) -> set[tuple[str, str]]:
+    """The `(scene id, shot id)` of every shot that has a take, finished or not. A take row is
+    made when its job is queued, so a shot being made counts too.
+    """
+    statement = (
+        select(ShotTake.scene_id, ShotTake.shot_id)
+        .where(ShotTake.project_id == project_id)
+        .distinct()
+    )
+    return {(scene_id, shot_id) for scene_id, shot_id in (await session.execute(statement)).all()}
+
+
+def _hidden_shots(plan: shot_plans.SceneEntry, made: set[tuple[str, str]]) -> frozenset[str]:
+    """The shots of the scene that are not sent to H3 because footage or graphic overlays hide
+    them completely (FTG-016). A shot with a take stays, and a scene keeps at least one shot: when
+    every shot of it would be left out, none is.
+    """
+    if plan.content is None or not plan.hidden_shot_ids:
+        return frozenset()
+    scene_id = plan.item["id"]
+    made_shots = [shot["id"] for shot in plan.content["shots"] if not is_drawn_shot(shot)]
+    skipped = frozenset(
+        shot_id
+        for shot_id in made_shots
+        if shot_id in plan.hidden_shot_ids and (scene_id, shot_id) not in made
+    )
+    return frozenset() if len(skipped) == len(made_shots) else skipped
+
+
 async def _repair_locked(session: AsyncSession, project_id: int) -> set[str]:
     """The `scene/shot` keys of the shots that a cut repair (PHASE-023) is working on now. Such
     a shot cannot be defined: the repair would save over it, or be thrown away.
@@ -1382,6 +1414,7 @@ async def _newest_rows(session: AsyncSession, project_id: int) -> dict[str, Shot
 
 async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> ShotDefinitionsState:
     jobs = await _newest_jobs(session, project.id)
+    made = await _shots_with_takes(session, project.id)
     rows = await _newest_rows(session, project.id)
     locked = await _repair_locked(session, project.id)
 
@@ -1398,11 +1431,16 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
             if scene_definition is not None and scene_definition.row is not None
             else None
         )
+        hidden = _hidden_shots(plan, made)
         shots: list[ShotEntry] = []
         for shot in plan.content["shots"] if plan.content is not None else []:
             if is_drawn_shot(shot):
                 # Drawn by code, not made by H3 (EXG-003, EVD-009): it leaves the whole H3 chain
                 # here.
+                continue
+            if shot["id"] in hidden:
+                # Footage or a graphic overlay covers it completely (FTG-016): it is not sent to
+                # H3. A shot that already has a take stays, so a clip that was made is not lost.
                 continue
             key = _shot_key(scene_id, shot["id"])
             row = rows.get(key)
@@ -1455,6 +1493,7 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
                 shots=shots,
                 blocked_reason=refusal,
                 can_run=refusal is None and any(shot.can_run for shot in shots),
+                hidden=hidden,
             )
         )
     return ShotDefinitionsState(

@@ -30,6 +30,12 @@ import {
   useSuggestFootageMarks,
   type FootageMark,
 } from "../../api/footageMarks";
+import {
+  useDecideGraphicProposal,
+  useGraphicProposals,
+  useSuggestGraphicProposals,
+  type GraphicProposal,
+} from "../../api/graphicProposals";
 import { isJobActive } from "../../api/polling";
 import {
   useSetGraphicSuggestions,
@@ -39,6 +45,7 @@ import {
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { EvidenceClaimCard } from "./EvidenceClaimCard";
 import { FootageMarkCard } from "./FootageMarkCard";
+import { MixBar } from "./MixBar";
 import {
   SelectionToolbar,
   type EvidenceOptions,
@@ -58,7 +65,7 @@ import {
 type Range = { start: number; end: number; text: string };
 
 /** The mark the reader has opened in the details pane. */
-type Active = { kind: "claim" | "graphic" | "footage"; id: string } | null;
+type Active = { kind: "claim" | "graphic" | "footage" | "proposal"; id: string } | null;
 
 type Filter = "all" | "evidence" | "graphics" | "footage" | "decide";
 
@@ -76,6 +83,17 @@ function claimColour(claim: EvidenceClaim): string {
 function isShown(mark: { kept: boolean | null; words_changed: boolean }): boolean {
   return mark.kept !== false && !mark.words_changed;
 }
+
+/** A proposal of GLM the story shows: not decided on yet, and its words are still there. */
+function isShownProposal(proposal: GraphicProposal): boolean {
+  return proposal.kept === null && !proposal.words_changed;
+}
+
+const PROPOSAL_KIND_LABEL: Record<GraphicProposal["kind_hint"], string> = {
+  chart: "Chart",
+  diagram: "Diagram",
+  text: "Text card",
+};
 
 // --- The story with its marks ---------------------------------------------------------------
 
@@ -105,8 +123,10 @@ function markStyle(
     // A line above the words, so footage can sit on the same words as evidence and a graphic.
     style.borderTop = `3px ${footage.kept === null ? "dashed" : "solid"} var(--mantine-color-orange-filled)`;
   }
-  if (segment.graphicId !== null) {
+  if (segment.graphicId !== null || segment.proposalId !== null) {
+    // A dashed line for a proposal of GLM that is not decided on yet, a solid one for a graphic.
     style.textDecoration = "underline";
+    style.textDecorationStyle = segment.graphicId !== null ? "solid" : "dashed";
     style.textDecorationColor = "var(--mantine-color-yellow-filled)";
     style.textDecorationThickness = "3px";
     style.textUnderlineOffset = "3px";
@@ -115,7 +135,8 @@ function markStyle(
     active &&
     ((active.kind === "claim" && active.id === segment.claimId) ||
       (active.kind === "graphic" && active.id === segment.graphicId) ||
-      (active.kind === "footage" && active.id === segment.footageId))
+      (active.kind === "footage" && active.id === segment.footageId) ||
+      (active.kind === "proposal" && active.id === segment.proposalId))
   ) {
     style.boxShadow = "0 0 0 2px var(--mantine-color-blue-filled)";
     style.borderRadius = "2px";
@@ -130,7 +151,8 @@ function StoryText({ segments, claims, footage, active, onPick }: StoryTextProps
         if (
           segment.claimId === null &&
           segment.graphicId === null &&
-          segment.footageId === null
+          segment.footageId === null &&
+          segment.proposalId === null
         ) {
           return (
             <span key={segment.start} data-start={segment.start}>
@@ -144,6 +166,7 @@ function StoryText({ segments, claims, footage, active, onPick }: StoryTextProps
           claim ? "Evidence" : null,
           segment.graphicId ? "Graphic" : null,
           footageMark ? "Footage" : null,
+          segment.proposalId ? "Graphic proposal" : null,
         ];
         return (
           <mark
@@ -161,6 +184,8 @@ function StoryText({ segments, claims, footage, active, onPick }: StoryTextProps
                 onPick({ kind: "graphic", id: segment.graphicId });
               } else if (segment.footageId !== null) {
                 onPick({ kind: "footage", id: segment.footageId });
+              } else if (segment.proposalId !== null) {
+                onPick({ kind: "proposal", id: segment.proposalId });
               }
             }}
             style={markStyle(segment, claim, footageMark, active)}
@@ -177,6 +202,7 @@ function Legend({
   evidence,
   graphics,
   footage,
+  proposals,
   undecided,
   showEvidence,
   showGraphics,
@@ -185,6 +211,7 @@ function Legend({
   evidence: number;
   graphics: number;
   footage: number;
+  proposals: number;
   undecided: number;
   showEvidence: boolean;
   showGraphics: boolean;
@@ -216,7 +243,7 @@ function Legend({
           <Text size="xs">Footage: {footage}</Text>
         </Group>
       )}
-      {(showEvidence || showFootage) && undecided > 0 && (
+      {(showEvidence || showFootage || showGraphics) && undecided > 0 && (
         <Group gap={6}>
           <Box
             w={14}
@@ -240,6 +267,16 @@ function Legend({
           <Text size="xs">Graphics: {graphics}</Text>
         </Group>
       )}
+      {showGraphics && proposals > 0 && (
+        <Group gap={6}>
+          <Box
+            w={14}
+            h={14}
+            style={{ borderBottom: "3px dashed var(--mantine-color-yellow-filled)" }}
+          />
+          <Text size="xs">Graphic proposals: {proposals}</Text>
+        </Group>
+      )}
     </Group>
   );
 }
@@ -254,6 +291,7 @@ type Entry = {
   text: string;
   claim: EvidenceClaim | null;
   footage: FootageMark | null;
+  proposal: GraphicProposal | null;
 };
 
 function claimEntry(claim: EvidenceClaim): Entry {
@@ -265,6 +303,7 @@ function claimEntry(claim: EvidenceClaim): Entry {
     text: claim.text,
     claim,
     footage: null,
+    proposal: null,
   };
 }
 
@@ -277,6 +316,20 @@ function footageEntry(footage: FootageMark): Entry {
     text: footage.text,
     claim: null,
     footage,
+    proposal: null,
+  };
+}
+
+function proposalEntry(proposal: GraphicProposal): Entry {
+  return {
+    key: `proposal-${proposal.id}`,
+    pick: { kind: "proposal", id: proposal.id },
+    start: proposal.start,
+    end: proposal.end,
+    text: proposal.text,
+    claim: null,
+    footage: null,
+    proposal,
   };
 }
 
@@ -289,6 +342,7 @@ function graphicEntry(graphic: GraphicSuggestion): Entry {
     text: graphic.text,
     claim: null,
     footage: null,
+    proposal: null,
   };
 }
 
@@ -298,14 +352,16 @@ function EntryRow({
   onOpen,
   onEdit,
   onEditFootage,
+  onDecideProposal,
 }: {
   entry: Entry;
   busy: boolean;
   onOpen: () => void;
   onEdit: (claimId: string, kept: boolean) => void;
   onEditFootage: (markId: string, kept: boolean) => void;
+  onDecideProposal: (proposalId: string, kept: boolean) => void;
 }) {
-  const { claim, footage } = entry;
+  const { claim, footage, proposal } = entry;
   return (
     <Paper withBorder p="xs" radius="sm" style={{ cursor: "pointer" }} onClick={onOpen}>
       <Stack gap={4}>
@@ -357,6 +413,27 @@ function EntryRow({
                 </Badge>
               )}
             </>
+          ) : proposal ? (
+            <>
+              <Badge color={proposal.kept === null ? "blue" : "yellow"} variant="light">
+                Graphic · GLM · {PROPOSAL_KIND_LABEL[proposal.kind_hint]}
+              </Badge>
+              {proposal.kept === null && (
+                <Badge color="gray" variant="outline">
+                  To decide
+                </Badge>
+              )}
+              {proposal.kept === false && (
+                <Badge color="gray" variant="outline">
+                  Dropped
+                </Badge>
+              )}
+              {proposal.words_changed && proposal.kept !== false && (
+                <Badge color="yellow" variant="light">
+                  Words changed
+                </Badge>
+              )}
+            </>
           ) : (
             <Badge color="yellow" variant="light">
               Graphic
@@ -370,6 +447,14 @@ function EntryRow({
           <Text size="xs" c="dimmed" lineClamp={2}>
             {footage.note}
           </Text>
+        )}
+        {proposal && proposal.reason !== "" && (
+          <Text size="xs" c="dimmed" lineClamp={2}>
+            {proposal.reason}
+          </Text>
+        )}
+        {proposal && (
+          <ProposalButtons proposal={proposal} busy={busy} onDecide={onDecideProposal} />
         )}
         {claim && claim.origin === "glm" && claim.kept !== true && (
           <Group gap="xs" onClick={(event) => event.stopPropagation()}>
@@ -418,6 +503,42 @@ function EntryRow({
   );
 }
 
+/** Keep and Drop for a proposal of GLM. A kept one becomes one of the graphics. */
+function ProposalButtons({
+  proposal,
+  busy,
+  onDecide,
+}: {
+  proposal: GraphicProposal;
+  busy: boolean;
+  onDecide: (proposalId: string, kept: boolean) => void;
+}) {
+  if (proposal.kept === true) {
+    return null;
+  }
+  return (
+    <Group gap="xs" onClick={(event) => event.stopPropagation()}>
+      <Button
+        size="compact-xs"
+        disabled={busy || proposal.words_changed}
+        onClick={() => onDecide(proposal.id, true)}
+      >
+        {proposal.kept === false ? "Keep again" : "Keep"}
+      </Button>
+      {proposal.kept !== false && (
+        <Button
+          size="compact-xs"
+          variant="default"
+          disabled={busy}
+          onClick={() => onDecide(proposal.id, false)}
+        >
+          Drop
+        </Button>
+      )}
+    </Group>
+  );
+}
+
 // --- The view -------------------------------------------------------------------------------
 
 type Props = {
@@ -433,8 +554,9 @@ type Props = {
  * proof on screen), Graphic (words to draw as a chart, a diagram or a text card), Both, or
  * Footage (words that real footage is shown over). Evidence is a background, a graphic an
  * underline and footage a line above the words. The pane beside the story lists the marks, and
- * shows the settings of the one that is open. GLM can propose more claims and more footage,
- * which you keep or drop.
+ * shows the settings of the one that is open. GLM can propose more claims, more footage and
+ * graphics (a dashed yellow line), which you keep or drop. Keeping a graphic proposal makes it
+ * one of the graphics.
  */
 export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
   const story = project.script_text;
@@ -454,6 +576,9 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
   const removeFootage = useRemoveFootageMark(project.id);
   const suggestFootage = useSuggestFootageMarks(project.id);
   const filesQuery = useFootageFiles(project.id, canFootage);
+  const proposalsQuery = useGraphicProposals(project.id, canGraphic);
+  const decideProposal = useDecideGraphicProposal(project.id);
+  const suggestGraphics = useSuggestGraphicProposals(project.id);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<Active>(null);
@@ -486,9 +611,13 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
   const asking = isJobActive(job);
   const footageJob = footageQuery.data?.job ?? null;
   const askingFootage = isJobActive(footageJob);
+  const graphicsJob = proposalsQuery.data?.job ?? null;
+  const askingGraphics = isJobActive(graphicsJob);
   const busy =
     asking ||
     askingFootage ||
+    askingGraphics ||
+    decideProposal.isPending ||
     marking ||
     mark.isPending ||
     edit.isPending ||
@@ -502,10 +631,32 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
   const shownClaims = useMemo(() => claims.filter(isShown), [claims]);
   const claimById = useMemo(() => new Map(claims.map((claim) => [claim.id, claim])), [claims]);
   const shownFootage = useMemo(() => footage.filter(isShown), [footage]);
+  // The proposals of GLM that are not kept are all in this map, so a dropped one can be opened
+  // from the list. A kept proposal is one of the graphics, and is shown as one.
+  const proposals = useMemo(
+    () =>
+      canGraphic
+        ? (proposalsQuery.data?.proposals ?? []).filter((item) => item.kept !== true)
+        : [],
+    [canGraphic, proposalsQuery.data],
+  );
+  const proposalById = useMemo(
+    () => new Map(proposals.map((item) => [item.id, item])),
+    [proposals],
+  );
+  const shownProposals = useMemo(() => proposals.filter(isShownProposal), [proposals]);
   const footageById = useMemo(() => new Map(footage.map((item) => [item.id, item])), [footage]);
   const segments = useMemo(
-    () => buildLayeredSegments(story ?? "", graphics, shownClaims, shownFootage, positions),
-    [story, graphics, shownClaims, shownFootage, positions],
+    () =>
+      buildLayeredSegments(
+        story ?? "",
+        graphics,
+        shownClaims,
+        shownFootage,
+        positions,
+        shownProposals,
+      ),
+    [story, graphics, shownClaims, shownFootage, positions, shownProposals],
   );
   const { selection, clear } = useStorySelection(rootRef, story, positions);
 
@@ -531,6 +682,8 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     editFootage.reset();
     removeFootage.reset();
     suggestFootage.reset();
+    decideProposal.reset();
+    suggestGraphics.reset();
     setPartial(false);
   }
 
@@ -605,6 +758,11 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     removeFootage.mutate(markId);
   }
 
+  function decideGraphicProposal(proposalId: string, kept: boolean) {
+    resetErrors();
+    decideProposal.mutate({ proposalId, kept });
+  }
+
   function openMark(pick: NonNullable<Active>, scroll: boolean) {
     setActive((current) =>
       !scroll && current?.kind === pick.kind && current.id === pick.id ? null : pick,
@@ -613,12 +771,15 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
       const claim = pick.kind === "claim" ? claimById.get(pick.id) : undefined;
       const graphic = pick.kind === "graphic" ? graphics.find((g) => g.id === pick.id) : undefined;
       const footageMark = pick.kind === "footage" ? footageById.get(pick.id) : undefined;
+      const proposal = pick.kind === "proposal" ? proposalById.get(pick.id) : undefined;
       const point =
         claim && isShown(claim)
           ? claim.start
           : footageMark && isShown(footageMark)
             ? footageMark.start
-            : graphic?.start;
+            : proposal && !proposal.words_changed
+              ? proposal.start
+              : graphic?.start;
       if (point !== undefined) {
         scrollToUnit(rootRef.current, positions.toUnit[point]);
       }
@@ -633,6 +794,8 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     active?.kind === "graphic" ? (graphics.find((graphic) => graphic.id === active.id) ?? null) : null;
   const activeFootage =
     active?.kind === "footage" ? (footageById.get(active.id) ?? null) : null;
+  const activeProposal =
+    active?.kind === "proposal" ? (proposalById.get(active.id) ?? null) : null;
   const activeRange: Range | null = activeClaim
     ? activeClaim.words_changed
       ? null
@@ -641,9 +804,13 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
       ? activeFootage.words_changed
         ? null
         : { start: activeFootage.start, end: activeFootage.end, text: activeFootage.text }
-      : activeGraphic
-        ? { start: activeGraphic.start, end: activeGraphic.end, text: activeGraphic.text }
-        : null;
+      : activeProposal
+        ? activeProposal.words_changed
+          ? null
+          : { start: activeProposal.start, end: activeProposal.end, text: activeProposal.text }
+        : activeGraphic
+          ? { start: activeGraphic.start, end: activeGraphic.end, text: activeGraphic.text }
+          : null;
   const claimsHere = activeClaim
     ? [activeClaim]
     : activeRange
@@ -659,7 +826,16 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     : activeRange
       ? shownFootage.filter((item) => rangesOverlap(item, activeRange))
       : [];
-  const showDetails = activeClaim !== null || activeGraphic !== null || activeFootage !== null;
+  const proposalsHere = activeProposal
+    ? [activeProposal]
+    : activeRange
+      ? shownProposals.filter((item) => rangesOverlap(item, activeRange))
+      : [];
+  const showDetails =
+    activeClaim !== null ||
+    activeGraphic !== null ||
+    activeFootage !== null ||
+    activeProposal !== null;
 
   // --- The list ---
 
@@ -667,10 +843,12 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     ...claims.filter((claim) => claim.kept !== false).map(claimEntry),
     ...footage.filter((item) => item.kept !== false).map(footageEntry),
     ...graphics.map(graphicEntry),
+    ...proposals.filter((item) => item.kept === null).map(proposalEntry),
   ].sort((a, b) => a.start - b.start || a.key.localeCompare(b.key));
   const dropped = [
     ...claims.filter((claim) => claim.kept === false).map(claimEntry),
     ...footage.filter((item) => item.kept === false).map(footageEntry),
+    ...proposals.filter((item) => item.kept === false).map(proposalEntry),
   ].sort((a, b) => a.start - b.start || a.key.localeCompare(b.key));
   const undecidedClaims = claims.filter(
     (claim) => claim.origin === "glm" && claim.kept === null,
@@ -678,7 +856,8 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
   const undecidedFootage = footage.filter(
     (item) => item.origin === "glm" && item.kept === null,
   ).length;
-  const undecided = undecidedClaims + undecidedFootage;
+  const undecidedProposals = proposals.filter((item) => item.kept === null).length;
+  const undecided = undecidedClaims + undecidedFootage + undecidedProposals;
   const evidenceCount = claims.filter((claim) => claim.kept !== false).length;
   const footageCount = footage.filter((item) => item.kept !== false).length;
 
@@ -687,7 +866,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
       return entry.pick.kind === "claim";
     }
     if (filter === "graphics") {
-      return entry.pick.kind === "graphic";
+      return entry.pick.kind === "graphic" || entry.pick.kind === "proposal";
     }
     if (filter === "footage") {
       return entry.pick.kind === "footage";
@@ -695,7 +874,8 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     if (filter === "decide") {
       return (
         (entry.claim?.origin === "glm" && entry.claim.kept === null) ||
-        (entry.footage?.origin === "glm" && entry.footage.kept === null)
+        (entry.footage?.origin === "glm" && entry.footage.kept === null) ||
+        (entry.proposal !== null && entry.proposal.kept === null)
       );
     }
     return true;
@@ -704,7 +884,8 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     (entry) =>
       filter === "all" ||
       (filter === "evidence" && entry.pick.kind === "claim") ||
-      (filter === "footage" && entry.pick.kind === "footage"),
+      (filter === "footage" && entry.pick.kind === "footage") ||
+      (filter === "graphics" && entry.pick.kind === "proposal"),
   );
   const showDropped = shownDropped.length > 0;
 
@@ -713,7 +894,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     ...(canEvidence ? [{ value: "evidence", label: "Evidence" }] : []),
     ...(canGraphic ? [{ value: "graphics", label: "Graphics" }] : []),
     ...(canFootage ? [{ value: "footage", label: "Footage" }] : []),
-    ...(canEvidence || canFootage
+    ...(canEvidence || canFootage || canGraphic
       ? [{ value: "decide", label: `To decide${undecided > 0 ? ` (${undecided})` : ""}` }]
       : []),
   ];
@@ -727,6 +908,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
         onOpen={() => openMark(entry.pick, true)}
         onEdit={(claimId, kept) => changeClaim(claimId, { kept })}
         onEditFootage={(markId, kept) => changeFootage(markId, { kept })}
+        onDecideProposal={decideGraphicProposal}
       />
     );
   }
@@ -773,11 +955,13 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
         </Alert>
       ) : (
         <>
+          <MixBar projectId={project.id} />
           <Group justify="space-between" align="center">
             <Legend
               evidence={evidenceCount}
               graphics={graphics.length}
               footage={footageCount}
+              proposals={undecidedProposals}
               undecided={undecided}
               showEvidence={canEvidence}
               showGraphics={canGraphic}
@@ -800,6 +984,27 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                     title="A paid call. It replaces only the proposals you have not decided on."
                   >
                     {claimsQuery.data?.has_ai_version ? "Ask GLM again" : "Ask GLM for more claims"}
+                  </Button>
+                </>
+              )}
+              {canGraphic && (
+                <>
+                  {proposalsQuery.isLoading && <Loader size="xs" />}
+                  <Button
+                    size="compact-sm"
+                    variant="default"
+                    onClick={() => suggestGraphics.mutate()}
+                    loading={suggestGraphics.isPending || askingGraphics}
+                    disabled={
+                      proposalsQuery.isLoading ||
+                      proposalsQuery.isError ||
+                      proposalsQuery.data?.wanted === false
+                    }
+                    title="A paid call. It replaces only the proposals you have not decided on."
+                  >
+                    {proposalsQuery.data?.has_ai_version
+                      ? "Ask GLM again for graphics"
+                      : "Ask GLM for graphics"}
                   </Button>
                 </>
               )}
@@ -903,7 +1108,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                       <Text size="sm" fw={600}>
                         Graphic
                       </Text>
-                      {graphicsHere.length === 0 ? (
+                      {graphicsHere.length === 0 && proposalsHere.length === 0 ? (
                         <Group gap="xs">
                           <Text size="sm" c="dimmed">
                             No graphic suggested.
@@ -922,7 +1127,8 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                           )}
                         </Group>
                       ) : (
-                        graphicsHere.map((graphic) => (
+                        <>
+                          {graphicsHere.map((graphic) => (
                           <Paper key={graphic.id} withBorder p="sm" radius="sm">
                             <Group justify="space-between" wrap="nowrap" align="flex-start">
                               <Group gap="xs" wrap="nowrap" align="flex-start">
@@ -943,7 +1149,37 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                               </Button>
                             </Group>
                           </Paper>
-                        ))
+                          ))}
+                          {proposalsHere.map((proposal) => (
+                            <Paper key={proposal.id} withBorder p="sm" radius="sm">
+                              <Stack gap={4}>
+                                <Group gap="xs" wrap="wrap">
+                                  <Badge color="yellow" variant="light">
+                                    Graphic proposal · {PROPOSAL_KIND_LABEL[proposal.kind_hint]}
+                                  </Badge>
+                                  {proposal.kept === false && (
+                                    <Badge color="gray" variant="outline">
+                                      Dropped
+                                    </Badge>
+                                  )}
+                                </Group>
+                                <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+                                  {proposal.text}
+                                </Text>
+                                {proposal.reason !== "" && (
+                                  <Text size="xs" c="dimmed">
+                                    {proposal.reason}
+                                  </Text>
+                                )}
+                                <ProposalButtons
+                                  proposal={proposal}
+                                  busy={busy}
+                                  onDecide={decideGraphicProposal}
+                                />
+                              </Stack>
+                            </Paper>
+                          ))}
+                        </>
                       )}
                     </Stack>
                   )}
@@ -1034,6 +1270,27 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
       {job?.status === "failed" && (
         <Alert color="red" title="The last request to GLM failed">
           {job.error ?? "The job failed."}
+        </Alert>
+      )}
+      {graphicsJob && graphicsJob.status !== "succeeded" && <JobStatusBadge job={graphicsJob} />}
+      {graphicsJob?.status === "failed" && (
+        <Alert color="red" title="The last request to GLM for graphics failed">
+          {graphicsJob.error ?? "The job failed."}
+        </Alert>
+      )}
+      {proposalsQuery.isError && (
+        <Alert color="red" title="Could not load the graphic proposals">
+          {describeError(proposalsQuery.error)}
+        </Alert>
+      )}
+      {suggestGraphics.isError && (
+        <Alert color="red" title="Could not ask GLM for graphics">
+          {describeError(suggestGraphics.error)}
+        </Alert>
+      )}
+      {decideProposal.isError && (
+        <Alert color="red" title="The graphic proposal was not changed">
+          {describeError(decideProposal.error)}
         </Alert>
       )}
       {footageJob && footageJob.status !== "succeeded" && <JobStatusBadge job={footageJob} />}

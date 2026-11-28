@@ -822,6 +822,9 @@ async def scene_sources(
                             take=None,
                             is_graphic=True,
                             graphic=_graphic_source(graphics.get((scene_id, span.shot_id))),
+                            # Nothing was made for it because overlays cover it whole (FTG-016).
+                            hidden=(scene_id, span.shot_id) not in graphics
+                            and span.shot_id in entry.hidden_shot_ids,
                             description=descriptions.get(span.shot_id),
                         )
                     )
@@ -849,6 +852,9 @@ async def scene_sources(
                         take=take_source(take_entry),
                         presenter=span.shot_id in presenter_ids,
                         clip_voice=(scene_id, span.shot_id) in switched,
+                        # It was not sent to H3 because footage and overlays cover it whole
+                        # (FTG-016), which `shot_definitions` decided: it has no entry of its own.
+                        hidden=take_entry is None and span.shot_id in entry.hidden_shot_ids,
                         description=descriptions.get(span.shot_id),
                     )
                 )

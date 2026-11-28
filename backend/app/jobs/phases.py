@@ -178,6 +178,10 @@ SAVING_EVIDENCE_CLAIMS: Final = "saving the evidence claims"
 # `suggest_footage_marks` also uses PREPARING_PROMPT and `asking_model` from above (one call).
 SAVING_FOOTAGE_MARKS: Final = "saving the footage marks"
 
+# --- Running: the graphic proposals of an explainer ----------------------------------------
+# `suggest_graphic_suggestions` also uses PREPARING_PROMPT and `asking_model` from above.
+SAVING_GRAPHIC_PROPOSALS: Final = "saving the graphic proposals"
+
 # --- Running: an owner's video made ready for footage (FTG-003) --------------------------
 # `prepare_footage_file` is a local job: it makes the muted H.264 copy, then its strip and cuts.
 PREPARING_FOOTAGE_VIDEO: Final = "making the video ready"

@@ -31,6 +31,7 @@ from app.api import (
     generation_requests,
     gpu,
     graphic_briefs,
+    graphic_proposals,
     graphic_theme,
     graphics_lab,
     health,
@@ -38,6 +39,7 @@ from app.api import (
     jobs,
     look_state_images,
     look_state_resolution,
+    mix_meter,
     music_bible,
     music_cues,
     music_lab,
@@ -92,6 +94,7 @@ api_router.include_router(evidence_claims.router, tags=["evidence-claims"])
 api_router.include_router(evidence.router, tags=["evidence"])
 api_router.include_router(footage.router, tags=["footage"])
 api_router.include_router(footage_marks.router, tags=["footage-marks"])
+api_router.include_router(graphic_proposals.router, tags=["graphic-proposals"])
 api_router.include_router(footage_files.router, tags=["footage-files"])
 api_router.include_router(footage_review.router, tags=["footage-review"])
 api_router.include_router(graphic_theme.router, tags=["graphic-theme"])
@@ -146,5 +149,6 @@ api_router.include_router(story_pipeline.router, tags=["story-pipeline"])
 api_router.include_router(pipeline_board.router, tags=["pipeline-board"])
 api_router.include_router(project_cast.router, tags=["project-cast"])
 api_router.include_router(staleness.router, tags=["staleness"])
+api_router.include_router(mix_meter.router, tags=["mix-meter"])
 api_router.include_router(deletion.router, tags=["deletion"])
 api_router.include_router(youtube.router, tags=["youtube"])

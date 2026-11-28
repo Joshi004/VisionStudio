@@ -4,6 +4,7 @@ import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
 import { evidenceKey } from "./evidence";
 import { invalidateAfterJobAction } from "./jobs";
+import { mixKey } from "./mixMeter";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
@@ -79,6 +80,7 @@ export function useMarkEvidenceClaim(projectId: number) {
       queryClient.setQueryData(evidenceClaimsKey(projectId), data);
       // The round of the evidence step may no longer have the claims that count.
       void queryClient.invalidateQueries({ queryKey: evidenceKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: mixKey(projectId) });
     },
   });
 }
@@ -110,6 +112,7 @@ export function useEditEvidenceClaim(projectId: number) {
       queryClient.setQueryData(evidenceClaimsKey(projectId), data);
       // The round of the evidence step may no longer have the claims that count.
       void queryClient.invalidateQueries({ queryKey: evidenceKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: mixKey(projectId) });
     },
   });
 }
@@ -135,6 +138,7 @@ export function useRemoveEvidenceClaim(projectId: number) {
       queryClient.setQueryData(evidenceClaimsKey(projectId), data);
       // The round of the evidence step may no longer have the claims that count.
       void queryClient.invalidateQueries({ queryKey: evidenceKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: mixKey(projectId) });
     },
   });
 }
@@ -160,6 +164,7 @@ export function useSuggestEvidenceClaims(projectId: number) {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: evidenceClaimsKey(projectId) }),
         queryClient.invalidateQueries({ queryKey: evidenceKey(projectId) }),
+        queryClient.invalidateQueries({ queryKey: mixKey(projectId) }),
         invalidateAfterJobAction(queryClient),
       ]),
   });

@@ -534,7 +534,7 @@ async def state(session: AsyncSession, project: Project) -> SceneRendersState:
                 warnings=planned.plan.warnings if planned.plan is not None else [],
                 planned_frames=timeline["total_frames"] if timeline is not None else None,
                 placeholders=(
-                    sum(1 for shot in timeline["shots"] if shot.get("placeholder"))
+                    sum(1 for shot in timeline["shots"] if _shows_placeholder(shot))
                     if timeline is not None
                     else 0
                 ),
@@ -593,7 +593,7 @@ async def start_render(session: AsyncSession, project: Project, scene_id: str) -
             job.id,
             len(planned.plan.timeline["shots"]),
             planned.plan.timeline["total_frames"],
-            sum(1 for shot in planned.plan.timeline["shots"] if shot.get("placeholder")),
+            sum(1 for shot in planned.plan.timeline["shots"] if _shows_placeholder(shot)),
         )
     return job
 
@@ -667,6 +667,15 @@ def _by_scene(items: object, scene_id: str) -> list[dict[str, Any]]:
     return [item for item in items if isinstance(item, dict) and item.get("scene_id") == scene_id]
 
 
+def _shows_placeholder(shot: dict[str, Any]) -> bool:
+    """Whether a shot of a frozen timeline stands in for a clip that is not there yet. A shot that
+    footage and overlays cover completely and that was not made (FTG-016) does not: nothing is
+    missing.
+    """
+    placeholder = shot.get("placeholder")
+    return isinstance(placeholder, dict) and placeholder.get("hidden") is not True
+
+
 def _take_text(shot: dict[str, Any]) -> str:
     graphic = shot.get("graphic")
     if isinstance(graphic, dict):
@@ -704,7 +713,7 @@ def compare_scene(
         before = then_shots.pop(shot_id, None)
         if before is None:
             reasons.append(f"The shot {shot_id} of {label} is not in its scene render.")
-        elif isinstance(before.get("placeholder"), dict):
+        elif _shows_placeholder(before):
             reasons.append(f"The shot {shot_id} of {label} was a placeholder in its scene render.")
         elif (
             before.get("take_id") != shot.get("take_id")

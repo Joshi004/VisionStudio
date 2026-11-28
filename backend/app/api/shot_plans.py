@@ -307,6 +307,9 @@ class ShotPlanEntryOut(BaseModel):
     # the plan is current and the scene has suggestions.
     overlays: list[GraphicOverlayOut]
     unplaced_overlays: list[UnplacedOverlayOut]
+    # The ids of the presenter, B-roll and graphic shots that footage and graphic overlays cover
+    # completely, which are not made (FTG-016). Empty unless the plan is current.
+    hidden_shot_ids: list[str]
 
 
 class ShotPlansOut(BaseModel):
@@ -438,6 +441,7 @@ def _entry_out(entry: SceneEntry) -> ShotPlanEntryOut:
             )
             for missing in entry.unplaced_overlays
         ],
+        hidden_shot_ids=sorted(entry.hidden_shot_ids),
     )
 
 

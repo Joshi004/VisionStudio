@@ -112,6 +112,7 @@ JobType = Literal[
     "import_footage",
     "prepare_footage_file",
     "render_footage_clip",
+    "suggest_graphic_suggestions",
 ]
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 JobProvider = Literal["gpu", "llm", "image", "local"]

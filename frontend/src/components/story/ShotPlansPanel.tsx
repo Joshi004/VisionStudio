@@ -354,6 +354,7 @@ function EntryRow({
             units={units}
             audio={audio}
             characterNames={characterNames}
+            hiddenShotIds={entry.hidden_shot_ids}
           />
         </ArtifactViewer>
       )}

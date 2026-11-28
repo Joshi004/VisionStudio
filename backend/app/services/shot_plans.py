@@ -98,6 +98,9 @@ CUT_PLAN_NO_EDIT: Final = (
 )
 # How many of a project's newest planning jobs are read to find each scene's newest one.
 _JOB_LOOKBACK: Final = 500
+# The shot types that footage or a graphic overlay can hide completely (FTG-016): the presenter,
+# B-roll and the planner's own graphic shots. Evidence and sound bite shots never are.
+HIDEABLE_SHOT_TYPES: Final = (*cut_planning_writer.CUT_TYPES, cut_planning_writer.GRAPHIC)
 
 STORY_BIBLE_KIND: Final = "story_bible"
 SCENE_DISCOVERY_KIND: Final = "scene_discovery"
@@ -184,6 +187,11 @@ class SceneEntry:
     footage: tuple[footage_placement.PlacedPiece, ...] = ()
     unplaced_footage: tuple[footage_placement.Unplaced, ...] = ()
     footage_notes: tuple[footage_placement.PieceNote, ...] = ()
+    # The presenter, B-roll and graphic shots that footage, graphic overlays and split stretches
+    # cover from their first frame to their last (FTG-016). Worked out on read; empty unless the
+    # plan is current. Whether such a shot is left out of the H3 chain also depends on its having
+    # no take yet (`shot_definitions.SceneEntry.hidden`).
+    hidden_shot_ids: frozenset[str] = frozenset()
 
     @property
     def content(self) -> dict[str, Any] | None:
@@ -1906,6 +1914,45 @@ def _generation_refusal(
     return None
 
 
+def _frames(seconds: float) -> int:
+    return round(seconds * graphic_overlays.FPS)
+
+
+def hidden_shot_ids(
+    timeline: scene_timeline.SceneTimeline | None,
+    shots: list[dict[str, Any]],
+    covers: list[tuple[float, float]],
+) -> frozenset[str]:
+    """The ids of the presenter, B-roll and graphic shots that the covers hide completely
+    (FTG-016). `covers` are the `(start_s, end_s)` of every full-screen piece of footage, graphic
+    overlay and split stretch of the scene. A shot is hidden when the covers together leave no
+    frame of it showing, counted on the 24 fps frame grid. Only the types in
+    `HIDEABLE_SHOT_TYPES` can be hidden: an evidence or sound bite shot never is.
+    """
+    if timeline is None or not covers:
+        return frozenset()
+    types = {str(shot.get("id")): shot.get("type") for shot in shots}
+    # The covers as frame ranges, joined where they touch or overlap.
+    joined: list[list[int]] = []
+    for start, end in sorted((_frames(start), _frames(end)) for start, end in covers):
+        if end <= start:
+            continue
+        if joined and start <= joined[-1][1]:
+            joined[-1][1] = max(joined[-1][1], end)
+        else:
+            joined.append([start, end])
+    hidden: set[str] = set()
+    for span in timeline.shots:
+        if types.get(span.shot_id) not in HIDEABLE_SHOT_TYPES:
+            continue
+        first, last = _frames(span.start_s), _frames(span.end_s)
+        if last <= first:
+            continue
+        if any(start <= first and last <= end for start, end in joined):
+            hidden.add(span.shot_id)
+    return frozenset(hidden)
+
+
 async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> ShotPlansState:
     jobs = await _newest_jobs(session, project.id)
     rows = await _newest_rows(session, project.id)
@@ -1987,6 +2034,21 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
             if status == "planned"
             else footage_placement.Placement(pieces=(), unplaced=(), notes=())
         )
+        hidden = (
+            hidden_shot_ids(
+                timeline,
+                row.content["shots"],
+                [
+                    *((piece.start_s, piece.end_s) for piece in footage.pieces),
+                    *((overlay.start_s, overlay.end_s) for overlay in overlays),
+                    *((stretch.start_s, stretch.end_s) for stretch in found.stretches),
+                ],
+            )
+            if status == "planned"
+            and row is not None
+            and cut_planning_writer.is_cut_plan(row.content)
+            else frozenset()
+        )
         entries.append(
             SceneEntry(
                 item=item,
@@ -2012,6 +2074,7 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
                 footage=footage.pieces,
                 unplaced_footage=footage.unplaced,
                 footage_notes=footage.notes,
+                hidden_shot_ids=hidden,
             )
         )
     policy = loaded.policy

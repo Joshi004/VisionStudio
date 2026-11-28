@@ -280,7 +280,8 @@ def takes_out(row: StoryRender | SceneRender) -> list[RenderTakeOut]:
                     if isinstance(shot.get("evidence"), dict)
                     else None
                 ),
-                placeholder=isinstance(shot.get("placeholder"), dict),
+                placeholder=isinstance(shot.get("placeholder"), dict)
+                and shot["placeholder"].get("hidden") is not True,
                 frames=shot["frames"],
                 sound=level.get("sound"),
                 loudness_lufs=level.get("loudness_lufs"),

@@ -135,7 +135,7 @@ Starting values, to tune by eye:
 - **Sound.** The shots' own sound plays as it would without the overlay (ducked under the voice); the overlay has none. **Planning decides** whether B-roll sound is lowered further under an overlay.
 - **Captions** are drawn as over a graphic shot today.
 - **Callouts** keep off an overlay: its span is added to `graphic_spans`, so a callout that starts in it is dropped with the usual warning.
-- **The planner's own graphic shot under an overlay** is still made (one brief and a local render), and hidden. **Planning decides** whether to skip making it.
+- **The planner's own graphic shot under an overlay** that covers it completely is not made when it has no brief yet (FTG-016, `Footage_broll_implementation_phases.md`). A partly covered one is still made.  
 
 ### 4.5 When a graphic and evidence meet (OVL-007)
 
@@ -546,7 +546,7 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 
 | ID | Question | Default until answered |
 |----|----------|------------------------|
-| Q-O1 | Should the planner still make its own graphic shots where an overlay will cover them? | Yes; they are made and hidden (§4.4). |
+| Q-O1 | Should the planner still make its own graphic shots where an overlay will cover them? | Only when the overlay covers one only in part. A shot covered completely, with no brief yet, is not made (FTG-016). |
 | Q-O2 | Should B-roll sound be lowered further under an overlay? | No: it plays as without the overlay. |
 | Q-O3 | Portrait proportions of a split stretch? | Answered (2026-11-27): 50/50, graphic on top. |
 | Q-O4 | Should the owner be able to choose a side panel instead of full screen for one overlay? | No (owner's choice, 2026-11-26). |
@@ -573,3 +573,14 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 | 2026-11-27 | OVL-005 | Completed: optional `graphic_overlays` key in the frozen timeline (version stays 6), overlays laid full screen over the shots by `render_story` (on top of callouts and cards), refusals and warnings (`overlay_without_video`, `overlay_over_evidence`), out-of-date reasons for story and scene renders, overlays kept out of the music and timing sources. |
 | 2026-11-27 | OVL-006 | Completed: evidence per claim (`covered`, `waiting`, `live` on the evidence state; delta rounds that carry only waiting claims; `shown_view` across reviewed rounds), a plan goes out of date for evidence only when its own evidence shot loses what it shows, `shot_plans` no longer waits on the evidence step as a whole, API counts and panel texts. |
 | 2026-11-27 | OVL-007 | Completed: split stretches (pure `split_stretches.py`, carried on `SceneEntry`), graphic drawn at the panel's size from the same brief, `split` evidence clips (migration `0103`, `split_clip_ref`), optional `split_evidence` timeline key and panel position on overlay entries, callouts dropped in a stretch, warnings `split_without_video` and `split_small_text`, out-of-date reasons for renders, 50/50 portrait. |
+
+---
+
+## GLM graphic proposals
+
+GLM can propose the words of the story a graphic would help (a chart for numbers compared, a diagram for steps, a text card for a short list or one key statement), and the owner keeps or drops each proposal, as for footage marks.
+
+- Proposals are stored apart (`graphic_proposal_list`, DATABASE_STRUCTURE.md Section 4.106). Only a **kept** proposal is copied into `project.graphic_suggestions`, so overlays, briefs and renders read the same list as before, and a proposal nobody has decided on never costs a paid job.
+- A kept proposal is one of the owner's graphics from then on: it is removed in the graphics list, not by dropping the proposal. A dropped proposal is never proposed again.
+- GLM is told to leave alone sound bites, footage marks, graphics already suggested and dropped proposals. It may share words with an evidence claim (the source then shows as a line on the graphic, EVD-012).
+- The pipeline step `graphic_suggestions` asks once per project; asking again is the owner's click on "Ask GLM for graphics". Footage proposals leave the undecided graphic proposals alone.

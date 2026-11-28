@@ -183,10 +183,16 @@ STEPS: Final[tuple[Step, ...]] = (
     # been asked for the project. It reads the saved story alone. Skipped as complete for any
     # project that is not a continuous explainer with evidence on. The evidence step waits for it.
     Step("evidence_claims", "Propose the evidence claims"),
+    # GLM proposes places where a graphic would help, once, when it has never been asked for the
+    # project. It reads the saved story, the graphics and footage already there and the sound
+    # bites. A proposal is only a proposal until the owner keeps it, so nothing waits for the
+    # owner's decision. Skipped as complete for any project that is not a continuous explainer
+    # with graphics on. Footage waits for it, so footage keeps off the words it proposed.
+    Step("graphic_suggestions", "Propose the graphics"),
     # FTG-002: GLM proposes places where real footage would help, once, when it has never been
     # asked for the project. It reads the saved story and what already has proof or a graphic.
     # Skipped as complete for any project that is not a continuous explainer with footage on.
-    Step("footage_marks", "Propose the footage"),
+    Step("footage_marks", "Propose the footage", ("graphic_suggestions",)),
     # EVD-003: the research brief written for the claims, and the owner's own work outside the
     # app (the research, the import, the review). The step waits on the owner (`Target.awaiting`):
     # the run goes on with every step that does not need it, then waits (`waiting_for`) instead of

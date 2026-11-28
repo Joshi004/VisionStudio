@@ -52,6 +52,7 @@ from app.services import (
     footage_placement,
     footage_rounds,
     generation_requests,
+    graphic_proposals,
     graphic_theme,
     look_state_images,
     look_state_resolution,
@@ -1894,6 +1895,32 @@ async def _evaluate_footage_marks(
     )
 
 
+async def _evaluate_graphic_suggestions(
+    session: AsyncSession, project: Project, options: RunOptions
+) -> StepView:
+    # Only a continuous explainer with graphics on has graphic proposals. For any other project the
+    # step has one target that is already done, so a run reports it as skipped and no call is made.
+    if not graphic_proposals.wanted(project):
+        return StepView([Target(PROJECT_KEY, "", True)])
+    state = await graphic_proposals.state(session, project)
+    # GLM is asked once by a run, when it has never answered for the project. Asking again is the
+    # owner's click, because it is a paid call. Nothing the owner decided is replaced here.
+    done = state.has_ai_version
+    active = _active(state.job)
+    return StepView(
+        [
+            Target(
+                PROJECT_KEY,
+                "",
+                done,
+                active=active,
+                block=None if done or active else state.blocked_reason,
+                last_error=_failure(state.job),
+            )
+        ],
+    )
+
+
 async def _evaluate_footage_clips(
     session: AsyncSession, project: Project, options: RunOptions
 ) -> StepView:
@@ -1939,6 +1966,12 @@ async def _start_footage_clips(
 
 async def _call_footage_marks(session: AsyncSession, project: Project, options: RunOptions) -> Job:
     return await footage_marks.start_suggest(session, project)
+
+
+async def _call_graphic_suggestions(
+    session: AsyncSession, project: Project, options: RunOptions
+) -> Job:
+    return await graphic_proposals.start_suggest(session, project)
 
 
 # --- The evidence (EVD-003) -------------------------------------------------------------------
@@ -2902,6 +2935,20 @@ def _failed_shot_reason(shot: shot_takes.ShotEntry) -> str:
     return "No clip could be made. Generate the shot from its own button to try again."
 
 
+def _hidden_notes(definitions: shot_definitions.ShotDefinitionsState) -> list[str]:
+    """One note for each scene that has shots footage and graphic overlays cover completely
+    (FTG-016): "Scene 2: 2 shots are hidden under footage or graphics and are not made". Not a
+    failure of a step, so it is a note. Pure.
+    """
+    return [
+        f"{_scene_label(entry.item)}: {len(entry.hidden)} "
+        f"{'shot is' if len(entry.hidden) == 1 else 'shots are'} hidden under footage or "
+        "graphics and not made."
+        for entry in definitions.entries
+        if entry.hidden
+    ]
+
+
 async def _evaluate_shot_generation(
     session: AsyncSession, project: Project, options: RunOptions
 ) -> StepView:
@@ -2950,7 +2997,7 @@ async def _evaluate_shot_generation(
             )
             targets.append(target)
             previous = target
-    return StepView(targets)
+    return StepView(targets, warnings=_hidden_notes(await shot_definitions.state(session, project)))
 
 
 async def _start_shot_generation(
@@ -3115,6 +3162,9 @@ ADAPTERS: Final[dict[str, Adapter]] = {
     "graphic_theme": Adapter(_evaluate_graphic_theme, _project_start(_call_graphic_theme)),
     "evidence_claims": Adapter(_evaluate_evidence_claims, _project_start(_call_evidence_claims)),
     "footage_clips": Adapter(_evaluate_footage_clips, _start_footage_clips),
+    "graphic_suggestions": Adapter(
+        _evaluate_graphic_suggestions, _project_start(_call_graphic_suggestions)
+    ),
     "footage_marks": Adapter(_evaluate_footage_marks, _project_start(_call_footage_marks)),
     "evidence": Adapter(_evaluate_evidence, _project_start(_call_evidence)),
     "footage": Adapter(_evaluate_footage, _project_start(_call_footage)),

@@ -101,7 +101,8 @@ export type MarkRange = { id: string; start: number; end: number };
 
 /**
  * A piece of the story with the same marks on all of it. `start` is a unit position. A piece
- * has at most one claim, one graphic and one footage mark; a piece with none is plain text.
+ * has at most one claim, one graphic, one footage mark and one graphic proposal of GLM; a piece
+ * with none is plain text.
  */
 export type LayeredSegment = {
   start: number;
@@ -109,6 +110,7 @@ export type LayeredSegment = {
   claimId: string | null;
   graphicId: string | null;
   footageId: string | null;
+  proposalId: string | null;
 };
 
 type UnitRange = { id: string; start: number; end: number };
@@ -131,9 +133,9 @@ function idAt(ranges: UnitRange[], from: number, to: number): string | null {
 }
 
 /**
- * The story cut at every start and end of a claim, a graphic and a footage mark, so words that
- * carry several marks are one piece with all of them. Neighbouring pieces with the same marks
- * are joined.
+ * The story cut at every start and end of a claim, a graphic, a footage mark and a graphic
+ * proposal, so words that carry several marks are one piece with all of them. Neighbouring
+ * pieces with the same marks are joined.
  */
 export function buildLayeredSegments(
   text: string,
@@ -141,12 +143,14 @@ export function buildLayeredSegments(
   claims: MarkRange[],
   footage: MarkRange[],
   positions: Positions,
+  proposals: MarkRange[] = [],
 ): LayeredSegment[] {
   const graphicRanges = toUnitRanges(graphics, positions);
   const claimRanges = toUnitRanges(claims, positions);
   const footageRanges = toUnitRanges(footage, positions);
+  const proposalRanges = toUnitRanges(proposals, positions);
   const cuts = new Set<number>([0, text.length]);
-  for (const range of [...graphicRanges, ...claimRanges, ...footageRanges]) {
+  for (const range of [...graphicRanges, ...claimRanges, ...footageRanges, ...proposalRanges]) {
     cuts.add(range.start);
     cuts.add(range.end);
   }
@@ -159,16 +163,25 @@ export function buildLayeredSegments(
     const claimId = idAt(claimRanges, from, to);
     const graphicId = idAt(graphicRanges, from, to);
     const footageId = idAt(footageRanges, from, to);
+    const proposalId = idAt(proposalRanges, from, to);
     const last = segments[segments.length - 1];
     if (
       last &&
       last.claimId === claimId &&
       last.graphicId === graphicId &&
-      last.footageId === footageId
+      last.footageId === footageId &&
+      last.proposalId === proposalId
     ) {
       last.text += text.slice(from, to);
     } else {
-      segments.push({ start: from, text: text.slice(from, to), claimId, graphicId, footageId });
+      segments.push({
+        start: from,
+        text: text.slice(from, to),
+        claimId,
+        graphicId,
+        footageId,
+        proposalId,
+      });
     }
   }
   return segments;

@@ -435,6 +435,8 @@ async def _previous_cuts(
             definition,
             earlier.plan.content["shots"],
             entry.plan.content["shots"],
+            earlier.hidden,
+            entry.hidden,
         ):
             continue
         cuts[entry.item["id"]] = PreviousCut(
@@ -647,7 +649,7 @@ async def _queue_check(
 
     shot_contents: list[dict[str, Any]] = [content for content in contents if content is not None]
     # No cut is judged across a graphic shot (EXG-003): it has no definition and is no neighbour.
-    breaks = shot_continuity_writer.breaks_after(plan.content["shots"])
+    breaks = shot_continuity_writer.breaks_after(plan.content["shots"], entry.hidden)
     previous_side: dict[str, Any] | None = None
     character_ids: list[str] = list(scene_definition.row.content["characters"])
     if previous is not None:

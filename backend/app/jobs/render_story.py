@@ -142,6 +142,8 @@ class Placeholder:
     shot_count: int
     description: str | None
     seconds: float
+    # The shot is covered whole by footage and overlays and was not made (FTG-016).
+    hidden: bool = False
 
 
 @dataclass(frozen=True)
@@ -977,7 +979,7 @@ def _parse_placeholder(raw: object) -> Placeholder | None:
         or seconds <= 0
     ):
         raise RenderFailed(_CHANGED_MESSAGE)
-    return Placeholder(reason, position, count, description, seconds)
+    return Placeholder(reason, position, count, description, seconds, raw.get("hidden") is True)
 
 
 def _parse_bite(raw: object) -> BiteShot | None:
@@ -1261,7 +1263,9 @@ class RenderStoryHandler(JobHandler):
         if job is None or job.status != "running" or job.project_id is None:
             return
         timeline = parse_timeline(job.input)
-        if not self.allows_placeholders and any(shot.placeholder for shot in timeline.shots):
+        if not self.allows_placeholders and any(
+            shot.placeholder is not None and not shot.placeholder.hidden for shot in timeline.shots
+        ):
             raise RenderFailed(_CHANGED_MESSAGE)
 
         await self._phase(job_id, phases.CHECKING_RENDER_CLIPS)

@@ -42,6 +42,7 @@ from app.services import (
     callout_plan,
     evidence_claims,
     footage_marks,
+    graphic_proposals,
     graphic_theme,
     music_bible,
     music_themes,
@@ -114,6 +115,9 @@ EVIDENCE_STEPS: Final = (EVIDENCE_CLAIMS_STEP, "evidence", "evidence_clips")
 # (FTG-002, FTG-005, FTG-007).
 FOOTAGE_STEPS: Final = ("footage_marks", "footage", "footage_clips")
 
+# The step that is switched off for every project but a continuous explainer with graphics on.
+GRAPHIC_SUGGESTIONS_STEP: Final = "graphic_suggestions"
+
 # The group each step is shown in.
 GROUPS: Final[dict[str, str]] = {
     "story_bible": "story",
@@ -137,6 +141,7 @@ GROUPS: Final[dict[str, str]] = {
     "word_timings": "speech",
     "callout_plan": "speech",
     "evidence_claims": "story",
+    "graphic_suggestions": "story",
     "footage_marks": "story",
     "evidence": "story",
     "footage": "story",
@@ -360,6 +365,7 @@ async def build(session: AsyncSession, project: Project) -> Board:
             or (step.key == CALLOUT_GRAPHICS_STEP and not callout_look.wanted(project))
             or (step.key in EVIDENCE_STEPS and not evidence_claims.wanted(project))
             or (step.key in FOOTAGE_STEPS and not footage_marks.wanted(project))
+            or (step.key == GRAPHIC_SUGGESTIONS_STEP and not graphic_proposals.wanted(project))
         )
         needs_done = all(statuses[key] in ("done", "off") for key in step.needs)
         counts = StepCounts()

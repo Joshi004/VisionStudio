@@ -239,7 +239,8 @@ class Job(Base):
             "'suggest_evidence_claims', 'write_evidence_brief', 'import_evidence', "
             "'render_evidence_clip', 'transcribe_evidence_clip', 'write_sound_effect', "
             "'suggest_footage_marks', 'write_footage_brief', 'import_footage', "
-            "'prepare_footage_file', 'render_footage_clip')",
+            "'prepare_footage_file', 'render_footage_clip', "
+            "'suggest_graphic_suggestions')",
             name="type_valid",
         ),
         CheckConstraint(
@@ -3820,6 +3821,40 @@ class FootageMarkList(Base):
         CheckConstraint("source IN ('ai', 'manual')", name="source_valid"),
         UniqueConstraint("project_id", "version"),
         Index("idx_footage_mark_list_project", "project_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    source: Mapped[str]
+    # The job that produced it. NULL for a manual version.
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    inputs: Mapped[Any] = mapped_column(JSON)
+    content: Mapped[Any] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class GraphicProposalList(Base):
+    """One version of a project's GLM graphic proposals (revision 0107).
+
+    Follows the artifact provenance convention: every change is a new row with the next
+    `version`, and a stored row is never changed. `source` is `ai` for GLM's proposals (`job_id`
+    is that job) and `manual` for the owner's keep or drop choices. `inputs` holds the hash of the
+    script the version was made against and the version it was based on, so "out of date" is
+    worked out on read. `content` is `{next_id, proposals}`; a proposal is `{id, start, end, text,
+    kind_hint, reason, kept}`, where `kind_hint` is `chart`, `diagram` or `text` and `kept` is NULL
+    until the owner decides, true when kept and false when dropped. A kept proposal is also copied
+    into `project.graphic_suggestions`, the list that counts; this table holds only what GLM
+    proposed, so nothing downstream sees an undecided one.
+    """
+
+    __tablename__ = "graphic_proposal_list"
+    __table_args__ = (
+        CheckConstraint("source IN ('ai', 'manual')", name="source_valid"),
+        UniqueConstraint("project_id", "version"),
+        Index("idx_graphic_proposal_list_project", "project_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

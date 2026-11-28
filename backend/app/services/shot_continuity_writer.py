@@ -118,16 +118,23 @@ Answer with one JSON object only, in exactly this form (the values here are only
 the type): {_ANSWER_FORM}"""
 
 
-def breaks_after(plan_shots: Sequence[dict[str, Any]]) -> set[str]:
+def _is_drawn(shot: dict[str, Any], hidden: Collection[str]) -> bool:
+    """Whether a shot of a plan has no definition: it is drawn by code, or footage and graphic
+    overlays hide it completely and it is never made (FTG-016)."""
+    return shot.get("type") in DRAWN or shot.get("id") in hidden
+
+
+def breaks_after(plan_shots: Sequence[dict[str, Any]], hidden: Collection[str] = ()) -> set[str]:
     """The ids of the shots that a graphic shot follows directly (EXG-003). A graphic shot is
     drawn by code and has no definition, so the cut from the shot before it to the shot after it
     is not a cut between two neighbours: no boundary is made there. `plan_shots` is the scene's
-    plan, in order, graphic shots included.
+    plan, in order, graphic shots included. A shot in `hidden` (FTG-016) is left out of the video
+    the same way, so it is treated like a graphic shot.
     """
     return {
         earlier["id"]
         for earlier, later in zip(plan_shots, plan_shots[1:], strict=False)
-        if earlier.get("type") not in DRAWN and later.get("type") in DRAWN
+        if not _is_drawn(earlier, hidden) and _is_drawn(later, hidden)
     }
 
 
@@ -136,6 +143,8 @@ def follows_directly(
     definition: dict[str, Any],
     previous_plan_shots: Sequence[dict[str, Any]],
     plan_shots: Sequence[dict[str, Any]],
+    previous_hidden: Collection[str] = (),
+    hidden: Collection[str] = (),
 ) -> bool:
     """Whether a scene continues straight from the scene before it (SCN-012). Pure.
 
@@ -144,6 +153,8 @@ def follows_directly(
     place: the same main place, or one scene's main place is an inner place of the other's.
     The cut is not judged when a graphic shot (EXG-003) is the previous scene's last shot or
     this scene's first, because a graphic shot has no definition and is no neighbour.
+    A shot in `previous_hidden` or `hidden` (FTG-016) is left out of the video, so it counts as a
+    graphic shot here.
     `previous_definition` is None for the first scene, which never follows another.
     """
     if previous_definition is None or definition.get("continues_previous") is not True:
@@ -157,8 +168,8 @@ def follows_directly(
         return False
     if not previous_plan_shots or not plan_shots:
         return False
-    return (
-        previous_plan_shots[-1].get("type") not in DRAWN and plan_shots[0].get("type") not in DRAWN
+    return not _is_drawn(previous_plan_shots[-1], previous_hidden) and not _is_drawn(
+        plan_shots[0], hidden
     )
 
 

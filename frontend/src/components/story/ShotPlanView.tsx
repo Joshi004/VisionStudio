@@ -15,6 +15,8 @@ type ShotPlanViewProps = {
   audio: SpeechUnitAudio[];
   /** The story's characters by id, so a speaker is shown by name. */
   characterNames: Record<string, string>;
+  /** The shots that footage and graphic overlays cover completely, so they are not made. */
+  hiddenShotIds?: readonly string[];
 };
 
 /**
@@ -28,6 +30,7 @@ export function ShotPlanView({
   units,
   audio,
   characterNames,
+  hiddenShotIds = [],
 }: ShotPlanViewProps) {
   const eventsById = new Map((events?.events ?? []).map((e) => [e.id, e]));
   const unitsById = new Map((units?.units ?? []).map((u) => [u.id, u]));
@@ -64,6 +67,16 @@ export function ShotPlanView({
               <Badge variant="light" color="gray" style={{ flexShrink: 0 }}>
                 {seconds(shot.target_duration)}
               </Badge>
+              {hiddenShotIds.includes(shot.id) && (
+                <Badge
+                  variant="light"
+                  color="orange"
+                  style={{ flexShrink: 0 }}
+                  title="Footage or a graphic covers every frame of this shot, so it is not made. If the cover is removed, it is made again."
+                >
+                  Hidden, not made
+                </Badge>
+              )}
               {shot.start_s != null && shot.end_s != null && (
                 <Badge
                   variant="outline"

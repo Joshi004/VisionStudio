@@ -878,6 +878,10 @@ async def _build(
             row = rows.get(key)
             job = jobs.get(key)
             active = job is not None and job.status in store.ACTIVE_STATUSES
+            if shot["id"] in plan.hidden_shot_ids and row is None and not active:
+                # A graphic overlay or footage covers it completely (FTG-016) and no work was
+                # done for it yet: it is not written or drawn. One that has a brief stays.
+                continue
             material = (
                 _material(shot, clock, _map_of(plan))
                 if clock is not None and clock.blocked_reason is None

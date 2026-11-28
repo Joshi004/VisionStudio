@@ -105,6 +105,7 @@ def register_handlers() -> None:
     from app.jobs.story_pipeline import StoryPipelineHandler
     from app.jobs.suggest_evidence_claims import SuggestEvidenceClaimsHandler
     from app.jobs.suggest_footage_marks import SuggestFootageMarksHandler
+    from app.jobs.suggest_graphic_suggestions import SuggestGraphicSuggestionsHandler
     from app.jobs.synthesize_speech_unit import SynthesizeSpeechUnitHandler
     from app.jobs.time_lab_graphic_words import TimeLabGraphicWordsHandler
     from app.jobs.time_lab_speech_words import TimeLabSpeechWordsHandler
@@ -208,6 +209,7 @@ def register_handlers() -> None:
     handlers.register(RenderShotGraphicHandler())
     handlers.register(SuggestEvidenceClaimsHandler())
     handlers.register(SuggestFootageMarksHandler())
+    handlers.register(SuggestGraphicSuggestionsHandler())
     handlers.register(PrepareFootageFileHandler())
     handlers.register(WriteEvidenceBriefHandler())
     handlers.register(WriteFootageBriefHandler())

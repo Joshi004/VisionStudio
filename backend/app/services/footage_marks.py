@@ -40,7 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import FootageMarkList, Job, Project
 from app.db.state_memo import memoized_state
 from app.jobs import store
-from app.services import evidence_claims, explainer, projects
+from app.services import evidence_claims, explainer, graphic_proposals, projects
 from app.services.script_ranges import nearest_occurrence, snap_to_words
 
 JOB_TYPE: Final = "suggest_footage_marks"
@@ -439,7 +439,8 @@ async def remove_mark(session: AsyncSession, project: Project, mark_id: str) -> 
 async def _context(session: AsyncSession, project: Project) -> dict[str, Any]:
     """What GLM reads beside the story, so it keeps footage off words that already have proof or
     a picture: the claims that count, the sound bite quotes (`{start, end, text}`) and the texts
-    of the graphic suggestions. Plain data, copied now.
+    of the graphic suggestions and of the graphic proposals not yet decided on. Plain data,
+    copied now.
     """
     claims: list[str] = []
     soundbites: list[dict[str, Any]] = []
@@ -454,6 +455,14 @@ async def _context(session: AsyncSession, project: Project) -> dict[str, Any]:
     graphics: list[str] = []
     if project.graphics and isinstance(project.graphic_suggestions, list):
         graphics = [str(entry["text"]) for entry in project.graphic_suggestions]
+    # The graphics GLM proposed and the owner has not decided on are left alone too.
+    if graphic_proposals.wanted(project):
+        proposals = await graphic_proposals.state(session, project)
+        graphics += [
+            item["text"]
+            for item in proposals.proposals
+            if graphic_proposals.is_undecided(item) and not item["words_changed"]
+        ]
     return {"claims": claims, "soundbites": soundbites, "graphics": graphics}
 
 

@@ -4,6 +4,7 @@ import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
 import { footageKey } from "./footage";
 import { invalidateAfterJobAction } from "./jobs";
+import { mixKey } from "./mixMeter";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
@@ -78,6 +79,7 @@ export function useMarkFootage(projectId: number) {
       queryClient.setQueryData(footageMarksKey(projectId), data);
       // What the footage step waits for depends on the marks that count.
       void queryClient.invalidateQueries({ queryKey: footageKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: mixKey(projectId) });
     },
   });
 }
@@ -106,6 +108,7 @@ export function useEditFootageMark(projectId: number) {
       queryClient.setQueryData(footageMarksKey(projectId), data);
       // What the footage step waits for depends on the marks that count.
       void queryClient.invalidateQueries({ queryKey: footageKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: mixKey(projectId) });
     },
   });
 }
@@ -131,6 +134,7 @@ export function useRemoveFootageMark(projectId: number) {
       queryClient.setQueryData(footageMarksKey(projectId), data);
       // What the footage step waits for depends on the marks that count.
       void queryClient.invalidateQueries({ queryKey: footageKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: mixKey(projectId) });
     },
   });
 }
@@ -156,6 +160,7 @@ export function useSuggestFootageMarks(projectId: number) {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: footageMarksKey(projectId) }),
         queryClient.invalidateQueries({ queryKey: footageKey(projectId) }),
+        queryClient.invalidateQueries({ queryKey: mixKey(projectId) }),
         invalidateAfterJobAction(queryClient),
       ]),
   });

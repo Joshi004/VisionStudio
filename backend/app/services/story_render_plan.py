@@ -234,6 +234,9 @@ DIALOGUE_NOT_HEARD: Final = "dialogue_not_heard"
 SCENE_START_UNKNOWN: Final = "scene_start_unknown"
 
 # Why a shot is a placeholder in a scene render.
+# A presenter, B-roll or graphic shot that footage and graphic overlays cover completely is not made
+# (FTG-016). Its picture is never seen when the covers are there; the words say why when one is not.
+PLACEHOLDER_HIDDEN: Final = "Not made: footage or a graphic covers this shot"
 PLACEHOLDER_NO_CLIP: Final = "No clip yet"
 PLACEHOLDER_CLIP_FILE_MISSING: Final = "Clip file missing"
 PLACEHOLDER_NO_GRAPHIC: Final = "No graphic yet"
@@ -490,6 +493,10 @@ class ShotSource:
     # scene render shows a placeholder and a full render is refused.
     is_soundbite: bool = False
     soundbite: SoundbiteSource | None = None
+    # A presenter, B-roll or planner graphic shot that footage and graphic overlays cover from its
+    # first frame to its last, and that was never made (FTG-016). It has no take or graphic and is
+    # drawn as a plain frame under its covers, in a full render too.
+    hidden: bool = False
 
     @property
     def is_drawn(self) -> bool:
@@ -1402,6 +1409,8 @@ def placeholder_reason(shot: ShotSource) -> str | None:
     """Why a shot has nothing to show yet (a scene render puts a placeholder there), or None when
     its clip, or the video of its graphic, is there.
     """
+    if shot.hidden:
+        return PLACEHOLDER_HIDDEN
     if shot.is_soundbite:
         clip = shot.soundbite.clip if shot.soundbite is not None else None
         if clip is None:
@@ -1444,6 +1453,8 @@ def _check_takes(scenes: list[SceneSource], *, placeholders: bool = False) -> No
     missing_soundbite: list[str] = []
     for scene in scenes:
         for shot in scene.shots:
+            if shot.hidden:
+                continue
             if placeholders and placeholder_reason(shot) is not None:
                 continue
             label = f"{shot.shot_id} of scene {scene.index}"
@@ -2063,8 +2074,9 @@ def _build(
         # The sound bite shots of this scene, which the narrator's words are not heard in.
         scene_bites = [candidate for candidate in scene.shots if candidate.is_soundbite]
         bite_windows = [(candidate.start_s, candidate.end_s) for candidate in scene_bites]
-        if placeholders:
-            for candidate in scene.shots:
+        for candidate in scene.shots:
+            # A hidden shot is a plain frame in a full render too: its covers are all there.
+            if placeholders or candidate.hidden:
                 found = placeholder_reason(candidate)
                 if found is not None:
                     stand_ins[candidate.shot_id] = found
@@ -2125,6 +2137,8 @@ def _build(
                             "shot_count": len(scene.shots),
                             "description": shot.description,
                             "seconds": round(frames / fps, 3),
+                            # Only a shot that footage and overlays cover completely (FTG-016).
+                            **({"hidden": True} if shot.hidden else {}),
                         },
                         # Which clip the shot waits for and how long it plays, so a scene render
                         # can tell that a new cut changed it (SB-008).
@@ -2141,15 +2155,17 @@ def _build(
                         ),
                     }
                 )
-                warnings.append(
-                    {
-                        "code": SHOT_PLACEHOLDER,
-                        "scene_id": scene.scene_id,
-                        "shot_id": shot.shot_id,
-                        "message": f"The shot {label} shows a placeholder: "
-                        f"{stand_ins[shot.shot_id].lower()}.",
-                    }
-                )
+                if not shot.hidden:
+                    # A hidden shot is covered whole: there is nothing to warn about.
+                    warnings.append(
+                        {
+                            "code": SHOT_PLACEHOLDER,
+                            "scene_id": scene.scene_id,
+                            "shot_id": shot.shot_id,
+                            "message": f"The shot {label} shows a placeholder: "
+                            f"{stand_ins[shot.shot_id].lower()}.",
+                        }
+                    )
                 continue
             if shot.drawn is not None:
                 source_frame_count = shot.drawn.frame_count

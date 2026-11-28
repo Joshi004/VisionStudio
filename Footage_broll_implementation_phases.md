@@ -111,7 +111,7 @@ What does not exist: footage of any kind; a mark that is neither a claim nor a g
 | FT-12 | **Footage goes where B-roll could go.** Code places it on read, full screen, over the **presenter and B-roll shots** under its words (§4.9). It never covers a sound bite, a graphic shot, an evidence shot, a graphic overlay or a split stretch. Cards and callouts are laid on top of it. The shots under it are not changed. |
 | FT-13 | **On screen.** Narrator captions show as over B-roll. A small credit line names the source for the whole piece. A web page is shown in a browser frame with its address. Callouts are kept over a video or a photo and dropped over a page or a PDF (text over text). No sound effect. |
 | FT-14 | **Only the full render waits.** Shot planning, H3 clips, the music and scene renders never wait for footage. The full render waits until every mark that counts has footage or the owner's "no footage here"; "Continue without footage" decides that for every waiting mark at once. |
-| FT-15 | **H3 B-roll under footage is still made**, like a planner graphic under an overlay (OVL §4.4). Skipping a clip that footage hides completely is FTG-016, later. |
+| FT-15 | **A shot that footage and graphic overlays cover completely is not made** (FTG-016): a presenter, B-roll or planner graphic shot with no take (or brief) yet, whose every frame is hidden. A shot that is only partly covered is still made, and so is one that already has a take. |
 
 ---
 
@@ -1161,11 +1161,18 @@ Planning in FTG-001 decides the names and the exact split. Footage needs:
 
 The narrator pauses and the footage plays, which makes the video longer. Built with SB-011, since both need a replaced span of zero length in `take_map`. The owner's rule for the sound: GLM reads the clip's transcript; when it has meaningful words, the clip's own sound plays; otherwise music. A clip with speech must get the sound bite flags (`turn_after`, `reported_speech` and the others) in the review, because it plays a real person's words. A clip with no transcript (an owner's file, another site) gets music unless a transcription step is added.
 
-### FTG-016 — No H3 clip where footage hides it (later)
+### FTG-016 — No H3 clip where footage hides it
 
-**Status:** Deferred
+**Status:** Done
 
-A B-roll shot that footage covers completely is not sent to H3, while the plan stays the same. Footage reviewed after the clip was made changes nothing. It needs `shot_definitions` to read the placement, and a removed piece must bring the shot's clip back.
+A presenter, B-roll or planner graphic shot that footage, graphic overlays and split stretches cover completely is not made, while the plan stays the same. Footage reviewed after the clip was made changes nothing: a shot that already has a take (or a graphic brief) stays. A removed cover brings the shot back as "not defined".
+
+- `shot_plans.hidden_shot_ids` works out, on read and on the 24 fps frame grid, which shots the covers hide (`SceneEntry.hidden_shot_ids`; only for a current cut plan).
+- `shot_definitions._hidden_shots` leaves them out of the whole H3 chain (definitions, references, requests, prompts, takes, targets). A scene always keeps at least one shot, so when every shot of a scene would be hidden none is. `shot_graphic_briefs._build` does the same for a planner graphic shot with no brief.
+- Continuity treats a hidden shot like a drawn one: no cut is judged across it (`shot_continuity_writer.breaks_after`, `follows_directly`).
+- Renders: `ShotSource.hidden` makes the shot a plain frame under its covers, with no sound of its own, in a full render too (`PLACEHOLDER_HIDDEN`, `placeholder.hidden`). `_check_takes` skips it, and a full render still refuses when a cover has no clip. A hidden shot is not counted as a placeholder.
+- The pipeline board notes the hidden shots on the clips step, and the Shot plans panel shows a "Hidden, not made" badge.
+- The B-roll sound under an overlay or footage is gone with the clip.
 
 ### FTG-017 — Automatic frame search (later)
 
@@ -1209,7 +1216,7 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 - **Misleading footage.** Footage of another meeting shown as this one misleads even though nothing is fake. FT-10 and the review are the guard.
 - **The agent reading pictures.** The agent can be wrong about what a small preview shows. Who and when come from the source's text, the strip is checked before the result is reported, and the owner sees every clip.
 - **Pages.** Cookie walls, pop-ups and bot checks; personal data on a page (comments with names); instructions aimed at agents. The same browser settings, safety rules and the review apply.
-- **Wasted H3 time.** B-roll under footage is still made (FT-15) until FTG-016.
+- **Wasted H3 time.** A shot that already has a take is kept (FT-15), so footage added after generation saves nothing for it.
 - **Tall pages and the motion service.** A 4-screen page at scale 2 is a large image; FTG-005 must keep the request under the 32 MiB limit.
 - **Disk space.** Clips are short and scans are small, but the owner's videos (up to 500 MB each) add up in the files folder.
 
