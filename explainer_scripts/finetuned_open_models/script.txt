@@ -1,0 +1,101 @@
+An energy company called Exowatt wanted an AI to sort the alarms coming in from its sites. So they took a free, open model, and trained it on their own data.
+
+Well.. It didn't work. So they tried again. And again. 13 trained versions. Not a single one beat the same model with no training at all, just good instructions.
+
+What finally worked was a model about 5 times smaller. They trained it for 32 minutes, for about 20 to $25. And it beat Claude Opus 4.7. 0.911 to 0.680. It runs offline, on a server they already owned.
+
+The question what did they change this time? Just  Hold on to that question there. Because the answer is the difference between an open model that saves you a fortune, and one that quietly costs you more than Claude.
+
+I'm Naresh Joshi. I run Techsergy, where we help companies choose AI models, and build and fine-tune their own. And the question I hear most often goes something like this: "Can't we just download a free model and stop paying for Claude?"
+
+If you dont have to worry about your AI  bills every month this video is probably not for you, feel free to drop here itself.
+should you choose to stay, I promise that you  will be abel to decide for your self if you should keep using the something like claude or GPT APIs or shoudl you swtcih to something local.
+
+Let's start with what most people try first.
+
+Say your company uses Claude Sonnet 4.5 to read contracts, loan files or medical records. You hear about Qwen3.8-27B, a free model from Alibaba. So you rent a graphics card, download the model, and swap it in.
+
+First problem. Free to download isn't free to run. A top Nvidia H100 rents for about $4.39 an hour, that means you pay for the GPU even when you are not using it.
+
+Think of it like a taxi. Using an API is paying per ride. Renting a GPU is hiring the taxi for the whole day, including the hours it sits outside your office.
+
+And what most people dont know is that, exact same Qwen model is already sold through an API by 23 different companies.Here You pay per token, which is roughly a piece of a word. The median price for this is 19 cents per million tokens you send, and $2 per million for what it writes back.
+
+To beat that on your own rented H100, the card has to be busy 54% of the time. Around the clock. Nights and weekends included.
+
+So for the same model, the API almost always wins. Those companies oviously keep their GPUs busier than you can.
+
+OK. But what about against Claude? Here, the open model is far cheaper. On a document workload, about 35 cents per million tokens, against $4.09 for Sonnet.
+
+That's where the real problem starts. Accuracy.
+
+On a benchmark built from real contracts, untrained Qwen3 models said "there's no such clause" when there was one, up to 30% of the time.Sonnet 4 did that 2.5% of the time. On one medical coding test, untrained Qwen3.8-27B scored 28.7%. Sonnet scored 40.6%.
+
+And this difference matters a lot. Because in legal or medical work, a doubtful answer goes to a human.Lets say one review costs $25. Sonnet charges about 9 cents for a 20-page document. So every extra 1% of documents sent to a human costs you 25 cents per document. Almost 3 times what Claude charged for the document.
+
+What taht means is.. untrained model can only afford to send about 0.3% more documents to humans than Claude does. Any more, and the savings are gone.
+
+So Qwen is Cheap per token. Expensive per correct answer.
+
+Companies that tested this on their real data saw the same thing. The legal tech company EvenUp says: "Open-weight performance was competitive but did not beat the frontier baseline."
+
+So, case closed? Keep paying for Claude?
+
+That's where most people stop. and you shoudl not, EvenUp didn't.
+
+They took an open Qwen model and trained it on a few hundred examples of their own work. The result: 6% better than their frontier model, at half the cost per case, and about 68% faster.
+
+And they're not alone. I found these companies here that documented the same story. The untrained open model lost to the frontier model. The trained one beat it.
+
+Kinetic Systems, in healthcare administration. 100 training examples. Their Qwen model went from 17.1% to 40%. Claude Opus 4.6 scored 25.7%.
+
+Zeta Global, in marketing analytics. 61.3% before training, 94.7% after. The best closed model they tested scored 89.3%.
+
+You might even be using the next one. Cursor, the coding tool, started from an open model called Kimi K2.5. Out of the box, it scored 36 on Cursor's own benchmark. After Cursor trained it further, 61.3. Claude Opus 4.6 scored 58.2.
+
+And Exowatt again, on a bigger job, classifying energy market events. Untrained Qwen3-14B scored 0.415. Opus 4.7, 0.625. After training, 0.975. And it cost 60 cents per 1,000 answers. Opus cost $29.26. That's 49 times cheaper.
+
+So what did these companies do differently? And what went wrong in those 13 attempts?
+
+Here's the recipe, in 5 steps. Every step has a number behind it.
+
+Step 1. Test before you train. Run the untrained model against a well-prompted Claude, on your own documents. Sometimes the untrained model is already good enough, and you can skip the rest.
+
+Step 2. Collect a few hundred to a few thousand examples, checked by your own experts. Not millions. In one study, 200 examples took an extraction model from 70% to 88%.
+
+And this is where Exowatt's 13 attempts went wrong. They tried 12 versions of their data on a bigger model. What finally worked was a smaller model with more varied data. They took 684 checked decisions and had an open model rewrite them in different words, into about 2,500 examples. Trained on the original 684 alone, the model scored 0.879. With the varied data, 0.911. Variety beat repetition.
+
+Step 3. Get that extra data legally. Anthropic's terms already forbid using Claude to train competing AI models. So use an open model whose licence allows it, like Qwen or DeepSeek-R1. Exowatt's rewriting, done with an open Qwen model, cost $3.72.
+
+Step 4. Train lightly, and start small. Several of these teams used a method called LoRA. Instead of rewriting the whole textbook, you add sticky notes to it. If the answers can be checked automatically, add a round of reinforcement learning, where the model is rewarded for right answers. In one legal model, that lifted the score from 48 to 53.2. And pick the smallest model that passes your test.
+
+Step 5. Compress, carefully. This is called quantization. It's like saving a photo as a JPEG. At high quality, you can't tell the difference. Squeeze too hard, and faces start to blur. The 8-bit version, called FP8, is the safe choice. Red Hat ran more than 500,000 evaluations and called it "effectively lossless." Go down to 4-bit and you usually lose 1 or 2 points, so test it. But it pays. In one test of Qwen3.8-27B, the 4-bit version cost 6.9 times less per token when users needed fast replies.
+
+There's a trap, though. If you merge your training into a model that's already compressed, you can erase the training. In one test, accuracy fell from 93.7 to 55.6. The fix is boring. Merge first, compress second, then test again. That's exactly what EvenUp did.
+
+So, lets tackle the most important question here what does all this cost, and when does it pay?
+
+The surprise is where the money goes. In a typical project, the GPU time for training is about $1,000. The whole project is about $190,000. The rest is your experts' time and your engineers'. The chips are the cheap part.
+
+To find the break even point.Lets Take a lean project, about $34,000, and host the trained model with a cloud provider that charges per token. No GPUs to rent, nobody to hire to run them. Against Sonnet 4.5's price, that pays off at about 600 million tokens a month. That's roughly 26,000 documents of 20 pages each, every month.
+
+On your own GPUs, you need about 4 to 7 billion tokens a month. But at 50 billion, a trained Qwen3-14B costs about 85% less than Sonnet.
+
+And remember that $25 human review? It works both ways. There is comapny called Checkr,a background check company, they replaced GPT-4 with a small trained model. Their bill fell from about $12,000 a month to under $800, and accuracy went up. A more accurate model saves you reviews, not just tokens.
+
+
+So, should you leave Claude for an open model?
+
+If you just download one and swap it in, probably not. You'll pay for GPUs that sit idle, or for humans fixing mistakes.
+
+But if you have a narrow job, real volume, and a few hundred examples your experts have checked, the evidence says a properly trained open model can be more accurate, and many times cheaper.
+
+
+Before you fine-tune anything, ask thequestions ?
+Is the job narrow Enough ? 
+Do you have the volume ?
+
+in my experience If you are spending Below about 500 million tokens a month, the savings usually aren't worth the project but it always depends on your usecase and the model.
+
+
+So whats your take on this, Would you move to self host teh model or continue paying for the API? 

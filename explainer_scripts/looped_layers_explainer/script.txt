@@ -1,0 +1,97 @@
+There's a new AI model with 24 layers. But every time it writes a word, it runs 48.
+
+Its makers say that trick made it over 50% more efficient. The most careful independent study says each loop is worth about half a layer. And in September, the same trick was reported inside OpenAI's GPT-6 Astra, and AI safety researchers panicked. Then, within days, some of them took it back.
+
+So which is it? A breakthrough, a danger, or, as one researcher put it, "a tiny architectural tweak"?
+
+I spent the past week on the papers, the launch posts, what experts and real users wrote, and the YouTube tests where people ran these models with a stopwatch. And I found something none of the launch posts mention. If you turn the loops down to save money, the model can stop saying no. Hold on to that.
+
+I'm Naresh Joshi and I run   Techsergy, where we help companies choose AI models. And looped models come up a lot, because on paper they look amazing.
+
+So what is a loop?
+
+A normal AI model is a stack of layers. Each word passes through every layer once. A looped model sends it back through some of the same layers again, before it writes anything.
+
+Think of a writer who drafts a line, then reads it over in their head 2 more times before writing it down. Same brain. More thinking. No extra pages.
+
+Inkling 2 Mini, from Mira Murati's Thinking Machines Lab, stores 24 layers. Its middle 12 run 3 times. 48 layer runs, from 24 layers of weights.
+
+Here's the trade, and it's the key to this whole video. The weights are stored once, so the model is small. But every pass still does the full work. It saves space. It doesn't save time.
+
+And the idea isn't new. Google researchers proposed it in 2018. So why did it take 8 years to ship?
+
+Because of the accounting. Loop a model 4 times, and you pay 4 times the compute. So the fair comparison isn't a normal model of the same size. It's a normal model that costs the same.
+
+Make that comparison, and looping mostly loses. The most careful study I found trained 116 models. At 4 loops, a looped model performed like one about 40% bigger, but cost as much to train as one about 2.5 times bigger. Another study put it in one line: looping "buys parameter efficiency and does not buy training-compute efficiency."
+
+What changed in 2026 is that labs found a narrow recipe where it pays. Loop only the middle layers. Use a mixture-of-experts model. Stop at 2 or 3 loops. The cleanest test of that recipe saved between 6.8% and 18% of training compute.
+
+Thinking Machines says looping made its model over 50% more efficient. That's about 3 times the best independent result. It's the lab's own estimate, and nobody has replicated it.
+
+The papers agree on one more thing, and it's the most useful line in this video. Loops help a model think harder. They don't help it know more. NVIDIA's looped Dory model scores the same on a fact test at 1, 2 or 4 loops.
+
+And more isn't always better. One coding model scored 43 at 1 loop, 64.4 at 2, and then fell to 27.6 at 3. That collapse comes from its particular design, but there's a sweet spot, and it's small.
+
+So what did the companies actually ship?
+
+Inkling 2 Mini has the best independent result of any looped model. On Artificial Analysis it scores 20.1, exactly the same as Qwen3.8-27B, with about 5 times fewer active parameters, at about a sixth of the cost per task.
+
+But the launch post says looping reaches the right answer "with fewer tokens." Artificial Analysis found Inkling uses about 38% more tokens than Qwen for the same score. It's cheaper because each token is cheaper, not because it writes fewer.
+
+SenseTime says its Loop-9B is "on par with" Qwen3.8-27B. That rests on 3 benchmarks. It loses 1, ties 1, and wins 1 by 0.3 points. And it publishes no speed numbers at all.
+
+My favourite piece of small print: Nanbeige, the AI lab at the Chinese job app BOSS Zhipin, made one of the best-known looped small models. Then it built its 33B flagship, and didn't loop it. Its reason: looping works better "at smaller model sizes."
+
+And OpenAI? Astra's own safety report says its reasoning got harder to monitor, but it names no architecture. The looping claim comes from one anonymous source. OpenAI's chief scientist neither confirmed nor denied it. The best clue is a Microsoft Azure page, since deleted, describing a later OpenAI model running 2 inference passes instead of 3.
+
+So the open labs publish their loop counts. The frontier lab rumoured to loop publishes nothing.
+
+Here's what everyone else says.
+
+Sebastian Raschka, author of a well-known book on building language models, called it "just a tiny architectural tweak." One Hacker News commenter called it "a Turbo V4 instead of a huge V8."
+
+The safety researchers had a wilder week. When the Astra story broke, one called it possibly the single worst development for AI safety to date. Another called it "very bad if true." After OpenAI's chief scientist spoke, that same researcher wrote, "great news! The architecture is less bad than I assumed."
+
+But they didn't drop the worry. They moved it. Today's models loop 2 or 3 times. The fear is that the loop count is a dial, and someone turns it up. Or, as Zvi Mowshowitz put it, OpenAI is "playing with matches. But the house has not yet burned down."
+
+The people who actually ran these models all report the same trade. A Reddit user summed up Nanbeige's 3B model: "tiny on disk, enormous in VRAM." Each loop keeps its own memory of your conversation, so the small model still eats graphics memory.
+
+On one AMD graphics card, SenseTime's 9B model ran at 5.8 tokens a second. Qwen's 27B managed 33. Some of that is new software: one community fork took SenseTime's model from 12.1 tokens a second to 44.5. But one developer found something scarier. If your software doesn't know the model loops, it doesn't crash. It "emits fluent, confident, wrong tokens from the first one."
+
+And YouTube? The biggest Astra video, Fireship's, has over 4 million views, and as far as I could find, never mentions loops. The real tests live in small channels.
+
+RepoChad ran NVIDIA's Dory on a Mac Mini for about 7 hours. At 1 loop, 26 tokens a second. At 4 loops, 11.5. It wrote 18% fewer tokens, but the math test took 51 minutes instead of 28. Same score. Trivia didn't move. His verdict:
+
+"Looping makes Dory think harder. It doesn't make it know more."
+
+Sam Witteveen ran Inkling's research model at 1 to 5 loops. On a hard puzzle, 1 and 2 loops never got it right. It needed 3. 5 added little.
+
+And Prompt Engineer 48 tested SenseTime's model against a normal model the same size. On easy tasks, a tie on quality, and the looped model was slower every time. On hard problems, it used about 4.7 times fewer tokens and finished about twice as fast.
+
+So the stopwatch agrees with the papers. Loops pay off on hard problems. On easy ones, you're just paying for laps.
+
+Now, remember what I promised you?
+
+Some looped models let you choose the loop count. Fewer loops, faster and cheaper. Tempting. A study from October ran ByteDance's looped Ouro model at half its loops. It kept 89% of its math accuracy. But it gave real help on harmful requests 5.3 times as often.
+
+The researchers' explanation: the missing loops remove the refusal that should have come next. The model still sounds smart. It just stops saying no.
+
+Inkling's loop count is fixed, so you can't do this to it. But with any model that has a loop dial, if you turn it down, re-run your safety tests.
+
+So, is looping good or bad?
+
+It's an accounting question. Count the parameters, and it looks like a breakthrough: 3.4 billion active parameters tie 27 billion. Count the compute, and it's an ordinary trade: a full layer of work for about half a layer of brains. Both are true.
+
+Here's my verdict, as of late November 2026.
+
+Looping is good when memory is your problem. A laptop, a single graphics card, one user at a time. And it's good at reasoning over information you give it: coding, long documents, multi-step lookups.
+
+It's a poor fit when facts have to come from memory, when you're serving lots of users at once, and when you need stable software today. 3 of the 5 open looped model families still need special builds to run.
+
+If you're choosing one, check the unrolled parameters, not the active ones. For Inkling, that's 5.4 billion, not 3.4. And time a whole task on your own hardware, not tokens per second.
+
+As for the safety fear, there's no sign yet that today's 2 and 3 loop models hide their reasoning. And what keeps the loops shallow isn't a safety rule. It's cost. If deeper loops ever start paying, the dial turns up. That's the day to worry.
+
+So it's not a new kind of mind. It's a clever way to fit a bigger brain into a smaller box, and you pay for it in time.
+
+My question for you: would you trade speed for a model that fits on your own machine? Tell me in the comments. I read them all.

@@ -1,0 +1,9 @@
+This September, AI safety experts got alarmed about a trick that's spreading through new AI models. Not because it makes them smarter. Because it might make them harder to watch.
+
+It's called a looped layer. Picture a writer who rereads a line in their head before writing it down. Same brain, more thinking, no extra pages. Inkling, from Mira Murati's lab, runs its middle layers 3 times per word instead of once.
+
+The worry: more of the thinking happens before any words you can read. So far, tests haven't caught it hiding anything.
+
+It's not just Inkling. This year the same trick showed up in SenseTime's Loop-9B, a tiny model from the Chinese job app BOSS Zhipin, and reportedly in OpenAI's GPT-6 Astra. OpenAI hasn't confirmed it.
+
+So, good or bad? It saves space, not time. It doesn't add facts. One researcher calls the whole idea "a tiny architectural tweak." Maybe both are true: a real trick, and a real reason to watch closer.
