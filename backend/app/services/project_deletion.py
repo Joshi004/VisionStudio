@@ -7,10 +7,12 @@ CASCADE), and its media folder `media/<project_id>/` holds the files they made (
 EVD-003, and of the footage layer, FTG-007). The project's
 sound effects (EXM-006) are Music lab runs: their rows and files are removed after the project
 row, unless something else (an edit of one, a trial case) uses a run. The library
-characters and environments the project used are separate: they are offered for deletion too,
-all ticked by default, and the user can untick any of them. An item that another project uses
-as well is deleted just the same when it is ticked, and that other project is flagged
-(`services/library_deletion.py`).
+characters and environments the project used are separate. Only the ones the project made
+itself (the item's `origin_project_id` is the project) are offered for deletion with it, all
+ticked by default, and the user can untick any of them. An item made in the Laboratory, or by
+another project, is shown as kept and is refused here: it can only be deleted in the Laboratory,
+which can delete anything. An owned item that another project uses as well is deleted just the
+same when it is ticked, and that other project is flagged (`services/library_deletion.py`).
 
 Order: everything that could refuse is checked first, then the project row is deleted and
 committed, then the ticked library items, then the files. Once the project row is gone nothing
@@ -83,9 +85,14 @@ class ItemPreview:
     how: How
     archived: bool
     in_cast: bool
+    # True when the project made the item itself: only then can it be deleted with the project.
+    owned: bool
+    # For an item that is not owned: the name of the project that made it, or None when it was
+    # made in the Laboratory (or its project is gone). Always None for an owned item.
+    owner_project_name: str | None
     # The names of the other projects that use it. They are flagged if it is deleted.
     other_projects: list[str]
-    # Why it cannot be deleted now, or None.
+    # Why it cannot be deleted now, or None. Always None for an item that is not owned.
     blocked_reason: str | None
 
 
@@ -156,6 +163,19 @@ async def _how_by_id(
     return how, in_cast
 
 
+async def _owned_ids(session: AsyncSession, kind: Kind, project_id: int) -> set[int]:
+    """The library ids of the items the project made itself: the only ones it may delete."""
+    if kind == "character":
+        found = await session.execute(
+            select(LibraryCharacter.id).where(LibraryCharacter.origin_project_id == project_id)
+        )
+    else:
+        found = await session.execute(
+            select(LibraryEnvironment.id).where(LibraryEnvironment.origin_project_id == project_id)
+        )
+    return set(found.scalars())
+
+
 async def _item_previews(session: AsyncSession, kind: Kind, project_id: int) -> list[ItemPreview]:
     how_by_id, in_cast = await _how_by_id(session, kind, project_id)
     previews: list[ItemPreview] = []
@@ -170,6 +190,11 @@ async def _item_previews(session: AsyncSession, kind: Kind, project_id: int) -> 
         info = await library_deletion.preview(
             session, kind, library_id, ignore_project_id=project_id
         )
+        owned = item.origin_project_id == project_id
+        owner_name: str | None = None
+        if not owned and item.origin_project_id is not None:
+            owner = await session.get(Project, item.origin_project_id)
+            owner_name = owner.name if owner is not None else None
         previews.append(
             ItemPreview(
                 kind=kind,
@@ -178,8 +203,11 @@ async def _item_previews(session: AsyncSession, kind: Kind, project_id: int) -> 
                 how=how_by_id[library_id],
                 archived=item.archived,
                 in_cast=library_id in in_cast,
+                owned=owned,
+                owner_project_name=owner_name,
                 other_projects=[use.project_name for use in info.projects],
-                blocked_reason=info.blocked_reason,
+                # An item that is not owned is never offered, so nothing blocks it here.
+                blocked_reason=info.blocked_reason if owned else None,
             )
         )
     return previews
@@ -221,6 +249,8 @@ def _without_reason(item: ItemPreview) -> ItemPreview:
         how=item.how,
         archived=item.archived,
         in_cast=item.in_cast,
+        owned=item.owned,
+        owner_project_name=item.owner_project_name,
         other_projects=item.other_projects,
         blocked_reason=None,
     )
@@ -256,7 +286,7 @@ async def delete_project(
     """Deletes the project, the chosen characters and environments, and the files, and commits.
 
     Raises ProjectBusyError while the project has work running, InvalidSelectionError for an
-    item that the project does not use, and LibraryItemBusyError for an item that cannot be
+    item that the project did not make itself, and LibraryItemBusyError for an item that cannot be
     deleted now. Nothing is deleted when any of these is raised.
 
     With `purge_server` it returns what to purge on the GPU server afterwards
@@ -267,7 +297,13 @@ async def delete_project(
         raise ProjectBusyError("Stop the pipeline and any running work of this project first.")
 
     project_id = project.id
+    # Only what the project made itself can go with it. What it merely used belongs to the
+    # Laboratory (or to another project) and is deleted there.
     allowed = {
+        "character": await _owned_ids(session, "character", project_id),
+        "environment": await _owned_ids(session, "environment", project_id),
+    }
+    used = {
         "character": set((await _how_by_id(session, "character", project_id))[0]),
         "environment": set((await _how_by_id(session, "environment", project_id))[0]),
     }
@@ -279,6 +315,11 @@ async def delete_project(
     for kind, ids in selection:
         for library_id in dict.fromkeys(ids):
             if library_id not in allowed[kind]:
+                if library_id in used[kind]:
+                    raise InvalidSelectionError(
+                        f"The {kind} {library_id} was not made by this project, so it cannot be "
+                        "deleted with it. Delete it in the Laboratory."
+                    )
                 raise InvalidSelectionError(
                     f"The {kind} {library_id} is not used by this project, so it cannot be "
                     "deleted with it."

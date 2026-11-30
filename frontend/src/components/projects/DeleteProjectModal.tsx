@@ -119,10 +119,44 @@ function ItemList({ title, items, selected, onChange }: ItemListProps) {
   );
 }
 
+type KeptListProps = {
+  title: string;
+  items: DeletionItem[];
+};
+
+/** Items the project used but did not make: shown for information, they cannot be ticked. */
+function KeptList({ title, items }: KeptListProps) {
+  if (items.length === 0) {
+    return null;
+  }
+  return (
+    <Stack gap={4}>
+      <Text size="sm" fw={600}>
+        {title}
+      </Text>
+      <Stack gap={2} pl="md">
+        {items.map((item) => (
+          <Text key={item.library_id} size="sm">
+            {item.name}{" "}
+            <Text span size="xs" c="dimmed">
+              (
+              {item.owner_project_name !== null
+                ? `belongs to the project ${item.owner_project_name}`
+                : "belongs to the Laboratory"}
+              {item.archived ? ", archived" : ""})
+            </Text>
+          </Text>
+        ))}
+      </Stack>
+    </Stack>
+  );
+}
+
 /**
- * Asks before a project is deleted, and what goes with it. Every character and environment the
- * project used is ticked, so everything is deleted unless the user unticks it. An unticked item
- * stays in the library.
+ * Asks before a project is deleted, and what goes with it. Only the characters and environments
+ * the project made itself can be deleted with it: they are ticked, so they are deleted unless the
+ * user unticks them. An unticked item stays in the library. What the project only used belongs to
+ * the Laboratory (or to another project) and is listed as kept: the Laboratory deletes it.
  */
 export function DeleteProjectModal({ project, onClose, onDeleted }: DeleteProjectModalProps) {
   const projectId = project?.id ?? null;
@@ -157,10 +191,14 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: DeleteProjec
 
   const data = preview.data;
   const blocked = data?.blocked_reason ?? null;
-  const characters = ticked(data?.characters ?? [], untickedCharacters);
-  const environments = ticked(data?.environments ?? [], untickedEnvironments);
+  const ownedCharacters = (data?.characters ?? []).filter((item) => item.owned);
+  const ownedEnvironments = (data?.environments ?? []).filter((item) => item.owned);
+  const keptCharacters = (data?.characters ?? []).filter((item) => !item.owned);
+  const keptEnvironments = (data?.environments ?? []).filter((item) => !item.owned);
+  const characters = ticked(ownedCharacters, untickedCharacters);
+  const environments = ticked(ownedEnvironments, untickedEnvironments);
   const sharedCount = data
-    ? [...data.characters, ...data.environments].filter(
+    ? [...ownedCharacters, ...ownedEnvironments].filter(
         (item) =>
           item.other_projects.length > 0 &&
           (characters.has(item.library_id) || environments.has(item.library_id)),
@@ -199,26 +237,24 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: DeleteProjec
               </Alert>
             )}
 
-            {data.characters.length + data.environments.length > 0 ? (
+            {ownedCharacters.length + ownedEnvironments.length > 0 ? (
               <>
                 <Text size="sm">
-                  Also delete these characters and environments from the library? Untick any
-                  you want to keep.
+                  Also delete the characters and environments this project made? Untick any you
+                  want to keep in the library.
                 </Text>
                 <ItemList
-                  title="Characters"
-                  items={data.characters}
+                  title="Characters made by this project"
+                  items={ownedCharacters}
                   selected={characters}
-                  onChange={(selected) =>
-                    setUntickedCharacters(unticked(data.characters, selected))
-                  }
+                  onChange={(selected) => setUntickedCharacters(unticked(ownedCharacters, selected))}
                 />
                 <ItemList
-                  title="Environments"
-                  items={data.environments}
+                  title="Environments made by this project"
+                  items={ownedEnvironments}
                   selected={environments}
                   onChange={(selected) =>
-                    setUntickedEnvironments(unticked(data.environments, selected))
+                    setUntickedEnvironments(unticked(ownedEnvironments, selected))
                   }
                 />
                 {sharedCount > 0 && (
@@ -231,8 +267,19 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: DeleteProjec
               </>
             ) : (
               <Text size="sm" c="dimmed">
-                The project used no characters or environments from the library.
+                This project made no characters or environments of its own.
               </Text>
+            )}
+
+            {keptCharacters.length + keptEnvironments.length > 0 && (
+              <>
+                <Text size="sm">
+                  These were not made by this project, so they stay in the library. Delete them
+                  in the Laboratory.
+                </Text>
+                <KeptList title="Characters kept in the library" items={keptCharacters} />
+                <KeptList title="Environments kept in the library" items={keptEnvironments} />
+              </>
             )}
 
             <ServerCleanupCheckbox

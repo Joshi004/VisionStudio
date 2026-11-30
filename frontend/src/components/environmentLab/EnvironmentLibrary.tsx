@@ -3,6 +3,7 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   Group,
   Loader,
   Paper,
@@ -15,6 +16,9 @@ import {
 
 import { useLibraryEnvironments, type LibraryEnvironment } from "../../api/environmentLab";
 import { describeError } from "../../api/errors";
+import { useSelection } from "../../hooks/useSelection";
+import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
+import { BulkDeleteLibraryItemsModal } from "../library/BulkDeleteLibraryItemsModal";
 import { eraText } from "./environmentLabView";
 
 type EnvironmentLibraryProps = {
@@ -31,17 +35,38 @@ const PICTURE_STYLE = {
   display: "block",
 } as const;
 
+type CardSelection = {
+  /** Select mode: a click ticks the card instead of opening it. */
+  selecting: boolean;
+  checked: boolean;
+  onToggle: () => void;
+};
+
 function EnvironmentCard({
   environment,
   onOpen,
+  selection,
 }: {
   environment: LibraryEnvironment;
   onOpen: () => void;
+  selection: CardSelection;
 }) {
   return (
     <Paper withBorder radius="md" p="xs">
-      <UnstyledButton onClick={onOpen} style={{ display: "block", width: "100%" }}>
+      <UnstyledButton
+        onClick={selection.selecting ? selection.onToggle : onOpen}
+        style={{ display: "block", width: "100%" }}
+      >
         <Stack gap={6}>
+          {selection.selecting && (
+            <Checkbox
+              checked={selection.checked}
+              readOnly
+              tabIndex={-1}
+              style={{ pointerEvents: "none" }}
+              aria-label={`Select ${environment.name}`}
+            />
+          )}
           {environment.image !== null ? (
             <img
               src={environment.image.url}
@@ -98,12 +123,14 @@ function EnvironmentCard({
 
 /**
  * The library: every environment as a card, newest first. Archived environments are hidden
- * unless asked for. An environment is never deleted.
+ * unless asked for. Select mode ticks several cards to delete them together.
  */
 export function EnvironmentLibrary({ onOpen, onNew }: EnvironmentLibraryProps) {
   const [showArchived, setShowArchived] = useState(false);
   const library = useLibraryEnvironments(showArchived);
   const environments = library.data?.pages.flatMap((page) => page.environments) ?? [];
+  const selection = useSelection();
+  const [bulkDeleting, setBulkDeleting] = useState<{ id: number; name: string }[] | null>(null);
 
   return (
     <Stack gap="md">
@@ -118,6 +145,17 @@ export function EnvironmentLibrary({ onOpen, onNew }: EnvironmentLibraryProps) {
             label="Show archived"
             checked={showArchived}
             onChange={(event) => setShowArchived(event.currentTarget.checked)}
+          />
+          <BulkSelectionBar
+            selection={selection}
+            shownIds={environments.map((environment) => environment.id)}
+            onDelete={() =>
+              setBulkDeleting(
+                environments
+                  .filter((environment) => selection.selected.has(environment.id))
+                  .map((environment) => ({ id: environment.id, name: environment.name })),
+              )
+            }
           />
           <Button onClick={onNew}>New environment</Button>
         </Group>
@@ -141,6 +179,11 @@ export function EnvironmentLibrary({ onOpen, onNew }: EnvironmentLibraryProps) {
             key={environment.id}
             environment={environment}
             onOpen={() => onOpen(environment.id)}
+            selection={{
+              selecting: selection.selecting,
+              checked: selection.selected.has(environment.id),
+              onToggle: () => selection.toggle(environment.id),
+            }}
           />
         ))}
       </SimpleGrid>
@@ -156,6 +199,13 @@ export function EnvironmentLibrary({ onOpen, onNew }: EnvironmentLibraryProps) {
           </Button>
         </Group>
       )}
+
+      <BulkDeleteLibraryItemsModal
+        kind="environment"
+        items={bulkDeleting}
+        onClose={() => setBulkDeleting(null)}
+        onFinished={selection.stop}
+      />
     </Stack>
   );
 }

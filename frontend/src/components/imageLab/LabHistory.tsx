@@ -1,9 +1,11 @@
-import { Alert, Badge, Button, Group, Loader, Stack, Table, Text, Title } from "@mantine/core";
+import { Alert, Badge, Button, Checkbox, Group, Loader, Stack, Table, Text, Title } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import { useLabRuns } from "../../api/imageLab";
 import { formatDateTime } from "../../format";
+import { useSelection } from "../../hooks/useSelection";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
+import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
 import { engineText, runStatusColor, sizeText } from "./labView";
 
 /**
@@ -14,10 +16,20 @@ import { engineText, runStatusColor, sizeText } from "./labView";
 export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
   const runs = useLabRuns();
   const rows = runs.data?.pages.flatMap((page) => page.runs) ?? [];
+  const selection = useSelection();
 
   return (
     <Stack gap="sm">
-      <Title order={4}>History</Title>
+      <Group justify="space-between">
+        <Title order={4}>History</Title>
+        {rows.length > 0 && (
+          <LabSampleBulkBar
+            kind="image_run"
+            shownIds={rows.map((run) => run.id)}
+            selection={selection}
+          />
+        )}
+      </Group>
       {runs.isLoading && <Loader size="sm" />}
       {runs.isError && (
         <Alert color="red" title="Could not load the history">
@@ -29,6 +41,7 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
         <Table verticalSpacing="xs" highlightOnHover>
           <Table.Thead>
             <Table.Tr>
+              {selection.selecting && <Table.Th w={40} />}
               <Table.Th>Result</Table.Th>
               <Table.Th>Run</Table.Th>
               <Table.Th>Model</Table.Th>
@@ -44,6 +57,15 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
               const first = run.images[0];
               return (
                 <Table.Tr key={run.id}>
+                  {selection.selecting && (
+                    <Table.Td>
+                      <Checkbox
+                        aria-label={`Select run ${run.id}`}
+                        checked={selection.selected.has(run.id)}
+                        onChange={() => selection.toggle(run.id)}
+                      />
+                    </Table.Td>
+                  )}
                   <Table.Td style={{ width: 64 }}>
                     {first ? (
                       <img

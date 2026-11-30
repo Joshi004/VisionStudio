@@ -1,8 +1,10 @@
-import { Alert, Badge, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import { useGraphicsRuns } from "../../api/graphicsLab";
+import { useSelection } from "../../hooks/useSelection";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
+import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
 import { ORIENTATION_LABELS, snippet, stateText } from "./graphicsLabView";
 
 /**
@@ -12,12 +14,22 @@ import { ORIENTATION_LABELS, snippet, stateText } from "./graphicsLabView";
 export function GraphicsRunList({ onOpen }: { onOpen: (runId: number) => void }) {
   const runs = useGraphicsRuns();
   const all = runs.data?.pages.flat() ?? [];
+  const selection = useSelection();
 
   return (
     <Stack gap="sm">
-      <Text size="sm" fw={600}>
-        Runs
-      </Text>
+      <Group justify="space-between">
+        <Text size="sm" fw={600}>
+          Runs
+        </Text>
+        {all.length > 0 && (
+          <LabSampleBulkBar
+            kind="graphic_run"
+            shownIds={all.map((run) => run.id)}
+            selection={selection}
+          />
+        )}
+      </Group>
       {runs.isLoading && <Loader size="sm" />}
       {runs.isError && (
         <Alert color="red" title="Could not load the runs">
@@ -34,9 +46,18 @@ export function GraphicsRunList({ onOpen }: { onOpen: (runId: number) => void })
         <Paper key={run.id} withBorder p="sm" radius="md">
           <Stack gap="xs">
             <Group justify="space-between" align="flex-start" wrap="nowrap">
-              <Text size="sm" style={{ wordBreak: "break-word" }}>
-                {snippet(run.line_text)}
-              </Text>
+              <Group gap="sm" align="flex-start" wrap="nowrap">
+                {selection.selecting && (
+                  <Checkbox
+                    aria-label={`Select run ${run.id}`}
+                    checked={selection.selected.has(run.id)}
+                    onChange={() => selection.toggle(run.id)}
+                  />
+                )}
+                <Text size="sm" style={{ wordBreak: "break-word" }}>
+                  {snippet(run.line_text)}
+                </Text>
+              </Group>
               <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
                 <Badge variant="light" color="gray">
                   Run {run.id}

@@ -9152,6 +9152,10 @@ export interface components {
             archived: boolean;
             /** In Cast */
             in_cast: boolean;
+            /** Owned */
+            owned: boolean;
+            /** Owner Project Name */
+            owner_project_name: string | null;
             /** Other Projects */
             other_projects: string[];
             /** Blocked Reason */
@@ -15520,7 +15524,8 @@ export interface components {
         };
         /**
          * ProjectDeleteIn
-         * @description The library items to delete with the project. Anything left out stays in the library.
+         * @description The library items to delete with the project. Anything left out stays in the library. Only
+         *     items the project made itself are accepted; any other is refused (422).
          *     `purge_server` also asks the GPU server to delete what it still holds for them.
          */
         ProjectDeleteIn: {

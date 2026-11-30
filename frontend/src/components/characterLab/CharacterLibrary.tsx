@@ -3,6 +3,7 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   Group,
   Loader,
   Paper,
@@ -15,6 +16,9 @@ import {
 
 import { useLibraryCharacters, type LibraryCharacter } from "../../api/characterLab";
 import { describeError } from "../../api/errors";
+import { useSelection } from "../../hooks/useSelection";
+import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
+import { BulkDeleteLibraryItemsModal } from "../library/BulkDeleteLibraryItemsModal";
 import { characterSubtitle, frontPicture } from "./characterLabView";
 
 type CharacterLibraryProps = {
@@ -22,12 +26,39 @@ type CharacterLibraryProps = {
   onNew: () => void;
 };
 
-function CharacterCard({ character, onOpen }: { character: LibraryCharacter; onOpen: () => void }) {
+type CardSelection = {
+  /** Select mode: a click ticks the card instead of opening it. */
+  selecting: boolean;
+  checked: boolean;
+  onToggle: () => void;
+};
+
+function CharacterCard({
+  character,
+  onOpen,
+  selection,
+}: {
+  character: LibraryCharacter;
+  onOpen: () => void;
+  selection: CardSelection;
+}) {
   const picture = frontPicture(character);
   return (
     <Paper withBorder radius="md" p="xs">
-      <UnstyledButton onClick={onOpen} style={{ display: "block", width: "100%" }}>
+      <UnstyledButton
+        onClick={selection.selecting ? selection.onToggle : onOpen}
+        style={{ display: "block", width: "100%" }}
+      >
         <Stack gap={6}>
+          {selection.selecting && (
+            <Checkbox
+              checked={selection.checked}
+              readOnly
+              tabIndex={-1}
+              style={{ pointerEvents: "none" }}
+              aria-label={`Select ${character.name}`}
+            />
+          )}
           {picture !== null ? (
             <img
               src={picture}
@@ -98,12 +129,14 @@ function CharacterCard({ character, onOpen }: { character: LibraryCharacter; onO
 
 /**
  * The library: every character as a card, newest first. Archived characters are hidden unless
- * asked for. A character is never deleted.
+ * asked for. Select mode ticks several cards to delete them together.
  */
 export function CharacterLibrary({ onOpen, onNew }: CharacterLibraryProps) {
   const [showArchived, setShowArchived] = useState(false);
   const library = useLibraryCharacters(showArchived);
   const characters = library.data?.pages.flatMap((page) => page.characters) ?? [];
+  const selection = useSelection();
+  const [bulkDeleting, setBulkDeleting] = useState<{ id: number; name: string }[] | null>(null);
 
   return (
     <Stack gap="md">
@@ -117,6 +150,17 @@ export function CharacterLibrary({ onOpen, onNew }: CharacterLibraryProps) {
             label="Show archived"
             checked={showArchived}
             onChange={(event) => setShowArchived(event.currentTarget.checked)}
+          />
+          <BulkSelectionBar
+            selection={selection}
+            shownIds={characters.map((character) => character.id)}
+            onDelete={() =>
+              setBulkDeleting(
+                characters
+                  .filter((character) => selection.selected.has(character.id))
+                  .map((character) => ({ id: character.id, name: character.name })),
+              )
+            }
           />
           <Button onClick={onNew}>New character</Button>
         </Group>
@@ -136,7 +180,16 @@ export function CharacterLibrary({ onOpen, onNew }: CharacterLibraryProps) {
 
       <SimpleGrid cols={{ base: 2, sm: 3, md: 4, lg: 5 }} spacing="sm">
         {characters.map((character) => (
-          <CharacterCard key={character.id} character={character} onOpen={() => onOpen(character.id)} />
+          <CharacterCard
+            key={character.id}
+            character={character}
+            onOpen={() => onOpen(character.id)}
+            selection={{
+              selecting: selection.selecting,
+              checked: selection.selected.has(character.id),
+              onToggle: () => selection.toggle(character.id),
+            }}
+          />
         ))}
       </SimpleGrid>
 
@@ -151,6 +204,13 @@ export function CharacterLibrary({ onOpen, onNew }: CharacterLibraryProps) {
           </Button>
         </Group>
       )}
+
+      <BulkDeleteLibraryItemsModal
+        kind="character"
+        items={bulkDeleting}
+        onClose={() => setBulkDeleting(null)}
+        onFinished={selection.stop}
+      />
     </Stack>
   );
 }

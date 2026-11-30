@@ -1,9 +1,10 @@
-import { Alert, Badge, Button, Group, Loader, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import { isJobActive } from "../../api/polling";
 import { useLabVideoRuns, type LabVideoRun } from "../../api/videoLab";
 import { useNow } from "../../hooks/useNow";
+import { useSelection, type Selection } from "../../hooks/useSelection";
 import { formatDateTime } from "../../format";
 import { H3_MODEL, videoModelLabel } from "../../videoModels";
 import { JobActions } from "../jobs/JobActions";
@@ -11,6 +12,7 @@ import { elapsedText, serverEstimateText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { Thumb } from "../imageLab/ReferenceTray";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
+import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
 import {
   isLipSyncRun,
   isReferenceRun,
@@ -63,7 +65,15 @@ function h3WaitText(run: LabVideoRun): string {
     : `The server says: ${server}. This page updates by itself.`;
 }
 
-function RunCard({ run, now }: { run: LabVideoRun; now: number }) {
+function RunCard({
+  run,
+  now,
+  selection,
+}: {
+  run: LabVideoRun;
+  now: number;
+  selection: Selection;
+}) {
   const job = run.job;
   const negative = negativePromptOf(run);
   return (
@@ -71,6 +81,13 @@ function RunCard({ run, now }: { run: LabVideoRun; now: number }) {
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap">
           <Group gap="xs" wrap="nowrap">
+            {selection.selecting && (
+              <Checkbox
+                aria-label={`Select run ${run.id}`}
+                checked={selection.selected.has(run.id)}
+                onChange={() => selection.toggle(run.id)}
+              />
+            )}
             <Badge variant="filled" color={modelColor(run.video_model)}>
               {videoModelLabel(run.video_model)}
             </Badge>
@@ -162,12 +179,22 @@ export function VideoLabRunList({ onLoad }: VideoLabRunListProps) {
   const groups = groupRuns(all);
   const active = all.some((run) => isJobActive(run.job));
   const now = useNow(active, runs.dataUpdatedAt);
+  const selection = useSelection();
 
   return (
     <Stack gap="md">
-      <Text size="sm" fw={600}>
-        Runs
-      </Text>
+      <Group justify="space-between">
+        <Text size="sm" fw={600}>
+          Runs
+        </Text>
+        {all.length > 0 && (
+          <LabSampleBulkBar
+            kind="video_run"
+            shownIds={all.map((run) => run.id)}
+            selection={selection}
+          />
+        )}
+      </Group>
       {runs.isLoading && <Loader size="sm" />}
       {runs.isError && (
         <Alert color="red" title="Could not load the runs">
@@ -245,7 +272,7 @@ export function VideoLabRunList({ onLoad }: VideoLabRunListProps) {
               </Group>
               <SimpleGrid cols={{ base: 1, md: Math.min(group.runs.length, 3) }} spacing="sm">
                 {group.runs.map((run) => (
-                  <RunCard key={run.id} run={run} now={now} />
+                  <RunCard key={run.id} run={run} now={now} selection={selection} />
                 ))}
               </SimpleGrid>
             </Stack>

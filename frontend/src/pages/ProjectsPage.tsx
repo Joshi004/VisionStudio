@@ -3,6 +3,7 @@ import {
   Anchor,
   Badge,
   Button,
+  Checkbox,
   Group,
   Loader,
   Pagination,
@@ -17,6 +18,9 @@ import { Link } from "react-router";
 
 import { describeError } from "../api/errors";
 import { useProjectsPage } from "../api/projects";
+import { BulkSelectionBar } from "../components/bulk/BulkSelectionBar";
+import { useSelection } from "../hooks/useSelection";
+import { BulkDeleteProjectsModal } from "../components/projects/BulkDeleteProjectsModal";
 import { CreateProjectModal } from "../components/projects/CreateProjectModal";
 import { DeleteProjectModal } from "../components/projects/DeleteProjectModal";
 import { capitalise } from "../format";
@@ -34,12 +38,31 @@ export function ProjectsPage() {
   }
   const [modalOpened, modal] = useDisclosure(false);
   const [toDelete, setToDelete] = useState<{ id: number; name: string } | null>(null);
+  const selection = useSelection();
+  const [bulkDeleting, setBulkDeleting] = useState<{ id: number; name: string }[] | null>(null);
+
+  function changePage(next: number) {
+    // What was ticked on one page is not carried to another.
+    selection.clear();
+    setPage(next);
+  }
 
   return (
     <Stack gap="md">
       <Group justify="space-between">
         <Title order={2}>Projects</Title>
-        <Button onClick={modal.open}>New project</Button>
+        <Group gap="md">
+          {projects && projects.length > 0 && (
+            <BulkSelectionBar
+              selection={selection}
+              shownIds={projects.map((project) => project.id)}
+              onDelete={() =>
+                setBulkDeleting(projects.filter((project) => selection.selected.has(project.id)))
+              }
+            />
+          )}
+          <Button onClick={modal.open}>New project</Button>
+        </Group>
       </Group>
 
       {isLoading && <Loader size="sm" />}
@@ -56,6 +79,23 @@ export function ProjectsPage() {
         <Table verticalSpacing="sm" highlightOnHover>
           <Table.Thead>
             <Table.Tr>
+              {selection.selecting && (
+                <Table.Th w={40}>
+                  <Checkbox
+                    aria-label="Select every project on this page"
+                    checked={projects.every((project) => selection.selected.has(project.id))}
+                    indeterminate={
+                      projects.some((project) => selection.selected.has(project.id)) &&
+                      !projects.every((project) => selection.selected.has(project.id))
+                    }
+                    onChange={(event) =>
+                      selection.set(
+                        event.currentTarget.checked ? projects.map((project) => project.id) : [],
+                      )
+                    }
+                  />
+                </Table.Th>
+              )}
               <Table.Th>Name</Table.Th>
               <Table.Th>Orientation</Table.Th>
               <Table.Th>Created</Table.Th>
@@ -66,6 +106,15 @@ export function ProjectsPage() {
           <Table.Tbody>
             {projects.map((project) => (
               <Table.Tr key={project.id}>
+                {selection.selecting && (
+                  <Table.Td>
+                    <Checkbox
+                      aria-label={`Select ${project.name}`}
+                      checked={selection.selected.has(project.id)}
+                      onChange={() => selection.toggle(project.id)}
+                    />
+                  </Table.Td>
+                )}
                 <Table.Td>
                   <Anchor component={Link} to={`/projects/${project.id}`}>
                     {project.name}
@@ -94,12 +143,17 @@ export function ProjectsPage() {
 
       {pageCount > 1 && (
         <Group justify="center">
-          <Pagination total={pageCount} value={page} onChange={setPage} />
+          <Pagination total={pageCount} value={page} onChange={changePage} />
         </Group>
       )}
 
       <CreateProjectModal opened={modalOpened} onClose={modal.close} />
       <DeleteProjectModal project={toDelete} onClose={() => setToDelete(null)} />
+      <BulkDeleteProjectsModal
+        projects={bulkDeleting}
+        onClose={() => setBulkDeleting(null)}
+        onFinished={selection.stop}
+      />
     </Stack>
   );
 }

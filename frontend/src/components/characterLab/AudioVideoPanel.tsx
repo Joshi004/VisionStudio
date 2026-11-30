@@ -5,6 +5,8 @@ import { avTestIsMoving, useAvTests } from "../../api/avLab";
 import type { LibraryCharacter } from "../../api/characterLab";
 import { describeError } from "../../api/errors";
 import { useNow } from "../../hooks/useNow";
+import { useSelection } from "../../hooks/useSelection";
+import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
 import { AvTestCard } from "./AvTestCard";
 import { AvTestForm } from "./AvTestForm";
 import type { AvFormState } from "./avLabView";
@@ -25,12 +27,22 @@ export function AudioVideoPanel({ character, form, onChange }: AudioVideoPanelPr
   const list = tests.data?.pages.flatMap((page) => page.tests) ?? [];
   const moving = list.some(avTestIsMoving);
   const now = useNow(moving, tests.dataUpdatedAt);
+  const selection = useSelection();
 
   return (
     <Stack gap="lg">
       <AvTestForm character={character} form={form} onChange={onChange} />
       <Stack gap="md">
-        <Text fw={600}>Tests</Text>
+        <Group justify="space-between">
+          <Text fw={600}>Tests</Text>
+          {list.length > 0 && (
+            <LabSampleBulkBar
+              kind="av_test"
+              shownIds={list.map((test) => test.id)}
+              selection={selection}
+            />
+          )}
+        </Group>
         {tests.isLoading && <Loader size="sm" />}
         {tests.isError && (
           <Alert color="red" title="Could not load the tests">
@@ -44,7 +56,7 @@ export function AudioVideoPanel({ character, form, onChange }: AudioVideoPanelPr
           </Text>
         )}
         {list.map((test) => (
-          <AvTestCard key={test.id} test={test} now={now} />
+          <AvTestCard key={test.id} test={test} now={now} selection={selection} />
         ))}
         {tests.hasNextPage && (
           <Group>

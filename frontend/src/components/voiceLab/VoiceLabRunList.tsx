@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { Alert, Badge, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import { isJobActive } from "../../api/polling";
 import { useVoiceLabRuns, type VoiceLabRun } from "../../api/voiceLab";
 import { useNow } from "../../hooks/useNow";
+import { useSelection, type Selection } from "../../hooks/useSelection";
 import { formatDateTime } from "../../format";
 import { JobActions } from "../jobs/JobActions";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
+import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
 import { SaveVoiceModal } from "./SaveVoiceModal";
 import { paramsLine } from "./voiceLabView";
 
@@ -17,10 +19,12 @@ function RunCard({
   run,
   now,
   onLoad,
+  selection,
 }: {
   run: VoiceLabRun;
   now: number;
   onLoad: (run: VoiceLabRun) => void;
+  selection: Selection;
 }) {
   const job = run.job;
   const [saving, setSaving] = useState(false);
@@ -29,6 +33,13 @@ function RunCard({
       <Stack gap={6}>
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Group gap="xs" wrap="nowrap">
+            {selection.selecting && (
+              <Checkbox
+                aria-label={`Select run ${run.id}`}
+                checked={selection.selected.has(run.id)}
+                onChange={() => selection.toggle(run.id)}
+              />
+            )}
             <Badge variant="filled" color="grape">
               {run.mode}
             </Badge>
@@ -108,12 +119,22 @@ export function VoiceLabRunList({ onLoad }: VoiceLabRunListProps) {
   const all = runs.data?.pages.flat() ?? [];
   const active = all.some((run) => isJobActive(run.job));
   const now = useNow(active, runs.dataUpdatedAt);
+  const selection = useSelection();
 
   return (
     <Stack gap="md">
-      <Text size="sm" fw={600}>
-        Runs
-      </Text>
+      <Group justify="space-between">
+        <Text size="sm" fw={600}>
+          Runs
+        </Text>
+        {all.length > 0 && (
+          <LabSampleBulkBar
+            kind="voice_run"
+            shownIds={all.map((run) => run.id)}
+            selection={selection}
+          />
+        )}
+      </Group>
       {runs.isLoading && <Loader size="sm" />}
       {runs.isError && (
         <Alert color="red" title="Could not load the runs">
@@ -126,7 +147,7 @@ export function VoiceLabRunList({ onLoad }: VoiceLabRunListProps) {
         </Text>
       )}
       {all.map((run) => (
-        <RunCard key={run.id} run={run} now={now} onLoad={onLoad} />
+        <RunCard key={run.id} run={run} now={now} onLoad={onLoad} selection={selection} />
       ))}
       {runs.hasNextPage && (
         <Button

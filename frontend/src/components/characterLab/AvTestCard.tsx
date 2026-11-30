@@ -1,9 +1,10 @@
-import { Alert, Badge, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { useCopyAvTest, useRenderAvTest, type AvSegment, type AvTest } from "../../api/avLab";
 import { describeError } from "../../api/errors";
 import type { JobSummary } from "../../api/jobs";
 import { formatDateTime } from "../../format";
+import type { Selection } from "../../hooks/useSelection";
 import { JobActions } from "../jobs/JobActions";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
@@ -159,7 +160,15 @@ function Outputs({ test }: { test: AvTest }) {
  * the two videos once rendered (the mixed one beside the speech-only one). "Copy with the other
  * mode" makes the same test again on the same speech with the other way of using it.
  */
-export function AvTestCard({ test, now }: { test: AvTest; now: number }) {
+export function AvTestCard({
+  test,
+  now,
+  selection,
+}: {
+  test: AvTest;
+  now: number;
+  selection: Selection;
+}) {
   const render = useRenderAvTest();
   const copy = useCopyAvTest();
   const badge = AV_STATUS_BADGES[test.status];
@@ -173,6 +182,13 @@ export function AvTestCard({ test, now }: { test: AvTest; now: number }) {
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Stack gap={2}>
             <Group gap="xs">
+              {selection.selecting && (
+                <Checkbox
+                  aria-label={`Select test ${test.id}`}
+                  checked={selection.selected.has(test.id)}
+                  onChange={() => selection.toggle(test.id)}
+                />
+              )}
               <Badge variant="light" color={badge.color}>
                 {badge.label}
               </Badge>
