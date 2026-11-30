@@ -726,6 +726,7 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
         <FullRecordingModal
           opened={recordingOpen}
           onClose={() => setRecordingOpen(false)}
+          projectId={projectId}
           script={script}
           sending={sendRecording.isPending}
           error={sendRecording.error}

@@ -208,7 +208,8 @@ class Job(Base):
         # callout component jobs, since revision 0090, and the two YouTube jobs, since revision
         # 0096, and the four evidence jobs, since revision 0098, and the transcription of a
         # sound bite clip, since revision 0100, and the writing of a sound effect's prompt, since
-        # revision 0104, and the five footage jobs, since revision 0106.
+        # revision 0104, and the five footage jobs, since revision 0106, and the layout of a
+        # scene's text for reading aloud, since revision 0108.
         CheckConstraint(
             "type IN ('lab_image', 'lab_video', 'write_lab_video_prompt', 'lab_voice', "
             "'write_character_look_prompt', 'write_character_take_prompt', 'write_story_bible', "
@@ -240,7 +241,7 @@ class Job(Base):
             "'render_evidence_clip', 'transcribe_evidence_clip', 'write_sound_effect', "
             "'suggest_footage_marks', 'write_footage_brief', 'import_footage', "
             "'prepare_footage_file', 'render_footage_clip', "
-            "'suggest_graphic_suggestions')",
+            "'suggest_graphic_suggestions', 'format_reading_text')",
             name="type_valid",
         ),
         CheckConstraint(

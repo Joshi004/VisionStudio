@@ -37,7 +37,8 @@
   (`write_lab_graphic_component.py`) and the video of a Graphics lab render
   (`render_lab_graphic.py`), and the transcription and the split of a full recording of a
   recorded explainer (`time_voice_recording.py`, `split_voice_recording.py`), and the splice of
-  the patches recorded for one (`splice_voice_recording.py`).
+  the patches recorded for one (`splice_voice_recording.py`), and the layout of a scene's text
+  for reading it aloud (`format_reading_text.py`).
 - the steps the three discovery jobs share: `discovery_job.py`.
 - the shared steps of the remote (GPU server) jobs: `gpu_job.py` (the constants and the
   retry rules), `remote_video.py` (the video jobs), `remote_image.py` (the Qwen image jobs)
@@ -74,6 +75,7 @@ def register_handlers() -> None:
     from app.jobs.discover_relations import DiscoverRelationsHandler
     from app.jobs.discover_scenes import DiscoverScenesHandler
     from app.jobs.extract_events import ExtractEventsHandler
+    from app.jobs.format_reading_text import FormatReadingTextHandler
     from app.jobs.generate_lab_image import GenerateLabImageHandler
     from app.jobs.generate_lab_music import GenerateLabMusicHandler
     from app.jobs.generate_lab_video import GenerateLabVideoHandler
@@ -223,3 +225,4 @@ def register_handlers() -> None:
     handlers.register(TimeVoiceRecordingHandler())
     handlers.register(SplitVoiceRecordingHandler())
     handlers.register(SpliceVoiceRecordingHandler())
+    handlers.register(FormatReadingTextHandler())

@@ -1,11 +1,15 @@
-import { Alert, Modal, Paper, Stack, Text } from "@mantine/core";
+import { Alert, Paper, ScrollArea, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
+import { FloatingWindow } from "../common/FloatingWindow";
+import { ReadingText } from "./ReadingText";
 import { VoiceRecorder } from "./VoiceRecorder";
 
 type SceneRecordingModalProps = {
   opened: boolean;
   onClose: () => void;
+  projectId: number;
+  sceneId: string;
   sceneTitle: string;
   /** What the person reads, word for word: the scene's take text. */
   text: string;
@@ -17,12 +21,16 @@ type SceneRecordingModalProps = {
 };
 
 /**
- * Records one scene (REC-003): the text to read, shown large, and the recorder. The recording
- * is read word for word, because the words are matched to the script afterwards.
+ * Records one scene (REC-003): the text to read, shown large and laid out for reading, and the
+ * recorder. It floats over the page and can be dragged anywhere, so it does not have to cover
+ * what the person needs to see. The recording is read word for word, because the words are
+ * matched to the script afterwards.
  */
 export function SceneRecordingModal({
   opened,
   onClose,
+  projectId,
+  sceneId,
   sceneTitle,
   text,
   sending,
@@ -30,24 +38,29 @@ export function SceneRecordingModal({
   onSend,
 }: SceneRecordingModalProps) {
   return (
-    <Modal
+    <FloatingWindow
       opened={opened}
       onClose={onClose}
       title={`Record ${sceneTitle}`}
-      size="lg"
-      closeOnClickOutside={!sending}
-      closeOnEscape={!sending}
-      withCloseButton={!sending}
+      storageKey="recording-window-scene"
+      closable={!sending}
     >
       <Stack gap="md">
         <Text size="sm" c="dimmed">
-          Read the text below word for word. Leave a short pause at the start
-          and the end.
+          Read the text below word for word. Each new line is a short pause and
+          each gap a longer one; bold words are the ones to lean on. Leave a
+          short pause at the start and the end. Drag the title bar to move this
+          window.
         </Text>
         <Paper withBorder p="md" radius="sm">
-          <Text size="lg" style={{ whiteSpace: "pre-wrap" }}>
-            {text}
-          </Text>
+          <ScrollArea.Autosize mah="50vh">
+            <ReadingText
+              projectId={projectId}
+              sceneId={sceneId}
+              text={text}
+              enabled={opened}
+            />
+          </ScrollArea.Autosize>
         </Paper>
         <VoiceRecorder busy={sending} onSend={onSend} />
         {error !== null && error !== undefined && (
@@ -56,6 +69,6 @@ export function SceneRecordingModal({
           </Alert>
         )}
       </Stack>
-    </Modal>
+    </FloatingWindow>
   );
 }

@@ -2,7 +2,6 @@ import { Fragment } from "react";
 import {
   Alert,
   Divider,
-  Modal,
   Paper,
   ScrollArea,
   Stack,
@@ -11,11 +10,14 @@ import {
 
 import { describeError } from "../../api/errors";
 import type { FullScript } from "../../api/voiceRecordings";
+import { FloatingWindow } from "../common/FloatingWindow";
+import { ReadingText } from "./ReadingText";
 import { VoiceRecorder } from "./VoiceRecorder";
 
 type FullRecordingModalProps = {
   opened: boolean;
   onClose: () => void;
+  projectId: number;
   script: FullScript;
   /** True while the recording is being sent. */
   sending: boolean;
@@ -33,27 +35,29 @@ type FullRecordingModalProps = {
 export function FullRecordingModal({
   opened,
   onClose,
+  projectId,
   script,
   sending,
   error,
   onSend,
 }: FullRecordingModalProps) {
   return (
-    <Modal
+    <FloatingWindow
       opened={opened}
       onClose={onClose}
       title="Record the whole video"
-      size="xl"
-      closeOnClickOutside={!sending}
-      closeOnEscape={!sending}
-      withCloseButton={!sending}
+      storageKey="recording-window-full"
+      width={760}
+      closable={!sending}
     >
       <Stack gap="md">
         <Text size="sm" c="dimmed">
-          Read the whole script below word for word, in one go. Pause clearly at
-          every pause sign, where the scene changes: the recording is cut there
-          into one take for each scene. Leave a short pause at the start and the
-          end.
+          Read the whole script below word for word, in one go. Each new line is
+          a short pause and each gap a longer one; bold words are the ones to
+          lean on. Pause clearly at every pause sign, where the scene changes:
+          the recording is cut there into one take for each scene. Leave a short
+          pause at the start and the end. Drag the title bar to move this
+          window.
         </Text>
         <VoiceRecorder busy={sending} onSend={onSend} />
         {error !== null && error !== undefined && (
@@ -62,7 +66,7 @@ export function FullRecordingModal({
           </Alert>
         )}
         <Paper withBorder p="md" radius="sm">
-          <ScrollArea.Autosize mah={420}>
+          <ScrollArea.Autosize mah="55vh">
             <Stack gap="xs">
               {script.scenes.map((scene, position) => (
                 <Fragment key={scene.scene_id}>
@@ -72,15 +76,18 @@ export function FullRecordingModal({
                   <Text size="xs" c="dimmed" fw={600} tt="uppercase">
                     Scene {scene.index ?? position + 1}
                   </Text>
-                  <Text size="lg" style={{ whiteSpace: "pre-wrap" }}>
-                    {scene.text}
-                  </Text>
+                  <ReadingText
+                    projectId={projectId}
+                    sceneId={scene.scene_id}
+                    text={scene.text}
+                    enabled={opened}
+                  />
                 </Fragment>
               ))}
             </Stack>
           </ScrollArea.Autosize>
         </Paper>
       </Stack>
-    </Modal>
+    </FloatingWindow>
   );
 }

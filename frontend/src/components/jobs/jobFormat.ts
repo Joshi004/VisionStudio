@@ -84,6 +84,7 @@ const TYPE_LABELS: Record<JobSummary["type"], string> = {
   import_footage: "Footage import",
   prepare_footage_file: "Footage file preparation",
   render_footage_clip: "Footage clip",
+  format_reading_text: "Reading text",
 };
 
 export function jobTypeLabel(type: JobSummary["type"]): string {

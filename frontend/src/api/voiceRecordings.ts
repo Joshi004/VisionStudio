@@ -177,6 +177,72 @@ export function useRetryFullRecording(projectId: number) {
   });
 }
 
+export type ReadingText = components["schemas"]["ReadingTextOut"];
+
+function readingTextKey(projectId: number, sceneId: string) {
+  return ["reading-text", projectId, sceneId] as const;
+}
+
+async function postReadingText(
+  projectId: number,
+  sceneId: string,
+  retry: boolean,
+): Promise<ReadingText> {
+  const { data, error, response } = await api.POST(
+    "/api/projects/{project_id}/speech-audio/{scene_id}/reading-text",
+    {
+      params: {
+        path: { project_id: projectId, scene_id: sceneId },
+        query: { retry },
+      },
+    },
+  );
+  if (!data) {
+    throw new ApiError(
+      detailMessage(
+        error,
+        `Could not lay out the text for reading (HTTP ${response.status}).`,
+      ),
+      response.status,
+    );
+  }
+  return data;
+}
+
+/**
+ * One scene's text laid out as Markdown for reading aloud. The first call for a text starts a
+ * paid job; later calls return its answer, so this is safe to call again. It asks again every
+ * few seconds while the job works. Pass `enabled` false until the text is needed (the window is
+ * open).
+ */
+export function useReadingText(
+  projectId: number,
+  sceneId: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: readingTextKey(projectId, sceneId),
+    queryFn: () => postReadingText(projectId, sceneId, false),
+    enabled: enabled && isValidProjectId(projectId),
+    // A refusal (the scene has no speech) will not change by asking again at once.
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchInterval: (current) =>
+      current.state.data?.status === "working" ? ACTIVE_POLL_MS : false,
+  });
+}
+
+/** "Try again" on a reading text whose job failed. It starts a new paid job. */
+export function useRetryReadingText(projectId: number, sceneId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => postReadingText(projectId, sceneId, true),
+    onSuccess: (data) => {
+      queryClient.setQueryData(readingTextKey(projectId, sceneId), data);
+    },
+  });
+}
+
 /** The owner's decision on one tight boundary (REC-005). `cutS` is for `cut_at` only. */
 export type BoundaryDecisionInput =
   | { afterSceneId: string; beforeSceneId: string; decision: "keep" }

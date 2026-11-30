@@ -314,6 +314,7 @@ function TakeLine({
 }
 
 type EntryRowProps = {
+  projectId: number;
   entry: SpeechUnitsEntry;
   characterNames: Record<string, string>;
   /** True when nothing can be planned yet; the reason is shown once, above the list. */
@@ -351,6 +352,7 @@ type EntryRowProps = {
  * can be re-split by hand.
  */
 function EntryRow({
+  projectId,
   entry,
   characterNames,
   projectBlocked,
@@ -560,6 +562,8 @@ function EntryRow({
         <SceneRecordingModal
           opened={recordingOpen}
           onClose={() => setRecordingOpen(false)}
+          projectId={projectId}
+          sceneId={entry.id}
           sceneTitle={entry.title}
           text={take.text}
           sending={recordingSending}
@@ -815,6 +819,7 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
         {entries.map((entry) => (
           <EntryRow
             key={entry.id}
+            projectId={projectId}
             entry={entry}
             characterNames={characterNames}
             projectBlocked={projectBlocked}
