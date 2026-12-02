@@ -46,6 +46,7 @@ import { Outfits } from "./Outfits";
 import { TakeGallery } from "./TakeGallery";
 import { UsedByProjects } from "./UsedByProjects";
 import { VersionHistory } from "./VersionHistory";
+import { VoicePreviewButton } from "./VoicePreviewButton";
 
 /** What the right column shows: the takes of the Create panel, or the Audio video lab. */
 type Workspace = "takes" | "audio_video";
@@ -221,9 +222,12 @@ export function CharacterPage({ characterId, onBack, onEdit }: CharacterPageProp
                     </Badge>
                   )}
                   {data.voice !== null ? (
-                    <Badge variant="light" color="grape">
-                      voice: {data.voice.name}
-                    </Badge>
+                    <>
+                      <Badge variant="light" color="grape">
+                        voice: {data.voice.name}
+                      </Badge>
+                      <VoicePreviewButton voiceId={data.voice.id} />
+                    </>
                   ) : (
                     <Badge variant="light" color="gray">
                       mute
