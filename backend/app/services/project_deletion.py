@@ -5,8 +5,9 @@ Deleting the project row removes every story artifact and job of the project (ON
 CASCADE), and its media folder `media/<project_id>/` holds the files they made (and
 `evidence/<project_id>/` and `footage/<project_id>/` the research rounds of the evidence layer,
 EVD-003, and of the footage layer, FTG-007). The project's
-sound effects (EXM-006) are Music lab runs: their rows and files are removed after the project
-row, unless something else (an edit of one, a trial case) uses a run. The library
+music (the takes of its cues and the recordings of its themes) and sound effects (EXM-006) are
+Music lab runs: their rows and files are removed after the project row, unless something else
+(an edit of one, a trial case) uses a run. The library
 characters and environments the project used are separate. Only the ones the project made
 itself (the item's `origin_project_id` is the project) are offered for deletion with it, all
 ticked by default, and the user can untick any of them. An item made in the Laboratory, or by
@@ -33,6 +34,10 @@ from app.db.models import (
     LabVoiceRun,
     LibraryCharacter,
     LibraryEnvironment,
+    MusicTake,
+    MusicTheme,
+    MusicThemeCandidate,
+    MusicThemeVersion,
     Project,
     ProjectCastCharacter,
     ProjectCastEnvironment,
@@ -274,6 +279,29 @@ async def _server_job_ids(
     return job_ids
 
 
+async def _music_run_ids(session: AsyncSession, project_id: int) -> set[int]:
+    """The Music lab runs made for the project: the takes of its music cues, the recordings of
+    its themes (candidates and emotional versions) and its sound effects. Their rows go with the
+    project (the link is SET NULL on the run), but the runs and their files do not, so they are
+    read before the project row is deleted.
+    """
+    queries = (
+        select(MusicTake.lab_run_id).where(MusicTake.project_id == project_id),
+        select(SoundEffectTake.lab_run_id).where(SoundEffectTake.project_id == project_id),
+        select(MusicThemeCandidate.lab_run_id)
+        .join(MusicTheme, MusicTheme.id == MusicThemeCandidate.theme_row_id)
+        .where(MusicTheme.project_id == project_id),
+        select(MusicThemeVersion.lab_run_id)
+        .join(MusicTheme, MusicTheme.id == MusicThemeVersion.theme_row_id)
+        .where(MusicTheme.project_id == project_id),
+    )
+    run_ids: set[int] = set()
+    for query in queries:
+        found = await session.execute(query)
+        run_ids |= {run_id for run_id in found.scalars() if run_id is not None}
+    return run_ids
+
+
 async def delete_project(
     session: AsyncSession,
     storage: Storage,
@@ -336,14 +364,10 @@ async def delete_project(
     )
     voice_run_ids = set(voice_runs.scalars())
 
-    # The sounds made for the project (EXM-006) are Music lab runs that stay in the lab's table
-    # after the project is gone (their takes go with the row), so they are found now.
-    sound_runs = await session.execute(
-        select(SoundEffectTake.lab_run_id).where(
-            SoundEffectTake.project_id == project_id, SoundEffectTake.lab_run_id.is_not(None)
-        )
-    )
-    sound_run_ids = set(sound_runs.scalars())
+    # The music, theme recordings and sounds made for the project are Music lab runs that stay in
+    # the lab's table after the project is gone (their takes go with the row), so they are found
+    # now.
+    music_run_ids = await _music_run_ids(session, project_id)
 
     plan: PurgePlan | None = None
     if purge_server:
@@ -367,7 +391,7 @@ async def delete_project(
             _logger.warning("could not delete %s %d with the project", kind, library_id)
 
     await library_deletion.remove_voice_runs(session, storage, voice_run_ids)
-    await lab_deletion.remove_music_runs(session, storage, sound_run_ids)
+    await lab_deletion.remove_music_runs(session, storage, music_run_ids)
     try:
         await storage.delete_project_dir(project_id)
     except (StorageError, OSError):

@@ -792,8 +792,8 @@ async def delete(
 
 
 async def remove_music_runs(session: AsyncSession, storage: Storage, run_ids: set[int]) -> None:
-    """Deletes the Music lab runs made for a project that is gone (its sound effects, EXM-006),
-    with their files. A run that something still uses (an edit of it, a trial case) stays.
+    """Deletes the Music lab runs made for a project that is gone (its music takes, theme
+    recordings and sound effects), with their files. A run that something still uses (an edit of it, a trial case) stays.
     Commits. A failure is logged and never raised.
     """
     if not run_ids:
@@ -809,4 +809,4 @@ async def remove_music_runs(session: AsyncSession, storage: Storage, run_ids: se
         await _remove_files(session, storage, paths)
     except Exception:
         await session.rollback()
-        _logger.exception("could not remove the sound effect runs of a deleted project")
+        _logger.exception("could not remove the music runs of a deleted project")
