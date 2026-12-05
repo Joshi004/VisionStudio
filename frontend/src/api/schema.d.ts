@@ -17469,6 +17469,11 @@ export interface components {
             active: number;
             /** Todo */
             todo: number;
+            /**
+             * Lost
+             * @default 0
+             */
+            lost: number;
         };
         /** SceneSpanOut */
         SceneSpanOut: {

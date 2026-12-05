@@ -43,6 +43,9 @@ class SceneShotsSummaryOut(BaseModel):
     active: int
     # Shots the scene's button would start now.
     todo: int
+    # Shots with a job the remote server no longer knows: they wait for Resubmit or Cancel.
+    # Only the lists that count them apart from `active` fill it in.
+    lost: int = 0
 
 
 class DefinitionsSummaryOut(SceneShotsSummaryOut):
@@ -71,6 +74,7 @@ def summarize[T](
     status: Callable[[T], str],
     active: Callable[[T], bool],
     todo: Callable[[T], bool],
+    lost: Callable[[T], bool] | None = None,
 ) -> SceneShotsSummaryOut:
     """Counts the shots of one scene."""
     items = list(shots)
@@ -79,4 +83,5 @@ def summarize[T](
         by_status=dict(Counter(status(item) for item in items)),
         active=sum(1 for item in items if active(item)),
         todo=sum(1 for item in items if todo(item)),
+        lost=sum(1 for item in items if lost(item)) if lost is not None else 0,
     )

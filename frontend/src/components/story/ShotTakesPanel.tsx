@@ -913,7 +913,7 @@ function SceneRow({
   onSelect,
   onVoiceSource,
 }: SceneRowProps) {
-  const { total, by_status: byStatus, active, todo } = scene.summary;
+  const { total, by_status: byStatus, active, todo, lost } = scene.summary;
   const generated = byStatus.generated ?? 0;
   const outOfDate = byStatus.out_of_date ?? 0;
   const failedCount = byStatus.failed ?? 0;
@@ -948,6 +948,15 @@ function SceneRow({
           {active > 0 && (
             <Badge variant="light" color="blue">
               {active} running
+            </Badge>
+          )}
+          {lost > 0 && (
+            <Badge
+              variant="light"
+              color="orange"
+              title="The remote server no longer knows these jobs. Resubmit or cancel them on the Activity page."
+            >
+              {lost} lost
             </Badge>
           )}
           {outOfDate > 0 && (

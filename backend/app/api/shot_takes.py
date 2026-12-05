@@ -63,7 +63,7 @@ from app.api.scene_filter import (
 )
 from app.db.models import Asset, Job
 from app.db.session import SessionDep
-from app.jobs import dispatcher
+from app.jobs import dispatcher, store
 from app.services import gpu_priority, shot_takes, shot_voice_sources, storage
 from app.services.shot_takes import SceneEntry, ShotEntry, TakeEntry
 
@@ -532,9 +532,23 @@ def _shot_out(entry: ShotEntry, frame_urls: dict[int, str]) -> ShotTakesEntryOut
     )
 
 
+def _jobs_of(shot: ShotEntry) -> list[Job | None]:
+    """The shot's generation job and the speech-check job of each of its takes."""
+    return [shot.job, *(take.dialogue_job for take in shot.takes)]
+
+
 def _is_working(shot: ShotEntry) -> bool:
-    """True when the shot's newest take is being made, or a take's speech is being checked."""
-    return is_active(shot.job) or any(is_active(take.dialogue_job) for take in shot.takes)
+    """True when the shot's newest take is being made, or a take's speech is being checked, by a
+    job the remote server still knows.
+    """
+    return any(
+        job is not None and is_active(job) and not store.is_not_found(job) for job in _jobs_of(shot)
+    )
+
+
+def _is_lost(shot: ShotEntry) -> bool:
+    """True when a job of the shot is one the remote server no longer knows."""
+    return any(job is not None and store.is_not_found(job) for job in _jobs_of(shot))
 
 
 def _scene_out(
@@ -552,6 +566,7 @@ def _scene_out(
             active=_is_working,
             # What "Generate scene" starts: no good clip, and not waiting for a check.
             todo=lambda shot: shot.can_run and shot.status not in ("generated", "unchecked"),
+            lost=_is_lost,
         ),
     )
 
