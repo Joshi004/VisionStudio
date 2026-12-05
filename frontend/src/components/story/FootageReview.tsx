@@ -634,45 +634,59 @@ function MarkReview({
             </Text>
           )}
           {mark.shown.map((piece, index) => (
-            <Group key={piece.item_key} gap="xs" wrap="nowrap">
-              <Text size="xs" w={16}>
-                {index + 1}.
-              </Text>
-              <Badge
-                size="sm"
-                variant="light"
-                color={piece.origin === "owner" ? "blue" : "gray"}
-              >
-                {KIND_LABEL[piece.kind ?? ""] ?? "Piece"}
-              </Badge>
-              <Text size="xs" lineClamp={1} style={{ flex: 1, minWidth: 0 }}>
-                {pieceTitle(piece)}
-              </Text>
-              <Button
-                size="compact-xs"
-                variant="default"
-                disabled={disabled || index === 0}
-                onClick={() => onMove(mark, index, -1)}
-              >
-                Up
-              </Button>
-              <Button
-                size="compact-xs"
-                variant="default"
-                disabled={disabled || index === mark.shown.length - 1}
-                onClick={() => onMove(mark, index, 1)}
-              >
-                Down
-              </Button>
-              <Button
-                size="compact-xs"
-                variant="default"
-                disabled={disabled}
-                onClick={() => onRemoveShown(piece)}
-              >
-                Remove
-              </Button>
-            </Group>
+            <Stack key={piece.item_key} gap={4}>
+              <Group gap="xs" wrap="nowrap">
+                <Text size="xs" w={16}>
+                  {index + 1}.
+                </Text>
+                <Badge
+                  size="sm"
+                  variant="light"
+                  color={piece.origin === "owner" ? "blue" : "gray"}
+                >
+                  {KIND_LABEL[piece.kind ?? ""] ?? "Piece"}
+                </Badge>
+                <Text size="xs" lineClamp={1} style={{ flex: 1, minWidth: 0 }}>
+                  {pieceTitle(piece)}
+                </Text>
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  disabled={disabled || index === 0}
+                  onClick={() => onMove(mark, index, -1)}
+                >
+                  Up
+                </Button>
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  disabled={disabled || index === mark.shown.length - 1}
+                  onClick={() => onMove(mark, index, 1)}
+                >
+                  Down
+                </Button>
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  disabled={disabled}
+                  onClick={() => onRemoveShown(piece)}
+                >
+                  Remove
+                </Button>
+              </Group>
+              {/* The agent's pieces are played in their cards below; the owner's files have none. */}
+              {piece.origin === "owner" && piece.usable && (
+                <>
+                  <PieceMedia piece={piece} />
+                  <FootagePreview
+                    preview={piece.preview}
+                    disabled={disabled}
+                    starting={previewStartingKey === piece.item_key}
+                    onStart={() => onPreview(piece)}
+                  />
+                </>
+              )}
+            </Stack>
           ))}
         </Stack>
 

@@ -27,10 +27,16 @@ import {
   type MusicTake,
   type MusicTakeItem,
 } from "../../api/musicTakes";
+import {
+  useMusicPlan,
+  type MusicPlanCue,
+  type MusicPlanTimeline,
+} from "../../api/musicPlan";
 import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { Measurements } from "../musicLab/MusicRunRating";
 import { MusicPreviewPlayer } from "./MusicPreviewPlayer";
+import { cueLines, cueTimes } from "./musicPlanView";
 
 // The longest note the server accepts (`NOTE_MAX_CHARS`).
 const NOTE_MAX_CHARS = 1000;
@@ -49,6 +55,13 @@ type MusicTakesPanelProps = {
 export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
   const { data, isLoading, isError, error } = useMusicTakes(projectId);
   const run = useRunMusicTakes(projectId);
+  const plan = useMusicPlan(projectId);
+  // The plan's cues and timeline give the script lines of each cue. They are used only when
+  // they are of the same plan version as the takes.
+  const latestPlan = plan.data?.latest ?? null;
+  const planMatches =
+    latestPlan !== null && data !== undefined && latestPlan.version === data.plan_version;
+  const timeline = planMatches ? latestPlan.timeline : null;
   // What the confirmation is for: every item (no id) or one item id. None when closed.
   const [confirming, setConfirming] = useState<{ itemId?: string } | null>(
     null,
@@ -141,6 +154,12 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
           key={item.id}
           projectId={projectId}
           item={item}
+          cue={
+            planMatches
+              ? (latestPlan.content.cues.find((cue) => cue.id === item.cue_id) ?? null)
+              : null
+          }
+          timeline={timeline}
           onMake={() => ask(item.id)}
           making={run.isPending}
         />
@@ -211,11 +230,60 @@ function makeLabel(item: MusicTakeItem) {
 type ItemCardProps = {
   projectId: number;
   item: MusicTakeItem;
+  // The cue and timeline of the plan the takes belong to, or null when they are not known.
+  cue: MusicPlanCue | null;
+  timeline: MusicPlanTimeline | null;
   onMake: () => void;
   making: boolean;
 };
 
-function ItemCard({ projectId, item, onMake, making }: ItemCardProps) {
+/** The spoken lines the cue plays under, grouped by scene. */
+function PlaysUnder({
+  cue,
+  timeline,
+}: {
+  cue: MusicPlanCue;
+  timeline: MusicPlanTimeline;
+}) {
+  const groups = cueLines(timeline, cue);
+  return (
+    <Stack gap={4}>
+      <Text size="xs" fw={600}>
+        Plays under {cueTimes(cue)}
+      </Text>
+      {groups.length === 0 ? (
+        <Text size="xs" c="dimmed">
+          No spoken line under this cue.
+        </Text>
+      ) : (
+        <Stack gap={4} style={{ maxHeight: 220, overflowY: "auto" }}>
+          {groups.map((group) => (
+            <Stack key={group.sceneId} gap={2}>
+              <Text size="xs" c="dimmed">
+                {group.title}
+              </Text>
+              {group.lines.map((line) => (
+                <div key={line.ref}>
+                  <Text size="sm" c={line.partial ? "dimmed" : undefined}>
+                    {line.text}
+                    {line.partial ? " (partly)" : ""}
+                  </Text>
+                  {line.riseAfter && (
+                    <Text size="xs" c="dimmed">
+                      music rises here
+                    </Text>
+                  )}
+                </div>
+              ))}
+            </Stack>
+          ))}
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+function ItemCard({ projectId, item, cue, timeline, onMake, making }: ItemCardProps) {
   const select = useSelectMusicTake(projectId);
   const lock = useLockMusicTake(projectId);
   // The take the owner is writing a note for. None when closed.
@@ -253,6 +321,10 @@ function ItemCard({ projectId, item, onMake, making }: ItemCardProps) {
             {makeLabel(item)}
           </Button>
         </Group>
+
+        {cue !== null && timeline !== null && (
+          <PlaysUnder cue={cue} timeline={timeline} />
+        )}
 
         {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
         {job?.status === "failed" && (

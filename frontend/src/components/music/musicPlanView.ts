@@ -117,6 +117,64 @@ export function cueSpan(cue: MusicPlanCue): { start: number; end: number } {
   return { start, end };
 }
 
+// How far a line may stick out of a cue's span before it counts as only partly under it.
+const LINE_TOLERANCE_S = 0.05;
+
+export type CueLine = {
+  ref: string;
+  text: string;
+  /** The line starts before the cue or ends after it. */
+  partial: boolean;
+  /** The plan raises the music in the pause after this line (an explainer's post). */
+  riseAfter: boolean;
+};
+
+export type CueSceneLines = {
+  sceneId: string;
+  title: string;
+  lines: CueLine[];
+};
+
+/**
+ * The spoken lines a cue plays under, grouped by scene, in time order. A point sound or hit has
+ * only the line that holds its moment.
+ */
+export function cueLines(timeline: MusicPlanTimeline, cue: MusicPlanCue): CueSceneLines[] {
+  const { start, end } = cueSpan(cue);
+  const postAfter = new Set((cue.posts ?? []).map((post) => post.after));
+  const sceneTitles = new Map(timeline.scenes.map((scene) => [scene.id, scene.title]));
+
+  const overlapping = timeline.units
+    .filter((unit) =>
+      cue.at
+        ? unit.start_s <= start && start <= unit.end_s
+        : unit.end_s > start + LINE_TOLERANCE_S && unit.start_s < end - LINE_TOLERANCE_S,
+    )
+    .sort((a, b) => a.start_s - b.start_s);
+
+  const groups: CueSceneLines[] = [];
+  for (const unit of overlapping) {
+    let group = groups.find((item) => item.sceneId === unit.scene_id);
+    if (!group) {
+      group = {
+        sceneId: unit.scene_id,
+        title: sceneTitles.get(unit.scene_id) ?? unit.scene_id,
+        lines: [],
+      };
+      groups.push(group);
+    }
+    group.lines.push({
+      ref: unit.ref,
+      text: unit.text,
+      partial:
+        !cue.at &&
+        (unit.start_s < start - LINE_TOLERANCE_S || unit.end_s > end + LINE_TOLERANCE_S),
+      riseAfter: postAfter.has(unit.ref),
+    });
+  }
+  return groups;
+}
+
 /** The cue as one line of the plan: where it sits in time. */
 export function cueTimes(cue: MusicPlanCue): string {
   const { start, end } = cueSpan(cue);
