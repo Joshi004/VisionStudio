@@ -76,7 +76,8 @@ async def gate(
 ) -> story_render_plan.SoundEffectSource | None:
     """What the next render does about sound effects: a source when the project has them switched
     on and needs at least one (a role with no selected take is `None` in it), or None for a
-    render without them.
+    render without them. With the setting `graphic_beat_sounds` on, the source also says how much
+    softer the graphic sound plays at each beat (GRX-005).
     """
     if not sound_effects.wanted(project):
         return None
@@ -87,4 +88,12 @@ async def gate(
             take_source(view.role, view.selection) if view.selection is not None else None
         )
     level = await settings_service.get_int(session, settings_service.SOUND_EFFECT_LEVEL_KEY)
-    return story_render_plan.SoundEffectSource(level_db=level, takes=takes)
+    beats = await settings_service.get_str(session, settings_service.GRAPHIC_BEAT_SOUNDS_KEY)
+    beat_offset = (
+        await settings_service.get_int(session, settings_service.GRAPHIC_BEAT_SOUND_DB_KEY)
+        if beats == settings_service.GRAPHIC_BEAT_SOUNDS_ON
+        else None
+    )
+    return story_render_plan.SoundEffectSource(
+        level_db=level, takes=takes, beat_offset_db=beat_offset
+    )

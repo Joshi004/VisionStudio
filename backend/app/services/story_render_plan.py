@@ -101,6 +101,12 @@ or that starts less than `SOUND_EFFECT_MIN_SPACING_S` after the one before, is l
 `skipped`). The render job mixes them as one more lane that nothing ducks. A timeline without the
 key renders as before, so the version stays 6.
 
+**Beat sounds** (GRX-005). With the setting `graphic_beat_sounds` on, the graphic sound also plays
+at each beat of the graphic a graphic shot or overlay shows (from the attempt's resolved brief),
+`beat_offset_db` softer, and the key records that offset. Beats are placed after every other
+moment and only where they keep the spacing on both sides, so they never take the place of a
+graphic's or an evidence's own sound. A timeline made with them off is exactly as before.
+
 `master` holds the loudness the finished mix is brought to. Every constant used is recorded.
 """
 
@@ -311,6 +317,9 @@ class GraphicSource:
     path: str
     frame_count: int | None
     file_exists: bool
+    # The beats of its resolved brief (GRX-005): each beat's id and its time in seconds from the
+    # clip's first frame, in order. Empty when the attempt recorded none.
+    beats: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -646,11 +655,13 @@ class SoundEffectTakeSource:
 class SoundEffectSource:
     """The sound effects a render of a project with the switch on is made with (EXM-007):
     `level_db` is how far under the voice they play, and `takes` has one entry for each sound the
-    project needs, `None` while it has no selected take.
+    project needs, `None` while it has no selected take. `beat_offset_db` is how much softer the
+    graphic sound also plays at each beat of a graphic (GRX-005), or None when beat sounds are off.
     """
 
     level_db: int
     takes: dict[str, SoundEffectTakeSource | None]
+    beat_offset_db: int | None = None
 
 
 @dataclass(frozen=True)
@@ -863,9 +874,10 @@ def sound_effect_constants() -> dict[str, float]:
 
 
 # One moment a sound effect may be placed at: its first frame (on the story), a rank that puts the
-# evidence sound before the graphic sound on the same frame, the role, the kind of moment, its
-# reference and its scene.
+# evidence sound before the graphic sound on the same frame (and both before a beat), the role,
+# the kind of moment, its reference and its scene.
 _SoundMoment = tuple[int, int, str, str, str, str]
+KIND_GRAPHIC_BEAT: Final = "graphic_beat"
 
 
 def _sound_moments(
@@ -906,6 +918,67 @@ def _sound_moments(
     return sorted(moments)
 
 
+def _graphic_beats(scenes: list[SceneSource]) -> dict[int, tuple[tuple[str, float], ...]]:
+    """The beats of every graphic the scenes show (GRX-005), by the attempt's id."""
+    beats: dict[int, tuple[tuple[str, float], ...]] = {}
+    for scene in scenes:
+        graphics = [shot.graphic for shot in scene.shots]
+        graphics.extend(overlay.graphic for overlay in scene.overlays)
+        for graphic in graphics:
+            if graphic is not None:
+                beats[graphic.graphic_id] = graphic.beats
+    return beats
+
+
+def _beat_moments(
+    shots: list[dict[str, Any]],
+    overlay_entries: list[dict[str, Any]],
+    beats: dict[int, tuple[tuple[str, float], ...]],
+    fps: int,
+) -> list[_SoundMoment]:
+    """Where the graphic sound may also play, softer (GRX-005): each beat of the graphic a graphic
+    shot or graphic overlay shows, on the story's frames. A beat on the clip's first frame is left
+    out (the graphic's own sound is there), and so is one at or after the entry's end.
+    """
+    targets = [
+        (
+            shot["start_frame"],
+            shot["frames"],
+            shot["graphic"]["id"],
+            f"{shot['scene_id']}/{shot['shot_id']}",
+            shot["scene_id"],
+        )
+        for shot in shots
+        if isinstance(shot.get("graphic"), dict)
+    ]
+    targets.extend(
+        (
+            overlay["start_frame"],
+            overlay["frames"],
+            overlay["graphic_id"],
+            overlay["id"],
+            overlay["scene_id"],
+        )
+        for overlay in overlay_entries
+    )
+    moments: list[_SoundMoment] = []
+    for start_frame, frames, graphic_id, ref, scene_id in targets:
+        for beat_id, seconds in beats.get(graphic_id, ()):
+            offset = round(seconds * fps)
+            if 0 < offset < frames:
+                moments.append(
+                    (
+                        start_frame + offset,
+                        2,
+                        ROLE_GRAPHIC,
+                        KIND_GRAPHIC_BEAT,
+                        f"{ref}#{beat_id}",
+                        scene_id,
+                    )
+                )
+    return sorted(moments)
+
+
 def _sound_effects_entry(
     source: SoundEffectSource,
     moments: list[_SoundMoment],
@@ -916,16 +989,21 @@ def _sound_effects_entry(
     window_end: int,
     placeholders: bool,
     warnings: list[dict[str, Any]],
+    beat_moments: Sequence[_SoundMoment] = (),
 ) -> dict[str, Any]:
     """The `sound_effects` part of the timeline (EXM-007). `window_start` and `window_end` are the
     samples of the story this render covers (the whole story, or one scene's window); a sound
     whose start falls before the window is cut at its edge. A moment whose role has no usable take
     refuses a full render and is left out of a scene render with a warning.
+
+    `beat_moments` (GRX-005) are placed after every other moment, `source.beat_offset_db` softer,
+    and only where they keep the spacing on both sides, so a beat never takes the place of a
+    graphic's or an evidence's own sound.
     """
     rate = render_commands.SAMPLE_RATE
     usable: dict[str, SoundEffectTakeSource] = {}
     problems: dict[str, str] = {}
-    wanted_roles = {moment[2] for moment in moments if moment[2] in source.takes}
+    wanted_roles = {moment[2] for moment in (*moments, *beat_moments) if moment[2] in source.takes}
     for role in sorted(wanted_roles):
         take = source.takes[role]
         if take is None:
@@ -956,11 +1034,14 @@ def _sound_effects_entry(
     samples_per_ms = rate // _MS_PER_S
     entries: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
-    last_moment_s: float | None = None
-    for frame, _rank, role, kind, ref, scene_id in moments:
+    # The moments of the sounds placed so far, in seconds.
+    placed_s: list[float] = []
+
+    def place(moment_of: _SoundMoment, offset_db: float) -> None:
+        frame, _rank, role, kind, ref, scene_id = moment_of
         take = usable.get(role)
         if take is None:
-            continue
+            return
         ident = f"{kind}:{ref}"
         moment = render_commands.sample_count(frame, fps)
         start = moment - round(take.peak_s * rate)
@@ -972,19 +1053,22 @@ def _sound_effects_entry(
         length = min(take_samples - in_sample, window_end - start)
         if length < 1:
             skipped.append({"id": ident, "reason": "outside the video"})
-            continue
+            return
         end = start + length
         if any(
             bite_start * samples_per_ms < end and bite_end * samples_per_ms > start
             for bite_start, bite_end in bite_spans
         ):
             skipped.append({"id": ident, "reason": "inside a sound bite"})
-            continue
+            return
         moment_s = moment / rate
-        if last_moment_s is not None and moment_s - last_moment_s < SOUND_EFFECT_MIN_SPACING_S:
+        if any(t <= moment_s and moment_s - t < SOUND_EFFECT_MIN_SPACING_S for t in placed_s):
             skipped.append({"id": ident, "reason": "too close to the previous sound effect"})
-            continue
-        last_moment_s = moment_s
+            return
+        if any(t > moment_s and t - moment_s < SOUND_EFFECT_MIN_SPACING_S for t in placed_s):
+            skipped.append({"id": ident, "reason": "too close to the next sound effect"})
+            return
+        placed_s.append(moment_s)
         gain = (
             float(source.level_db)
             if take.lufs is None
@@ -1002,17 +1086,30 @@ def _sound_effects_entry(
                 "start_sample": start,
                 "in_sample": in_sample,
                 "length_samples": length,
-                "gain_db": round(gain, 2),
+                "gain_db": round(gain + offset_db, 2),
                 "fade_in": _cut_fade(fade),
                 "fade_out": _cut_fade(fade),
             }
         )
+
+    for moment_of in moments:
+        place(moment_of, 0.0)
+    if source.beat_offset_db is not None and beat_moments:
+        for moment_of in beat_moments:
+            place(moment_of, float(source.beat_offset_db))
+        entries.sort(key=lambda entry: (entry["start_sample"], entry["id"]))
     return {
         "level_db": float(source.level_db),
         "takes": {
             role: (take.take_id if take is not None else None)
             for role, take in source.takes.items()
         },
+        # Only a render made with beat sounds on has this key (GRX-005).
+        **(
+            {"beat_offset_db": float(source.beat_offset_db)}
+            if source.beat_offset_db is not None
+            else {}
+        ),
         "entries": entries,
         "skipped": skipped,
     }
@@ -2607,7 +2704,8 @@ def _build(
     warnings.extend(_overlay_evidence_warnings(overlay_entries, card_entries, shots))
     source_line_entries = _source_line_entries(scenes)
 
-    # The sound effects (EXM-007): by code, on the first frame of each graphic and evidence moment.
+    # The sound effects (EXM-007): by code, on the first frame of each graphic and evidence moment,
+    # and with beat sounds on, softer on each beat of a graphic (GRX-005).
     sound_effects_entry: dict[str, Any] | None = None
     if sound_effects is not None:
         sound_effects_entry = _sound_effects_entry(
@@ -2619,6 +2717,11 @@ def _build(
             window_end=render_commands.sample_count(cursor, fps),
             placeholders=placeholders,
             warnings=warnings,
+            beat_moments=(
+                _beat_moments(shots, overlay_entries, _graphic_beats(scenes), fps)
+                if sound_effects.beat_offset_db is not None
+                else ()
+            ),
         )
 
     total_ms = _ms(cursor / fps)

@@ -149,6 +149,12 @@ MUSIC_TAKE_MAX_RETRIES_KEY = "music_take_max_retries"
 SOUND_EFFECT_TAKES_KEY = "sound_effect_takes"
 # How far under the voice a project's sound effects play in the render (EXM-007), in dB.
 SOUND_EFFECT_LEVEL_KEY = "sound_effect_level_db"
+# Whether the graphic sound also plays at each beat of a graphic, and how much softer than at its
+# first frame, in dB (GRX-005). A string setting with two choices, like the YouTube draft one.
+GRAPHIC_BEAT_SOUNDS_KEY = "graphic_beat_sounds"
+GRAPHIC_BEAT_SOUNDS_ON = "on"
+GRAPHIC_BEAT_SOUNDS_OFF = "off"
+GRAPHIC_BEAT_SOUND_DB_KEY = "graphic_beat_sound_db"
 # How exact music placement is (MUSIC-011, QM-11). Whole milliseconds and percent, because
 # settings are whole numbers.
 MUSIC_PLACE_TIGHT_KEY = "music_place_tight_ms"
@@ -963,6 +969,38 @@ REGISTRY: tuple[SettingSpec, ...] = (
         default=-14,
         min_value=-30,
         max_value=-3,
+    ),
+    SettingSpec(
+        key=GRAPHIC_BEAT_SOUNDS_KEY,
+        group=GROUP_MUSIC,
+        label="Sound effects: graphic sound on each beat",
+        help=(
+            "When on, the graphic sound of a continuous explainer also plays, softer, at each "
+            "moment a graphic changes (its beats), not only at its first frame. A beat sound is "
+            "left out when it would come within 1.5 s of another sound effect or over a sound "
+            "bite, so it never takes the place of a graphic's or an evidence's own sound. It "
+            "applies the next time the video is rendered."
+        ),
+        value_type="string",
+        default=GRAPHIC_BEAT_SOUNDS_OFF,
+        choices=(
+            SettingChoice(GRAPHIC_BEAT_SOUNDS_ON, "On: also on each beat of a graphic"),
+            SettingChoice(GRAPHIC_BEAT_SOUNDS_OFF, "Off: only on a graphic's first frame"),
+        ),
+    ),
+    SettingSpec(
+        key=GRAPHIC_BEAT_SOUND_DB_KEY,
+        group=GROUP_MUSIC,
+        label="Sound effects: beat sound softer by (dB)",
+        help=(
+            "How much softer the graphic sound plays on a graphic's beats than on its first "
+            "frame, when beat sounds are on. 0 is as loud, -6 is clearly softer. It applies the "
+            "next time the video is rendered."
+        ),
+        value_type="integer",
+        default=-6,
+        min_value=-20,
+        max_value=0,
     ),
     SettingSpec(
         key=MUSIC_PLACE_TIGHT_KEY,

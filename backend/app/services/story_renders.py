@@ -644,6 +644,25 @@ def _evidence_overlays(
     return cards, lines
 
 
+def _graphic_beats(inputs: object) -> tuple[tuple[str, float], ...]:
+    """The beats of an attempt's resolved brief (`inputs.resolved.beats`, GRX-005) as `(id,
+    seconds from the clip's first frame)`, in order of time. Empty when it has none it can read.
+    """
+    resolved = inputs.get("resolved") if isinstance(inputs, dict) else None
+    if not isinstance(resolved, dict):
+        return ()
+    beats, fps = resolved.get("beats"), resolved.get("fps")
+    if not isinstance(beats, dict) or isinstance(fps, bool) or not isinstance(fps, int) or fps < 1:
+        return ()
+    found: list[tuple[str, float]] = []
+    for beat_id, beat in beats.items():
+        frame = beat.get("frame") if isinstance(beat, dict) else None
+        if isinstance(frame, bool) or not isinstance(frame, int) or frame < 0:
+            continue
+        found.append((str(beat_id), frame / fps))
+    return tuple(sorted(found, key=lambda item: (item[1], item[0])))
+
+
 def _graphic_source(used: shot_graphics.UsedVideo | None) -> story_render_plan.GraphicSource | None:
     row = used.attempt.row if used is not None else None
     if used is None or row is None or row.media_path is None:
@@ -655,6 +674,7 @@ def _graphic_source(used: shot_graphics.UsedVideo | None) -> story_render_plan.G
         path=row.media_path,
         frame_count=row.frame_count,
         file_exists=file_exists(row.media_path),
+        beats=_graphic_beats(row.inputs),
     )
 
 
@@ -1155,8 +1175,9 @@ def sound_effect_reasons(
     recorded: dict[str, Any], source: story_render_plan.SoundEffectSource | None
 ) -> list[str]:
     """Why the sound effects of a render (EXM-007) no longer match: the switch was turned on or
-    off, a sound has another selected take now, or the level setting changed. `source` is what the
-    next render would use, or None when it would have none.
+    off, a sound has another selected take now, the level setting changed, or beat sounds were
+    turned on or off or made softer or louder (GRX-005). `source` is what the next render would
+    use, or None when it would have none.
     """
     used = (
         recorded.get("sound_effects") if isinstance(recorded.get("sound_effects"), dict) else None
@@ -1175,6 +1196,18 @@ def sound_effect_reasons(
             reasons.append(f"The {role} sound effect changed since this video was made.")
     if used.get("level_db") != float(source.level_db):
         reasons.append("The level of the sound effects changed since this video was made.")
+    beats_then = used.get("beat_offset_db")
+    beats_now = float(source.beat_offset_db) if source.beat_offset_db is not None else None
+    if beats_then is None and beats_now is not None:
+        reasons.append(
+            "Sounds on the graphics' beats have been switched on since this video was made."
+        )
+    elif beats_then is not None and beats_now is None:
+        reasons.append(
+            "Sounds on the graphics' beats have been switched off since this video was made."
+        )
+    elif beats_then != beats_now:
+        reasons.append("The level of the beat sounds changed since this video was made.")
     return reasons
 
 

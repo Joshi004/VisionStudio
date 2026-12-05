@@ -181,6 +181,8 @@ Today the graphic sound plays once, at a graphic's first frame. With the switch 
 
 **Planning decides:** a second, smaller sound (a role `graphic_beat`, a tick or a pop, made by its own `sound_effect` round) or the same sound played softer (the default: no migration and no new take); where the timeline reads the beat frames.
 
+**Decided** (GRX-005, 2026-12-06): **the same sound, softer, behind two global settings** (Music group): `graphic_beat_sounds` (`on` or `off`, default `off`) and `graphic_beat_sound_db` (how much softer than the graphic's first-frame sound, default −6, from −20 to 0). There is no project switch, migration, new role or new take. The beat frames are read where the render already reads the used attempt (`story_renders._graphic_source`, from `inputs.resolved.beats`) and carried on `GraphicSource.beats`. Beats are placed **after** every first-frame moment and only where they are 1.5 s from every placed sound on **both** sides, so turning them on never removes a graphic's or an evidence's own sound. A beat on the clip's first frame is not added. The timeline's `sound_effects` gets `beat_offset_db` only when they are on, so a timeline made with them off is unchanged.
+
 ### 4.7 New kinds
 
 | Kind | What it shows | Takes time from | Extra input | Phase |
@@ -246,7 +248,7 @@ A table for a project's pictures for graphics (**Planning decides** the names): 
 | GRX-002 | The stage: a moving background | Code | Medium | GRX-001 | In Progress |
 | GRX-003 | Examples in the instructions | Code | Small | GRX-001 | Deferred |
 | GRX-004 | The look review | Code | Medium | — | Deferred |
-| GRX-005 | Sounds on the beats | Code | Medium | — | Not Started |
+| GRX-005 | Sounds on the beats | Code | Medium | — | In Progress |
 | GRX-006 | Spoken words for graphics, and kinetic text | Code | Medium | GRX-001 | Not Started |
 | GRX-007 | Quote, chapter and timeline graphics | Code | Small | GRX-006 | Not Started |
 | GRX-008 | The planner and GLM ask for the new graphics | Code | Medium | GRX-006, GRX-007 | Not Started |
@@ -267,7 +269,7 @@ A table for a project's pictures for graphics (**Planning decides** the names): 
 
 **Suggested order** (biggest gain for the least work first): GRX-001, GRX-002, GRX-003, GRX-006, GRX-007, GRX-008, GRX-009, GRX-005, GRX-010, GRX-011, GRX-012, GRX-004. GRX-013 once GRX-008 is done.
 
-**Progress snapshot:** 0 completed, 2 in progress, 2 deferred (GRX-001: code done and the app rebuilt; the owner's check of six graphics remains. GRX-002: code done, the app rebuilt and new graphics made on the stage; a fix for components hidden under the stage needs the motion image rebuilt. GRX-003: deferred in favour of a refined look part, which runs once the backend is rebuilt. GRX-004: deferred to the end while the owner reviews graphics by hand).
+**Progress snapshot:** 0 completed, 3 in progress, 2 deferred (GRX-001: code done and the app rebuilt; the owner's check of six graphics remains. GRX-002: code done, the app rebuilt and new graphics made on the stage; a fix for components hidden under the stage needs the motion image rebuilt. GRX-003: deferred in favour of a refined look part, which runs once the backend is rebuilt. GRX-004: deferred to the end while the owner reviews graphics by hand. GRX-005: code done and checked on project 91 without a render; the backend rebuild and the owner's listen to a throwaway render remain).
 
 ---
 
@@ -492,7 +494,7 @@ A table for a project's pictures for graphics (**Planning decides** the names): 
 
 ### GRX-005 — Sounds on the beats
 
-**Status:** Not Started · **Size:** Medium
+**Status:** In Progress · **Size:** Medium
 
 **Objective.** The graphic sound also plays, softer, at each beat of a graphic (§4.6).
 
@@ -517,13 +519,21 @@ A table for a project's pictures for graphics (**Planning decides** the names): 
 - Standard checks.
 
 **Completion checklist.**
-- [ ] Switch and beat moments
-- [ ] Out-of-date reasons
-- [ ] Checks above
-- [ ] Standard checks
+- [x] Switch and beat moments
+- [x] Out-of-date reasons
+- [ ] Checks above (all but the owner's listen to a throwaway render)
+- [x] Standard checks
 - [ ] Owner: real app rebuilt so the new code runs there
 
-**Completion notes.**
+**Completion notes.** Code done 2026-12-06. No migration, API or frontend change (the Settings page draws the two new settings by itself). The decisions are in §4.6, "Decided".
+
+- **Settings.** `core/settings.py`: `graphic_beat_sounds` (`on` or `off`, default `off`) and `graphic_beat_sound_db` (default −6, −20 to 0), both in the Music group after the sound effect level. `render_sound_effects.gate` reads them into `SoundEffectSource.beat_offset_db` (None when off).
+- **Beats.** `story_renders._graphic_beats` reads `inputs.resolved.beats` and `fps` of the used attempt (both engines record them) into `GraphicSource.beats`, `(id, seconds from the clip's first frame)`; an attempt without them has none. `story_render_plan._beat_moments` turns them into moments of kind `graphic_beat` (rank 2, role `graphic`, id `graphic_beat:<ref>#<beat id>`) at `start_frame + round(seconds × fps)`, for graphic shots and overlays, keeping only a beat strictly after the entry's first frame and before its end.
+- **Placement.** `_sound_effects_entry` places through one helper, first every moment as before (same order, same checks, same result), then the beats, each skipped when it is outside the video, over a sound bite, or within 1.5 s of any placed sound before it ("too close to the previous sound effect") or after it ("too close to the next sound effect"). A beat's gain is the graphic sound's gain plus the offset. With beats on, the entries are sorted by start sample and the key records `beat_offset_db`; with them off neither happens.
+- **Out of date.** `story_renders.sound_effect_reasons` (story and scene renders) adds "Sounds on the graphics' beats have been switched on/off since this video was made." and "The level of the beat sounds changed since this video was made." A render made before GRX-005 has no `beat_offset_db`, so it stays current while the setting is off. The music placement is made from plans without sound effects (`next_render_sources`, `timing_sources`), so it never reads beats.
+- **Checked on project 91, read only, no render.** The old code (the backend image built before the change) and the new code (the same image with the new `app/` mounted read-only), run side by side on the same data with the setting off: the full render's timeline, the timelines of all 15 scene renders and every render's out-of-date reasons are identical. (A first comparison against a snapshot taken earlier differed only because new graphic attempts, ids 112 to 121, were made in between.) With beats on in memory (−6 dB, the real setting untouched): the full plan goes from 78 to 156 sound entries; every first-frame entry is still there and unchanged; no two placed sounds are less than 1.5 s apart; each beat's gain is the graphic sound's gain minus 6 dB (6.0 → 0.0, the graphic sound being at the +6 dB boost cap); in scene `verdict` every placed beat's loudest moment is exactly on its beat's frame (13 placed, 7 skipped with their reason). The reasons for the five cases (off/off, off/on, on/off, on/on, −6/−3) are as written above. Project 91 is at 24 fps like the clips, so a project at another frame rate was not tried; the frames go through seconds, as the overlays' do.
+- **Checks.** `ruff format --check .` passes; `ruff check .` reports only the E501 in `app/services/lab_deletion.py:796` already noted in GRX-001. The backend has no test suite.
+- **Not done yet.** The real app rebuilt with the new backend (`docker compose up --build -d`); then, with the owner's go-ahead (local, not paid), the setting turned on and a throwaway scene render (for example `verdict` of project 91) for the owner to listen to and tune `graphic_beat_sound_db`.
 
 ### GRX-006 — Spoken words for graphics, and kinetic text
 
@@ -816,7 +826,7 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 |----|----------|------------------------|
 | Q-R1 | Which icon package, and is its licence fine? | Lucide (ISC), confirmed by the owner before GRX-009. |
 | Q-R2 | Is the look review on by default? | On, with one look repair (answered when GRX-004, now deferred, is picked up). |
-| Q-R3 | Beat sounds: a second sound, or the same one softer? | The same sound, −6 dB. |
+| Q-R3 | Beat sounds: a second sound, or the same one softer? | Answered (GRX-005): the same sound, softer by the setting `graphic_beat_sound_db` (default −6 dB), switched on by the setting `graphic_beat_sounds`. |
 | Q-R4 | How far should "go back to the presenter" be loosened? | The presenter opens and closes the video and appears at least once in every scene. |
 | Q-R5 | Can old graphics get the stage without a new model call? | No: only new attempts (GX-5). A "draw again on the stage" button could come later. |
 | Q-R6 | Where do pictures come from besides the owner's uploads? | Evidence and footage captures (GRX-011). The app does not search the web for logos. |
@@ -843,3 +853,4 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 | 2026-12-06 | GRX-002 | Fix: a component whose root is not positioned was hidden under the stage (attempt 103); `Generated.tsx` wraps it in a positioned layer when the stage is drawn; checked on a separate image; the motion image rebuild remains. |
 | 2026-12-06 | GRX-003 | Deferred: no whole examples (they are long and invite copying, and the defects seen are not a lack of quality); the loader stays, sending nothing while its folder is empty; the look part refined from the defects of the first attempts on the stage. |
 | 2026-12-06 | GRX-004 | Deferred to the end of the suggested order: the owner reviews graphics by hand for now; nothing depends on it; GRX-013 no longer waits on it. |
+| 2026-12-06 | GRX-005 | In Progress: beat sounds behind two global settings (off by default), the same graphic sound softer, placed after the first-frame sounds with the spacing on both sides; with the setting off every timeline and reason of project 91 is identical to the old code's; the backend rebuild and the owner's listen to a throwaway render remain. |
