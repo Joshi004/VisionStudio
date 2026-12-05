@@ -33,9 +33,10 @@ A component is never lost to the check: when the motion service cannot be reache
 saved as "not checked" and the render then reports the service's message.
 
 In the transaction that marks the job succeeded, the component becomes the attempt's `input`,
-`{code, checks, warnings}`, and its render job is queued. The warnings are the numbers that are
-not traced to a fact (G-7): a fact's value typed in the code, and a number in the text the browser
-showed that neither a fact nor the context says.
+`{code, checks, warnings, stage}`, and its render job is queued. `stage` is the version of the
+moving background the component is drawn on (GRX-002); it is checked on it too. The warnings are
+the numbers that are not traced to a fact (G-7): a fact's value typed in the code, and a number in
+the text the browser showed that neither a fact nor the context says.
 
 The model is the **story role**. A paid job, so the rules in `jobs/llm_call.py` hold: a refusal
 is never retried, every answer is saved the moment it arrives, and a restart queues it again
@@ -229,7 +230,9 @@ class WriteShotGraphicComponentHandler(JobHandler):
             code = first.value
             calls["component"] = first.record()
             usage = shot_graphic_common.sum_usage(first.usage)
-            checked = await shot_graphic_common.check_component(job_id, task.resolved, code)
+            checked = await shot_graphic_common.check_component(
+                job_id, task.resolved, code, stage=graphics_component_writer.STAGE_VERSION
+            )
             repairs_before = 0
         else:
             # A repair of a component whose render failed: it starts from that code and error,
@@ -270,7 +273,9 @@ class WriteShotGraphicComponentHandler(JobHandler):
             usage = shot_graphic_common.sum_usage(usage, answer.usage)
             if answer.value is not None:
                 code = answer.value
-                checked = await shot_graphic_common.check_component(job_id, task.resolved, code)
+                checked = await shot_graphic_common.check_component(
+                    job_id, task.resolved, code, stage=graphics_component_writer.STAGE_VERSION
+                )
                 rendered = False
 
         warnings = shot_graphic_common.component_warnings(
@@ -280,6 +285,7 @@ class WriteShotGraphicComponentHandler(JobHandler):
             "code": code,
             "checks": shot_graphic_common.checks_record(checked, repairs, limit),
             "warnings": warnings,
+            "stage": graphics_component_writer.STAGE_VERSION,
         }
 
         if checked.failed:

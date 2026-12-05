@@ -114,12 +114,15 @@ async def _motion_url() -> str:
         return await settings_service.get_str(session, settings_service.MOTION_URL_KEY)
 
 
-async def check_component(job_id: int, resolved: dict[str, Any], code: str) -> Checked:
-    """Has the motion service compile `code` and draw still frames of it. A service that cannot
-    be reached, or cannot run the check, is not a failure of the job.
+async def check_component(
+    job_id: int, resolved: dict[str, Any], code: str, *, stage: int | None = None
+) -> Checked:
+    """Has the motion service compile `code` and draw still frames of it, on the stage when
+    `stage` is given (GRX-002). A service that cannot be reached, or cannot run the check, is not
+    a failure of the job.
     """
     await phase_writer.note(job_id, phases.CHECKING_COMPONENT)
-    body = {
+    body: dict[str, Any] = {
         "width": int(resolved["width"]),
         "height": int(resolved["height"]),
         "fps": int(resolved["fps"]),
@@ -128,6 +131,8 @@ async def check_component(job_id: int, resolved: dict[str, Any], code: str) -> C
         "code": code,
         "at_frames": check_frames(resolved),
     }
+    if stage is not None:
+        body["stage"] = stage
     try:
         answer = await motion_renderer.checks(await _motion_url(), body)
     except motion_renderer.MotionServiceError as exc:

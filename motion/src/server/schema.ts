@@ -236,6 +236,8 @@ export type ChecksRequest = {
   code: string;
   // The frames to draw. Without it the check draws the first, the middle and the last frame.
   at_frames?: number[];
+  // The stage version of a generated component (GRX-002): drawn under it, as in its render.
+  stage?: number;
 };
 
 export const checksRequestSchema = {
@@ -256,6 +258,7 @@ export const checksRequestSchema = {
       maxItems: MAX_CHECK_FRAMES,
       items: { type: "integer", minimum: 0, maximum: MAX_FRAMES - 1 },
     },
+    stage: { type: "integer", enum: [1] },
   },
 } as const;
 
@@ -315,6 +318,7 @@ export function requestProblem(request: RenderRequest): string | null {
 export function checksProblem(request: ChecksRequest): string | null {
   const engine = request.engine ?? "generated_component";
   if (engine !== "callout_component") return null;
+  if (request.stage !== undefined) return "A callout is transparent: it is checked without a stage.";
   if (request.frames > CALLOUT_MAX_FRAMES) {
     return `The engine "${engine}" is checked at most ${CALLOUT_MAX_FRAMES} frames long.`;
   }

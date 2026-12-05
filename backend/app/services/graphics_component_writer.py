@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import json
 import re
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Final
 
 from app.services import graphics_code_checks
@@ -29,12 +31,28 @@ from app.services.graphics_template_spec_writer import brief_for_model
 MAX_TOKENS: Final = 48_000
 REASONING_EFFORT: Final = "high"
 
+# The version of the stage, the moving background the motion service draws under a component
+# (`Graphics_richness_implementation_phases.md` §4.3). The component jobs write it on the saved
+# input of every component written with these instructions, which tell the model it is there.
+STAGE_VERSION: Final = 1
+
+# The components picked by the owner as the quality to reach
+# (`Graphics_richness_implementation_phases.md` §4.4): one `.tsx` file each, read in name order,
+# whose first line is the note `// <kind>: <what makes it good>`. All of them are sent with every
+# component call, so the caps bound what they add to its input tokens.
+_EXAMPLES_DIR: Final = Path(__file__).resolve().parent / "graphics_examples"
+MAX_EXAMPLES: Final = 4
+MAX_EXAMPLES_CHARS: Final = 60_000
+
 # The first fenced block of the answer that holds a default export, else the first fenced block.
 _FENCE: Final = re.compile(
     r"```[ \t]*(?:tsx|ts|jsx|js|typescript|javascript)?[ \t]*\n(.*?)```", re.DOTALL
 )
 
-_RULES: Final = """\
+# The instructions are named parts joined in this order
+# (`Graphics_richness_implementation_phases.md` §4.2). The kind phases add a kind part after the
+# tools. The examples part always comes last (`_examples_part`).
+_TASK: Final = """\
 You are writing one animated explainer graphic as a Remotion (React) component. You are given one \
 line of an explainer script and the brief of its graphic: what it should show, the numbers it \
 uses (facts and derived values, each with the exact text to show), and the beats (the moments of \
@@ -43,8 +61,9 @@ and the video is compared with graphics made by other methods, so make a graphic
 well designed and fits the line.
 
 YOUR ANSWER is one TSX file in one ```tsx code block, and nothing else of value outside it. Its \
-default export is the component. It is at most {max_chars} characters.
+default export is the component. It is at most {max_chars} characters."""
 
+_PROPS: Final = """\
 THE PROPS. The component receives these props (the values are filled in when it is drawn):
 
 ```ts
@@ -58,15 +77,18 @@ type GraphicProps = {
   safeArea: { left: number; top: number; right: number; bottom: number };
   captionZone: { top: number; bottom: number };
 };
-```
+```"""
 
+_THIS_GRAPHIC: Final = """\
 THIS GRAPHIC. The video is {size}, {fps} frames a second, {frames} frames long. The safe area is \
 left {left}, top {top}, right {right}, bottom {bottom} (pixels). The caption area, which must \
 stay empty, is from y = {caption_top} to y = {caption_bottom}. Everything you draw must stay \
-inside the safe area and above the caption area. The theme background ({background_style}, \
-{motion} motion) is already painted under your component as a flat colour; paint the brief's \
-background style yourself if you want it.
+inside the safe area and above the caption area. A moving background in the theme's style \
+({background_style}, {motion} motion) is already drawn under your component: soft drifting \
+light, a fine grain and a vignette. Do not paint an opaque background over the whole frame; \
+draw only your content on top of it."""
 
+_HARD_RULES: Final = """\
 THE RULES.
 - Import only from "react", "remotion", "@remotion/shapes" and "@remotion/paths". No other \
 module, no outside file, no image, no font file, no address of any kind (http:, https: or //).
@@ -77,7 +99,8 @@ CSS transitions or animations, no state that changes over time.
 - Show a number only as `facts[id].display` (derived values are in `facts` too). Never type a \
 number that is on the screen as text, and never type a fact's value into the code: read it from \
 `facts[id].value` when you need it to size a bar or a ring. Texts that are not numbers are yours \
-to write, and must not contain a number that the line does not say.
+to write, and must not contain a number that the line does not say. Every id of the brief is in \
+`facts`: read it directly, and never write a fallback text or number for a missing one.
 - Time everything from `beats[id].frame`: a part should be visible in its first frame at the \
 beat, or start to enter there and be complete about half a second later. Never type a frame \
 number from the line. Use `beats[id].shows` to see what the beat is for. Ease the movement: a \
@@ -92,14 +115,83 @@ other text, and must not be cut: write short texts and size boxes so that they f
 `XMLHttpRequest`, `WebSocket`, `EventSource`, use `localStorage`, `sessionStorage`, \
 `indexedDB`, `document.cookie`, `window.open` or `navigator`, and must not contain `<iframe` \
 or `<script`. Code that does is refused.
-- Write exactly one `export default`. Plain TypeScript and JSX are fine; types are not checked.
+- Write exactly one `export default`. Plain TypeScript and JSX are fine; types are not checked."""
 
-USEFUL. `@remotion/shapes` has `Circle`, `Rect`, `Triangle`, `Pie`, `Star`, `Polygon` and \
-`Ellipse` (SVG components). `@remotion/paths` has `evolvePath`, `getLength` and \
-`getPointAtLength`, to draw a line that grows. `AbsoluteFill` is a full-size positioned box.
+_LOOK: Final = """\
+THE LOOK. Make a finished explainer graphic, not a slide.
+- One focus. One hero element (the number, the chart or the key word) takes at least a third of \
+the safe area; everything else supports it.
+- Three levels of text: a small uppercase label, the title, the body. At most two text sizes \
+besides the hero.
+- Fill the frame. Use the safe area down to the caption area, with no large empty region without \
+a reason. Nothing in the caption area.
+- Depth. Cards on `theme.surface` with a soft shadow and a thin, lighter edge; a soft glow of \
+`theme.accent` behind the hero. An outlined box with a label in the middle is never the whole \
+design.
+- Icons are clean line icons drawn in SVG with one stroke width. Never write a word in place of \
+an icon.
+- Text fits: a title on one line or two balanced lines, never a column of one word per line. \
+Size every box, pill and badge from its text, with padding on every side and no fixed width or \
+height that the text can overflow.
+- Clear space. No text touches or sits under a shape, a line, a marker or another card; leave a \
+gap around every label.
+- Every card holds its own content inside its edges: put a card's text in it, not below it. Once \
+its beat has passed, no card or panel is empty.
+- Motion. Each element enters on its beat with a spring with a slight overshoot, or an ease-out. \
+After that it keeps a gentle life, worked out from the current frame: a slow float of a few \
+pixels, one pulse on the hero, a line that keeps drawing. Nothing new enters in the last half \
+second.
+- Match the pace of that motion to the theme's {motion} motion and the brief's mood: snappy is \
+quick and crisp, smooth is fluid, calm is slow and quiet.
+- One idea per graphic, with about 12 words of text at most besides labels and numbers.
 
 Design freely: choose the layout, the shapes and the motion so that the picture suits the line. \
 Do not reuse a fixed template. Vary the layout from one line to the next."""
+
+_TOOLS: Final = """\
+USEFUL. `@remotion/shapes` has `Circle`, `Rect`, `Triangle`, `Pie`, `Star`, `Polygon` and \
+`Ellipse` (SVG components). `@remotion/paths` has `evolvePath`, `getLength` and \
+`getPointAtLength`, to draw a line that grows. `AbsoluteFill` is a full-size positioned box."""
+
+_PARTS: Final = (_TASK, _PROPS, _THIS_GRAPHIC, _HARD_RULES, _LOOK, _TOOLS)
+
+_EXAMPLES_INTRO: Final = """\
+EXAMPLES. These components show the quality to reach, not a layout to copy. Each was written for \
+a different line and brief, so its fact and beat ids are not yours: use only the ids of your \
+brief. Design your own layout for your line."""
+
+
+@lru_cache(maxsize=1)
+def _examples_part() -> str | None:
+    """The examples part of the instructions, or None when there is no example. Raises
+    ValueError when an example has no note, breaks a rule of the static checks, or the examples
+    go over a cap.
+    """
+    paths = sorted(_EXAMPLES_DIR.glob("*.tsx"))
+    if not paths:
+        return None
+    if len(paths) > MAX_EXAMPLES:
+        raise ValueError(f"There are {len(paths)} graphics examples; the most is {MAX_EXAMPLES}.")
+    blocks: list[str] = []
+    total = 0
+    for number, path in enumerate(paths, start=1):
+        first, _, rest = path.read_text(encoding="utf-8").partition("\n")
+        note = first.removeprefix("//").strip()
+        if not first.startswith("//") or not note:
+            raise ValueError(f"The graphics example {path.name} has no note on its first line.")
+        try:
+            code = graphics_code_checks.check_code(rest.strip("\n"))
+        except ValueError as error:
+            raise ValueError(
+                f"The graphics example {path.name} fails the checks: {error}"
+            ) from error
+        total += len(code)
+        blocks.append(f"Example {number} ({note}):\n```tsx\n{code}\n```")
+    if total > MAX_EXAMPLES_CHARS:
+        raise ValueError(
+            f"The graphics examples are {total:,} characters; the most is {MAX_EXAMPLES_CHARS:,}."
+        )
+    return "\n\n".join([_EXAMPLES_INTRO, *blocks])
 
 
 def _instructions(resolved: dict[str, Any]) -> str:
@@ -121,10 +213,12 @@ def _instructions(resolved: dict[str, Any]) -> str:
         "motion": str(theme["motion"]),
         "min_text": str(round(0.02 * height)),
     }
-    text = _RULES
+    text = "\n\n".join(_PARTS)
     for key, value in values.items():
         text = text.replace("{" + key + "}", value)
-    return text
+    # Added after the placeholders are filled: an example's JSX can hold `{size}` or `{frames}`.
+    examples = _examples_part()
+    return text if examples is None else f"{text}\n\n{examples}"
 
 
 def build_request(

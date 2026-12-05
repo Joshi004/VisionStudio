@@ -102,7 +102,8 @@ async function drawStills(
     fps: request.fps,
     frames: request.frames,
     resolved: request.resolved,
-    input: null,
+    // A render's input is the attempt's saved input; the check needs only its stage (GRX-002).
+    input: !callout && request.stage !== undefined ? { stage: request.stage } : null,
     code: null,
     compiled: js,
     ...(callout ? { report_callout: true } : { report_text: true }),

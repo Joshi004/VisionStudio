@@ -214,7 +214,13 @@ class RenderShotGraphicHandler(JobHandler):
             code = graphics_render.code_of(plan.input)
             if code is None:
                 raise RenderFailed("The component has no code to draw.")
-            checked = await shot_graphic_common.check_component(job_id, plan.resolved, code)
+            stage = plan.input.get("stage")
+            checked = await shot_graphic_common.check_component(
+                job_id,
+                plan.resolved,
+                code,
+                stage=stage if isinstance(stage, int) and not isinstance(stage, bool) else None,
+            )
             if checked.failed:
                 assert checked.answer is not None
                 errors = shot_graphic_common.errors_of(checked.answer)
@@ -223,7 +229,9 @@ class RenderShotGraphicHandler(JobHandler):
                 )
             async with SessionLocal() as session:
                 limit = await shot_graphics.repair_limit(session)
+            # Spread first, so the stage the component was written for stays (GRX-002).
             plan.input = {
+                **plan.input,
                 "code": code,
                 "checks": shot_graphic_common.checks_record(checked, 0, limit),
                 "warnings": shot_graphic_common.component_warnings(

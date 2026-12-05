@@ -8,8 +8,20 @@ import { TEXT_MARKER } from "./marker";
 import { allowedRequire } from "./modules";
 import { graphicProps } from "./props";
 import type { GraphicProps } from "./props";
+import { Stage } from "./Stage";
 
 const TEXT_MAX_CHARS = 4000;
+// The version of the stage this composition draws (GRX-002). An input without it, or with another
+// version, is drawn on the flat background as before.
+const STAGE_VERSION = 1;
+
+// The stage version of the attempt's input (`{code, checks, warnings, stage}`), or null.
+function stageOf(input: GraphicInput): number | null {
+  const saved = input.input;
+  if (typeof saved !== "object" || saved === null) return null;
+  const stage = (saved as { stage?: unknown }).stage;
+  return typeof stage === "number" ? stage : null;
+}
 
 // Evaluates the transpiled component (CommonJS, from `server/transpile.ts`) and returns its default
 // export. The code can reach only what `allowedRequire` hands it. The container is the security
@@ -63,6 +75,8 @@ export function Generated(input: GraphicInput) {
     continueRender(wait);
   }, [wait, Component, frame]);
 
+  const staged = stageOf(input) === STAGE_VERSION;
+
   // Under the component, so one that paints nothing is still on the lab's background.
   return (
     <div
@@ -74,7 +88,25 @@ export function Generated(input: GraphicInput) {
         background: props.theme.background,
       }}
     >
-      {Component !== null && <Component {...props} />}
+      {staged && (
+        <Stage
+          theme={input.resolved.theme}
+          width={input.width}
+          height={input.height}
+          fps={input.fps}
+          frames={input.frames}
+        />
+      )}
+      {Component !== null &&
+        (staged ? (
+          // Positioned, so it paints over the stage's positioned layers even when the component's
+          // own root is not (a bare <svg> or <div> would be hidden under them).
+          <div style={{ position: "absolute", inset: 0 }}>
+            <Component {...props} />
+          </div>
+        ) : (
+          <Component {...props} />
+        ))}
     </div>
   );
 }

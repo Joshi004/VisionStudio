@@ -23,9 +23,10 @@ A component is never lost to the check: when the motion service cannot be reache
 saved as "not checked" and the render then reports the service's message.
 
 In the transaction that marks the job succeeded, the component becomes the `input` of the render
-row, `{code, checks, warnings}`, and its render job is queued. The warnings are the numbers that
-are not traced to a fact (G-7): a fact's value typed in the code, and a number in the text the
-browser showed that the line does not say.
+row, `{code, checks, warnings, stage}`, and its render job is queued. `stage` is the version of
+the moving background the component is drawn on (GRX-002); it is checked on it too. The warnings
+are the numbers that are not traced to a fact (G-7): a fact's value typed in the code, and a
+number in the text the browser showed that the line does not say.
 
 The model is the **story role**. A paid job, so the rules in `jobs/llm_call.py` hold: a refusal
 is never retried, every answer is saved the moment it arrives, and a restart queues it again
@@ -211,7 +212,12 @@ class WriteLabGraphicComponentHandler(JobHandler):
 
         warnings = _warnings(task, code, checked)
         checks = _checks_record(checked, asked_again)
-        saved = {"code": code, "checks": checks, "warnings": warnings}
+        saved = {
+            "code": code,
+            "checks": checks,
+            "warnings": warnings,
+            "stage": graphics_component_writer.STAGE_VERSION,
+        }
 
         if checked.failed:
             assert checked.answer is not None
@@ -237,6 +243,7 @@ class WriteLabGraphicComponentHandler(JobHandler):
             "frames": int(resolved["frames"]),
             "resolved": resolved,
             "code": code,
+            "stage": graphics_component_writer.STAGE_VERSION,
         }
         try:
             async with SessionLocal() as session:
