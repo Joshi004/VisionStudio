@@ -1,0 +1,261 @@
+[00:00.10] Can a brand new model with 35 billion
+[00:03.00] total parameters, a 20 billion parameter
+[00:05.50] memory table, and a claimed 1 million
+[00:08.00] token context window actually run on a
+[00:10.60] 12 gigabyte RTX 3060?
+[00:13.40] Here's the short answer. Yes. At a 128k
+[00:17.20] context window, it runs around 40 tokens
+[00:20.40] per second. Swap in a 16 gigabyte Tesla
+[00:23.60] V100 at the same 128k window, and it
+[00:27.40] hits over 69 tokens per second. [music]
+[00:30.60] What you're looking at right now, an
+[00:32.20] interactive solar system webpage and an
+[00:34.30] animated SVG of a pelican riding a
+[00:36.80] bicycle, were both generated locally in
+[00:39.50] a single shot without changing a single
+[00:42.30] line of code.
+[00:43.90] This is the newly released Qwen 4-35B
+[00:47.90] A3B. [music]
+[00:49.30] No press release fluff today. We're
+[00:51.40] testing download size, [music] parameter
+[00:53.70] tuning, a 120k token needle test, and
+[00:57.20] one shot coding, limitations included.
+[01:00.50] So how does a model this big fit on low
+[01:02.40] VRAM cards? The clue is right in the
+[01:05.00] name. A3B. [music]
+[01:07.60] Its 35 billion parameter backbone is
+[01:10.20] split into 256 experts. For every token
+[01:14.40] it generates, the router activates just
+[01:16.80] eight routed experts plus one shared
+[01:19.30] expert, [music] around 3 billion
+[01:21.60] parameters total. Think of a 256 person
+[01:24.60] company that only assigns nine people to
+[01:27.40] answer each question. [music]
+[01:29.20] The second secret is its attention
+[01:31.20] layout. Out of 40 main layers, 30 use
+[01:34.60] linear attention with a fixed size state
+[01:37.30] that never grows with conversation
+[01:39.30] length. Only 10 full attention layers
+[01:41.80] need [music] a KV cache. Based on the
+[01:44.60] metadata, an 8-bit cache takes roughly
+[01:47.60] 1.3 gigabytes at 128k
+[01:51.10] and 2.6 gigabytes at 256k.
+[01:54.63] [music] It also ships with two add-ons,
+[01:57.60] a 20 billion parameter N-gram lookup
+[01:59.89] table storing 10 million word
+[02:01.69] combinations and a 2 billion parameter
+[02:04.19] MTP layer that speculates several tokens
+[02:06.79] ahead to speed up output.
+[02:09.19] Still, don't let 3 billion active fool
+[02:11.99] you into thinking the files are tiny.
+[02:14.49] The unsloathed GGUF folder I downloaded
+[02:17.39] holds four files totaling 58.95
+[02:20.89] GB. But here's a space-saving catch.
+[02:24.09] Inference only uses the 2 UD Q4K
+[02:27.89] and model shards plus the Q8-0 MTP file,
+[02:31.31] [music] 37.19 GB in total.
+[02:34.89] That extra 21.76
+[02:37.19] GB standalone high-precision N-gram
+[02:40.19] table wasn't even loaded because the
+[02:42.09] second main shard already packs an IQ4
+[02:46.19] NL lookup table inside.
+[02:48.49] In plain English, if you use this setup,
+[02:50.99] you don't need all 58.95 GB. Downloading
+[02:54.99] just those three files, 37.19
+[02:58.69] GB [music] save you 21.76 GB of disk
+[03:02.59] space and download time.
+[03:04.99] Now, how do you fit 37 GB of weights
+[03:08.79] onto a 12 GB GPU? [music]
+[03:11.19] You don't.
+[03:12.29] I use the official Windows CUDA build of
+[03:14.79] llama.cpp,
+[03:17.09] which already supports Quinn 4 out of
+[03:18.79] the box.
+[03:20.29] The trick is a three-way split. [music]
+[03:22.69] Keep the 20 billion parameter lookup
+[03:24.59] table in system RAM, leave the 256
+[03:27.79] experts in system RAM while reserving a
+[03:30.09] dynamic VRAM cache for the hottest
+[03:32.69] experts. Splitting cache misses between
+[03:34.89] CPU and GPU and enable the built-in MTP
+[03:38.29] layer for faster decoding.
+[03:40.74] [music] And here's an important reality
+[03:42.09] check. 12 GB means VRAM, not system
+[03:45.98] [music] RAM. My test rig runs Ryzen
+[03:49.09] 73700X
+[03:51.19] with 96 GB of DDR4. [music] Actual RAM
+[03:54.79] usage sat around 30 GB, climbing to
+[03:57.69] about 38 GB during the long context
+[04:00.59] test. So definitely don't assume 12 gigs
+[04:03.89] of system RAM can run this.
+[04:06.29] Time to benchmark [music]
+[04:07.79] on my first 128 K run with an 84 token
+[04:11.49] prompt, a 1,024 token generation budget,
+[04:14.79] and [music] thinking enabled, the 3,060
+[04:17.59] crawled at just 16 tokens per second.
+[04:20.69] Step one, switching only the KV cache
+[04:23.69] from F16 to Q8-0
+[04:26.39] immediately jump speed to 28 tokens per
+[04:29.39] second, a 75% boost.
+[04:32.69] Step two, predicting five tokens per
+[04:35.39] step with MTP was too greedy. One wrong
+[04:38.89] guess threw away the rest. [music]
+[04:40.69] Capping MTP at two tokens and shrinking
+[04:43.79] the batch size from 4,096 [music] to
+[04:46.49] 1,024 freed up VRAM for the expert
+[04:49.79] cache, pushing 128 K to 40.49 tokens per
+[04:53.89] second and lifting MTP acceptance from
+[04:56.59] just over 20% to 51%. [music]
+[05:00.09] Better yet, 32 K ran at 41.70
+[05:04.59] tokens per second versus 40.49 at 128 K,
+[05:09.16] [music] four times the context with
+[05:10.49] almost zero slowdown thanks to linear
+[05:13.29] attention.
+[05:14.49] Push to 256 K though, and speed drops in
+[05:18.09] half to about 21 tokens per second
+[05:20.59] because the larger KV cache and draft
+[05:23.09] buffer crowd out the hot expert cache
+[05:25.39] and force more work back on a system
+[05:27.29] RAM.
+[05:28.39] Fast short prompts don't prove long
+[05:30.49] context actually works. So I filled the
+[05:33.29] window with 120,188
+[05:35.79] tokens and planted several needles
+[05:37.99] inside. Prefill ran at 447.90
+[05:42.39] tokens per second, meaning a 268 second,
+[05:46.39] about four and a half minute. [music]
+[05:48.19] Wait for the first token. The payoff,
+[05:51.09] all six retrieval checks, start, [music]
+[05:53.49] middle, end, and three planet anchors
+[05:56.79] came back six for six. [music]
+[05:58.99] One caveat, that 120 K run used the
+[06:02.09] older unoptimized 128 K config. [music]
+[06:05.69] So don't mix it with the 40.49 figure. I
+[06:08.60] also started at 248 K test and stopped
+[06:12.10] it as planned at 41%. [music]
+[06:14.39] So whether a full 248 K fill passes
+[06:17.89] remains untested. [music]
+[06:19.89] Another hidden catch is cold start.
+[06:22.30] After booting the server or swapping
+[06:24.10] GPUs, [music] the very first request has
+[06:26.80] to read roughly 30 GB of experts from
+[06:29.69] disk, which took 87 seconds. Every
+[06:32.89] benchmark number here was measured after
+[06:35.50] warming up.
+[06:36.80] What happens with a little more VRAM?
+[06:39.00] Keeping the exact same host, I swapped
+[06:41.39] in a 16 GB Tesla V100. It has no display
+[06:45.00] outputs, yet the official Windows CUDA
+[06:47.89] binary ran it out of the box with zero
+[06:49.89] recompiling.
+[06:51.50] On the same short prompt, 128 K jumped
+[06:54.69] to 69.47
+[06:56.89] tokens per second, 1.72 times the 3060
+[07:01.69] with first token latency dropping from
+[07:03.50] nearly 4 seconds to 0.76 seconds.
+[07:06.41] [music] At 256 K, it hit 55.20
+[07:10.89] tokens per second or 2.6 times the 3060
+[07:14.92] [music] after hitting four out of memory
+[07:16.60] errors before dialing in a stable expert
+[07:19.00] cache.
+[07:20.39] Before reading too much into those
+[07:21.89] numbers, three caveats matter. [music]
+[07:25.19] First, both cards hovered around 50% MTP
+[07:28.80] acceptance. The gap comes from two
+[07:31.30] things for extra gigabytes of VRAM for
+[07:34.50] hot experts plus 900 versus 360
+[07:37.89] gigabytes per second of memory
+[07:39.60] bandwidth, a full system difference, not
+[07:42.50] raw compute alone.
+[07:44.30] Second, in those short runs, all 1,024
+[07:48.00] output tokens were spent on internal
+[07:50.10] reasoning with empty final text. So
+[07:52.39] that's raw token generation speed, not
+[07:54.89] finished answer speed.
+[07:56.69] Third, I didn't run full 128 K or 256 K
+[08:01.80] long document fills on the V100. So
+[08:04.30] never assume it holds 55 tokens per
+[08:06.60] second when packed to 256 k.
+[08:10.10] Speed means nothing if it can't ship
+[08:11.90] working code. Using a locked V 100 128 k
+[08:15.30] config, I lowered reasoning effort and
+[08:17.90] ran each coding task once. No retries,
+[08:21.40] no manual edits.
+[08:23.30] Task one, build an interactive solar
+[08:25.90] system in a single zero dependency
+[08:28.29] [music] HTML file. It generated 3,287
+[08:33.10] tokens in 47 seconds at 74 tokens per
+[08:36.90] second, including thinking, spending
+[08:39.50] only around 210 characters on thoughts
+[08:42.60] and the rest on code. [music] It worked
+[08:45.10] right away. A twinkling star field,
+[08:47.70] eight planets orbiting at proportional
+[08:49.70] periods, drag to tilt, scroll zoom,
+[08:52.70] pause, and clickable planet info cards
+[08:55.50] shown here in its original Chinese UI
+[08:57.80] capture. The trade-offs, planet sizes
+[09:00.80] are illustrative, and the view is a 2D
+[09:03.60] elliptical projection rather than true
+[09:05.90] 3D orbits.
+[09:07.80] Task two, [music]
+[09:09.10] draw a pelican riding a bicycle as a
+[09:11.20] single animated SVG file. [music] It
+[09:13.80] produced 6,386
+[09:16.50] tokens in 83 seconds at 77.79
+[09:21.10] tokens per second, [music] including
+[09:23.20] thinking, with reasoning taking up a big
+[09:25.40] chunk of the budget. [music] You can
+[09:27.30] clearly make out the beak, throat pouch,
+[09:30.00] white body tail, bike frame, spoked
+[09:32.30] wheels, handlebars, and pedals, [music]
+[09:34.20] though the legs are pretty abstract and
+[09:36.20] the wings don't grip the bars.
+[09:38.40] And to be clear, [music]
+[09:39.70] these screen recordings show the
+[09:41.30] finished artifacts running afterward,
+[09:43.61] [music] not real-time generation.
+[09:45.90] A few official boundaries to keep
+[09:47.90] straight. The model is Apache 2.0
+[09:51.40] licensed and designed for long horizon
+[09:53.70] agents, knowledge work, and creative
+[09:56.20] front-end coding with native vision
+[09:58.10] support. However, I only deployed the
+[10:00.40] text-only GGUF without the vision
+[10:02.50] projector, so image input wasn't tested.
+[10:06.20] Likewise, the 1 million token context is
+[10:09.10] an official claim.
+[10:10.60] My local verification went up to 120k.
+[10:14.00] Their benchmark graphic covers agent and
+[10:16.20] coding suites without a verifiable
+[10:18.50] numbers table. [music] So I won't quote
+[10:20.90] unverified scores.
+[10:23.00] Here are four practical takeaways from
+[10:24.90] all this testing.
+[10:26.40] First, [music] don't over download. With
+[10:28.60] this setup, just grab those three files
+[10:31.20] totaling 37.19
+[10:33.40] GB and skip the 21.76 GB standalone
+[10:37.32] [music] ngram file.
+[10:39.30] Second, on small VRAM cards, watch your
+[10:42.70] system RAM and expert cache budget.
+[10:45.18] [music] My 96 GB host used roughly 30 GB
+[10:48.60] during runs.
+[10:50.20] Third, on a 12 GB RTX 3060, 128k is the
+[10:55.30] sweet spot. [music] Q8-0 KV, MTP Max 2,
+[11:00.30] and maximum VRAM for the expert cache
+[11:02.70] gets you around 40 tokens per second,
+[11:04.83] [music] while 256k works at half speed.
+[11:08.20] Fourth, don't judge by sprint speed
+[11:10.30] alone. A 120k prompt takes 4 and 1/2
+[11:13.60] minutes to prefill and a cold start adds
+[11:16.10] an 87 second disk read.
+[11:18.70] A 35B class open model running on a home
+[11:21.70] desktop with an ordinary GPU, a sync
+[11:24.60] 120k retrieval, and one shotting an
+[11:27.50] interactive web app.
+[11:29.20] Local AI just took another real step
+[11:31.60] forward. [music] Are you running a 12
+[11:33.50] gig or 16 gig card? And what would you
+[11:36.10] test first? [music] Let me know in the
+[11:37.70] comments. Hit like if this helped and
+[11:40.00] I'll see you in the next one.

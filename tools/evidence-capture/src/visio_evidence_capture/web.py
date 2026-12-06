@@ -481,7 +481,7 @@ def _capture_in_page(
     viewport: _Viewport,
 ) -> Captured:
     notes: list[str] = []
-    response = page.goto(url, wait_until="load")
+    response = page.goto(url, wait_until="domcontentloaded")
     if response is None:
         raise Refused("The page gave no answer.")
     if response.status >= 400:
@@ -492,6 +492,10 @@ def _capture_in_page(
     content_type = response.headers.get("content-type", "")
     if "pdf" in content_type.lower():
         raise Refused("That address is a PDF. Use the pdf command.")
+    try:
+        page.wait_for_load_state("load", timeout=10000)
+    except PlaywrightError:
+        pass  # Ad and tracking requests that never finish can keep `load` from ever firing.
     try:
         page.wait_for_load_state("networkidle", timeout=5000)
     except PlaywrightError:

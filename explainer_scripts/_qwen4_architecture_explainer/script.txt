@@ -1,0 +1,141 @@
+Alibaba's new AI model has 3 different sizes, depending on who you ask.
+
+The name says 35 billion parameters. The file you download holds almost 57 billion. And each time it writes a token, roughly a piece of a word, only about 3 billion of them do any work.
+
+And one Reddit user reports running it on a 2019 graphics card with 8GB of memory, plus 32GB of RAM, at about 40 tokens a second.
+
+So which size is real? All 3. They're measured in different places. And once you see those places, you'll understand how a lot of new AI models are being built.
+
+There are 2 more surprises coming. Almost nothing inside this model is new. And its biggest problem isn't in the architecture at all. Hold on to both.
+
+I'm Naresh Joshi, CEO of Techsergy, where we help companies choose AI models, and build and fine-tune their own. In my last Qwen video, I said smaller Qwen4 models were coming soon. On December 4th, the first one arrived: Qwen4-35B-A3B. I've spent 2 days on the research behind it, and on what independent testers found.
+
+Here's the plan. First, how it works, in 5 changes. Then, whether it works. And finally, what Alibaba hasn't told us, and who should use it.
+
+So, the problem every model like this has to solve.
+
+A model writes 1 token at a time. To pick the next one, the current token travels up through a stack of layers. Qwen4 has 40. In every layer, it first looks back at everything written so far, to decide what matters. Then it thinks about it.
+
+The look-back is the expensive part. In a classic design, like Qwen3 from 2025, every token looks back at every earlier token, in every layer. So the model keeps a note on every token it has seen. Engineers call it the KV cache, and it grows with every token.
+
+By my maths, if Qwen4 worked that way, a 1 million token conversation would need about 80GB of memory, just for those notes. That's what makes long documents and long agent sessions slow and expensive.
+
+Qwen's answer comes in 5 changes.
+
+Change 1. In 3 out of every 4 layers, the model stops keeping notes. Instead, it keeps a single memory of a fixed size, and updates it with every token. 10 tokens or 1 million, that memory stays the same size. It's called Gated DeltaNet, and it came from Songlin Yang at MIT, working with NVIDIA, in 2024.
+
+But a fixed-size memory can't hold everything, and that's been proven. A 2024 paper showed that models like this can't accurately copy back more information than their memory holds. Songlin Yang's own blog says it plainly: "Unfortunately, there is no free lunch."
+
+So every 4th layer still gets to look back at the real tokens. Change 2 is how.
+
+In Qwen's earlier models, that 4th layer read every token. In Qwen4, a small helper called an indexer goes first. It splits everything written so far into groups of 4 tokens, scores each group, and keeps the best 512. That's 2,048 tokens, out of as many as 1 million. The layer reads only those.
+
+Qwen calls it Qwen Sparse Attention. I'll call it the token picker. And that budget of 2,048, first used by DeepSeek, has become an industry standard.
+
+Put changes 1 and 2 together, and only 10 of the 40 layers keep notes that grow. By my maths, that's about 20GB at 1 million tokens, not 80. One tester, with the notes compressed, measured about 5GB at 512,000 tokens.
+
+And in Alibaba's own tests, on a bigger preview model, the token picker matched or beat full attention on 7 of 8 standard tests. And at 1 million tokens, its attention step ran almost 5 times faster while writing.
+
+By December 2026, none of the big open models uses full attention in every layer. Even MiniMax, the last holdout, switched to sparse attention this year. But MiniMax still doesn't use the fixed-size memory. It tried that in 2025, and went back.
+
+Its pre-training lead, Haohai Sun, wrote that the hybrid "looked just as good as pure full attention." And then: "The price paid became obvious at a larger scale: the model had clear deficits in complex, multi-hop reasoning tasks."
+
+MiniMax used a different kind of fixed memory, so this isn't a verdict on Qwen. But it's a warning that the usual tests can miss what these designs lose. Remember that.
+
+Change 3 explains the 3 billion. After each look-back comes the thinking part, and Qwen4 splits it into 256 small expert networks. For each token, a router picks 8 of them, plus 1 that's always on. The rest sit idle. That's why only about 3 billion of the 35 billion work on each token.
+
+Change 4 is the least visible. As a token moves up through the layers, it carries a running total of everything the layers have added, called the residual stream. Qwen4 splits it into 4 streams, with learned gates deciding what each layer reads and writes. The point is to let early information travel further up the stack. Qwen found that 1 of the 4 streams does exactly that, carrying early information across many layers, while the other 3 stay local.
+
+The basic version of this idea can blow up during training. DeepSeek measured signals growing up to about 3,000 times. Qwen pairs its gates with a newer training method called Muon, and reports that its preview model trained smoothly, from start to finish.
+
+And I saved my favourite for last. Change 5 explains the 57.
+
+At layer 2, there's a table with about 20 billion parameters. It doesn't calculate anything. It stores patterns for short runs of tokens, pairs and triples. For every token, the model takes the last 2 tokens and the last 3, turns them into addresses, and reads 16 rows. That's all.
+
+DeepSeek proposed this in January, arguing that models had no cheap way to just look something up. They had to compute everything.
+
+And because each token reads only 16 rows, the table doesn't need to sit on your graphics card. It can live in your computer's normal memory, or even on its SSD. It's at layer 2 on purpose: while layer 1 is working, the model is already fetching the rows it needs.
+
+Sebastian Raschka, author of a well-known book on building language models, tried exactly that. Leaving the table on the drive saved him about 11GB of memory, and cost him between 3.5 and 5% of his speed.
+
+So now you can solve the puzzle. 3 billion parameters do the work for each token. 35 billion make up the model, and need to be in memory, on the graphics card or in the computer. About 20 billion more can wait on the SSD. Add a small drafting head, which guesses a few tokens ahead to speed things up, and you get 57. That's how it can run with an 8GB card.
+
+So is the name misleading? Developer Frank Chu thinks so: "If you're planning hardware, the only honest label would be A3B-S57B." Others say the table shouldn't count, because it doesn't have to be stored on the graphics card.
+
+Either way, the table has 2 real costs. It barely shrinks: even the most compressed download is over 20GB. And Qwen's own research paper has the most honest line in this whole story. As the table got bigger, the model kept getting better at predicting text. But on benchmarks, the gains didn't follow, except on Chinese ones.
+
+Now compare that with the model from my video on looped layers. Inkling 2 Mini, from Thinking Machines, made the opposite bet. It runs the middle of its brain 3 times for every token. It stores less, and computes more. By my count, Qwen4 stores about 19 parameters for every 1 it uses on a token. Inkling, about 5.
+
+That's becoming the big split in AI design. Thinking Machines and Z.ai loop their layers. Qwen, DeepSeek and Tencent add huge lookup tables.
+
+Each camp admits the limit of its own bet. Thinking Machines wrote that looping "doesn't enable its weights to store more facts." Qwen's paper, as we saw, found that the gains from a bigger table didn't show up on benchmarks. And on Artificial Analysis's fact test, Qwen4 doesn't know more than Inkling. It does make things up far less often, but nobody has shown that's thanks to the table. As one Hacker News commenter put it: "You just can't cheat on the knowledge."
+
+Now, the first surprise I promised. You might have noticed a name that keeps coming up. The fixed-size memory came from MIT and NVIDIA. But the token picker: Moonshot, the makers of Kimi, and DeepSeek. The 4 streams: ByteDance and DeepSeek. The lookup table: DeepSeek. Even the expert layout matches DeepSeek's.
+
+And Qwen added them in steps. Qwen3, in April 2025, used full attention in every layer. That September, Qwen3-Next switched 3 of every 4 layers to the fixed-size memory, and Qwen's 2026 models kept that layout. Then in August, a much bigger model, Qwen3.8-Flash-Next, added the token picker, the 4 streams and the table. Alibaba called it an "experimental preview of the architecture that will underpin Qwen4."
+
+Qwen4 is that design, shrunk to about a third of the size. Compared with Qwen3.6, its same-size model from this April, the skeleton hasn't changed: 40 layers, 256 experts. What's new is the token picker, the 4 streams, the lookup table, and a 1 million token window, up from 262,000.
+
+Is that a criticism? Not really. Making all these ideas work together at this size is real work. And Qwen4 ships under Apache 2.0, a licence that lets anyone use it, which its preview didn't. But it matters for the evidence. Almost every result showing these ideas work at scale comes from the lab that built them, and nobody has published an independent test of this exact mix.
+
+So, does it work?
+
+Artificial Analysis, which runs the same tests on every model, gives it 25. That's the top score of 17 open models in its size class, where the middle score is 11. It's 5 points ahead of both Qwen3.8-27B and Inkling 2 Mini, and its biggest gains over Qwen3.8-27B are on agent tasks in a computer terminal. Artificial Analysis calls it "the most intelligent model with under 5B active parameters."
+
+The speed is real too. On Raschka's DGX Spark, it wrote about 4.8 times faster than the dense Qwen3.8-27B. On a big datacenter GPU, another test found 1.6 times. Why not 9 times, when it uses 9 times fewer parameters per token? Partly because the experts aren't the only work. The look-back, the routing and the software around the model all take time too.
+
+And through Alibaba's own service, an average Artificial Analysis task cost about 55 cents, against $3.53 for Qwen3.8-27B.
+
+Now the other side. It trails its own preview, Flash-Next, 25 to 28. On Plotly's data analysis exam, the older Qwen3.8-27B beat it, 38 to 34. And it's nowhere near the top. The best open models score 47 on Artificial Analysis. The best closed model, 65.
+
+And that 1 million token window? Simple tests pass. One tester hid 8 facts across about 1 million tokens, and it found all 8. But that's the easy test. The usual hard tests, where the model has to connect facts spread across a long document, haven't been run on Qwen4 yet.
+
+An older Qwen hybrid of the same size, Qwen3.5-35B-A3B, dropped from about 85% to 66% on one of those, between 128,000 and 256,000 tokens, still within its window. Qwen's own tests say its token picker beats full attention on that kind of test, at the longest lengths. But again, those are Qwen's numbers.
+
+Remember MiniMax's warning? This is exactly the kind of test that would catch it.
+
+Which brings me to the other surprise: the problem the architecture can't fix.
+
+Qwen's model card promises "Improved token efficiency." On everyday prompts, that holds. Alex Grankin timed it against Qwen3.8-27B on YouTube:
+
+"Qwen 4 got through all 12 tests in 34 minutes and Qwen 3.8 took about 5 hours."
+
+That's a real fix. In my last Qwen video, the twist was that Qwen3.8-27B shipped at its highest thinking setting. Qwen4's default is now a step lower. It's called high.
+
+But Artificial Analysis runs long, multi-step tasks, at the highest setting. There, Qwen4 wrote about 37% more tokens than Qwen3.8-27B: about 205,000 per task, most of it thinking. That's the most of any model in its class, nearly twice Alibaba's flagship Qwen4-Max, and about 5 times GPT-6.2 Astra.
+
+Through the API, that's still cheap. On your own machine, it's time. Remember that 8GB card? At 40 tokens a second, each of those tasks would take at least 85 minutes.
+
+And it's not only the highest setting. One Reddit tester measured the power use at the default. Each Qwen4 token took roughly a third less energy than Flash-Next's, but Qwen4 wrote about twice as many tokens, so the whole test used just as much energy, or more. The tester's summary: "Faster per token does not mean cheaper per task; the thinking level is the power switch."
+
+So the architecture made each token cheaper. The training taught the model to write a lot more of them. Those are 2 separate problems, and only 1 of them is solved.
+
+So what do people make of it? The fans are loud. The launch post on r/LocalLLaMA passed 4,300 upvotes, and Simon Willison wrote: "This model feels really fast."
+
+Some went further. One popular video called it "Basically Opus Locally!" But as Grankin points out, Claude Opus 5 scores about 44 on Artificial Analysis. Qwen4, 25. Grankin still recommends switching, but he ends with a reminder:
+
+"But remember, it's not Claude."
+
+And the complaints match the data: thin knowledge, a huge download, and long thinking on agent jobs. One Reddit review put it in its title: "clean fixes, but overthinks".
+
+Then there's what Alibaba hasn't shared. There's no research paper for Qwen4 itself, only for its preview. No training data. Not even how many tokens it learned from. For Qwen3, Alibaba said about 36 trillion. For Qwen4, nothing. And only 4 of the 12 scores on Qwen's launch chart were measured by an independent lab.
+
+And the model a lot of people actually wanted, a dense Qwen4-27B for a single consumer graphics card, is still missing. Its code landed in Hugging Face's transformers library on December 3rd. But the download page still won't open, and Alibaba hasn't given a date.
+
+It matters for more than convenience. The 27B keeps the new look-back and the 4 streams, but drops the experts and the lookup table. If Alibaba ships it, we'll finally get a hint of what that table is really worth.
+
+So here's my verdict, as of December 6th, 2026.
+
+Qwen4-35B-A3B is the best model in its size class right now, and it's very fast on modest hardware. It's a strong pick for agent work, and for long documents if you check the answers. Run it on a Mac with 32GB or more, a 24GB graphics card with plenty of RAM and a fast SSD, or through the API, where all that thinking costs cents.
+
+The older Qwen3.8-27B is still the safer choice on 16 to 24GB machines, for hard science and fact questions, and for short data jobs.
+
+If you serve a lot of users at once, test first. On one tester's setup, the savings disappeared beyond about 10 agents running in parallel, because almost every expert ended up active.
+
+And whichever you pick, set the thinking level yourself. But don't just turn it down to low. Qwen's own card warns that on agent tasks, lower thinking can lead to "more failures, and repeated retries." Test it on your own work.
+
+In my last 2 comparison videos, I gave you 6 questions to ask about any AI model, from who ran the test to what setting it was running at. Qwen4 adds a 7th. Where do the parameters live?
+
+Because a model's size isn't 1 number anymore. It's 3. What it stores, what it uses for each token, and what has to sit in memory. For Qwen4, that's 57, 3 and 35.
+
+So here's my question for you. Would you rather run a model that stores less and thinks longer, like Inkling, or one that stores more and looks things up, like Qwen4? Tell me in the comments. I read them all.
