@@ -82,6 +82,7 @@ from app.services import (
     render_commands,
     story_render_plan,
     story_renders,
+    visual_track,
 )
 from app.services.storage import Storage, StorageError, get_storage
 
@@ -348,7 +349,7 @@ class FootageOverlay:
     """A piece of footage (FTG-006) laid full screen over the shots it spans, under the callouts
     and the cards: its video (H.264, no alpha, no sound), the story frame it starts at, where it
     sits (always 0, 0) and the line that names its source, if any. `start_ms` and `end_ms` are the
-    span of the credit line."""
+    span of the credit line. `kind` is `video`, `image`, `page` or `pdf` (TRN-001)."""
 
     footage_id: str
     path: str
@@ -360,6 +361,7 @@ class FootageOverlay:
     start_ms: int
     end_ms: int
     credit: str | None = None
+    kind: str | None = None
 
 
 @dataclass(frozen=True)
@@ -376,6 +378,18 @@ class SplitEvidence:
     clip_frames: int
     x: int
     y: int
+
+
+@dataclass(frozen=True)
+class Transition:
+    """A cut between two drawn pictures that animates (TRN-001): the move `kind`, from story frame
+    `frame` (the incoming picture's first) for `frames` frames, and the layers on both sides."""
+
+    frame: int
+    kind: str
+    frames: int
+    from_layer: str
+    to_layer: str
 
 
 @dataclass(frozen=True)
@@ -418,6 +432,8 @@ class Timeline:
     footage_overlays: tuple[FootageOverlay, ...] = ()
     # The evidence drawn beside those overlays (OVL-007); a timeline without any has none.
     split_evidence: tuple[SplitEvidence, ...] = ()
+    # Where a cut between two drawn pictures animates (TRN-001); a timeline without any has none.
+    transitions: tuple[Transition, ...] = ()
     # The sound bite values (SB-009). A timeline without a bite does not record them, and one
     # that is older than the phase has none either: they read as the plan's own values.
     bite_max_boost_db: float = story_render_plan.BITE_MAX_BOOST_DB
@@ -809,6 +825,7 @@ def _parse_footage_overlays(raw: dict[str, Any], total_frames: int) -> tuple[Foo
         if not isinstance(entry, dict):
             raise RenderFailed(_CHANGED_MESSAGE)
         footage_id, path, credit = entry.get("id"), entry.get("path"), entry.get("credit")
+        kind = entry.get("kind")
         numbers = [
             _whole(entry.get(key))
             for key in (
@@ -826,6 +843,7 @@ def _parse_footage_overlays(raw: dict[str, Any], total_frames: int) -> tuple[Foo
             not isinstance(footage_id, str)
             or not isinstance(path, str)
             or (credit is not None and not isinstance(credit, str))
+            or (kind is not None and kind not in visual_track.FOOTAGE_LAYERS)
             or any(value is None for value in numbers)
         ):
             raise RenderFailed(_CHANGED_MESSAGE)
@@ -843,7 +861,7 @@ def _parse_footage_overlays(raw: dict[str, Any], total_frames: int) -> tuple[Foo
             raise RenderFailed(_CHANGED_MESSAGE)
         found.append(
             FootageOverlay(
-                footage_id, path, start, frames, clip_frames, x, y, start_ms, end_ms, credit
+                footage_id, path, start, frames, clip_frames, x, y, start_ms, end_ms, credit, kind
             )
         )
     return tuple(found)
@@ -879,6 +897,36 @@ def _parse_split_evidence(raw: dict[str, Any], total_frames: int) -> tuple[Split
         ):
             raise RenderFailed(_CHANGED_MESSAGE)
         found.append(SplitEvidence(segment_id, path, start, frames, clip_frames, x, y))
+    return tuple(found)
+
+
+def _parse_transitions(raw: dict[str, Any], total_frames: int) -> tuple[Transition, ...]:
+    """The transitions of the timeline (TRN-001): none when the key is missing."""
+    entries = raw.get("transitions", [])
+    if not isinstance(entries, list):
+        raise RenderFailed(_CHANGED_MESSAGE)
+    found: list[Transition] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise RenderFailed(_CHANGED_MESSAGE)
+        frame, frames = _whole(entry.get("frame")), _whole(entry.get("frames"))
+        kind, from_layer, to_layer = (
+            entry.get("kind"),
+            entry.get("from_layer"),
+            entry.get("to_layer"),
+        )
+        if (
+            frame is None
+            or frames is None
+            or kind not in visual_track.KINDS
+            or not isinstance(from_layer, str)
+            or not isinstance(to_layer, str)
+            or frame < 0
+            or frames < 1
+            or frame + frames > total_frames
+        ):
+            raise RenderFailed(_CHANGED_MESSAGE)
+        found.append(Transition(frame, kind, frames, from_layer, to_layer))
     return tuple(found)
 
 
@@ -1188,6 +1236,7 @@ def parse_timeline(recorded: object) -> Timeline:
         graphic_overlays=_parse_graphic_overlays(raw, total),
         footage_overlays=_parse_footage_overlays(raw, total),
         split_evidence=_parse_split_evidence(raw, total),
+        transitions=_parse_transitions(raw, total),
         sound_effects=_parse_sound_effects(
             raw.get("sound_effects"), render_commands.sample_count(total, fps)
         ),

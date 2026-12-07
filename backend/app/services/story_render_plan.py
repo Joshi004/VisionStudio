@@ -107,6 +107,13 @@ at each beat of the graphic a graphic shot or overlay shows (from the attempt's 
 moment and only where they keep the spacing on both sides, so they never take the place of a
 graphic's or an evidence's own sound. A timeline made with them off is exactly as before.
 
+**Transitions** (TRN-001). Where one drawn picture follows another on top of the frame (a graphic
+shot or overlay, an evidence shot, a split stretch, a photo, page or PDF of footage), the optional
+key `transitions` says where the cut animates and how (`visual_track`): each entry has the story
+`frame` the incoming picture starts on, the `kind` of move, its length in `frames` and the two
+layers. It changes no shot, frame or sound, and a timeline without it renders as before, so the
+version stays 6.
+
 `master` holds the loudness the finished mix is brought to. Every constant used is recorded.
 """
 
@@ -117,7 +124,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
-from app.services import callout_render, caption_plan, font_metrics, frame_counts, render_commands
+from app.services import (
+    callout_render,
+    caption_plan,
+    font_metrics,
+    frame_counts,
+    render_commands,
+    visual_track,
+)
 from app.services.take_map import NO_REPLACED, TakeMap, TakeMapError
 
 # The shape of `job.input.timeline`. The job refuses a timeline it does not know. Version 2 adds
@@ -134,6 +148,7 @@ from app.services.take_map import NO_REPLACED, TakeMap, TakeMapError
 # by the keys it knows, so the version stays 6.
 # The optional `graphic_overlays` key (OVL-005) holds the graphics laid over the shots; a timeline
 # without it renders as before, so the version stays 6 here too.
+# The optional `transitions` key (TRN-001) only marks where a cut animates; the version stays 6.
 TIMELINE_VERSION: Final = 6
 # The versions the render job reads.
 READABLE_TIMELINE_VERSIONS: Final = (5, 6)
@@ -2703,6 +2718,14 @@ def _build(
     graphic_spans.extend((entry["start_ms"], entry["end_ms"]) for entry in split_entries)
     warnings.extend(_overlay_evidence_warnings(overlay_entries, card_entries, shots))
     source_line_entries = _source_line_entries(scenes)
+    # Where a cut between two drawn pictures animates (TRN-001).
+    transition_entries = visual_track.entries(
+        visual_track.transitions(
+            visual_track.runs(shots, overlay_entries, split_entries, footage_entries),
+            [(shot["start_frame"], shot["start_frame"] + shot["frames"]) for shot in shots],
+            fps,
+        )
+    )
 
     # The sound effects (EXM-007): by code, on the first frame of each graphic and evidence moment,
     # and with beat sounds on, softer on each beat of a graphic (GRX-005).
@@ -2810,6 +2833,8 @@ def _build(
         **({"footage_overlays": footage_entries} if footage_entries else {}),
         # Only a render with evidence beside a graphic has this key (OVL-007).
         **({"split_evidence": split_entries} if split_entries else {}),
+        # Only a render with a change between two drawn pictures has this key (TRN-001).
+        **({"transitions": transition_entries} if transition_entries else {}),
         # Only a render of a project with sound effects has this key (EXM-007).
         **({"sound_effects": sound_effects_entry} if sound_effects_entry is not None else {}),
         "master": master(mix),
@@ -2956,6 +2981,19 @@ def _shift_timeline(timeline: dict[str, Any], first_frame: int, fps: int) -> Non
         piece["start_frame"] -= first_frame
         piece["start_ms"] = earlier(piece["start_ms"])
         piece["end_ms"] = earlier(piece["end_ms"])
+    if "transitions" in timeline:
+        for transition in timeline["transitions"]:
+            transition["frame"] -= first_frame
+        kept = [
+            transition
+            for transition in timeline["transitions"]
+            if transition["frame"] >= 0
+            and transition["frame"] + transition["frames"] <= timeline["total_frames"]
+        ]
+        if kept:
+            timeline["transitions"] = kept
+        else:
+            del timeline["transitions"]
     for line in timeline.get("source_lines", []):
         line["start_ms"] = earlier(line["start_ms"])
         line["end_ms"] = earlier(line["end_ms"])
