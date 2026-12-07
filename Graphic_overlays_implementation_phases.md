@@ -90,7 +90,7 @@ What does not exist: a graphic tied to words instead of a shot; a graphic placed
 | OV-4 | **Numbers on screen are said in the script.** The brief writer's rule stays: a graphic never shows a number that the words of the overlay or the words around it do not say. |
 | OV-5 | **A sound bite wins**, as today (SB-008): its words are taken out of the suggestion. No overlay is drawn over a sound bite shot. |
 | OV-6 | **Evidence added later is a card.** A claim or a piece shown after the shots were planned gets a card (EVD-011) and no new shot plan. The plan goes out of date only when something one of its evidence shots shows is no longer shown. Exception: a sound bite accepted later still changes its scene's plan, since a clip replaces words and cannot be a card (OVL-006). |
-| OV-7 | **A graphic and evidence on the same words share the screen.** One split stretch covers both, from the start of the first to the end of the last, so the layout never changes in the middle of a sentence. |
+| OV-7 | **A graphic and evidence on the same words share the screen.** One split stretch covers both, from the start of the first to the end of the last, so the layout never changes in the middle of a sentence. *(Replaced on 2026-12-07 by TR-1 in `Shot_transitions_implementation_phases.md`: the screen is split only while both are on, and the changes are animated.)* |
 | OV-8 | **No new video clip** because a suggestion was added, changed or removed, or because evidence was added. What runs again: the overlay's brief and graphic, card clips, the scene render and the video render. |
 | OV-9 | **Suggestions stay where they are.** The owner marks words in the same "Suggest graphics" box; only what happens to them changes. |
 
