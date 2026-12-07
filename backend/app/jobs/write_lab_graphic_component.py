@@ -64,7 +64,7 @@ _logger = logging.getLogger(__name__)
 
 JOB_TYPE: Final = graphics_component_engine.COMPONENT_JOB_TYPE
 # The longest one call may take: a component is long.
-REQUEST_TIMEOUT_S: Final = 900.0
+REQUEST_TIMEOUT_S: Final = 1500.0
 
 _BAD_INPUT = "This job has no run to read."
 _NO_BRIEF = "The run has no brief to write a component for."

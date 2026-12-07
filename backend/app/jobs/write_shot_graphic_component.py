@@ -81,7 +81,7 @@ _logger = logging.getLogger(__name__)
 
 JOB_TYPE: Final = shot_graphics.WRITE_JOB_TYPES[shot_graphics.COMPONENT]
 # The longest one call may take: a component is long.
-REQUEST_TIMEOUT_S: Final = 900.0
+REQUEST_TIMEOUT_S: Final = 1500.0
 
 _BAD_INPUT = "This job has no graphic to write."
 

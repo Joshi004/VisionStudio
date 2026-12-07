@@ -30,10 +30,12 @@ from typing import Any, Final
 from app.services import graphics_code_checks
 from app.services.graphics_template_spec_writer import brief_for_model
 
-# A component is long. The cap only bounds the call (tokens are paid as used) and stays under the
-# Qwen3.8 limit of 49,152.
-MAX_TOKENS: Final = 48_000
-REASONING_EFFORT: Final = "high"
+# A component is long, and GLM-5.3 can think for tens of thousands of tokens before writing it.
+# The cap only bounds the call (tokens are paid as used) and stays under GLM-5.3's output limit of
+# 128K, which includes the thinking. Qwen3.8 ignores it and asks for its own 49,152. "max" is
+# GLM-5.3's deepest reasoning level.
+MAX_TOKENS: Final = 96_000
+REASONING_EFFORT: Final = "max"
 
 # The version of the stage, the moving background the motion service draws under a component
 # (`Graphics_richness_implementation_phases.md` §4.3). The component jobs write it on the saved
