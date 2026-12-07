@@ -8,6 +8,10 @@ The render has two stages, and each is one FFmpeg run:
    at both ends, or replaced by silence of the same length. The result is a MOV with visually
    lossless H.264 and uncompressed PCM sound. (MP4 is a poor container for PCM, and MOV keeps
    exact timestamps.)
+
+   A shot that holds a transition (TRN-002) is then written again from its trimmed file
+   (`transition_args`): the move is laid over the picture, and the sound is copied as it is, so it
+   cannot change.
 2. **Join and mix** (`join_args`): the trimmed clips are joined in order with FFmpeg's concat
    demuxer (they all share the same parameters), their sound is mixed under the voiceover,
    and the final H.264 and AAC file is written.
@@ -36,6 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
+from app.services import visual_track
 from app.services.ffmpeg import LoudnormMeasure, file_input
 
 SAMPLE_RATE: Final = 48000
@@ -328,10 +333,18 @@ def _overlay_inputs(overlays: Sequence[Overlay]) -> list[str]:
     return [part for overlay in overlays for part in ("-i", file_input(overlay.path))]
 
 
-def _trimmed_output_args(frames: int, fps: int, dest: Path) -> list[str]:
-    """How a trimmed clip is written, for `trim_args` and `placeholder_args`. One definition, so a
-    placeholder and a clip can never differ in the parameters the concat join needs to match.
+def _trimmed_output_args(
+    frames: int, fps: int, dest: Path, *, copy_audio: bool = False
+) -> list[str]:
+    """How a trimmed clip is written, for `trim_args`, `placeholder_args` and `transition_args`.
+    One definition, so they can never differ in the parameters the concat join needs to match.
+    `copy_audio` copies the sound of a clip that is already trimmed (`transition_args`).
     """
+    audio = (
+        ["-c:a", "copy"]
+        if copy_audio
+        else ["-c:a", "pcm_s16le", "-ar", str(SAMPLE_RATE), "-ac", "2"]
+    )
     return [
         "-frames:v",
         str(frames),
@@ -351,12 +364,7 @@ def _trimmed_output_args(frames: int, fps: int, dest: Path) -> list[str]:
         str(fps),
         "-fps_mode",
         "cfr",
-        "-c:a",
-        "pcm_s16le",
-        "-ar",
-        str(SAMPLE_RATE),
-        "-ac",
-        "2",
+        *audio,
         "-f",
         "mov",
         file_input(dest),
@@ -467,6 +475,125 @@ def placeholder_args(
         "-map",
         "[a]",
         *_trimmed_output_args(frames, fps, dest),
+    ]
+
+
+@dataclass(frozen=True)
+class TransitionStep:
+    """A move drawn over a trimmed shot (TRN-002): the still of the picture just before it (`held`,
+    a PNG at the output size), the move `kind` (one of `visual_track.KINDS`), and the frames of the
+    shot it runs over, from `at_frame` for `frames` frames.
+    """
+
+    held: Path
+    kind: str
+    at_frame: int
+    frames: int
+
+
+def frame_number(fps: int) -> str:
+    """An FFmpeg expression of a frame's number, from its time `t`, for a stream whose frames are
+    on the 1/fps grid from 0. `overlay`'s own `n` counts from 1 in its `x` and `y` but from 0 in
+    `enable` (FFmpeg 8.0), so it is not used."""
+    return f"round(t*{fps})"
+
+
+def eased_progress(at_frame: int, frames: int, fps: int) -> str:
+    """An FFmpeg expression that goes from 0 to 1 over the `frames` frames from `at_frame`, eased
+    in and out (cubic). It is 0 before them and 1 after. The first of them is already a step in,
+    so the picture before the move is never shown twice.
+    """
+    if at_frame < 0 or frames < 1:
+        raise ValueError("A move needs a start and at least one frame.")
+    p = f"clip(({frame_number(fps)}+1-{at_frame})/{frames + 1},0,1)"
+    return f"if(lt({p},0.5),4*pow({p},3),1-pow(2-2*{p},3)/2)"
+
+
+def _move_positions(
+    kind: str, eased: str, width: int, height: int, portrait: bool
+) -> tuple[str, str, str, str]:
+    """Where the held picture and the shot's own picture are during a move, as `x` and `y`
+    expressions: held x, held y, shot x, shot y. Every offset is one whole number of pixels."""
+    across = f"floor({width}*{eased})"
+    down = f"floor({height}*{eased})"
+    if kind == visual_track.PUSH:
+        return f"-{across}", "0", f"{width}-{across}", "0"
+    if kind == visual_track.SLIDE_UP:
+        return "0", "0", "0", f"{height}-{down}"
+    if kind == visual_track.SLIDE_IN:
+        # From the side a graphic has in a split: the top in portrait, the right in landscape.
+        if portrait:
+            return "0", "0", "0", f"-({height}-{down})"
+        return "0", "0", f"{width}-{across}", "0"
+    raise ValueError(f"Unknown move: {kind}.")
+
+
+def transition_args(
+    src: Path,
+    dest: Path,
+    *,
+    steps: Sequence[TransitionStep],
+    frames: int,
+    fps: int,
+    width: int,
+    height: int,
+) -> list[str]:
+    """Pass 2 of stage 1 (TRN-002): the trimmed shot `src` written again with each move of `steps`
+    laid over its picture, at the parameters of every trimmed clip. Its sound is copied as it is.
+
+    A move is drawn on a black canvas: the held picture at its place, then the shot's own picture
+    over it, moved during the move and in place everywhere else. In a push both places come from
+    one rounded offset, so the two pictures meet with no gap and the canvas never shows. The blend
+    is made in `yuv444`, like the overlays of `_picture_graph`.
+    """
+    if frames < 1:
+        raise ValueError("A clip needs at least one frame.")
+    if not steps:
+        raise ValueError("A transition pass needs at least one move.")
+    portrait = height > width
+    graph = ["[0:v:0]setpts=PTS-STARTPTS[s0]"]
+    free_from = 0
+    for number, step in enumerate(steps):
+        if (
+            step.kind not in visual_track.KINDS
+            or step.frames < 1
+            or step.at_frame < free_from
+            or step.at_frame + step.frames > frames
+        ):
+            raise ValueError("A move needs a known kind and frames of its own inside the shot.")
+        free_from = step.at_frame + step.frames
+        held_x, held_y, shot_x, shot_y = _move_positions(
+            step.kind, eased_progress(step.at_frame, step.frames, fps), width, height, portrait
+        )
+        during = f"between({frame_number(fps)},{step.at_frame},{free_from - 1})"
+        graph.extend(
+            [
+                f"[s{number}]split[a{number}][b{number}]",
+                f"[a{number}]drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill[k{number}]",
+                f"[k{number}][{number + 1}:v:0]overlay=x='{held_x}':y='{held_y}'"
+                f":format=yuv444:shortest=1:enable='{during}'[h{number}]",
+                f"[h{number}][b{number}]overlay=x='if({during},{shot_x},0)'"
+                f":y='if({during},{shot_y},0)':format=yuv444[s{number + 1}]",
+            ]
+        )
+    graph.append(f"[s{len(steps)}]format=yuv420p[v]")
+    held_inputs = [
+        part
+        for step in steps
+        for part in ("-loop", "1", "-framerate", str(fps), "-i", file_input(step.held))
+    ]
+    return [
+        *_BASE,
+        "-i",
+        file_input(src),
+        *held_inputs,
+        "-filter_complex",
+        ";".join(graph),
+        "-map",
+        "[v]",
+        "-map",
+        "0:a:0",
+        *_trimmed_output_args(frames, fps, dest, copy_audio=True),
     ]
 
 

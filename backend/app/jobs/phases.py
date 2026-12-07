@@ -361,6 +361,9 @@ PLACING_VOICE: Final = "placing the voice"
 PLACING_MUSIC_LAYERS: Final = "placing the music layers"
 # EXM-007: only for a project with sound effects.
 PLACING_SOUND_EFFECTS: Final = "placing the sound effects"
+# TRN-002: only for a timeline with transitions; the shots that hold one are written again after
+# they are trimmed.
+DRAWING_TRANSITIONS: Final = "drawing the transitions"
 MIXING_SOUND: Final = "mixing the sound"
 MEASURING_MIX: Final = "measuring the mix"
 # EXPLAINER-008, 010: only for an explainer with burned captions or callouts, before the final

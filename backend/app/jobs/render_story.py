@@ -31,6 +31,9 @@ The steps, which are also the phases the page shows:
 5. *trimming shot i of n* (stage 1): each clip becomes a MOV with exactly its frame count, at the
    output size, with its sound at 48 kHz stereo, at its gain and lowered where narration plays
    (and under an ambience bed, when that setting is on);
+   *drawing the transitions* (TRN-002, only for a timeline with them): each shot that holds a
+   transition is written again from its trimmed MOV, with the picture before the move held as a
+   still and the move laid over the shot's picture; its sound is copied as it is;
 6. *mixing the sound* (stage 2): the shots' sound, the narration and the music layers become one
    float WAV, the pre-master;
 7. *measuring the mix*: the first pass of `loudnorm` over the pre-master (MD-19);
@@ -1514,6 +1517,53 @@ class RenderStoryHandler(JobHandler):
                     f"trimming the clip of shot {shot.label}",
                 )
             trimmed.append(dest)
+
+        # Transitions (TRN-002): a shot that holds one is written again from its trimmed file.
+        # Every held still comes from a first-pass file, never from one already written again.
+        if timeline.transitions:
+            await self._phase(job_id, phases.DRAWING_TRANSITIONS)
+            first_pass = list(trimmed)
+            placed = shot_transitions(
+                timeline.transitions, [shot.frames for shot in timeline.shots]
+            )
+            for index, moves in enumerate(placed):
+                if not moves:
+                    continue
+                shot = timeline.shots[index]
+                steps: list[render_commands.TransitionStep] = []
+                for move in moves:
+                    held = storage.new_temp_path("png")
+                    temp_paths.append(held)
+                    problem = await ffmpeg.extract_frame(
+                        first_pass[move.held_shot], move.held_frame, held, timeout_s=TRIM_TIMEOUT_S
+                    )
+                    if problem is not None:
+                        _logger.warning("job %d: held frame of a transition: %s", job_id, problem)
+                        raise RenderFailed(
+                            f"The frame before a transition in shot {shot.label} could not be "
+                            "taken."
+                        )
+                    steps.append(
+                        render_commands.TransitionStep(
+                            held=held, kind=move.kind, at_frame=move.at_frame, frames=move.frames
+                        )
+                    )
+                dest = storage.new_temp_path("mov")
+                temp_paths.append(dest)
+                await run_ffmpeg(
+                    render_commands.transition_args(
+                        first_pass[index],
+                        dest,
+                        steps=steps,
+                        frames=shot.frames,
+                        fps=timeline.fps,
+                        width=timeline.width,
+                        height=timeline.height,
+                    ),
+                    TRIM_TIMEOUT_S,
+                    f"drawing the transitions of shot {shot.label}",
+                )
+                trimmed[index] = dest
         trim_seconds = time.monotonic() - started
 
         # Stage 2: the sound of the shots, the narration and the music, mixed.
@@ -1950,6 +2000,56 @@ def card_overlays(
             )
         shots.append(overlays)
         first = end
+    return shots
+
+
+@dataclass(frozen=True)
+class PlacedTransition:
+    """A transition placed in its shot (TRN-002): the move, the shot frame it starts at, and the
+    frame held still under it, as `(shot index, frame of that shot)`."""
+
+    kind: str
+    at_frame: int
+    frames: int
+    held_shot: int
+    held_frame: int
+
+
+def shot_transitions(
+    transitions: Sequence[Transition], shot_frames: Sequence[int]
+) -> list[list[PlacedTransition]]:
+    """The transitions of each shot. The held frame is the story frame just before the move: in
+    the same shot when the move starts inside it, or the last frame of the shot before at a cut.
+    A transition that runs past the end of its shot, or that starts on the story's first frame,
+    is refused."""
+    starts: list[int] = []
+    first = 0
+    for frames in shot_frames:
+        starts.append(first)
+        first += frames
+    shots: list[list[PlacedTransition]] = [[] for _ in shot_frames]
+    for transition in transitions:
+        index = next(
+            (
+                number
+                for number, start in enumerate(starts)
+                if start <= transition.frame < start + shot_frames[number]
+            ),
+            None,
+        )
+        if index is None or transition.frame == 0:
+            raise RenderFailed(_CHANGED_MESSAGE)
+        at_frame = transition.frame - starts[index]
+        if at_frame + transition.frames > shot_frames[index]:
+            raise RenderFailed(_CHANGED_MESSAGE)
+        held_shot, held_frame = (
+            (index, at_frame - 1) if at_frame > 0 else (index - 1, shot_frames[index - 1] - 1)
+        )
+        shots[index].append(
+            PlacedTransition(transition.kind, at_frame, transition.frames, held_shot, held_frame)
+        )
+    for moves in shots:
+        moves.sort(key=lambda move: move.at_frame)
     return shots
 
 

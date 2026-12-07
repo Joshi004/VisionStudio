@@ -93,7 +93,7 @@ A project with no artificial picture next to another renders exactly as today.
 built timeline (shots, overlays, footage, split evidence)
  -> visual track: the top full-frame picture over time, artificial or natural          TRN-001
  -> transitions at each change between two artificial pictures (TR-5)                  TRN-001
- -> stage 1, pass 2: shots holding a transition trimmed again with the move            TRN-002
+ -> stage 1, pass 2: shots holding a transition written again with the move            TRN-002
 
 overlays + evidence shots + cards
  -> split stretches with phases: graphic alone | split | evidence alone (TR-7)         TRN-003
@@ -129,14 +129,14 @@ overlays + evidence shots + cards
 
 - **Pass 1** trims every shot as today.
 - **Pass 2**, for each shot that holds one or more transitions:
-  1. **The held frame.** The frame just before the transition is taken from the pass-1 file that holds it, as a PNG (`select=eq(n,k)`). It may be the same shot (a change in the middle of a shot) or the shot before (a cut).
-  2. **Trim again.** The shot is trimmed again from its sources with one `TransitionStep` for each transition. `_picture_graph` adds the step after the overlays and before `format=yuv420p`.
+  1. **The held frame.** The frame just before the transition is taken from the pass-1 file that holds it, as a PNG (`ffmpeg.extract_frame`, the render's own `trim=start_frame=k:end_frame=k+1`). It may be the same shot (a change in the middle of a shot) or the shot before (a cut). Every held frame comes from a pass-1 file, never from one already written again.
+  2. **Write again from the pass-1 file** (owner, TRN-002 planning). `render_commands.transition_args` reads the trimmed shot, lays one `TransitionStep` for each transition over its picture, and writes it with the parameters of every trimmed clip. `trim_args` and `placeholder_args` are not changed, and a hidden placeholder works like any shot.
   3. **Swap.** The new file replaces the pass-1 file in the concat list.
-- **The moves** are `overlay` filters with per-frame `x`/`y` expressions on the frame number `n` and a cubic ease, over a canvas the size of the output:
-  - **push:** the held frame goes out one way while the new picture comes in after it;
+- **The moves** are `overlay` filters with per-frame `x`/`y` expressions and a cubic ease (`eased_progress`), over a black canvas the size of the output. The frame number is worked out from the frame's time, `round(t*fps)`, because `overlay`'s own `n` counts from 1 in `x`/`y` and from 0 in `enable` (FFmpeg 8.0):
+  - **push:** the held frame goes out to the left while the new picture comes in from the right after it. Both places come from one whole-pixel offset, so the canvas never shows;
   - **slide up / slide in:** the new picture moves in over the held frame, which stays still;
-  - **crossfade** (spare): the held frame fades out over the new picture.
-- **Sound.** The sound graph of the shot is not touched, so the audio is bit-identical (TR-3).
+  - **crossfade** (spare): not built, as no kind uses it.
+- **Sound.** The sound of the pass-1 file is copied (`-c:a copy`), so the audio is bit-identical by construction (TR-3).
 - Working from finished pixels means the outgoing picture can be anything: a shot, an overlay, a split, footage.
 
 ### 4.4 Split stretches with phases (`services/split_stretches.py`)
@@ -176,7 +176,7 @@ overlays + evidence shots + cards
 | Id | Title | Kind | Hard dependencies | Status |
 |----|-------|------|-------------------|--------|
 | TRN-001 | The visual track and the transition plan | Code | — | Completed |
-| TRN-002 | Transitions in stage 1 | Code | TRN-001 | Not Started |
+| TRN-002 | Transitions in stage 1 | Code | TRN-001 | Completed |
 | TRN-003 | Split only while both are on screen | Code | — | Not Started |
 | TRN-004 | Evidence panel moves | Code | TRN-003 | Not Started |
 | TRN-005 | The graphic in two shapes from one source | Code | TRN-002, TRN-003 | Not Started |
@@ -190,7 +190,7 @@ overlays + evidence shots + cards
 
 Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel (§4.5), so the split rework can ship before the second-shape writes.
 
-**Progress snapshot:** 1 of 6 completed (TRN-001).
+**Progress snapshot:** 2 of 6 completed (TRN-001, TRN-002).
 
 ---
 
@@ -284,16 +284,16 @@ Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel 
 
 ### TRN-002 — Transitions in stage 1
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** The render draws the transitions of the plan (§4.3) without changing any timing or sound (TR-3).
 
 **Current state.** Stage 1 trims each shot once. `_picture_graph` lays overlays at fixed positions.
 
 **Scope.**
-- `render_commands.TransitionStep` (held frame PNG, kind, local start frame, frames). `_picture_graph` adds the move steps, with an eased expression helper reused by TRN-005.
+- `render_commands.TransitionStep` (held frame PNG, kind, local start frame, frames). `transition_args` draws the move steps over the pass-1 file (owner, planning: in place of `_picture_graph` trimming again), with an eased expression helper reused by TRN-005.
 - `render_story._render`:
-  - pass 2 (held frame from the pass-1 file, trim again, swap in the concat list);
+  - pass 2 (held frame from the pass-1 file, write again from the pass-1 file, swap in the concat list);
   - an assert that a transition stays inside its shot;
   - the temporary files added to `temp_paths`.
 - Scene renders use the same code (`RenderSceneHandler`).
@@ -308,15 +308,48 @@ Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel 
 **Verification criteria.**
 - A render of a project copy before and after: the same frame count (ffprobe), and the same hash for the pre-master audio.
 - Frames around every transition extracted as PNGs and looked at: no jump, no squashed picture, the outgoing picture held still.
-- `trim_args` with each move on a test clip.
+- `transition_args` with each move on a test clip.
 - Standard checks.
 
 **Completion checklist.**
-- [ ] Move steps in `_picture_graph`
-- [ ] Pass 2
-- [ ] Checks above
+- [x] Move steps (`transition_args`, on the pass-1 file)
+- [x] Pass 2
+- [x] Checks above (the before and after render of a project copy is left to the owner, see below)
 
 **Completion notes.**
+
+- **Decisions** (the Planning decides items, and one owner choice):
+  - **Pass 2 works on the pass-1 file** (owner). It does not trim again from the sources. The picture is encoded a second time for those shots only (`crf 12`, as pass 1), and the sound is copied, so it is bit-identical by construction.
+  - **Held frame:** always the story frame just before the move. No full-frame drawn clip fades at its end today: only evidence cards fade (`CARD_FADE_S`), and a card is never the top picture. A model-written component that fades itself out stays a risk for TRN-006.
+  - **Canvas behind a push:** black. The render has no theme, and the canvas never shows (see the push below).
+  - **Directions:** push from the right in both orientations; slide up from the bottom; slide in from the right in landscape and from the top in portrait (`height > width`).
+  - **Crossfade** (spare) not built: no kind uses it.
+- **`render_commands`** (pure):
+  - `TransitionStep(held, kind, at_frame, frames)`;
+  - `frame_number(fps)` is `round(t*fps)`. `overlay`'s own `n` was measured on FFmpeg 8.0: it counts from 1 in `x`/`y` and from 0 in `enable`, which drew the frame before a move as the empty canvas. So `n` is not used;
+  - `eased_progress(at_frame, frames, fps)`, cubic in and out, with `p = (frame + 1 - at_frame) / (frames + 1)`: the first move frame is already a step in, so the held frame is never shown twice, and the frame after the move is the finished picture;
+  - `transition_args(src, dest, *, steps, frames, fps, width, height)`. For each step it builds: a black canvas (`split` and `drawbox ... t=fill`), then the held PNG (`-loop 1`, `enable` on the move's frames, `shortest=1`), then the shot's own picture, moved during the move and at 0, 0 everywhere else. The blend is in `yuv444`. Push places both pictures from one `floor(W*E)`, so they meet with no gap. Unknown kinds, steps outside the shot and overlapping steps raise `ValueError`;
+  - `_trimmed_output_args(..., copy_audio=False)`: `-c:a copy` for pass 2, every other parameter as for a trimmed clip.
+- **`render_story`:**
+  - `shot_transitions(transitions, shot_frames)` places each transition in its shot, with its held frame `(shot, frame)`: the same shot for a change inside it, the last frame of the shot before at a cut. It raises `RenderFailed` for a transition crossing its shot's end, one at story frame 0, or one past the story (the "assert").
+  - `_render`, after the trims: phase `drawing the transitions` (`phases.DRAWING_TRANSITIONS`), held frames with the existing `ffmpeg.extract_frame` (the same `trim` filter, so the plan's `held_frame_args` was not needed), `transition_args`, swap in `trimmed`. Every file goes in `temp_paths`. The time counts in `seconds.trim`.
+  - Scene renders use the same code (`RenderSceneHandler` inherits `_render`).
+- **Checks run** (throwaway scripts, not kept, on the local FFmpeg 8.0):
+  - Synthetic 60-frame shots trimmed by `trim_args` in 1920×1080 and 1080×1920; `transition_args` with each kind at frames 10 to 19, and push with a second move (slide up, frames 40 to 47) in the same shot:
+    - frame count identical (60), sound `pcm_s16le` 48 kHz stereo with the same MD5 as pass 1 in all six files;
+    - PSNR against pass 1 per frame: only the move frames differ, every other frame is at 45 dB or more (the second encode);
+    - contact sheets of frames 9 to 20 looked at: frame 9 untouched, eased moves, held picture still in the slides, frame 20 finished, the right direction in both orientations;
+    - push seam measured by pixel: the held picture ends at column 1198 and the new picture starts at 1199 (`W - floor(W*E)`), with only 4:2:0 chroma bleed at the edge.
+  - Across a cut: two trimmed shots, the held frame cut from the first with `ffmpeg.extract_frame`, a slide up at frame 0 of the second, joined with the concat demuxer: 96 frames, the first shot's last frame held still while the second comes up.
+  - `shot_transitions`: a cut, a change inside a shot, unsorted input, and refusals for crossing a shot end, story frame 0 and past the story.
+  - `ruff format --check .` passes. `ruff check .` reports only the E501 in `app/services/lab_deletion.py`, which this phase did not touch.
+- **Not checked.**
+  - The production image's FFmpeg is 7.1.5, and the checks ran on 8.0. The filters used (`split`, `drawbox`, `overlay` with `enable` and `t`) are old, and `t` is the frame's own time in both. Still, the first real render should be looked at.
+  - The before and after render of a project copy was not run by the agent: it needs a snapshot of the owner's volume. Steps:
+    1. Take a `sqlite3 .backup` of the running backend's database, and use it in a throwaway container from the backend image with the files folder read-only.
+    2. Render the same project once at the previous commit and once with this code (a story render, no paid call).
+    3. Compare: the frame count (`ffprobe -count_frames`) must be equal, and the pre-master audio must have the same hash. Hashing the final file's audio stream (`-map 0:a -f md5 -`) is enough, because only the picture of the shots changes.
+    4. Extract the frames around every `transitions` entry of the timeline (`frame - 1` to `frame + frames`) and look at them.
 
 ### TRN-003 — Split only while both are on screen
 
@@ -504,7 +537,7 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 - **Render time.** Pass 2 trims shots with a transition twice, and stretch members are drawn again when word times move. No paid call.
 - **Readability.** Evidence at half width is still often under the 38 px floor. Moves do not fix that: `split_small_text` stays.
 - **Too much motion.** A scene of graphics and evidence back to back moves every few seconds. TR-7's minimums and a short, consistent set of moves keep it calm. The owner tunes this in TRN-006.
-- **Held frames.** A drawn clip that fades out at its end would give a faded held frame; TRN-002 takes the frame before the fade.
+- **Held frames.** A drawn clip that fades out at its end would give a faded held frame. TRN-002 found no full-frame drawn clip that fades at its end (only cards fade, and a card is never the top picture), so it always holds the frame just before the move. A model-written component that fades itself out would show a faded still: the owner judges it in TRN-006.
 
 ---
 
@@ -514,3 +547,4 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 |------|-------|--------|
 | 2026-12-07 | — | Document written. |
 | 2026-12-07 | TRN-001 | Completed: pure `visual_track.py` (runs and transitions), the optional timeline key `transitions` (shifted for scene renders), parsed by the render job with footage `kind`. A split stretch counts as evidence-like at its edges (TR-5). No migration; `TIMELINE_VERSION` stays 6. Verified with throwaway sample cases; the identity check on a database copy is left to the owner. |
+| 2026-12-07 | TRN-002 | Completed: pass 2 of stage 1 writes each shot that holds a transition again from its pass-1 file (owner's choice), with the frame before the move held as a still, the eased move laid in `yuv444`, and the sound copied (`render_commands.transition_args`, `render_story.shot_transitions`, phase *drawing the transitions*). The frame number in the move expressions comes from `t`, as `overlay`'s `n` is off by one in `x`/`y`. Push is horizontal over a black canvas that never shows. No migration, no timeline change. Verified on synthetic clips (frame count, audio MD5, per-frame PSNR, contact sheets, push seam, a cut); the render of a project copy is left to the owner. |
