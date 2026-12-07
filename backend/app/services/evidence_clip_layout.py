@@ -26,6 +26,16 @@ while a graphic is beside it. At each change the panel eases between the two (`P
 frame of a move gets its own panel rectangle and a camera worked out for exactly that size, so the
 camera always has the shape of what is shown and the quote stays in the middle of the stage. The
 zoom and the sweep never run through a move.
+
+**Follow-on clips** (CNT-002, `Evidence_continuity_implementation_phases.md` §4.3, §4.4). The clip
+of an evidence shot that continues the one before it (its lead, whose piece is the partner) starts
+on the lead's last picture: the partner's image, its full highlight and its end camera, placed in
+this piece's world (`Placement`), over the very crop of the page the lead clip drew. The browser
+rounds the size of each picture to whole pixels, so only the lead's own context crop, drawn in the
+lead's own box, gives exactly the lead's last frame. The camera then travels over the page to this
+piece's end camera while that picture of the lead fades out, and the quote is swept and held as
+usual. Every camera of the move is worked out here, one per frame, so the motion service only draws
+them.
 """
 
 from __future__ import annotations
@@ -83,6 +93,18 @@ LAYOUT_ALONE: Final = split_stretches.LAYOUT_EVIDENCE_ALONE
 # A move with fewer frames than this is not drawn: the change is a plain cut (as in
 # `visual_track.MIN_TRANSITION_FRAMES`).
 MIN_MOVE_FRAMES: Final = 4
+
+# The move of a follow-on clip (CNT-002), in seconds: `MOVE_MIN_S`, plus `MOVE_PER_SCREEN_S` for
+# every screen travelled (the size of the widest camera of the move), at most `MOVE_MAX_S`.
+MOVE_MIN_S: Final = 0.8
+MOVE_PER_SCREEN_S: Final = 0.15
+MOVE_MAX_S: Final = 1.8
+# The partner's image and highlight fade out over this share of the move.
+PARTNER_FADE_SHARE: Final = 0.5
+# Two crops of one page map into each other only when their scales on x and y agree this closely.
+PLACEMENT_SCALE_TOLERANCE: Final = 0.01
+# How far a camera of the move may reach past the known pixels, in world pixels.
+ROOM_TOLERANCE_PX: Final = 0.5
 
 
 @dataclass(frozen=True)
@@ -151,6 +173,39 @@ class PlannedMove:
 
 
 @dataclass(frozen=True)
+class Placement:
+    """The partner of a follow-on clip in this piece's world (CNT-002): the context's box, where
+    the partner's own image and its quote's lines sit, and the similarity that takes the partner's
+    world into this one (a point `(x, y)` goes to `origin + scale * (x, y)`)."""
+
+    context: Box
+    partner_box: Box
+    partner_rects: tuple[Box, ...]
+    origin: tuple[float, float]
+    scale: float
+
+
+@dataclass(frozen=True)
+class Follow:
+    """The move of a follow-on clip: one camera for each of its first `len(cameras)` frames (the
+    first is the lead's end camera), the partner's image and lines, the frames over which they fade
+    out, and the width of the widest camera of the move. `partner_context_crop` is the lead clip's
+    own context crop, in the partner's world (`partner_context` is the partner's context box
+    there), or None when the lead clip sent no context; `origin` and `scale` take the partner's
+    world into this one."""
+
+    cameras: tuple[Box, ...]
+    partner_box: Box
+    partner_rects: tuple[Box, ...]
+    fade_frames: int
+    widest: float
+    partner_context: Box | None
+    partner_context_crop: Box | None
+    origin: tuple[float, float]
+    scale: float
+
+
+@dataclass(frozen=True)
 class ClipPlan:
     """Everything the motion service needs besides the images and the words."""
 
@@ -189,6 +244,9 @@ class ClipPlan:
     full: Shape | None = None
     first_layout: str | None = None
     moves: tuple[PlannedMove, ...] = ()
+    # A follow-on clip (CNT-002): `start` is the lead's end camera in this world, and the timeline's
+    # zoom is the move.
+    follow: Follow | None = None
 
     @property
     def readable(self) -> bool:
@@ -487,6 +545,28 @@ def _same_aspect(camera: Box, rect: Box) -> bool:
     return abs(camera[2] * rect[3] - camera[3] * rect[2]) <= 1e-6 * camera[2] * rect[3]
 
 
+def _context_crop(geometry: Geometry, cameras: Sequence[Box]) -> Box | None:
+    """The part of the context that the cameras ever show, or None when there is no context or
+    the image alone covers every camera."""
+    if geometry.context is None:
+        return None
+    ctx = geometry.context
+    wanted = _union(list(cameras))
+    left, top = max(wanted[0], ctx[0]), max(wanted[1], ctx[1])
+    right = min(wanted[0] + wanted[2], ctx[0] + ctx[2])
+    bottom = min(wanted[1] + wanted[3], ctx[1] + ctx[3])
+    inside = (0.0, 0.0, float(geometry.image_w), float(geometry.image_h))
+    covered = (
+        left >= inside[0] - 0.5
+        and top >= inside[1] - 0.5
+        and right <= inside[0] + inside[2] + 0.5
+        and bottom <= inside[1] + inside[3] + 0.5
+    )
+    if right > left and bottom > top and not covered:
+        return (left, top, right - left, bottom - top)
+    return None
+
+
 def _steps(
     move: PanelMove,
     geometry: Geometry,
@@ -580,22 +660,7 @@ def plan(
         cameras += [full.start, full.end]
         cameras += [step.camera for planned_move in planned for step in planned_move.steps]
 
-    crop: Box | None = None
-    if geometry.context is not None:
-        ctx = geometry.context
-        wanted = _union(cameras)
-        left, top = max(wanted[0], ctx[0]), max(wanted[1], ctx[1])
-        right = min(wanted[0] + wanted[2], ctx[0] + ctx[2])
-        bottom = min(wanted[1] + wanted[3], ctx[1] + ctx[3])
-        inside = (0.0, 0.0, float(geometry.image_w), float(geometry.image_h))
-        covered = (
-            left >= inside[0] - 0.5
-            and top >= inside[1] - 0.5
-            and right <= inside[0] + inside[2] + 0.5
-            and bottom <= inside[1] + inside[3] + 0.5
-        )
-        if right > left and bottom > top and not covered:
-            crop = (left, top, right - left, bottom - top)
+    crop = _context_crop(geometry, cameras)
 
     return ClipPlan(
         width=width,
@@ -621,6 +686,161 @@ def plan(
         full=full,
         first_layout=first_layout,
         moves=planned,
+    )
+
+
+# --- A follow-on clip (CNT-002) ---------------------------------------------------------------
+
+
+def _page_box(capture: Any) -> Box | None:
+    box = _numbers(capture.get("context_box"), 4) if isinstance(capture, dict) else None
+    if box is None or box[2] <= 0 or box[3] <= 0:
+        return None
+    return (box[0], box[1], box[2], box[3])
+
+
+def placed(box: Box, origin: tuple[float, float], scale: float) -> Box:
+    """A box of the partner's world in this world (see `Placement`). Pure."""
+    return (origin[0] + box[0] * scale, origin[1] + box[1] * scale, box[2] * scale, box[3] * scale)
+
+
+def pdf_page_placement(partner_capture: Any, capture: Any) -> Placement | None:
+    """The partner's crop placed in this crop's world, for two crops of one PDF page: both
+    `context_box` values are fractions of that page, and the context is the page. None when a
+    capture has no usable geometry or page box, or when the two boxes do not scale alike on x and
+    y (so they are not true crops of one page). Pure."""
+    geometry = geometry_of(capture)
+    partner = geometry_of(partner_capture)
+    page_box, partner_page_box = _page_box(capture), _page_box(partner_capture)
+    if geometry is None or partner is None or geometry.context is None:
+        return None
+    if page_box is None or partner_page_box is None:
+        return None
+    # A partner pixel is `partner_page_box[2] / partner.image_w` of the page's width, and a pixel
+    # of this world is `page_box[2] / geometry.image_w` of it; the same on y.
+    scale_x = (partner_page_box[2] / partner.image_w) / (page_box[2] / geometry.image_w)
+    scale_y = (partner_page_box[3] / partner.image_h) / (page_box[3] / geometry.image_h)
+    if abs(scale_x - scale_y) > PLACEMENT_SCALE_TOLERANCE * max(scale_x, scale_y):
+        return None
+    # One scale for both axes, so the partner's image, its lines and its camera keep their shapes.
+    scale = math.sqrt(scale_x * scale_y)
+    origin = (
+        (partner_page_box[0] - page_box[0]) / page_box[2] * geometry.image_w,
+        (partner_page_box[1] - page_box[1]) / page_box[3] * geometry.image_h,
+    )
+    partner_image: Box = (0.0, 0.0, float(partner.image_w), float(partner.image_h))
+    return Placement(
+        context=geometry.context,
+        partner_box=placed(partner_image, origin, scale),
+        partner_rects=tuple(placed(rect, origin, scale) for rect in partner.rects),
+        origin=origin,
+        scale=scale,
+    )
+
+
+def _centre(box: Box) -> tuple[float, float]:
+    return (box[0] + box[2] / 2, box[1] + box[3] / 2)
+
+
+def _inside(box: Box, bounds: Box) -> bool:
+    return (
+        box[0] >= bounds[0] - ROOM_TOLERANCE_PX
+        and box[1] >= bounds[1] - ROOM_TOLERANCE_PX
+        and box[0] + box[2] <= bounds[0] + bounds[2] + ROOM_TOLERANCE_PX
+        and box[1] + box[3] <= bounds[1] + bounds[3] + ROOM_TOLERANCE_PX
+    )
+
+
+def _move_width(t: float, start_w: float, end_w: float, top_w: float | None) -> float:
+    """The camera's width at `t` of the move: from `start_w` to `end_w` evenly in log space, pulled
+    toward `top_w` in the middle (fully at `t` 0.5). It never passes the widest of the three."""
+    line = math.log(start_w) + (math.log(end_w) - math.log(start_w)) * t
+    if top_w is None:
+        return math.exp(line)
+    pull = 4 * t * (1 - t)
+    return math.exp(line * (1 - pull) + math.log(top_w) * pull)
+
+
+def follow_plan(
+    geometry: Geometry,
+    partner: Geometry,
+    placement: Placement,
+    width: int,
+    height: int,
+    fps: int,
+    frames: int,
+) -> ClipPlan | None:
+    """The full-screen clip of `frames` frames that continues the partner's clip: it starts on the
+    partner's end camera (placed in this world), travels over the page to this quote's end camera,
+    sweeps the quote and holds. The partner fades out over the first part of the move. None when a
+    camera of the move would leave the page (the page's box, grown to hold both end cameras): the
+    `no_room` of `evidence_continuity`. Pure; raises ValueError for a clip too short to sweep."""
+    safe, caption = safe_and_caption(width, height)
+    stage = stage_box(width, height, safe, caption)
+    end, zoom = end_camera(geometry, width, height, stage)
+    partner_end, _ = end_camera(partner, width, height, stage)
+    start = placed(partner_end, placement.origin, placement.scale)
+    aspect = width / height
+
+    ctx = placement.context
+    fit_w = min(ctx[2], ctx[3] * aspect)
+    (start_x, start_y), (end_x, end_y) = _centre(start), _centre(end)
+    dx, dy = end_x - start_x, end_y - start_y
+    need_w = min(fit_w, max(abs(dx), abs(dy) * aspect))
+    top_w = need_w if need_w > max(start[2], end[2]) else None
+    widest = max(start[2], end[2], top_w or 0.0)
+    screens = max(abs(dx) / widest, abs(dy) / (widest / aspect))
+
+    move_full = fps * min(MOVE_MAX_S, MOVE_MIN_S + MOVE_PER_SCREEN_S * screens)
+    sweep_full = SWEEP_S * fps
+    available = max(1.0, frames - MIN_HOLD_S * fps)
+    shrink = min(1.0, available / (move_full + sweep_full))
+    move_frames = max(1, round(move_full * shrink))
+    sweep_end = min(move_frames + max(1, round(sweep_full * shrink)), frames - 1)
+    if sweep_end <= move_frames:
+        raise ValueError(f"A follow-on clip of {frames} frames is too short to sweep its quote.")
+
+    cameras: list[Box] = [start]
+    for number in range(1, move_frames):
+        t = _ease(number / move_frames)
+        cam_w = _move_width(t, start[2], end[2], top_w)
+        cam_h = cam_w / aspect
+        centre_x, centre_y = start_x + dx * t, start_y + dy * t
+        cameras.append((centre_x - cam_w / 2, centre_y - cam_h / 2, cam_w, cam_h))
+
+    room = _union([ctx, start, end])
+    if not all(_inside(camera, room) for camera in cameras):
+        return None
+
+    return ClipPlan(
+        width=width,
+        height=height,
+        fps=fps,
+        frames=frames,
+        geometry=geometry,
+        start=start,
+        end=end,
+        zoom=zoom,
+        stage=stage,
+        badge=badge_box(width, height, safe),
+        timeline=Timeline(0, move_frames, move_frames, sweep_end),
+        context_crop=_context_crop(geometry, [*cameras, end]),
+        text_height_px=round(_median_line_height(geometry.rects) * zoom, 1),
+        min_text_height_px=round(MIN_TEXT_HEIGHT_RATIO * min(width, height), 1),
+        follow=Follow(
+            cameras=tuple(cameras),
+            partner_box=placement.partner_box,
+            partner_rects=placement.partner_rects,
+            fade_frames=max(1, round(move_frames * PARTNER_FADE_SHARE)),
+            widest=max(camera[2] for camera in [*cameras, end]),
+            partner_context=partner.context,
+            # The lead is a full-screen clip of this size: its crop is the one `plan` gives it.
+            partner_context_crop=_context_crop(
+                partner, [start_camera(partner, width, height, partner_end), partner_end]
+            ),
+            origin=placement.origin,
+            scale=placement.scale,
+        ),
     )
 
 

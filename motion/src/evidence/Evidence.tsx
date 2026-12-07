@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { AbsoluteFill, Img, useCurrentFrame } from "remotion";
 
-import { cameraAt, cameraOf, clamp, Highlights, placeFor, sweepBands, useBlobUrl } from "../shared/camera";
+import { cameraAlong, cameraAt, cameraOf, clamp, Highlights, placeFor, sweepBands, useBlobUrl } from "../shared/camera";
 import type { Box, Camera } from "../shared/camera";
 import type { GraphicInput } from "../types";
 import { readEvidence } from "./props";
@@ -15,6 +15,13 @@ import type { EvidenceResolved } from "./props";
 // The pictures are placed at their size on the output frame (`left`, `top`, `width`, `height`),
 // never scaled by a CSS transform, so that the browser draws them from their full resolution and
 // the quote's text stays sharp. Every pixel depends only on the frame number.
+//
+// A follow-on clip (CNT-002) starts on the last picture of the clip before it instead: that clip's
+// own context crop and screenshot (the partner) with its full highlight, at its end camera, over this
+// clip's page. The browser rounds each picture's size to whole pixels, so only the lead's own crop in
+// the lead's own box looks exactly like the lead's last frame. The camera travels over the page to
+// this quote while that picture of the lead fades out, then the quote is swept as usual. The badge
+// is already on screen, so it does not fade in.
 
 const BADGE_BACKGROUND = "rgba(11, 15, 23, 0.95)";
 const BADGE_TEXT = "#FFFFFF";
@@ -59,6 +66,8 @@ export function Evidence(props: GraphicInput) {
   const { resolved, input } = useMemo(() => readEvidence(props), [props]);
   const imageUrl = useBlobUrl(input.image);
   const contextUrl = useBlobUrl(input.context);
+  const partnerUrl = useBlobUrl(input.partner);
+  const partnerContextUrl = useBlobUrl(input.partner_context);
   const frame = useCurrentFrame();
   // A split shot draws in its evidence panel: the camera has the panel's shape, so the picture's
   // size is worked out from the panel and not from the frame.
@@ -70,9 +79,13 @@ export function Evidence(props: GraphicInput) {
   const width = view === null ? props.width : view.rect[2];
   const height = view === null ? props.height : view.rect[3];
 
-  const { start, end, timeline, accent } = resolved;
+  const { start, end, timeline, accent, follow } = resolved;
   const camera =
-    view === null ? cameraAt(frame, start, end, timeline.zoom_start, timeline.zoom_end) : view.camera;
+    view !== null
+      ? view.camera
+      : follow !== null
+        ? cameraAlong(frame, follow.cameras, end)
+        : cameraAt(frame, start, end, timeline.zoom_start, timeline.zoom_end);
   // A world box as a box of the output frame.
   const place = placeFor(camera, width);
 
@@ -83,6 +96,8 @@ export function Evidence(props: GraphicInput) {
     1,
   );
   const bands = sweepBands(resolved.rects, sweep);
+  // The lead's picture in a follow-on clip is fully there on the first frame and gone after its fade.
+  const partnerOpacity = follow === null ? 0 : clamp(1 - frame / follow.fade_frames, 0, 1);
 
   const [badgeX, badgeY, badgeW, badgeH] = view === null ? resolved.badge_box : view.badge;
   const { publisher, date, page } = resolved.badge;
@@ -101,6 +116,17 @@ export function Evidence(props: GraphicInput) {
       )}
       {imageUrl !== null && <Img src={imageUrl} style={place(resolved.image_box)} />}
       <Highlights bands={bands} place={place} accent={accent} height={height} />
+      {follow !== null && partnerUrl !== null && partnerOpacity > 0 && (
+        // One layer for the lead's picture, so its highlight still blends with its image while
+        // they fade.
+        <div style={{ position: "absolute", inset: 0, opacity: partnerOpacity }}>
+          {partnerContextUrl !== null && follow.partner_context_box !== null && (
+            <Img src={partnerContextUrl} style={place(follow.partner_context_box)} />
+          )}
+          <Img src={partnerUrl} style={place(follow.partner_box)} />
+          <Highlights bands={sweepBands(follow.partner_rects, 1)} place={place} accent={accent} height={height} />
+        </div>
+      )}
       <div
         style={{
           position: "absolute",
@@ -116,7 +142,7 @@ export function Evidence(props: GraphicInput) {
           background: BADGE_BACKGROUND,
           borderLeft: `${Math.max(4, Math.round(badgeH * 0.08))}px solid ${accent}`,
           borderRadius: badgeH * 0.18,
-          opacity: clamp(frame / BADGE_FADE_FRAMES, 0, 1),
+          opacity: follow === null ? clamp(frame / BADGE_FADE_FRAMES, 0, 1) : 1,
         }}
       >
         <span

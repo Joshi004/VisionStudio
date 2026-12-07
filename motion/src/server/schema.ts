@@ -130,7 +130,8 @@ const evidenceImageSchema = {
 
 // The body of POST /evidence-renders (EVD-008, FTG-005): a render request of the engine
 // `evidence_clip` or `footage_clip`, whose `input` is `{image, context}`. The screenshot is always there; the context image only when
-// the camera goes past the screenshot's edge.
+// the camera goes past the screenshot's edge. A follow-on evidence clip (CNT-002) also carries its
+// partner's screenshot as `partner`, and the lead clip's own context crop as `partner_context`.
 export const evidenceRenderRequestSchema = {
   ...renderRequestSchema,
   required: [...renderRequestSchema.required, "input"],
@@ -144,6 +145,8 @@ export const evidenceRenderRequestSchema = {
       properties: {
         image: evidenceImageSchema,
         context: { anyOf: [evidenceImageSchema, { type: "null" }] },
+        partner: { anyOf: [evidenceImageSchema, { type: "null" }] },
+        partner_context: { anyOf: [evidenceImageSchema, { type: "null" }] },
       },
     },
   },
@@ -277,6 +280,11 @@ export function requestProblem(request: RenderRequest): string | null {
   }
   if (engine === FOOTAGE_ENGINE && (request.input === null || request.input === undefined)) {
     return "A footage clip needs its picture in `input`.";
+  }
+  if (engine === FOOTAGE_ENGINE) {
+    const input = request.input as Record<string, unknown>;
+    const given = (key: string) => input[key] !== undefined && input[key] !== null;
+    if (given("partner") || given("partner_context")) return "Only a follow-on evidence clip has partner images.";
   }
   if (callout && frames > CALLOUT_MAX_FRAMES) {
     return `The engine "${engine}" draws at most ${CALLOUT_MAX_FRAMES} frames.`;

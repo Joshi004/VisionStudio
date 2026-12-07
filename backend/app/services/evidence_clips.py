@@ -180,9 +180,11 @@ def resolved_for(
     accent: str,
     badge: dict[str, Any],
     context_box: evidence_clip_layout.Box | None,
+    partner_context_box: evidence_clip_layout.Box | None = None,
 ) -> dict[str, Any]:
     """The `resolved` of the motion service's request for an evidence clip. `context_box` is where
-    the (cropped) context image sits in the world, or None when it is not sent. Pure."""
+    the (cropped) context image sits in the world, or None when it is not sent; for a follow-on
+    clip, `partner_context_box` is where the lead clip's own context crop sits. Pure."""
     geometry = plan.geometry
     if plan.panel is not None and plan.safe is not None:
         # A split shot (EVD-016): the picture lives in the evidence panel's own pixels.
@@ -258,6 +260,18 @@ def resolved_for(
             }
             for planned in plan.moves
         ]
+    if plan.follow is not None:
+        # A follow-on clip (CNT-002): every camera of the move, and the lead's last picture that
+        # fades out.
+        resolved["follow"] = {
+            "cameras": [list(camera) for camera in plan.follow.cameras],
+            "partner_box": list(plan.follow.partner_box),
+            "partner_rects": [list(rect) for rect in plan.follow.partner_rects],
+            "partner_context_box": (
+                list(partner_context_box) if partner_context_box is not None else None
+            ),
+            "fade_frames": plan.follow.fade_frames,
+        }
     return resolved
 
 

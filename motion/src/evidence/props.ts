@@ -40,6 +40,21 @@ export type EvidenceResolved = {
   // the cameras and the badge of the full frame, and every frame of each move between the full
   // frame and the panel. Without it the clip is in its panel on every frame.
   moving: EvidenceMoving | null;
+  // Only for a follow-on clip (CNT-002): the clip starts on its lead's last picture and moves over
+  // the page to its own quote. Without it the clip opens wide and zooms in.
+  follow: EvidenceFollow | null;
+};
+
+// The move of a follow-on clip: one camera for each frame of the move (the timeline's zoom), the
+// first being the lead's end camera; the partner's screenshot and its quote's lines in this world;
+// where the lead clip's own context crop sits (or null when the lead sent none); and the frames over
+// which that picture of the lead fades out.
+export type EvidenceFollow = {
+  cameras: Box[];
+  partner_box: Box;
+  partner_rects: Box[];
+  partner_context_box: Box | null;
+  fade_frames: number;
 };
 
 export type EvidenceLayout = "split" | "evidence_alone";
@@ -56,7 +71,12 @@ export type EvidenceMoving = {
   moves: EvidenceMove[];
 };
 
-export type EvidenceInput = { image: EvidenceImage; context: EvidenceImage | null };
+export type EvidenceInput = {
+  image: EvidenceImage;
+  context: EvidenceImage | null;
+  partner: EvidenceImage | null;
+  partner_context: EvidenceImage | null;
+};
 
 export type Evidence = { resolved: EvidenceResolved; input: EvidenceInput };
 
@@ -185,6 +205,43 @@ function readMoving(
   };
 }
 
+// The move of a follow-on clip (CNT-002). It fills the timeline's zoom, one camera a frame, and every
+// camera has the frame's shape.
+function readFollow(
+  value: unknown,
+  frame: { width: number; height: number },
+  timeline: EvidenceResolved["timeline"],
+): EvidenceFollow {
+  const raw = record(value, "follow");
+  if (!Array.isArray(raw["cameras"]) || raw["cameras"].length === 0) {
+    throw new Error("The evidence clip's follow cameras must be a list of at least one camera.");
+  }
+  if (!Array.isArray(raw["partner_rects"]) || raw["partner_rects"].length === 0) {
+    throw new Error("The evidence clip's partner has no quote.");
+  }
+  const cameras = (raw["cameras"] as unknown[]).map((entry, index) => box(entry, `follow camera ${index + 1}`));
+  if (timeline.zoom_start !== 0 || timeline.zoom_end !== cameras.length) {
+    throw new Error("The move of a follow-on evidence clip must fill its timeline's zoom from the first frame.");
+  }
+  const aspect = frame.width / frame.height;
+  cameras.forEach((camera, index) => {
+    if (Math.abs(camera[2] / camera[3] - aspect) > 1e-3 * aspect) {
+      throw new Error(`The evidence clip's follow camera ${index + 1} does not have the frame's shape.`);
+    }
+  });
+  const fade = whole(raw["fade_frames"], "follow.fade_frames");
+  if (fade < 1 || fade > cameras.length) throw new Error("The partner's fade must fit the move.");
+  const contextBox = raw["partner_context_box"];
+  return {
+    cameras,
+    partner_box: box(raw["partner_box"], "follow.partner_box"),
+    partner_rects: (raw["partner_rects"] as unknown[]).map((entry, index) => box(entry, `partner rect ${index + 1}`)),
+    partner_context_box:
+      contextBox === null || contextBox === undefined ? null : box(contextBox, "follow.partner_context_box"),
+    fade_frames: fade,
+  };
+}
+
 // Reads and checks a render's `resolved` and `input`. Every problem is a readable error, which
 // fails the render before any frame is drawn.
 export function readEvidence(props: GraphicInput): Evidence {
@@ -259,6 +316,12 @@ export function readEvidence(props: GraphicInput): Evidence {
     moving = readMoving(raw, props.frames, { width: props.width, height: props.height }, timeline);
   }
 
+  let follow: EvidenceFollow | null = null;
+  if (raw["follow"] !== undefined && raw["follow"] !== null) {
+    if (panel !== null || card !== null) throw new Error("Only a full-screen evidence clip can follow another.");
+    follow = readFollow(raw["follow"], { width: props.width, height: props.height }, timeline);
+  }
+
   const resolved: EvidenceResolved = {
     accent: colour(raw["accent"], "accent"),
     background: colour(raw["background"], "background"),
@@ -285,15 +348,30 @@ export function readEvidence(props: GraphicInput): Evidence {
     card,
     panel,
     moving,
+    follow,
   };
 
   const contextRaw = input["context"];
+  const partnerRaw = input["partner"];
+  const partnerContextRaw = input["partner_context"];
   const evidenceInput: EvidenceInput = {
     image: image(input["image"], "image"),
     context: contextRaw === null || contextRaw === undefined ? null : image(contextRaw, "context image"),
+    partner: partnerRaw === null || partnerRaw === undefined ? null : image(partnerRaw, "partner image"),
+    partner_context:
+      partnerContextRaw === null || partnerContextRaw === undefined
+        ? null
+        : image(partnerContextRaw, "partner context image"),
   };
   if ((resolved.context_box === null) !== (evidenceInput.context === null)) {
     throw new Error("The context image and its box must come together.");
+  }
+  if ((resolved.follow === null) !== (evidenceInput.partner === null)) {
+    throw new Error("A follow-on evidence clip and its partner image must come together.");
+  }
+  const partnerContextBox = resolved.follow === null ? null : resolved.follow.partner_context_box;
+  if ((partnerContextBox === null) !== (evidenceInput.partner_context === null)) {
+    throw new Error("The partner's context image and its box must come together.");
   }
   return { resolved, input: evidenceInput };
 }

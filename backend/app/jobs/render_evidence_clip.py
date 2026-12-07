@@ -33,6 +33,7 @@ from __future__ import annotations
 import base64
 import io
 import logging
+import math
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -74,6 +75,8 @@ COMPOSITION: Final = "Evidence"
 MAX_PICTURES_BASE64_BYTES: Final = 30 * 1024 * 1024
 # The context image is shrunk to this many times the output size, never enlarged.
 CONTEXT_MAX_SCALE: Final = 1.5
+# A follow-on clip's context that is too large as a PNG is sent as a JPEG of this quality.
+CONTEXT_JPEG_QUALITY: Final = 90
 
 
 class VideoMismatch(RenderFailed):
@@ -200,7 +203,11 @@ class RenderEvidenceClipHandler(JobHandler):
         await phase_writer.note(job_id, phases.PREPARING_EVIDENCE)
         pictures = await anyio.to_thread.run_sync(_prepare_pictures, storage, plan, layout)
         resolved = evidence_clips.resolved_for(
-            layout, accent=plan.accent, badge=plan.badge, context_box=pictures.context_box
+            layout,
+            accent=plan.accent,
+            badge=plan.badge,
+            context_box=pictures.context_box,
+            partner_context_box=pictures.partner_context_box,
         )
 
         # A card is a transparent ProRes clip, like a callout; everything else is H.264.
@@ -214,7 +221,7 @@ class RenderEvidenceClipHandler(JobHandler):
             fps=plan.fps,
             frames=plan.frames,
             resolved=resolved,
-            input={"image": pictures.image, "context": pictures.context},
+            input=_request_input(pictures),
             code=None,
             encoding=graphics_render.CALLOUT_ENCODING if plan.card else None,
         )
@@ -284,52 +291,154 @@ class RenderEvidenceClipHandler(JobHandler):
 
 
 @dataclass(frozen=True)
+class _Partner:
+    """The stored pictures of a follow-on clip's partner (CNT-002)."""
+
+    image_path: str
+    context_path: str | None
+
+
+@dataclass(frozen=True)
 class _Pictures:
-    """The request's two pictures, and where the context's crop sits in the world."""
+    """The request's pictures, and where the context's crop sits in the world. Only for a
+    follow-on clip (CNT-002): `partner` is the partner's own screenshot, and `partner_context`
+    the lead clip's own context crop, at `partner_context_box` in this world."""
 
     image: dict[str, str]
     context: dict[str, str] | None
     context_box: evidence_clip_layout.Box | None
     base64_bytes: int
+    partner: dict[str, str] | None = None
+    partner_context: dict[str, str] | None = None
+    partner_context_box: evidence_clip_layout.Box | None = None
+
+
+def _request_input(pictures: _Pictures) -> dict[str, Any]:
+    """The request's `input`: the partner's pictures are there only for a follow-on clip."""
+    found: dict[str, Any] = {"image": pictures.image, "context": pictures.context}
+    if pictures.partner is not None:
+        found["partner"] = pictures.partner
+        found["partner_context"] = pictures.partner_context
+    return found
+
+
+def _cut_context(
+    storage: Storage,
+    path: str,
+    crop: evidence_clip_layout.Box,
+    world: evidence_clip_layout.Box,
+    limit: tuple[int, int],
+) -> tuple[Image.Image, evidence_clip_layout.Box]:
+    """The part of a stored context image that a crop box of the world covers, shrunk to fit
+    `limit`, and the world box it covers."""
+    with Image.open(storage.get_path(path)) as source:
+        source.load()
+        size = source.size
+        pixels = evidence_clip_layout.context_crop_pixels(crop, world, size)
+        box = evidence_clip_layout.world_box_of_pixels(pixels, world, size)
+        cut = source.crop(pixels).convert("RGB")
+    # `thumbnail` only ever shrinks.
+    cut.thumbnail(limit)
+    return cut, box
 
 
 def _encode(data: bytes, mime: str) -> dict[str, str]:
     return {"mime": mime, "base64": base64.b64encode(data).decode("ascii")}
 
 
+def _encode_picture(picture: Image.Image, fmt: str) -> dict[str, str]:
+    buffer = io.BytesIO()
+    if fmt == "JPEG":
+        picture.save(buffer, "JPEG", quality=CONTEXT_JPEG_QUALITY)
+        return _encode(buffer.getvalue(), "image/jpeg")
+    picture.save(buffer, "PNG")
+    return _encode(buffer.getvalue(), "image/png")
+
+
+def _context_limit(
+    plan: _Plan, layout: evidence_clip_layout.ClipPlan, crop: evidence_clip_layout.Box
+) -> tuple[int, int]:
+    """The largest size of the context's crop. A follow-on clip (CNT-002) keeps at most
+    `CONTEXT_MAX_SCALE` context pixels for each output pixel of its widest camera, so a page it
+    travels over stays sharp; any other clip fits the whole crop in that many times the output."""
+    if layout.follow is None:
+        return _plain_context_limit(plan)
+    per_world_px = CONTEXT_MAX_SCALE * plan.width / layout.follow.widest
+    return max(1, math.ceil(crop[2] * per_world_px)), max(1, math.ceil(crop[3] * per_world_px))
+
+
+def _plain_context_limit(plan: _Plan) -> tuple[int, int]:
+    return round(CONTEXT_MAX_SCALE * plan.width), round(CONTEXT_MAX_SCALE * plan.height)
+
+
 def _prepare_pictures(
-    storage: Storage, plan: _Plan, layout: evidence_clip_layout.ClipPlan
+    storage: Storage,
+    plan: _Plan,
+    layout: evidence_clip_layout.ClipPlan,
+    partner: _Partner | None = None,
 ) -> _Pictures:
     """Reads the stored screenshot, and cuts and shrinks the context image when the camera needs
-    it. Blocking: run it in a thread. Raises RenderFailed when the request would be too large and
-    StorageError for a path that is not a stored file's.
+    it. A follow-on clip also sends the partner's screenshot and the lead clip's own context crop,
+    cut exactly as the lead clip cut it, and its own context is sent as a JPEG when a PNG would
+    make the request too large. Blocking: run it in a thread. Raises RenderFailed when the request
+    would be too large and StorageError for a path that is not a stored file's.
     """
     image = _encode(storage.get_path(plan.image_path).read_bytes(), "image/png")
+    partner_image: dict[str, str] | None = None
+    partner_context: dict[str, str] | None = None
+    partner_context_box: evidence_clip_layout.Box | None = None
+    follow = layout.follow
+    if partner is not None and follow is not None:
+        partner_image = _encode(storage.get_path(partner.image_path).read_bytes(), "image/png")
+        if (
+            follow.partner_context_crop is not None
+            and follow.partner_context is not None
+            and partner.context_path is not None
+        ):
+            cut, box = _cut_context(
+                storage,
+                partner.context_path,
+                follow.partner_context_crop,
+                follow.partner_context,
+                _plain_context_limit(plan),
+            )
+            partner_context = _encode_picture(cut, "PNG")
+            partner_context_box = evidence_clip_layout.placed(box, follow.origin, follow.scale)
+    fixed = sum(
+        len(picture["base64"])
+        for picture in (image, partner_image, partner_context)
+        if picture is not None
+    )
     context: dict[str, str] | None = None
     context_box: evidence_clip_layout.Box | None = None
     world = layout.geometry.context
     if layout.context_crop is not None and plan.context_path is not None and world is not None:
-        with Image.open(storage.get_path(plan.context_path)) as source:
-            source.load()
-            size = source.size
-            pixels = evidence_clip_layout.context_crop_pixels(layout.context_crop, world, size)
-            context_box = evidence_clip_layout.world_box_of_pixels(pixels, world, size)
-            crop = source.crop(pixels).convert("RGB")
-        # `thumbnail` only ever shrinks.
-        crop.thumbnail(
-            (round(CONTEXT_MAX_SCALE * plan.width), round(CONTEXT_MAX_SCALE * plan.height))
+        crop, context_box = _cut_context(
+            storage,
+            plan.context_path,
+            layout.context_crop,
+            world,
+            _context_limit(plan, layout, layout.context_crop),
         )
-        buffer = io.BytesIO()
-        crop.save(buffer, "PNG")
-        context = _encode(buffer.getvalue(), "image/png")
-    total = len(image["base64"]) + (len(context["base64"]) if context is not None else 0)
+        context = _encode_picture(crop, "PNG")
+        if follow is not None and fixed + len(context["base64"]) > MAX_PICTURES_BASE64_BYTES:
+            context = _encode_picture(crop, "JPEG")
+    total = fixed + (len(context["base64"]) if context is not None else 0)
     if total > MAX_PICTURES_BASE64_BYTES:
         raise RenderFailed(
             f"The pictures are too large to send to the motion service "
             f"({total // (1024 * 1024)} MB; the limit is "
             f"{MAX_PICTURES_BASE64_BYTES // (1024 * 1024)} MB)."
         )
-    return _Pictures(image=image, context=context, context_box=context_box, base64_bytes=total)
+    return _Pictures(
+        image=image,
+        context=context,
+        context_box=context_box,
+        base64_bytes=total,
+        partner=partner_image,
+        partner_context=partner_context,
+        partner_context_box=partner_context_box,
+    )
 
 
 async def _plan(clip_id: int) -> _Plan:

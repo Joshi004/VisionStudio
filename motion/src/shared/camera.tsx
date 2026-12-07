@@ -42,6 +42,13 @@ export type Camera = { x: number; y: number; width: number };
 // follows from the area it is drawn in, which has the box's shape.
 export const cameraOf = (box: Box): Camera => ({ x: box[0], y: box[1], width: box[2] });
 
+// The camera of a move the backend worked out frame by frame (a follow-on clip, CNT-002): the
+// move's own camera at each of its frames, and `end` after it.
+export function cameraAlong(frame: number, cameras: Box[], end: Box): Camera {
+  const camera = frame >= 0 && frame < cameras.length ? cameras[frame] : undefined;
+  return cameraOf(camera ?? end);
+}
+
 // The camera's place at a frame: its middle moves in a straight line, its width by the same ratio
 // every frame (so the zoom looks even), both eased.
 export function cameraAt(frame: number, start: Box, end: Box, zoomStart: number, zoomEnd: number): Camera {
