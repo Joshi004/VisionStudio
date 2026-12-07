@@ -3726,6 +3726,36 @@ class EvidenceItem(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
 
 
+class EvidenceStrip(Base):
+    """One strip of a web page that holds two pieces' screens from one page load (CNT-005,
+    revision 0109). It belongs to the piece `item_id` that was captured with it; `partner_item_id`
+    is the other piece, of the same import and claim. `path` is relative to the media folder.
+    `image_px` is `[width, height]`, and `box` and `partner_box` are `[x, y, w, h]`: the piece's
+    and the partner's screens, as fractions of the strip. `partner_diff` is the capture tool's
+    mean grey difference of the partner's own image and the strip, from 0 to 255. A row is never
+    changed: a new import adds its own rows.
+    """
+
+    __tablename__ = "evidence_strip"
+    __table_args__ = (
+        UniqueConstraint("item_id", "partner_item_id"),
+        Index("idx_evidence_strip_import", "import_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    import_id: Mapped[int] = mapped_column(ForeignKey("evidence_import.id", ondelete="CASCADE"))
+    item_id: Mapped[int] = mapped_column(ForeignKey("evidence_item.id", ondelete="CASCADE"))
+    partner_item_id: Mapped[int] = mapped_column(ForeignKey("evidence_item.id", ondelete="CASCADE"))
+    path: Mapped[str]
+    sha256: Mapped[str]
+    image_px: Mapped[Any] = mapped_column(JSON)
+    box: Mapped[Any] = mapped_column(JSON)
+    partner_box: Mapped[Any] = mapped_column(JSON)
+    partner_diff: Mapped[float]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
 class EvidenceReview(Base):
     """One version of the owner's decisions on one round's evidence (EVD-001, revision 0098).
 

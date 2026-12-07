@@ -263,6 +263,8 @@ Status: Derived from `ANALYSIS.md` (originally Revision 3, now updated for Revis
 
 **Update (TRN-004 evidence panel moves, 2026-12-07):** no migration (head revision stays `0108`), and no new table, column, job type, setting or timeline key. (1) **`evidence_clip.inputs` of a `split` clip may have `moves`**: a list of `{start_frame, frames, to}` in the clip's own frames, `to` being `split` (from full screen to the panel) or `evidence_alone` (back), with `frames` 0 for a plain cut. It is written only for the clip of an evidence shot that is also alone in its stretch, and is part of the clip's look (`_LAYOUT_KEYS`), so such clips made before TRN-004 read as out of date and are drawn again by the motion service (no model call). A clip without the key is in its panel on every frame, as before. (2) **The `segment_id` of an evidence shot's split clip never has a `#2` part any more**: an evidence shot is one segment over its whole span (`split_stretches.py`), so a shot that was in two split phases has one clip. Cards keep their parts. (3) `render_evidence_clip` records `metrics.moves` (the number of moves). The render timeline is unchanged: a `split_evidence` entry of an evidence shot now spans the shot, and is laid full frame over it as before.
 
+**Update (CNT-005 web pieces join, 2026-12-07):** migration `0109` (head revision is now `0109`). (1) **One new table, `evidence_strip`** (Section 4.107): the strips of web pieces that the capture tool (version 3) takes in one page load, checked by the import (their junction measured again from the files) and stored with their files in `media/`; a strip that fails is left out with a `strip_dropped` warning on its piece (`evidence_item.warnings`), and the piece stays usable. Strips are not a file slot, so `item_key` does not change and a re-import keeps the owner's decisions. The downgrade drops the table; the files stay in `media/`. (2) **Two web pieces of one page in a row join** like PDF pieces of one page when either piece has a strip that names the other: **`evidence_clip.inputs.follows`** then has `"source": "web_strip"` and `"strip": "<sha256 of the strip>"` (only for a web pair, so a PDF follow-on clip's look is unchanged), and the strip is the clip's context. Every camera of such a clip must stay on the strip, both end cameras included (`no_room` otherwise). (3) A project copy copies the strips and their files.
+
 **Update (EVD-011 evidence cards, EVD-012 source lines, EVD-016 split evidence shots, 2026-11-17):** migration `0099`. (1) **`evidence_clip.purpose` gains `card`** (the head revision is now `0099`): the CHECK `ck_evidence_clip_purpose_valid` is rebuilt in batch mode as `purpose IN ('preview', 'shot', 'card')`; the downgrade deletes the `card` rows first. (2) **A card clip is an `evidence_clip` with `purpose='card'`**: `item_id` the piece, `scene_id` set, `shot_id` the first shot the card covers, `shot_plan_id` the plan it was placed from; `inputs` as for a shot plus `card_id` (`{claim_id}.{piece}`), `box` (`[x, y, width, height]` of the card on the frame) and `frame` (`[width, height]` of the output); `width`, `height` and `frames` are the card's own. The file is a transparent ProRes 4444 `.mov`. Its `render_evidence_clip` job has `input` `{"evidence_clip_id": 5, "card_clip_ref": "scene_2/c3.1"}`. **Which cards exist, and where, is worked out on read** from the newest plan and the words of the scene's take (`shot_plans.SceneEntry.cards`), and so are the source lines; nothing is stored for them. (3) **`evidence_clip.inputs` of a shot clip may have `layout: "split"`, `panel: [x, y, width, height]` and `callouts: [...]`** when a callout lands in the shot (EVD-016); a clip with no `layout` is a full-frame clip. They are compared as part of the clip's look: a clip is out of date when its shot is split now and the clip is not, or the other way round. (4) **The frozen render timeline** (`story_render.inputs`, `scene_render.inputs`) gets the optional keys `evidence_cards` (`id`, `scene_id`, `claim_id`, `item_key`, `start_ms`, `end_ms`, `start_frame`, `frames`, `clip_id`, `path`, `clip_frames`, `x`, `y`, `width`, `height`) and `source_lines` (`scene_id`, `claim_id`, `item_key`, `start_ms`, `end_ms`, `text`), and an evidence shot's `evidence` entry may have `layout: "split"`; a render of a project without evidence has none of them. The timeline version is unchanged. (5) Render warnings gain the codes `card_without_clip` and `evidence_split_empty`.
 
 **Update (EVD-009 evidence shots in the cut plan and the render, 2026-11-17):** no migration, no new column, no new table, no new job type. **Accepted, shown evidence becomes `evidence` shots of the cut plan, drawn at their exact length.** (1) **`shot_plan.content.shots[]`** of a continuous explainer with evidence on may have `type: "evidence"` (also in the `ShotType` of every shot API). Such a shot has no take and no definition, like a `graphic` shot; it has an `evidence` key `{"claim_id": "c3", "item_key": "<item_key>", "piece": 1}` (code writes it from the model's `evidence_claim` and the owner's order of pieces). A project without evidence has no such type and no such key. (2) **`shot_plan.content.evidence`** (a list, written only when the scene had claims with evidence) is what became of each claim whose first word is in the scene: `{"claim_id", "text", "pieces", "shown", "left_out", "reason"}`; `left_out` is `null` or one of `scene_too_short`, `too_close_to_other_evidence`, `opening_or_closing_shot`, `not_in_take`, and `reason` is the sentence that goes with it. (3) **`shot_plan.inputs.evidence_sha256`** (written only when the scene had claims with evidence) is the fingerprint of those claims and their pieces; the plan reads out of date when it changes. (4) **A shot clip is an `evidence_clip` with `purpose='shot'`**: `item_id` the piece, `scene_id`, `shot_id` and `shot_plan_id` set, `attempt` counted per shot, and `inputs` as for a preview plus `item_key`, `claim_id` and `piece` (its `length_s` and `frames` are the shot's, one spare frame included, as for a graphic). Its `render_evidence_clip` job has `input` `{"evidence_clip_id": 5, "shot_clip_ref": "scene_2/shot_4"}` (the dedupe key). **Which clip a shot plays is worked out on read**: the newest clip of the shot that is ready, made for the piece the shot names, with the look and length of now. Nothing else is stored. (5) The pipeline gains the step `evidence_clips` (after `shot_plans`, in the "Graphics" group; the music placement, the scene render and the full render need it). The frozen render timeline (`story_render.inputs.shots[]`, `scene_render.inputs.shots[]`) gets, for an evidence shot, `evidence: {"clip_id": 5}` in place of `take_id`/`graphic` (no take, no sound of its own); a render of a project without evidence has no such key.
@@ -5079,6 +5081,53 @@ CREATE TABLE graphic_proposal_list (
     CONSTRAINT uq_graphic_proposal_list_project_id UNIQUE (project_id, version)
 );
 CREATE INDEX idx_graphic_proposal_list_project ON graphic_proposal_list (project_id);
+```
+
+### 4.107 `evidence_strip`
+
+*Added for the evidence continuity (migration `0109`; written from CNT-005).* One strip of a web page, stored by an import: the page from one piece's screen to another's, taken by the capture tool (version 3) in one page load, so two web pieces of one page can be drawn as one move. It belongs to the piece captured with it (`item_id`) and names the other piece of the same import and claim (`partner_item_id`). The import checks it as the capture tool's `validate` does and measures the junction again from the files (both pieces' own images against their screens in the strip, mean grey difference at most 4 of 255); a strip that fails is not stored and its piece gets a `strip_dropped` warning. Strips never count in `evidence_item.item_key`. A stored row is never changed: each import adds its own rows, and the file is reused by hash like the items' files.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | INTEGER | NOT NULL | auto | Primary key |
+| `project_id` | INTEGER, FK → `project.id` | NOT NULL | — | `ON DELETE CASCADE` |
+| `import_id` | INTEGER, FK → `evidence_import.id` | NOT NULL | — | `ON DELETE CASCADE` |
+| `item_id` | INTEGER, FK → `evidence_item.id` | NOT NULL | — | The piece the strip was captured with. `ON DELETE CASCADE`. `UNIQUE (item_id, partner_item_id)` |
+| `partner_item_id` | INTEGER, FK → `evidence_item.id` | NOT NULL | — | The other piece whose screen is in the strip. `ON DELETE CASCADE` |
+| `path` | TEXT | NOT NULL | — | The strip (PNG) in `media/`, relative path |
+| `sha256` | TEXT | NOT NULL | — | The file's hash. A follow-on clip names its strip by it (`evidence_clip.inputs.follows.strip`) |
+| `image_px` | JSON | NOT NULL | — | `[width, height]` of the strip |
+| `box` | JSON | NOT NULL | — | `[0, y, 1, h]`: the screen of `item_id`, as fractions of the strip |
+| `partner_box` | JSON | NOT NULL | — | `[0, y, 1, h]`: the screen of `partner_item_id`, as fractions of the strip |
+| `partner_diff` | FLOAT | NOT NULL | — | The capture tool's mean grey difference (0 to 255) of the partner's own image and the strip |
+| `created_at` | DATETIME | NOT NULL | now | |
+
+```sql
+CREATE TABLE evidence_strip (
+    id INTEGER NOT NULL,
+    project_id INTEGER NOT NULL,
+    import_id INTEGER NOT NULL,
+    item_id INTEGER NOT NULL,
+    partner_item_id INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    image_px JSON NOT NULL,
+    box JSON NOT NULL,
+    partner_box JSON NOT NULL,
+    partner_diff FLOAT NOT NULL,
+    created_at DATETIME DEFAULT (CURRENT_TIMESTAMP) NOT NULL,
+    CONSTRAINT pk_evidence_strip PRIMARY KEY (id),
+    CONSTRAINT fk_evidence_strip_project_id_project
+        FOREIGN KEY (project_id) REFERENCES project (id) ON DELETE CASCADE,
+    CONSTRAINT fk_evidence_strip_import_id_evidence_import
+        FOREIGN KEY (import_id) REFERENCES evidence_import (id) ON DELETE CASCADE,
+    CONSTRAINT fk_evidence_strip_item_id_evidence_item
+        FOREIGN KEY (item_id) REFERENCES evidence_item (id) ON DELETE CASCADE,
+    CONSTRAINT fk_evidence_strip_partner_item_id_evidence_item
+        FOREIGN KEY (partner_item_id) REFERENCES evidence_item (id) ON DELETE CASCADE,
+    CONSTRAINT uq_evidence_strip_item_id UNIQUE (item_id, partner_item_id)
+);
+CREATE INDEX idx_evidence_strip_import ON evidence_strip (import_id);
 ```
 
 ---

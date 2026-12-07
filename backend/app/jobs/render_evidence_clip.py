@@ -21,6 +21,8 @@ makes the exact-length clips of evidence shots with this same job.
    (TRN-004) it is full screen while its evidence is alone, and its panel eases between the two.
    A follow-on clip (CNT-003, `inputs.follows`) starts on the last picture of the clip of the
    evidence shot before it, a piece of the same PDF page, and moves over the page to its own quote.
+   For two web pieces of one page (CNT-005, `follows.strip`) the context is their stored strip,
+   and the camera moves over it.
 5. The file is stored, and the clip gets its path, its SHA-256, its frame count, its metrics (the
    quote's text height on the frame among them) and its warnings (`small_text` when the quote is
    too small to read).
@@ -43,10 +45,11 @@ from typing import Any, Final
 
 import anyio.to_thread
 from PIL import Image
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import settings as settings_service
-from app.db.models import EvidenceClip, EvidenceItem
+from app.db.models import EvidenceClip, EvidenceItem, EvidenceStrip
 from app.db.session import SessionLocal
 from app.jobs import motion_draw, phase_writer, phases, store
 from app.jobs.handlers import JobHandler
@@ -117,6 +120,9 @@ class _Plan:
     # other clip.
     partner: _Partner | None = None
     partner_capture: Any = None
+    # A follow-on clip of two web pieces (CNT-005): the strip they are placed through, which is
+    # then `context_path`.
+    strip: _Strip | None = None
 
     @property
     def card(self) -> bool:
@@ -311,6 +317,16 @@ class _Partner:
 
 
 @dataclass(frozen=True)
+class _Strip:
+    """The stored strip of a web follow-on clip (CNT-005): this piece's screen is at `box` and the
+    partner's at `partner_box`, as fractions of the strip."""
+
+    path: str
+    box: evidence_clip_layout.Box
+    partner_box: evidence_clip_layout.Box
+
+
+@dataclass(frozen=True)
 class _Pictures:
     """The request's pictures, and where the context's crop sits in the world. Only for a
     follow-on clip (CNT-002): `partner` is the partner's own screenshot, and `partner_context`
@@ -491,7 +507,7 @@ async def _plan(clip_id: int) -> _Plan:
         moves = _moves(inputs.get("moves"), panel is not None)
         if not item.usable or not item.image_path:
             raise RenderFailed("The piece of evidence has no picture to draw.")
-        partner, partner_capture = await _follow_partner(
+        partner, partner_capture, strip = await _follow_partner(
             session, inputs, item, full=panel is None and frame is None
         )
         try:
@@ -506,12 +522,13 @@ async def _plan(clip_id: int) -> _Plan:
                 capture=item.capture,
                 badge=evidence_clips.badge_of(item),
                 image_path=item.image_path,
-                context_path=item.context_path,
+                context_path=strip.path if strip is not None else item.context_path,
                 frame=frame,
                 panel=panel,
                 moves=moves,
                 partner=partner,
                 partner_capture=partner_capture,
+                strip=strip,
             )
         except (KeyError, TypeError, ValueError):
             raise RenderFailed("The evidence clip does not say its size and length.") from None
@@ -552,18 +569,20 @@ def _moves(raw: object, split: bool) -> tuple[evidence_clip_layout.PanelMove, ..
 
 async def _follow_partner(
     session: AsyncSession, inputs: dict[str, Any], item: EvidenceItem, *, full: bool
-) -> tuple[_Partner | None, Any]:
+) -> tuple[_Partner | None, Any, _Strip | None]:
     """The lead's piece of a follow-on clip (`inputs.follows`, CNT-003), the second of
-    `item_ids`, as its pictures and its capture; `(None, None)` for any other clip. Only a full
-    screen clip of two pieces of one PDF page continues another. Raises RenderFailed."""
+    `item_ids`, as its pictures and its capture, and for two web pieces their strip (CNT-005);
+    `(None, None, None)` for any other clip. Only a full screen clip of two pieces of one PDF
+    page, or of two web pieces with a strip, continues another. Raises RenderFailed."""
     follows = inputs.get("follows")
     if follows is None:
-        return None, None
+        return None, None, None
     item_ids = inputs.get("item_ids")
+    source = follows.get("source") if isinstance(follows, dict) else None
     if (
         not full
         or not isinstance(follows, dict)
-        or follows.get("source") != evidence_continuity.PDF_PAGE
+        or source not in (evidence_continuity.PDF_PAGE, evidence_continuity.WEB_STRIP)
         or not isinstance(follows.get("lead_shot_id"), str)
         or not isinstance(follows.get("partner_item_key"), str)
         or not isinstance(item_ids, list)
@@ -574,23 +593,67 @@ async def _follow_partner(
     partner = await session.get(EvidenceItem, item_ids[1])
     if partner is None or partner.item_key != follows["partner_item_key"]:
         raise RenderFailed("The piece this follow-on clip continues is gone.")
-    if item.kind != "pdf" or partner.kind != "pdf" or not partner.usable or not partner.image_path:
-        raise RenderFailed("A follow-on clip needs two pieces of one PDF page with their pictures.")
-    return _Partner(partner.image_path, partner.context_path), partner.capture
+    if source == evidence_continuity.PDF_PAGE:
+        kind, what = "pdf", "two pieces of one PDF page"
+    else:
+        kind, what = "web", "two pieces of one web page"
+    if item.kind != kind or partner.kind != kind or not partner.usable or not partner.image_path:
+        raise RenderFailed(f"A follow-on clip needs {what} with their pictures.")
+    strip = None
+    if source == evidence_continuity.WEB_STRIP:
+        strip = await _follow_strip(session, item, partner, follows.get("strip"))
+    return _Partner(partner.image_path, partner.context_path), partner.capture, strip
+
+
+async def _follow_strip(
+    session: AsyncSession, item: EvidenceItem, partner: EvidenceItem, sha256: object
+) -> _Strip:
+    """The stored strip of two web pieces (CNT-005), stored with either of them, whose file has
+    this SHA-256, seen from `item`. Raises RenderFailed."""
+    if not isinstance(sha256, str):
+        raise RenderFailed("The follow-on clip does not say which strip it moves over.")
+    statement = (
+        select(EvidenceStrip)
+        .where(
+            EvidenceStrip.sha256 == sha256,
+            or_(
+                and_(EvidenceStrip.item_id == item.id, EvidenceStrip.partner_item_id == partner.id),
+                and_(EvidenceStrip.item_id == partner.id, EvidenceStrip.partner_item_id == item.id),
+            ),
+        )
+        .order_by(EvidenceStrip.id)
+        .limit(1)
+    )
+    row = (await session.execute(statement)).scalars().first()
+    found = evidence_clips.strip_of(row, partner.item_key) if row is not None else None
+    if row is None or found is None:
+        raise RenderFailed(
+            "The strip this follow-on clip moves over is gone. Import the round again, then "
+            "plan the shots again."
+        )
+    if row.item_id == item.id:
+        return _Strip(row.path, found.box, found.partner_box)
+    return _Strip(row.path, found.partner_box, found.box)
 
 
 def _follow_layout(
     plan: _Plan, geometry: evidence_clip_layout.Geometry
 ) -> evidence_clip_layout.ClipPlan:
-    """The plan of a follow-on clip (CNT-002): from the lead's last picture over the page to this
-    quote. Raises RenderFailed when the two pieces no longer fit one page."""
+    """The plan of a follow-on clip (CNT-002): from the lead's last picture over the page (or the
+    web strip, CNT-005) to this quote. Raises RenderFailed when the two pieces no longer fit it."""
     partner = evidence_clip_layout.geometry_of(plan.partner_capture)
-    placement = evidence_clip_layout.pdf_page_placement(plan.partner_capture, plan.capture)
-    if partner is None or placement is None:
-        raise RenderFailed(
-            "The two pieces of this follow-on clip are not crops of one page any more. "
-            "Plan the shots again."
+    if plan.strip is not None:
+        placement = evidence_clip_layout.web_strip_placement(
+            plan.partner_capture, plan.capture, plan.strip.box, plan.strip.partner_box
         )
+        surface = "strip"
+        unplaced = "The two pieces of this follow-on clip do not fit their strip any more."
+    else:
+        placement = evidence_clip_layout.pdf_page_placement(plan.partner_capture, plan.capture)
+        surface = "page"
+        unplaced = "The two pieces of this follow-on clip are not crops of one page any more."
+    if partner is None or placement is None:
+        raise RenderFailed(f"{unplaced} Plan the shots again.")
     try:
         layout = evidence_clip_layout.follow_plan(
             geometry, partner, placement, plan.width, plan.height, plan.fps, plan.frames
@@ -598,7 +661,9 @@ def _follow_layout(
     except ValueError as exc:
         raise RenderFailed(str(exc)) from None
     if layout is None:
-        raise RenderFailed("The move to this quote would leave the page. Plan the shots again.")
+        raise RenderFailed(
+            f"The move to this quote would leave the {surface}. Plan the shots again."
+        )
     return layout
 
 

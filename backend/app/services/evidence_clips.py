@@ -31,6 +31,7 @@ The agent's text (publisher, date) reaches the video only as text on a badge, cu
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Final, Literal
@@ -39,7 +40,7 @@ from urllib.parse import urlparse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import EvidenceClip, EvidenceItem, Job, Project
+from app.db.models import EvidenceClip, EvidenceItem, EvidenceStrip, Job, Project
 from app.db.state_memo import memoized_state
 from app.jobs import store
 from app.services import (
@@ -359,6 +360,8 @@ async def current_look(
             "lead_shot_id": follows.lead_shot_id,
             "partner_item_key": follows.partner_item_key,
             "source": follows.source,
+            # The strip of a web pair (CNT-005), by its file's SHA-256.
+            **({"strip": follows.strip_id} if follows.strip_id is not None else {}),
         }
     return look
 
@@ -779,7 +782,61 @@ def _blocked_reason(
     return None
 
 
-def _continuity_piece(item: EvidenceItem) -> evidence_continuity.Piece:
+async def _strips_of(
+    session: AsyncSession, pieces: dict[str, EvidenceItem]
+) -> dict[int, list[evidence_continuity.Strip]]:
+    """The strips of these pieces (CNT-005) whose partner is one of them too, by the id of the
+    piece they are stored with."""
+    keys = {item.id: key for key, item in pieces.items()}
+    if not keys:
+        return {}
+    statement = (
+        select(EvidenceStrip).where(EvidenceStrip.item_id.in_(keys)).order_by(EvidenceStrip.id)
+    )
+    found: dict[int, list[evidence_continuity.Strip]] = {}
+    for row in (await session.execute(statement)).scalars().all():
+        partner_key = keys.get(row.partner_item_id)
+        strip = strip_of(row, partner_key) if partner_key is not None else None
+        if strip is not None:
+            found.setdefault(row.item_id, []).append(strip)
+    return found
+
+
+def _box_of(value: object) -> tuple[float, float, float, float] | None:
+    if (
+        isinstance(value, list)
+        and len(value) == 4
+        and all(isinstance(n, int | float) and not isinstance(n, bool) for n in value)
+    ):
+        return (float(value[0]), float(value[1]), float(value[2]), float(value[3]))
+    return None
+
+
+def strip_of(row: EvidenceStrip, partner_key: str) -> evidence_continuity.Strip | None:
+    """A stored strip seen from the piece it is stored with, or None when its values are not
+    usable."""
+    box, partner_box = _box_of(row.box), _box_of(row.partner_box)
+    size = row.image_px
+    if (
+        box is None
+        or partner_box is None
+        or not isinstance(size, list)
+        or len(size) != 2
+        or not all(isinstance(n, int) and not isinstance(n, bool) for n in size)
+    ):
+        return None
+    return evidence_continuity.Strip(
+        partner_item_key=partner_key,
+        sha256=row.sha256,
+        image_px=(size[0], size[1]),
+        box=box,
+        partner_box=partner_box,
+    )
+
+
+def _continuity_piece(
+    item: EvidenceItem, strips: Sequence[evidence_continuity.Strip] = ()
+) -> evidence_continuity.Piece:
     source = item.source if isinstance(item.source, dict) else {}
     final_url = source.get("final_url")
     return evidence_continuity.Piece(
@@ -788,12 +845,28 @@ def _continuity_piece(item: EvidenceItem) -> evidence_continuity.Piece:
         capture=item.capture,
         pdf_sha256=item.pdf_sha256,
         final_url=final_url if isinstance(final_url, str) else None,
+        strips=tuple(strips),
     )
+
+
+def follow_placement(
+    partner: evidence_continuity.Piece, piece: evidence_continuity.Piece
+) -> evidence_clip_layout.Placement | None:
+    """The partner placed in the piece's world for a follow-on clip: through their strip for two
+    web pieces (CNT-005), through their page for two PDF pieces. None when they cannot be."""
+    if piece.kind == "web":
+        strip = evidence_continuity.strip_between(partner, piece)
+        if strip is None:
+            return None
+        return evidence_clip_layout.web_strip_placement(
+            partner.capture, piece.capture, strip.box, strip.partner_box
+        )
+    return evidence_clip_layout.pdf_page_placement(partner.capture, piece.capture)
 
 
 def _room_test(width: int, height: int) -> evidence_continuity.Room:
     """The `no_room` test of `evidence_continuity`: the follow-on clip of the pair, on a frame of
-    this size, keeps its camera on the page (`evidence_clip_layout.follow_plan`)."""
+    this size, keeps its camera on the page or the strip (`evidence_clip_layout.follow_plan`)."""
 
     def fits(
         lead: evidence_continuity.Shot,
@@ -803,7 +876,7 @@ def _room_test(width: int, height: int) -> evidence_continuity.Room:
     ) -> bool:
         geometry = evidence_clip_layout.geometry_of(piece.capture)
         partner_geometry = evidence_clip_layout.geometry_of(partner.capture)
-        placement = evidence_clip_layout.pdf_page_placement(partner.capture, piece.capture)
+        placement = follow_placement(partner, piece)
         if geometry is None or partner_geometry is None or placement is None or shot.frames is None:
             return False
         try:
@@ -870,8 +943,10 @@ async def shot_state(session: AsyncSession, project: Project) -> ShotClipsState:
     newest = await _newest_shot_clips(session, project)
     looks: dict[tuple[int, bool, evidence_continuity.Join | None], dict[str, Any]] = {}
     # A piece with no picture cannot be drawn, so it is never a lead.
+    drawn = {key: item for key, item in pieces.items() if item.image_path}
+    strips = await _strips_of(session, drawn)
     continuity_pieces = {
-        key: _continuity_piece(item) for key, item in pieces.items() if item.image_path
+        key: _continuity_piece(item, strips.get(item.id, ())) for key, item in drawn.items()
     }
     room = _room_test(project.out_width, project.out_height)
 

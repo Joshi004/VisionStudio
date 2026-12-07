@@ -13,7 +13,7 @@ rule that fails is the reason):
 4. the pair can be placed in one world: both captures have a usable geometry with a context
    (`no_world`), a PDF crop is not wider or taller than its page (its `context_box` is clamped,
    `no_world`), two PDF pieces are on one page (`pages_apart`), and two web pieces have a strip
-   (`no_strip`; there are no strips yet, CNT-005);
+   of one page load that holds both screens, on either piece (`no_strip`, CNT-005);
 5. `too_short`: the shot is at least `MIN_FOLLOW_S` long;
 6. `no_room`: the camera path stays inside the known pixels (a test given by the caller).
 
@@ -69,15 +69,29 @@ _WEB: Final = "web"
 
 
 @dataclass(frozen=True)
+class Strip:
+    """A strip of a web page (`evidence_strip`, CNT-005) seen from one piece: `box` is that
+    piece's screen and `partner_box` the screen of the piece `partner_item_key`, both
+    `(x, y, w, h)` as fractions of the strip. `sha256` names the strip's file."""
+
+    partner_item_key: str
+    sha256: str
+    image_px: tuple[int, int]
+    box: tuple[float, float, float, float]
+    partner_box: tuple[float, float, float, float]
+
+
+@dataclass(frozen=True)
 class Piece:
     """What the decision needs of a piece of evidence (`evidence_item`): `final_url` is the
-    item's `source.final_url`."""
+    item's `source.final_url`, and `strips` the strips stored with it (a web piece only)."""
 
     item_key: str
     kind: str | None
     capture: Any
     pdf_sha256: str | None
     final_url: str | None
+    strips: tuple[Strip, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -152,6 +166,25 @@ def _same_source(partner: Piece, piece: Piece) -> bool:
     return True
 
 
+def strip_between(partner: Piece, piece: Piece) -> Strip | None:
+    """The strip that holds both pieces' screens, seen from `piece`: one stored with `piece` that
+    names the partner, else one stored with the partner that names `piece` (its boxes swapped,
+    so `box` is always `piece`'s screen). None when there is neither. Pure."""
+    for strip in piece.strips:
+        if strip.partner_item_key == partner.item_key:
+            return strip
+    for strip in partner.strips:
+        if strip.partner_item_key == piece.item_key:
+            return Strip(
+                partner_item_key=partner.item_key,
+                sha256=strip.sha256,
+                image_px=strip.image_px,
+                box=strip.partner_box,
+                partner_box=strip.box,
+            )
+    return None
+
+
 def _world(partner: Piece | None, piece: Piece | None) -> str | None:
     """Why the pair cannot be placed in one world, or None when it can."""
     if partner is None or piece is None:
@@ -161,7 +194,7 @@ def _world(partner: Piece | None, piece: Piece | None) -> str | None:
         if geometry is None or geometry.context is None:
             return NO_WORLD
     if piece.kind == _WEB:
-        return NO_STRIP
+        return None if strip_between(partner, piece) is not None else NO_STRIP
     if piece.kind != _PDF:
         return NO_WORLD
     if _page(partner.capture) is None or _page(partner.capture) != _page(piece.capture):
@@ -216,7 +249,14 @@ def decide(
         piece = pieces.get(shot.item_key)
         reason = _reason(lead, shot, partner, piece, fps, test)
         if reason is None:
-            found.append(Join(shot.shot_id, lead.shot_id, lead.item_key, PDF_PAGE))
+            assert partner is not None and piece is not None  # `_reason` made sure
+            strip = strip_between(partner, piece) if piece.kind == _WEB else None
+            if strip is not None:
+                found.append(
+                    Join(shot.shot_id, lead.shot_id, lead.item_key, WEB_STRIP, strip.sha256)
+                )
+            else:
+                found.append(Join(shot.shot_id, lead.shot_id, lead.item_key, PDF_PAGE))
         else:
             found.append(NoJoin(shot.shot_id, reason))
     return found

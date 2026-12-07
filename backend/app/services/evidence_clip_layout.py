@@ -35,7 +35,8 @@ rounds the size of each picture to whole pixels, so only the lead's own context 
 lead's own box, gives exactly the lead's last frame. The camera then travels over the page to this
 piece's end camera while that picture of the lead fades out, and the quote is swept and held as
 usual. Every camera of the move is worked out here, one per frame, so the motion service only draws
-them.
+them. Two web pieces of one page (CNT-005) are placed through a strip of the page taken in one
+load, which is then the clip's context, and the camera must stay on it.
 """
 
 from __future__ import annotations
@@ -183,6 +184,10 @@ class Placement:
     partner_rects: tuple[Box, ...]
     origin: tuple[float, float]
     scale: float
+    # Every camera of the move, both end cameras included, must stay inside `context`. Set for a
+    # web strip (CNT-005): past the strip a plain clip shows its own context, so this clip would
+    # show background there.
+    exact_room: bool = False
 
 
 @dataclass(frozen=True)
@@ -704,6 +709,41 @@ def placed(box: Box, origin: tuple[float, float], scale: float) -> Box:
     return (origin[0] + box[0] * scale, origin[1] + box[1] * scale, box[2] * scale, box[3] * scale)
 
 
+def _shared_placement(
+    geometry: Geometry,
+    partner: Geometry,
+    box: Box,
+    partner_box: Box,
+    context: Box,
+    *,
+    exact_room: bool = False,
+) -> Placement | None:
+    """The partner placed in this world, when this image sits at `box` and the partner's at
+    `partner_box`, both as fractions of one shared surface (a PDF page, a web strip) whose box in
+    this world is `context`. None when the two boxes do not scale alike on x and y. Pure."""
+    # A partner pixel is `partner_box[2] / partner.image_w` of the surface's width, and a pixel
+    # of this world is `box[2] / geometry.image_w` of it; the same on y.
+    scale_x = (partner_box[2] / partner.image_w) / (box[2] / geometry.image_w)
+    scale_y = (partner_box[3] / partner.image_h) / (box[3] / geometry.image_h)
+    if abs(scale_x - scale_y) > PLACEMENT_SCALE_TOLERANCE * max(scale_x, scale_y):
+        return None
+    # One scale for both axes, so the partner's image, its lines and its camera keep their shapes.
+    scale = math.sqrt(scale_x * scale_y)
+    origin = (
+        (partner_box[0] - box[0]) / box[2] * geometry.image_w,
+        (partner_box[1] - box[1]) / box[3] * geometry.image_h,
+    )
+    partner_image: Box = (0.0, 0.0, float(partner.image_w), float(partner.image_h))
+    return Placement(
+        context=context,
+        partner_box=placed(partner_image, origin, scale),
+        partner_rects=tuple(placed(rect, origin, scale) for rect in partner.rects),
+        origin=origin,
+        scale=scale,
+        exact_room=exact_room,
+    )
+
+
 def pdf_page_placement(partner_capture: Any, capture: Any) -> Placement | None:
     """The partner's crop placed in this crop's world, for two crops of one PDF page: both
     `context_box` values are fractions of that page, and the context is the page. None when a
@@ -716,26 +756,31 @@ def pdf_page_placement(partner_capture: Any, capture: Any) -> Placement | None:
         return None
     if page_box is None or partner_page_box is None:
         return None
-    # A partner pixel is `partner_page_box[2] / partner.image_w` of the page's width, and a pixel
-    # of this world is `page_box[2] / geometry.image_w` of it; the same on y.
-    scale_x = (partner_page_box[2] / partner.image_w) / (page_box[2] / geometry.image_w)
-    scale_y = (partner_page_box[3] / partner.image_h) / (page_box[3] / geometry.image_h)
-    if abs(scale_x - scale_y) > PLACEMENT_SCALE_TOLERANCE * max(scale_x, scale_y):
+    return _shared_placement(geometry, partner, page_box, partner_page_box, geometry.context)
+
+
+def web_strip_placement(
+    partner_capture: Any, capture: Any, box: Box, partner_box: Box
+) -> Placement | None:
+    """The partner's screen placed in this screen's world, for two web pieces of one strip
+    (CNT-005): this screen is at `box` and the partner's at `partner_box`, both as fractions of
+    the strip, and the context is the strip. Every camera must stay on the strip
+    (`Placement.exact_room`). None when a capture has no usable geometry, a box is empty, or the
+    two screens do not scale alike on x and y. Pure."""
+    geometry = geometry_of(capture)
+    partner = geometry_of(partner_capture)
+    if geometry is None or partner is None:
         return None
-    # One scale for both axes, so the partner's image, its lines and its camera keep their shapes.
-    scale = math.sqrt(scale_x * scale_y)
-    origin = (
-        (partner_page_box[0] - page_box[0]) / page_box[2] * geometry.image_w,
-        (partner_page_box[1] - page_box[1]) / page_box[3] * geometry.image_h,
+    if min(box[2], box[3], partner_box[2], partner_box[3]) <= 0:
+        return None
+    x, y, w, h = box
+    strip: Box = (
+        -x * geometry.image_w / w,
+        -y * geometry.image_h / h,
+        geometry.image_w / w,
+        geometry.image_h / h,
     )
-    partner_image: Box = (0.0, 0.0, float(partner.image_w), float(partner.image_h))
-    return Placement(
-        context=geometry.context,
-        partner_box=placed(partner_image, origin, scale),
-        partner_rects=tuple(placed(rect, origin, scale) for rect in partner.rects),
-        origin=origin,
-        scale=scale,
-    )
+    return _shared_placement(geometry, partner, box, partner_box, strip, exact_room=True)
 
 
 def _centre(box: Box) -> tuple[float, float]:
@@ -749,6 +794,16 @@ def _inside(box: Box, bounds: Box) -> bool:
         and box[0] + box[2] <= bounds[0] + bounds[2] + ROOM_TOLERANCE_PX
         and box[1] + box[3] <= bounds[1] + bounds[3] + ROOM_TOLERANCE_PX
     )
+
+
+def _shift_inside(box: Box, bounds: Box) -> Box:
+    """The box moved the shortest way into `bounds`, or the box itself when it is inside already
+    (within the tolerance). A box larger than `bounds` stays partly outside it."""
+    if _inside(box, bounds):
+        return box
+    x = min(max(box[0], bounds[0]), bounds[0] + bounds[2] - box[2])
+    y = min(max(box[1], bounds[1]), bounds[1] + bounds[3] - box[3])
+    return (x, y, box[2], box[3])
 
 
 def _move_width(t: float, start_w: float, end_w: float, top_w: float | None) -> float:
@@ -772,9 +827,13 @@ def follow_plan(
 ) -> ClipPlan | None:
     """The full-screen clip of `frames` frames that continues the partner's clip: it starts on the
     partner's end camera (placed in this world), travels over the page to this quote's end camera,
-    sweeps the quote and holds. The partner fades out over the first part of the move. None when a
-    camera of the move would leave the page (the page's box, grown to hold both end cameras): the
-    `no_room` of `evidence_continuity`. Pure; raises ValueError for a clip too short to sweep."""
+    sweeps the quote and holds. The partner fades out over the first part of the move. A camera
+    in the middle of the move that would leave the page is moved the shortest way back onto it.
+    None when an end camera leaves the page, or a middle camera is larger than it (the page's
+    box, grown to hold both end cameras, or the strip's box alone for `Placement.exact_room`):
+    the `no_room` of `evidence_continuity`.
+    The plan's geometry has the placement's context. Pure; raises ValueError for a clip too short
+    to sweep."""
     safe, caption = safe_and_caption(width, height)
     stage = stage_box(width, height, safe, caption)
     end, zoom = end_camera(geometry, width, height, stage)
@@ -800,31 +859,34 @@ def follow_plan(
     if sweep_end <= move_frames:
         raise ValueError(f"A follow-on clip of {frames} frames is too short to sweep its quote.")
 
+    room = ctx if placement.exact_room else _union([ctx, start, end])
     cameras: list[Box] = [start]
     for number in range(1, move_frames):
         t = _ease(number / move_frames)
         cam_w = _move_width(t, start[2], end[2], top_w)
         cam_h = cam_w / aspect
         centre_x, centre_y = start_x + dx * t, start_y + dy * t
-        cameras.append((centre_x - cam_w / 2, centre_y - cam_h / 2, cam_w, cam_h))
+        camera = (centre_x - cam_w / 2, centre_y - cam_h / 2, cam_w, cam_h)
+        cameras.append(_shift_inside(camera, room))
 
-    room = _union([ctx, start, end])
-    if not all(_inside(camera, room) for camera in cameras):
+    if not all(_inside(camera, room) for camera in [*cameras, end]):
         return None
 
+    # The clip draws the placement's context (the page, or a web strip) in this world.
+    world = Geometry(geometry.image_w, geometry.image_h, geometry.rects, ctx)
     return ClipPlan(
         width=width,
         height=height,
         fps=fps,
         frames=frames,
-        geometry=geometry,
+        geometry=world,
         start=start,
         end=end,
         zoom=zoom,
         stage=stage,
         badge=badge_box(width, height, safe),
         timeline=Timeline(0, move_frames, move_frames, sweep_end),
-        context_crop=_context_crop(geometry, [*cameras, end]),
+        context_crop=_context_crop(world, [*cameras, end]),
         text_height_px=round(_median_line_height(geometry.rects) * zoom, 1),
         min_text_height_px=round(MIN_TEXT_HEIGHT_RATIO * min(width, height), 1),
         follow=Follow(

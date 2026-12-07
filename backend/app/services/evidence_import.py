@@ -4,7 +4,8 @@
 `start_import` queues the `import_evidence` job. When it runs, `make_import` reads the newest
 round's `results/` folder, checks every piece of evidence (`services/evidence_checks.py`), copies
 the files of the usable pieces into storage under generated names, and adds an `evidence_import`
-row with one `evidence_item` row per piece. The job commits those rows when it finishes itself.
+row with one `evidence_item` row per piece, and one `evidence_strip` row per strip of a web piece
+that passed its checks (CNT-005). The job commits those rows when it finishes itself.
 
 **The round folder is untrusted input (EV-7).**
 
@@ -39,17 +40,27 @@ import anyio.to_thread
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import EvidenceImport, EvidenceItem, EvidenceRound, Job, Project
+from app.db.models import (
+    EvidenceImport,
+    EvidenceItem,
+    EvidenceRound,
+    EvidenceStrip,
+    Job,
+    Project,
+)
 from app.jobs import store
 from app.services import evidence_claims, evidence_rounds, ffmpeg, soundbite_clips
 from app.services.evidence_checks import (
     DEFAULT_MAX_EVIDENCE,
+    MAX_IMAGE_BYTES,
     MAX_RESULT_BYTES,
     PLAIN_NAME,
+    STRIP_FILE,
     ClaimCheck,
     FileProblem,
     FileRead,
     PieceCheck,
+    StripCheck,
     check_claim,
     mark_unusable,
     no_result,
@@ -72,6 +83,7 @@ _EXTENSIONS: Final = {
     "pdf": "pdf",
     "video": "mp4",
     "captions": "json",
+    "strip": "png",
 }
 # The slots an earlier import stored, with the item columns that hold their path and hash.
 _STORED_SLOTS: Final = ("image", "context", "text", "pdf", "video", "captions")
@@ -169,12 +181,32 @@ def _named_files(result: dict[str, Any], max_evidence: int) -> list[str]:
             name = capture.get(key)
             if isinstance(name, str) and PLAIN_NAME.match(name) and name not in names:
                 names.append(name)
+        for name in _strip_names(item):
+            if name not in names:
+                names.append(name)
+    return names
+
+
+def _strip_names(item: object) -> list[str]:
+    """The strip files a web piece names (CNT-005), when they have the capture tool's names."""
+    if not isinstance(item, dict) or item.get("kind") != "web":
+        return []
+    capture = item.get("capture")
+    strips = capture.get("strips") if isinstance(capture, dict) else None
+    if not isinstance(strips, list):
+        return []
+    names: list[str] = []
+    for strip in strips:
+        name = strip.get("image") if isinstance(strip, dict) else None
+        if isinstance(name, str) and STRIP_FILE.match(name):
+            names.append(name)
     return names
 
 
 def _slot_limit(result: dict[str, Any], name: str) -> int:
     """The largest size a file may have, by the slot it is named for (the biggest of them when
-    two slots name it; the check says that a file may not be used twice)."""
+    two slots name it; the check says that a file may not be used twice). A strip has the
+    limit of an image."""
     limit = 0
     evidence = result.get("evidence")
     for item in evidence if isinstance(evidence, list) else []:
@@ -183,6 +215,8 @@ def _slot_limit(result: dict[str, Any], name: str) -> int:
             for key, _slot, _kind, slot_limit in slots_for(item.get("kind")):
                 if capture.get(key) == name:
                     limit = max(limit, slot_limit)
+            if name in _strip_names(item):
+                limit = max(limit, MAX_IMAGE_BYTES)
     return limit
 
 
@@ -406,6 +440,13 @@ async def _earlier_files(session: AsyncSession, round_id: int) -> dict[tuple[str
         for slot, path, sha in zip(_STORED_SLOTS, row[0::2], row[1::2], strict=True):
             if path is not None and sha is not None:
                 found[(_EXTENSIONS[slot], sha)] = path
+    strips = (
+        select(EvidenceStrip.path, EvidenceStrip.sha256)
+        .join(EvidenceImport, EvidenceImport.id == EvidenceStrip.import_id)
+        .where(EvidenceImport.round_id == round_id)
+    )
+    for path, sha in (await session.execute(strips)).all():
+        found[(_EXTENSIONS["strip"], sha)] = path
     return found
 
 
@@ -510,7 +551,7 @@ async def make_import(
     budget = Budget()
 
     checks: dict[str, ClaimCheck] = {}
-    stored: dict[str, list[tuple[PieceCheck, dict[str, tuple[str, str]]]]] = {}
+    stored: dict[str, list[tuple[PieceCheck, dict[str, tuple[str, str]], list[_StoredStrip]]]] = {}
     for claim in claims:
         claim_id = claim.get("id")
         if not isinstance(claim_id, str):
@@ -542,16 +583,24 @@ async def make_import(
             if sentence not in check.warnings:
                 check.warnings.append(sentence)
         checks[claim_id] = check
-        copied: list[tuple[PieceCheck, dict[str, tuple[str, str]]]] = []
+        copied: list[tuple[PieceCheck, dict[str, tuple[str, str]], list[_StoredStrip]]] = []
         for piece in check.pieces:
             paths: dict[str, tuple[str, str]] = {}
+            strip_paths: list[_StoredStrip] = []
             if piece.usable:
                 for slot, (name, sha256) in piece.files.items():
                     data = read.files[name]
                     assert isinstance(data, bytes)
                     path = await _store_file(project_id, slot, data, sha256, reuse, new_paths)
                     paths[slot] = (path, sha256)
-            copied.append((piece, paths))
+                for strip in piece.strips:
+                    data = read.files[strip.name]
+                    assert isinstance(data, bytes)
+                    path = await _store_file(
+                        project_id, "strip", data, strip.sha256, reuse, new_paths
+                    )
+                    strip_paths.append(_StoredStrip(strip, path))
+            copied.append((piece, paths, strip_paths))
         stored[claim_id] = copied
 
     highest = (
@@ -571,12 +620,28 @@ async def make_import(
     await session.flush()
     soundbite_claims = {claim["id"] for claim in claims if claim.get("want") == "soundbite"}
     clips: list[EvidenceItem] = []
+    rows: dict[tuple[str, str], EvidenceItem] = {}
     for claim_id, pairs in stored.items():
-        for piece, paths in pairs:
+        for piece, paths, _strips in pairs:
             row_item = _item_row(project_id, record.id, claim_id, piece, paths)
             session.add(row_item)
+            rows[(claim_id, piece.evidence_id)] = row_item
             if piece.usable and piece.kind == "video" and claim_id in soundbite_claims:
                 clips.append(row_item)
+    await session.flush()
+    # A strip names its partner by evidence id; both are usable pieces of the same claim.
+    for claim_id, pairs in stored.items():
+        for piece, _paths, strip_paths in pairs:
+            for kept in strip_paths:
+                session.add(
+                    _strip_row(
+                        project_id,
+                        record.id,
+                        rows[(claim_id, piece.evidence_id)].id,
+                        rows[(claim_id, kept.strip.partner)].id,
+                        kept,
+                    )
+                )
     await session.flush()
     # The clips of sound bite claims get their words from the captions that came with them
     # (SB-006). A video kept as context for an ordinary claim is only imported.
@@ -627,6 +692,32 @@ def _item_row(
         usable=piece.usable,
         checks=piece.checks,
         warnings=piece.warnings,
+    )
+
+
+@dataclass(frozen=True)
+class _StoredStrip:
+    """A strip that passed its checks, and the stored path of its file."""
+
+    strip: StripCheck
+    path: str
+
+
+def _strip_row(
+    project_id: int, import_id: int, item_id: int, partner_item_id: int, kept: _StoredStrip
+) -> EvidenceStrip:
+    strip = kept.strip
+    return EvidenceStrip(
+        project_id=project_id,
+        import_id=import_id,
+        item_id=item_id,
+        partner_item_id=partner_item_id,
+        path=kept.path,
+        sha256=strip.sha256,
+        image_px=list(strip.image_px),
+        box=list(strip.box),
+        partner_box=list(strip.partner_box),
+        partner_diff=strip.partner_diff,
     )
 
 
