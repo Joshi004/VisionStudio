@@ -28,6 +28,17 @@ TOOL web --claim c1 --evidence e1 --url "https://example.com/report" \
 - Optional: `--title` (default: the page's own title), `--author`, `--published YYYY-MM-DD`, `--archive-url`, `--notes`.
 - Only public `http` and `https` addresses work. Local and private addresses are refused.
 
+### Notes about strips
+
+When a claim already has a `web` piece from the same page, the tool also takes a **strip**: one picture of the page that holds both quotes, so the video can scroll from one to the other. It prints one note per earlier piece of that page. These notes are for information only. Never capture again, change a quote or pick another source to get a strip: the piece is saved the same way with or without one.
+
+| Note | What it means |
+|------|---------------|
+| `Made a strip with e1 (...)` | Both quotes are in one picture. Nothing to do. |
+| `No strip with e1: the two screens span N screen heights (the limit is 6)` | The quotes are too far apart on the page. Nothing to do. |
+| `No strip with e1: the page looked different in this load ...` or `the page moved while the strip was made ...` | The page changed between the two captures (ads, banners, loading). Nothing to do. |
+| Any other `No strip with e1: ...` | The strip could not be made. Nothing to do. |
+
 ## `pdf`: a quote in a PDF
 
 ```

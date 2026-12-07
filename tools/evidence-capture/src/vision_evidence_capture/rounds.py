@@ -32,6 +32,9 @@ from . import (
 CLAIM_ID: Final = re.compile(r"^c\d+$")
 EVIDENCE_ID: Final = re.compile(r"^e\d{1,2}$")
 DATE_TEXT: Final = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+PLAIN_NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+# The strip of a web piece with one partner (CNT-004): `<piece>-strip-<partner>.png`.
+STRIP_FILE: Final = re.compile(r"^(e\d{1,2})-strip-(e\d{1,2})\.png$")
 
 # Longest text the tool stores for each flag.
 TEXT_LIMITS: Final = {
@@ -63,8 +66,29 @@ def file_names(evidence_id: str) -> dict[str, str]:
     }
 
 
+def strip_name(evidence_id: str, partner_id: str) -> str:
+    """The file name of the strip of `evidence_id` that also holds `partner_id`'s screen."""
+    return f"{evidence_id}-strip-{partner_id}.png"
+
+
 def sha256_of(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def capture_file(folder: Path, name: object, *, root: Path) -> Path:
+    """The file `name` of a claim's folder: a plain name, a regular file (no link), inside the
+    round. Raises ValueError with the reason otherwise.
+    """
+    if not isinstance(name, str) or not PLAIN_NAME.match(name):
+        raise ValueError(f"the file name {name!r} is not a plain name")
+    path = folder / name
+    if path.is_symlink():
+        raise ValueError(f"{name} is a link")
+    if not path.is_file():
+        raise ValueError(f"{name} is missing")
+    if not path.resolve().is_relative_to(root):
+        raise ValueError(f"{name} is outside the round")
+    return path
 
 
 def now_utc_text() -> str:
@@ -335,8 +359,9 @@ class Round:
         files: dict[str, bytes],
     ) -> dict[str, Any]:
         """Write the files of a piece of evidence, then its entry. An entry with the same id is
-        replaced, and files of the old one that the new one does not use are removed. Returns
-        the saved result.
+        replaced, and files of the old one that the new one does not use are removed. The
+        strips of other pieces that name this one no longer match it and are removed too.
+        Returns the saved result.
         """
         evidence_id = entry["id"]
         self._check_evidence_id(evidence_id)
@@ -346,12 +371,17 @@ class Round:
         result = self.result_or_new(claim_id)
         folder = self.claim_dir(claim_id, create=True)
         names = set(file_names(evidence_id).values())
-        if not set(files) <= names:
+        strip_names = {
+            strip_name(evidence_id, strip["partner"])
+            for strip in entry["capture"].get("strips", [])
+        }
+        if not set(files) <= names | strip_names:
             raise Refused("Internal error: a file name that the tool does not make.")
         for name, data in files.items():
             _write_atomic(folder / name, data)
-        for stale in names - set(files):
+        for stale in (names | _strip_files_of(folder, evidence_id)) - set(files):
             _unlink_own(folder / stale)
+        _drop_strips_naming(result, folder, evidence_id)
         position = next(
             (i for i, item in enumerate(result["evidence"]) if item.get("id") == evidence_id),
             None,
@@ -373,8 +403,9 @@ class Round:
             raise Refused(f"Claim {claim_id} has no evidence {evidence_id}.")
         result["evidence"] = [item for item in result["evidence"] if item.get("id") != evidence_id]
         folder = self.claim_dir(claim_id, create=False)
-        for name in file_names(evidence_id).values():
+        for name in set(file_names(evidence_id).values()) | _strip_files_of(folder, evidence_id):
             _unlink_own(folder / name)
+        _drop_strips_naming(result, folder, evidence_id)
         if not result["evidence"] and result["status"] in STATUSES_WITH_EVIDENCE:
             result["status"] = None
         self.save_result(claim_id, result)
@@ -436,3 +467,48 @@ def _unlink_own(path: Path) -> None:
     """Remove a file the tool made (a link is removed, never followed)."""
     if path.is_symlink() or path.is_file():
         path.unlink()
+
+
+def _strip_files_of(folder: Path, evidence_id: str) -> set[str]:
+    """The names of the strip files of `evidence_id` in a claim's folder."""
+    if not folder.is_dir():
+        return set()
+    found: set[str] = set()
+    for path in folder.iterdir():
+        match = STRIP_FILE.match(path.name)
+        if match and match.group(1) == evidence_id:
+            found.add(path.name)
+    return found
+
+
+def _drop_strips_naming(result: dict[str, Any], folder: Path, evidence_id: str) -> None:
+    """Remove the strips of the other pieces whose partner is `evidence_id`, with their files
+    and hashes. A piece left with no strip loses its `strips` key.
+    """
+    for item in result["evidence"]:
+        if not isinstance(item, dict):
+            continue
+        piece_id, capture = item.get("id"), item.get("capture")
+        if (
+            not isinstance(piece_id, str)
+            or not EVIDENCE_ID.match(piece_id)
+            or piece_id == evidence_id
+            or not isinstance(capture, dict)
+        ):
+            continue
+        strips = capture.get("strips")
+        if not isinstance(strips, list):
+            continue
+        kept = []
+        for strip in strips:
+            if isinstance(strip, dict) and strip.get("partner") == evidence_id:
+                name = strip_name(piece_id, evidence_id)
+                _unlink_own(folder / name)
+                if isinstance(capture.get("sha256"), dict):
+                    capture["sha256"].pop(name, None)
+            else:
+                kept.append(strip)
+        if kept:
+            capture["strips"] = kept
+        else:
+            del capture["strips"]

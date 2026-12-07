@@ -272,6 +272,15 @@ The `evidence/` folder is never served by nginx. The import copies what it accep
   - The tool writes the whole `result.json`. Before `report` is run, `status` is `null` and `summary` is empty, and `validate` fails on them.
   - `quote` is the words as the source has them (white space made single spaces), except for a PDF quote that joins a hyphenated line end or has a U+FFFE hyphen, where it is the agent's words.
   - The quote rules (§4.6 check 3) are in `tools/evidence-capture/src/vision_evidence_capture/text.py` (`normalise_with_map`, three line-hyphen modes) and `pdf.find_in_text`. **EVD-006 must repeat them exactly.**
+- **Added by CNT-004** (tool version 3, no break of the contract above; see §4.5 of `Evidence_continuity_implementation_phases.md`):
+  - A `web` capture may carry `capture.strips`, a list with one entry per earlier `web` piece of the same claim that has the same `source.final_url` and `viewport` (its **partner**). The key is written only when there is at least one strip.
+  - Each entry is `{partner, partner_image_sha256, image, image_px, box, partner_box, partner_diff}`:
+    - `image` is `<id>-strip-<partner>.png`, taken in the same page load as the piece, at the viewport's device scale, from the top of the upper quote's screen to the bottom of the lower one's (at most `STRIP_MAX_SCREENS`, 6, screens);
+    - `box` and `partner_box` are `[0, y, 1, h]` fractions of the strip, where the piece's own `image` and the partner's `image` sit;
+    - `partner_diff` is the mean grey difference (0 to 255) between the partner's own image and the strip at `partner_box`, at most `JOIN_MAX_DIFF` (4).
+  - The strip's SHA-256 is in `capture.sha256` under its name, like every other file.
+  - Removing or replacing a piece removes the strips of other pieces that name it. A strip whose partner is gone or has changed is a `validate` warning, not a problem.
+  - The import ignores strips until CNT-005: they are no slot, and they are not part of `item_key`.
 
 ### 4.6 The checks on import
 

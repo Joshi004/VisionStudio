@@ -17,6 +17,7 @@ from typing import Any, Final
 from PIL import Image, UnidentifiedImageError
 
 from . import (
+    JOIN_MAX_DIFF,
     KINDS,
     LICENCES,
     MAX_CAPTIONS_BYTES,
@@ -31,12 +32,13 @@ from . import (
     RESULT_VERSION,
     STATUSES,
     STATUSES_WITH_EVIDENCE,
+    STRIP_MAX_SCREENS,
     TIERS,
     TOOL_NAME,
     TOOL_NAMES,
 )
 from .pdf import find_in_text, open_pdf, page_text
-from .rounds import DATE_TEXT, EVIDENCE_ID, Refused, Round
+from .rounds import DATE_TEXT, EVIDENCE_ID, Refused, Round, capture_file, strip_name
 from .text import normalise, normalise_with_map
 from .video import LINE_MAX_CHARS, media_problems, probe_video
 from .youtube import (
@@ -47,8 +49,8 @@ from .youtube import (
     quote_word_count,
 )
 
-PLAIN_NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
+SHA256_TEXT: Final = re.compile(r"^[0-9a-f]{64}$")
 MAX_IMAGE_PIXELS: Final = 40_000_000
 EPSILON: Final = 1e-5
 # How far from `quote_at_s` the stored captions may put the quote, in seconds.
@@ -64,22 +66,6 @@ class Report:
     @property
     def ok(self) -> bool:
         return not self.problems
-
-
-def capture_file(folder: Path, name: object, *, root: Path) -> Path:
-    """The file `name` of a claim's folder: a plain name, a regular file (no link), inside the
-    round. Raises ValueError with the reason otherwise.
-    """
-    if not isinstance(name, str) or not PLAIN_NAME.match(name):
-        raise ValueError(f"the file name {name!r} is not a plain name")
-    path = folder / name
-    if path.is_symlink():
-        raise ValueError(f"{name} is a link")
-    if not path.is_file():
-        raise ValueError(f"{name} is missing")
-    if not path.resolve().is_relative_to(root):
-        raise ValueError(f"{name} is outside the round")
-    return path
 
 
 class _Claim:
@@ -174,6 +160,15 @@ def _validate_claim(rnd: Round, claim_id: str, report: Report) -> None:
         source = item.get("source")
         if isinstance(source, dict) and isinstance(source.get("publisher"), str):
             sources.append(source["publisher"])
+    pieces = {
+        item["id"]: item
+        for item in evidence
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    for item in pieces.values():
+        capture = item.get("capture")
+        if isinstance(capture, dict) and "strips" in capture:
+            _check_strips(rnd, folder, item, pieces, claim, named)
     if status in ("found", "partial") and not any(
         isinstance(item, dict) and item.get("relation") in ("supports", "partly_supports")
         for item in evidence
@@ -412,6 +407,151 @@ def _check_rects(rects: object, problem) -> None:
 
 def _is_number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _check_strips(
+    rnd: Round,
+    folder: Path,
+    item: dict[str, Any],
+    pieces: dict[str, dict[str, Any]],
+    claim: _Claim,
+    named: set[str],
+) -> None:
+    """The strips of a web piece (CNT-004). Only the tool writes them, so anything wrong in a
+    strip is a problem. A partner that is gone or has changed is only a warning: the strip is
+    then not used, and the piece itself is not affected.
+    """
+    evidence_id = item["id"]
+    capture = item["capture"]
+
+    def problem(text: str) -> None:
+        claim.problem(f"evidence {evidence_id}: {text}")
+
+    def warn(text: str) -> None:
+        claim.warn(f"evidence {evidence_id}: {text}")
+
+    strips = capture["strips"]
+    if item.get("kind") != "web":
+        problem("only a web piece can have strips.")
+        return
+    if not isinstance(strips, list) or not strips:
+        problem("capture.strips must be a list of one or more strips.")
+        return
+    viewport = capture.get("viewport")
+    try:
+        scale = viewport["device_scale"]
+        width = viewport["width"] * scale
+        screen = viewport["height"] * scale
+        if not all(isinstance(v, int) and v > 0 for v in (scale, width, screen)):
+            raise TypeError
+    except (KeyError, TypeError):
+        problem("a piece with strips needs its viewport.")
+        return
+    hashes = capture.get("sha256") if isinstance(capture.get("sha256"), dict) else {}
+    seen: set[str] = set()
+    for strip in strips:
+        partner_id = strip.get("partner") if isinstance(strip, dict) else None
+        if not isinstance(partner_id, str) or not EVIDENCE_ID.match(partner_id):
+            problem("a strip has no valid partner.")
+            continue
+        label = f"the strip with {partner_id}"
+        if partner_id == evidence_id or partner_id in seen:
+            problem(f"{label} names the piece itself or is listed twice.")
+            continue
+        seen.add(partner_id)
+
+        # The file.
+        name = strip.get("image")
+        if name != strip_name(evidence_id, partner_id):
+            problem(f"{label}: its image must be {strip_name(evidence_id, partner_id)}.")
+            continue
+        try:
+            path = capture_file(folder, name, root=rnd.root)
+        except ValueError as error:
+            problem(f"{label}: {error}.")
+            continue
+        named.add(name)
+        size = path.stat().st_size
+        if size > MAX_IMAGE_BYTES:
+            problem(f"{name} is too large ({size} bytes, the limit is {MAX_IMAGE_BYTES}).")
+            continue
+        content = path.read_bytes()
+        if hashes.get(name) != hashlib.sha256(content).hexdigest():
+            problem(f"{name} does not match its recorded SHA-256 (it was changed).")
+        if not content.startswith(PNG_SIGNATURE):
+            problem(f"{name} is not a real png file.")
+            continue
+        try:
+            with Image.open(io.BytesIO(content)) as image:
+                real = list(image.size)
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+            problem(f"{name} cannot be read.")
+            continue
+
+        # The size and the two screens in it.
+        if real[0] * real[1] > MAX_IMAGE_PIXELS:
+            problem(f"{name} has too many pixels.")
+        if strip.get("image_px") != real:
+            problem(f"{label}: image_px {strip.get('image_px')!r} is not the real size {real}.")
+        if real[0] != width:
+            problem(f"{label}: the strip is {real[0]} pixels wide, the viewport says {width}.")
+        # The strip is cut at whole CSS pixels, so it may be up to 2 of them taller.
+        if not screen <= real[1] <= (STRIP_MAX_SCREENS * viewport["height"] + 2) * scale:
+            problem(f"{label}: the strip is not 1 to {STRIP_MAX_SCREENS} screens tall.")
+            continue
+        for key in ("box", "partner_box"):
+            if not _strip_box_ok(strip.get(key), screen, real[1]):
+                problem(f"{label}: {key} is not one screen [0, y, 1, height] inside the strip.")
+        diff = strip.get("partner_diff")
+        if not _is_number(diff) or not 0 <= diff <= JOIN_MAX_DIFF:
+            problem(f"{label}: partner_diff must be a number from 0 to {JOIN_MAX_DIFF:g}.")
+        partner_sha = strip.get("partner_image_sha256")
+        if not isinstance(partner_sha, str) or not SHA256_TEXT.match(partner_sha):
+            problem(f"{label}: partner_image_sha256 is not a SHA-256.")
+            continue
+
+        # The partner. Gone or changed: the strip is only not used.
+        partner = pieces.get(partner_id)
+        if partner is None:
+            warn(f"{label}: {partner_id} is not in the claim any more, so the strip is not used.")
+            continue
+        own_source = item.get("source") if isinstance(item.get("source"), dict) else {}
+        partner_source = partner.get("source") if isinstance(partner.get("source"), dict) else {}
+        partner_capture = partner.get("capture") if isinstance(partner.get("capture"), dict) else {}
+        if (
+            partner.get("kind") != "web"
+            or partner_source.get("final_url") != own_source.get("final_url")
+            or partner_capture.get("viewport") != viewport
+        ):
+            warn(
+                f"{label}: {partner_id} is not a web piece of the same page and screen size, so "
+                "the strip is not used."
+            )
+            continue
+        try:
+            partner_path = capture_file(folder, partner_capture.get("image"), root=rnd.root)
+        except ValueError:
+            warn(f"{label}: {partner_id}'s image cannot be read, so the strip is not used.")
+            continue
+        if hashlib.sha256(partner_path.read_bytes()).hexdigest() != partner_sha:
+            warn(
+                f"{label}: {partner_id}'s image changed after the strip was made, so the strip "
+                "is not used."
+            )
+
+
+def _strip_box_ok(box: object, screen: int, strip_height: int) -> bool:
+    """`[0, y, 1, h]` inside the strip, with `h` one screen tall (to a pixel)."""
+    if not isinstance(box, list) or len(box) != 4 or not all(_is_number(v) for v in box):
+        return False
+    x, y, w, h = box
+    return (
+        abs(x) <= EPSILON
+        and abs(w - 1) <= EPSILON
+        and y >= -EPSILON
+        and y + h <= 1 + EPSILON
+        and abs(h * strip_height - screen) <= 1
+    )
 
 
 def _video_files(

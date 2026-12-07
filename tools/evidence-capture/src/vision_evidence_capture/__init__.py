@@ -8,7 +8,8 @@ from typing import Final
 
 TOOL_NAME: Final = "vision-evidence-capture"
 # Version 2 (SB-003) adds the `video` command and the `video` kind.
-TOOL_VERSION: Final = "2"
+# Version 3 (CNT-004) adds strips to web captures.
+TOOL_VERSION: Final = "3"
 
 RESULT_SCHEMA: Final = "vision.evidence.result"
 RESULT_VERSION: Final = 1
@@ -30,6 +31,11 @@ MAX_RECTS: Final = 12
 QUOTE_MIN_CHARS: Final = 3
 QUOTE_MAX_CHARS: Final = 600
 MAX_REDIRECTS: Final = 5
+
+# Strips (§4.5 of Evidence_continuity_implementation_phases.md): a later web piece of a page that
+# already has a piece in the claim gets one page load covering both quotes' screens.
+STRIP_MAX_SCREENS: Final = 6  # viewport heights, both screens included
+JOIN_MAX_DIFF: Final = 4.0  # mean grey difference (of 255) from the partner's own image
 
 # Video (§4.5 of Sound_bite_implementation_phases.md).
 VIDEO_PAD_S: Final = 15.0  # the quote plus at least this much on each side
