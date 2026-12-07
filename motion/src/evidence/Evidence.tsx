@@ -98,9 +98,20 @@ export function Evidence(props: GraphicInput) {
   const bands = sweepBands(resolved.rects, sweep);
   // The lead's picture in a follow-on clip is fully there on the first frame and gone after its fade.
   const partnerOpacity = follow === null ? 0 : clamp(1 - frame / follow.fade_frames, 0, 1);
+  // Over two neighbouring pages the lead's page turns into the background in the second half of the
+  // move, so the clip ends exactly as a plain clip of its piece does.
+  const coverOpacity =
+    follow === null || follow.page_cover === null || follow.page_frame === null
+      ? 0
+      : clamp((frame - follow.page_frame) / Math.max(1, follow.cameras.length - follow.page_frame), 0, 1);
 
   const [badgeX, badgeY, badgeW, badgeH] = view === null ? resolved.badge_box : view.badge;
-  const { publisher, date, page } = resolved.badge;
+  const { publisher, date } = resolved.badge;
+  // Over two neighbouring pages (CNT-006) the badge names the lead's page until halfway through the move.
+  const page =
+    follow !== null && follow.lead_page !== null && follow.page_frame !== null && frame < follow.page_frame
+      ? follow.lead_page
+      : resolved.badge.page;
   const meta = [date, page === null ? null : `p. ${page}`].filter((part) => part !== null).join("  ·  ");
 
   // An evidence card is a rounded panel on a transparent canvas that fades in and out at its ends.
@@ -114,12 +125,18 @@ export function Evidence(props: GraphicInput) {
       {contextUrl !== null && resolved.context_box !== null && (
         <Img src={contextUrl} style={place(resolved.context_box)} />
       )}
+      {follow !== null && follow.page_cover !== null && coverOpacity > 0 && (
+        <div style={{ ...place(follow.page_cover), background: resolved.background, opacity: coverOpacity }} />
+      )}
       {imageUrl !== null && <Img src={imageUrl} style={place(resolved.image_box)} />}
       <Highlights bands={bands} place={place} accent={accent} height={height} />
       {follow !== null && partnerUrl !== null && partnerOpacity > 0 && (
         // One layer for the lead's picture, so its highlight still blends with its image while
         // they fade.
         <div style={{ position: "absolute", inset: 0, opacity: partnerOpacity }}>
+          {follow.lead_backdrop !== null && (
+            <div style={{ ...place(follow.lead_backdrop), background: resolved.background }} />
+          )}
           {partnerContextUrl !== null && follow.partner_context_box !== null && (
             <Img src={partnerContextUrl} style={place(follow.partner_context_box)} />
           )}

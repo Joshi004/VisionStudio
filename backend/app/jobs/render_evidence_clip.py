@@ -22,7 +22,9 @@ makes the exact-length clips of evidence shots with this same job.
    A follow-on clip (CNT-003, `inputs.follows`) starts on the last picture of the clip of the
    evidence shot before it, a piece of the same PDF page, and moves over the page to its own quote.
    For two web pieces of one page (CNT-005, `follows.strip`) the context is their stored strip,
-   and the camera moves over it.
+   and the camera moves over it. For two PDF pieces on neighbouring pages (CNT-006, source
+   `pdf_pages`) the context is a stack of their two stored page images with a gap of the
+   background between them, and the badge's page number changes halfway through the move.
 5. The file is stored, and the clip gets its path, its SHA-256, its frame count, its metrics (the
    quote's text height on the frame among them) and its warnings (`small_text` when the quote is
    too small to read).
@@ -123,6 +125,8 @@ class _Plan:
     # A follow-on clip of two web pieces (CNT-005): the strip they are placed through, which is
     # then `context_path`.
     strip: _Strip | None = None
+    # The source of a follow-on clip (`evidence_continuity.SOURCES`), None for any other clip.
+    follow_source: str | None = None
 
     @property
     def card(self) -> bool:
@@ -179,6 +183,8 @@ class RenderEvidenceClipHandler(JobHandler):
         geometry = evidence_clip_layout.geometry_of(plan.capture)
         if geometry is None:
             raise RenderFailed("The piece of evidence has no usable position of its quote.")
+        # The partner's page in this world, for two pieces on neighbouring pages (CNT-006).
+        partner_page: evidence_clip_layout.Box | None = None
         if plan.panel is not None:
             # The picture is planned for the evidence panel and drawn inside it (EVD-016).
             try:
@@ -196,7 +202,7 @@ class RenderEvidenceClipHandler(JobHandler):
             except ValueError as exc:
                 raise RenderFailed(f"The split clip's moves do not fit it: {exc}") from None
         elif plan.partner is not None:
-            layout = _follow_layout(plan, geometry)
+            layout, partner_page = _follow_layout(plan, geometry)
         else:
             layout = evidence_clip_layout.plan(
                 geometry,
@@ -217,7 +223,7 @@ class RenderEvidenceClipHandler(JobHandler):
 
         await phase_writer.note(job_id, phases.PREPARING_EVIDENCE)
         pictures = await anyio.to_thread.run_sync(
-            _prepare_pictures, storage, plan, layout, plan.partner
+            _prepare_pictures, storage, plan, layout, plan.partner, partner_page
         )
         resolved = evidence_clips.resolved_for(
             layout,
@@ -225,6 +231,7 @@ class RenderEvidenceClipHandler(JobHandler):
             badge=plan.badge,
             context_box=pictures.context_box,
             partner_context_box=pictures.partner_context_box,
+            lead_page=_page_of(plan.partner_capture),
         )
 
         # A card is a transparent ProRes clip, like a callout; everything else is H.264.
@@ -361,13 +368,59 @@ def _cut_context(
     `limit`, and the world box it covers."""
     with Image.open(storage.get_path(path)) as source:
         source.load()
-        size = source.size
-        pixels = evidence_clip_layout.context_crop_pixels(crop, world, size)
-        box = evidence_clip_layout.world_box_of_pixels(pixels, world, size)
-        cut = source.crop(pixels).convert("RGB")
+        return _cut_picture(source, crop, world, limit)
+
+
+def _cut_picture(
+    source: Image.Image,
+    crop: evidence_clip_layout.Box,
+    world: evidence_clip_layout.Box,
+    limit: tuple[int, int],
+) -> tuple[Image.Image, evidence_clip_layout.Box]:
+    """The part of a picture placed at `world` that a crop box of the world covers, shrunk to fit
+    `limit`, and the world box it covers."""
+    size = source.size
+    pixels = evidence_clip_layout.context_crop_pixels(crop, world, size)
+    box = evidence_clip_layout.world_box_of_pixels(pixels, world, size)
+    cut = source.crop(pixels).convert("RGB")
     # `thumbnail` only ever shrinks.
     cut.thumbnail(limit)
     return cut, box
+
+
+def _page_stack(
+    storage: Storage,
+    page_path: str,
+    partner_path: str,
+    page_box: evidence_clip_layout.Box,
+    partner_page: evidence_clip_layout.Box,
+) -> tuple[Image.Image, evidence_clip_layout.Box]:
+    """Two neighbouring pages of one PDF (CNT-006) as one picture, from their stored page images,
+    and its box in the world. This page keeps exactly the place and the pixel size its own clip
+    gives it (`page_box`); the partner's page is put at its rows (`partner_page`), scaled to this
+    page's width only when its image is not that wide already, and the rest is background."""
+    with Image.open(storage.get_path(page_path)) as source:
+        page = source.convert("RGB")
+    with Image.open(storage.get_path(partner_path)) as source:
+        partner = source.convert("RGB")
+    unit_x = page_box[2] / page.width
+    unit_y = page_box[3] / page.height
+    partner_top = round((partner_page[1] - page_box[1]) / unit_y)
+    partner_size = (page.width, max(1, round(partner_page[3] / unit_y)))
+    if partner.size != partner_size:
+        partner = partner.resize(partner_size, Image.Resampling.LANCZOS)
+    first = min(0, partner_top)
+    last = max(page.height, partner_top + partner_size[1])
+    stack = Image.new("RGB", (page.width, last - first), evidence_clips.BACKGROUND)
+    stack.paste(page, (0, -first))
+    stack.paste(partner, (0, partner_top - first))
+    box = (page_box[0], page_box[1] + first * unit_y, page.width * unit_x, (last - first) * unit_y)
+    return stack, box
+
+
+def _page_of(capture: Any) -> int | None:
+    page = capture.get("page") if isinstance(capture, dict) else None
+    return page if isinstance(page, int) and not isinstance(page, bool) and page > 0 else None
 
 
 def _encode(data: bytes, mime: str) -> dict[str, str]:
@@ -404,12 +457,15 @@ def _prepare_pictures(
     plan: _Plan,
     layout: evidence_clip_layout.ClipPlan,
     partner: _Partner | None = None,
+    partner_page: evidence_clip_layout.Box | None = None,
 ) -> _Pictures:
     """Reads the stored screenshot, and cuts and shrinks the context image when the camera needs
     it. A follow-on clip also sends the partner's screenshot and the lead clip's own context crop,
     cut exactly as the lead clip cut it, and its own context is sent as a JPEG when a PNG would
-    make the request too large. Blocking: run it in a thread. Raises RenderFailed when the request
-    would be too large and StorageError for a path that is not a stored file's.
+    make the request too large. With `partner_page` (two pieces on neighbouring pages, CNT-006)
+    the context is cut from the stack of both pages. Blocking: run it in a thread. Raises
+    RenderFailed when the request would be too large and StorageError for a path that is not a
+    stored file's.
     """
     image = _encode(storage.get_path(plan.image_path).read_bytes(), "image/png")
     partner_image: dict[str, str] | None = None
@@ -441,13 +497,28 @@ def _prepare_pictures(
     context_box: evidence_clip_layout.Box | None = None
     world = layout.geometry.context
     if layout.context_crop is not None and plan.context_path is not None and world is not None:
-        crop, context_box = _cut_context(
-            storage,
-            plan.context_path,
-            layout.context_crop,
-            world,
-            _context_limit(plan, layout, layout.context_crop),
-        )
+        limit = _context_limit(plan, layout, layout.context_crop)
+        if partner_page is not None:
+            page_geometry = evidence_clip_layout.geometry_of(plan.capture)
+            if (
+                partner is None
+                or partner.context_path is None
+                or page_geometry is None
+                or page_geometry.context is None
+            ):
+                raise RenderFailed("A follow-on clip over two pages needs both pages' pictures.")
+            stack, stack_box = _page_stack(
+                storage,
+                plan.context_path,
+                partner.context_path,
+                page_geometry.context,
+                partner_page,
+            )
+            crop, context_box = _cut_picture(stack, layout.context_crop, stack_box, limit)
+        else:
+            crop, context_box = _cut_context(
+                storage, plan.context_path, layout.context_crop, world, limit
+            )
         context = _encode_picture(crop, "PNG")
         if follow is not None and fixed + len(context["base64"]) > MAX_PICTURES_BASE64_BYTES:
             context = _encode_picture(crop, "JPEG")
@@ -507,7 +578,7 @@ async def _plan(clip_id: int) -> _Plan:
         moves = _moves(inputs.get("moves"), panel is not None)
         if not item.usable or not item.image_path:
             raise RenderFailed("The piece of evidence has no picture to draw.")
-        partner, partner_capture, strip = await _follow_partner(
+        partner, partner_capture, strip, follow_source = await _follow_partner(
             session, inputs, item, full=panel is None and frame is None
         )
         try:
@@ -529,6 +600,7 @@ async def _plan(clip_id: int) -> _Plan:
                 partner=partner,
                 partner_capture=partner_capture,
                 strip=strip,
+                follow_source=follow_source,
             )
         except (KeyError, TypeError, ValueError):
             raise RenderFailed("The evidence clip does not say its size and length.") from None
@@ -569,20 +641,21 @@ def _moves(raw: object, split: bool) -> tuple[evidence_clip_layout.PanelMove, ..
 
 async def _follow_partner(
     session: AsyncSession, inputs: dict[str, Any], item: EvidenceItem, *, full: bool
-) -> tuple[_Partner | None, Any, _Strip | None]:
+) -> tuple[_Partner | None, Any, _Strip | None, str | None]:
     """The lead's piece of a follow-on clip (`inputs.follows`, CNT-003), the second of
-    `item_ids`, as its pictures and its capture, and for two web pieces their strip (CNT-005);
-    `(None, None, None)` for any other clip. Only a full screen clip of two pieces of one PDF
-    page, or of two web pieces with a strip, continues another. Raises RenderFailed."""
+    `item_ids`, as its pictures and its capture, for two web pieces their strip (CNT-005), and
+    the source; `(None, None, None, None)` for any other clip. Only a full screen clip of two
+    pieces of one PDF page, of two PDF pieces on neighbouring pages with both page pictures
+    (CNT-006), or of two web pieces with a strip, continues another. Raises RenderFailed."""
     follows = inputs.get("follows")
     if follows is None:
-        return None, None, None
+        return None, None, None, None
     item_ids = inputs.get("item_ids")
     source = follows.get("source") if isinstance(follows, dict) else None
     if (
         not full
         or not isinstance(follows, dict)
-        or source not in (evidence_continuity.PDF_PAGE, evidence_continuity.WEB_STRIP)
+        or source not in evidence_continuity.SOURCES
         or not isinstance(follows.get("lead_shot_id"), str)
         or not isinstance(follows.get("partner_item_key"), str)
         or not isinstance(item_ids, list)
@@ -595,14 +668,20 @@ async def _follow_partner(
         raise RenderFailed("The piece this follow-on clip continues is gone.")
     if source == evidence_continuity.PDF_PAGE:
         kind, what = "pdf", "two pieces of one PDF page"
+    elif source == evidence_continuity.PDF_PAGES:
+        kind, what = "pdf", "two pieces of neighbouring pages of one PDF"
     else:
         kind, what = "web", "two pieces of one web page"
     if item.kind != kind or partner.kind != kind or not partner.usable or not partner.image_path:
         raise RenderFailed(f"A follow-on clip needs {what} with their pictures.")
+    if source == evidence_continuity.PDF_PAGES and (
+        not item.context_path or not partner.context_path
+    ):
+        raise RenderFailed(f"A follow-on clip needs {what} with their pictures.")
     strip = None
     if source == evidence_continuity.WEB_STRIP:
         strip = await _follow_strip(session, item, partner, follows.get("strip"))
-    return _Partner(partner.image_path, partner.context_path), partner.capture, strip
+    return _Partner(partner.image_path, partner.context_path), partner.capture, strip, source
 
 
 async def _follow_strip(
@@ -638,9 +717,11 @@ async def _follow_strip(
 
 def _follow_layout(
     plan: _Plan, geometry: evidence_clip_layout.Geometry
-) -> evidence_clip_layout.ClipPlan:
+) -> tuple[evidence_clip_layout.ClipPlan, evidence_clip_layout.Box | None]:
     """The plan of a follow-on clip (CNT-002): from the lead's last picture over the page (or the
-    web strip, CNT-005) to this quote. Raises RenderFailed when the two pieces no longer fit it."""
+    web strip, CNT-005, or the stack of two neighbouring pages, CNT-006) to this quote, and the
+    partner's page in this world for a stack (else None). Raises RenderFailed when the two pieces
+    no longer fit it."""
     partner = evidence_clip_layout.geometry_of(plan.partner_capture)
     if plan.strip is not None:
         placement = evidence_clip_layout.web_strip_placement(
@@ -648,6 +729,12 @@ def _follow_layout(
         )
         surface = "strip"
         unplaced = "The two pieces of this follow-on clip do not fit their strip any more."
+    elif plan.follow_source == evidence_continuity.PDF_PAGES:
+        placement = evidence_clip_layout.pdf_pages_placement(plan.partner_capture, plan.capture)
+        surface = "pages"
+        unplaced = (
+            "The two pieces of this follow-on clip are not crops of neighbouring pages any more."
+        )
     else:
         placement = evidence_clip_layout.pdf_page_placement(plan.partner_capture, plan.capture)
         surface = "page"
@@ -664,7 +751,7 @@ def _follow_layout(
         raise RenderFailed(
             f"The move to this quote would leave the {surface}. Plan the shots again."
         )
-    return layout
+    return layout, placement.partner_page
 
 
 # --- A sound bite clip (SB-009) ---------------------------------------------------------------

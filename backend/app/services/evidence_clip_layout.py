@@ -36,7 +36,9 @@ lead's own box, gives exactly the lead's last frame. The camera then travels ove
 piece's end camera while that picture of the lead fades out, and the quote is swept and held as
 usual. Every camera of the move is worked out here, one per frame, so the motion service only draws
 them. Two web pieces of one page (CNT-005) are placed through a strip of the page taken in one
-load, which is then the clip's context, and the camera must stay on it.
+load, which is then the clip's context, and the camera must stay on it. Two PDF pieces on
+neighbouring pages (CNT-006) are placed through a stack of their two pages, one under the other
+with a gap of the background between them, which is then the clip's context.
 """
 
 from __future__ import annotations
@@ -106,6 +108,8 @@ PARTNER_FADE_SHARE: Final = 0.5
 PLACEMENT_SCALE_TOLERANCE: Final = 0.01
 # How far a camera of the move may reach past the known pixels, in world pixels.
 ROOM_TOLERANCE_PX: Final = 0.5
+# The gap between two pages of a stack (CNT-006), as a share of the page's width.
+PAGE_GAP_SHARE: Final = 0.02
 
 
 @dataclass(frozen=True)
@@ -188,6 +192,9 @@ class Placement:
     # web strip (CNT-005): past the strip a plain clip shows its own context, so this clip would
     # show background there.
     exact_room: bool = False
+    # Two PDF pieces on neighbouring pages (CNT-006): the partner's page in this world, above or
+    # below this piece's page (`Geometry.context`); `context` is then the stack of both.
+    partner_page: Box | None = None
 
 
 @dataclass(frozen=True)
@@ -197,7 +204,14 @@ class Follow:
     out, and the width of the widest camera of the move. `partner_context_crop` is the lead clip's
     own context crop, in the partner's world (`partner_context` is the partner's context box
     there), or None when the lead clip sent no context; `origin` and `scale` take the partner's
-    world into this one."""
+    world into this one. For two pieces on neighbouring pages (CNT-006), `page_frame` is the frame
+    at which the badge's page number changes from the partner's page to this one; `backdrop` is
+    the lead's end camera, where the lead clip showed background wherever its pictures end, so
+    the lead's picture is drawn over the background in that box; and `cover` holds the gap and
+    the partner's page (from this page's edge to a gap past the partner's), which turn into the
+    background from `page_frame` to the end of the move, so the clip ends on the picture a plain
+    clip of this piece ends on (and a chain needs nothing special). All three are None for any
+    other pair."""
 
     cameras: tuple[Box, ...]
     partner_box: Box
@@ -208,6 +222,9 @@ class Follow:
     partner_context_crop: Box | None
     origin: tuple[float, float]
     scale: float
+    page_frame: int | None = None
+    backdrop: Box | None = None
+    cover: Box | None = None
 
 
 @dataclass(frozen=True)
@@ -783,6 +800,60 @@ def web_strip_placement(
     return _shared_placement(geometry, partner, box, partner_box, strip, exact_room=True)
 
 
+def _render_scale(capture: Any) -> float | None:
+    value = capture.get("render_scale") if isinstance(capture, dict) else None
+    return float(value) if _finite(value) and float(value) > 0 else None
+
+
+def _page_number(capture: Any) -> int | None:
+    page = capture.get("page") if isinstance(capture, dict) else None
+    return page if isinstance(page, int) and not isinstance(page, bool) and page > 0 else None
+
+
+def pdf_pages_placement(partner_capture: Any, capture: Any) -> Placement | None:
+    """The partner's crop placed in this crop's world, for two crops of neighbouring pages of one
+    PDF (CNT-006). Each `context_box` is a fraction of its own page, whose box in its own world is
+    the geometry's context. The pages have one width, so the partner's page is scaled to this
+    page's width and stacked right above it (an earlier page) or below it (a later page), with
+    a gap of `PAGE_GAP_SHARE` of the width; the context is the stack. None when a capture has no
+    usable geometry, page box, page number or render scale, when both are on one page, or when
+    the scale from the widths and the one from the render scales differ by more than
+    `PLACEMENT_SCALE_TOLERANCE` (pages of different widths). Pure."""
+    geometry = geometry_of(capture)
+    partner = geometry_of(partner_capture)
+    if geometry is None or partner is None or geometry.context is None or partner.context is None:
+        return None
+    page, partner_page_number = _page_number(capture), _page_number(partner_capture)
+    render_scale, partner_render_scale = _render_scale(capture), _render_scale(partner_capture)
+    if (
+        page is None
+        or partner_page_number is None
+        or page == partner_page_number
+        or render_scale is None
+        or partner_render_scale is None
+    ):
+        return None
+    ctx, partner_ctx = geometry.context, partner.context
+    scale = ctx[2] / partner_ctx[2]
+    expected = render_scale / partner_render_scale
+    if abs(scale - expected) > PLACEMENT_SCALE_TOLERANCE * max(scale, expected):
+        return None
+    height = partner_ctx[3] * scale
+    gap = PAGE_GAP_SHARE * ctx[2]
+    top = ctx[1] - gap - height if partner_page_number < page else ctx[1] + ctx[3] + gap
+    partner_page: Box = (ctx[0], top, ctx[2], height)
+    origin = (ctx[0] - partner_ctx[0] * scale, top - partner_ctx[1] * scale)
+    partner_image: Box = (0.0, 0.0, float(partner.image_w), float(partner.image_h))
+    return Placement(
+        context=_union([ctx, partner_page]),
+        partner_box=placed(partner_image, origin, scale),
+        partner_rects=tuple(placed(rect, origin, scale) for rect in partner.rects),
+        origin=origin,
+        scale=scale,
+        partner_page=partner_page,
+    )
+
+
 def _centre(box: Box) -> tuple[float, float]:
     return (box[0] + box[2] / 2, box[1] + box[3] / 2)
 
@@ -816,6 +887,21 @@ def _move_width(t: float, start_w: float, end_w: float, top_w: float | None) -> 
     return math.exp(line * (1 - pull) + math.log(top_w) * pull)
 
 
+def _page_cover(geometry: Geometry, placement: Placement) -> Box | None:
+    """For a page stack: the box from this page's edge, over the gap and the partner's page, to
+    one gap past it (the stack's partner rows are whole pixels, so its far edge may differ by a
+    fraction of one). None for any other placement."""
+    page, partner_page = geometry.context, placement.partner_page
+    if page is None or partner_page is None:
+        return None
+    extra = PAGE_GAP_SHARE * page[2]
+    if partner_page[1] < page[1]:
+        top, bottom = partner_page[1] - extra, page[1]
+    else:
+        top, bottom = page[1] + page[3], partner_page[1] + partner_page[3] + extra
+    return (page[0], top, page[2], bottom - top)
+
+
 def follow_plan(
     geometry: Geometry,
     partner: Geometry,
@@ -830,7 +916,8 @@ def follow_plan(
     sweeps the quote and holds. The partner fades out over the first part of the move. A camera
     in the middle of the move that would leave the page is moved the shortest way back onto it.
     None when an end camera leaves the page, or a middle camera is larger than it (the page's
-    box, grown to hold both end cameras, or the strip's box alone for `Placement.exact_room`):
+    box or the page stack's, grown to hold both end cameras, or the strip's box alone for
+    `Placement.exact_room`):
     the `no_room` of `evidence_continuity`.
     The plan's geometry has the placement's context. Pure; raises ValueError for a clip too short
     to sweep."""
@@ -872,7 +959,7 @@ def follow_plan(
     if not all(_inside(camera, room) for camera in [*cameras, end]):
         return None
 
-    # The clip draws the placement's context (the page, or a web strip) in this world.
+    # The clip draws the placement's context (the page, a web strip or a page stack) in this world.
     world = Geometry(geometry.image_w, geometry.image_h, geometry.rects, ctx)
     return ClipPlan(
         width=width,
@@ -902,6 +989,11 @@ def follow_plan(
             ),
             origin=placement.origin,
             scale=placement.scale,
+            page_frame=(
+                max(1, round(move_frames / 2)) if placement.partner_page is not None else None
+            ),
+            backdrop=start if placement.partner_page is not None else None,
+            cover=_page_cover(geometry, placement),
         ),
     )
 

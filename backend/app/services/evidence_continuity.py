@@ -12,8 +12,10 @@ rule that fails is the reason):
    `pdf_sha256`, for a web page the same final URL and viewport;
 4. the pair can be placed in one world: both captures have a usable geometry with a context
    (`no_world`), a PDF crop is not wider or taller than its page (its `context_box` is clamped,
-   `no_world`), two PDF pieces are on one page (`pages_apart`), and two web pieces have a strip
-   of one page load that holds both screens, on either piece (`no_strip`, CNT-005);
+   `no_world`), two PDF pieces are on one page or on pages at most `PDF_MAX_PAGES_APART` apart
+   (`pages_apart`, CNT-006) whose stack places them (pages of one width, `no_world`), and two
+   web pieces have a strip of one page load that holds both screens, on either piece
+   (`no_strip`, CNT-005);
 5. `too_short`: the shot is at least `MIN_FOLLOW_S` long;
 6. `no_room`: the camera path stays inside the known pixels (a test given by the caller).
 
@@ -39,6 +41,8 @@ ADJACENT_S: Final = 0.001
 # A crop's `context_box` that reaches this close to both edges of the page on one axis may have
 # been clamped by the capture tool (a crop wider or taller than its page), so it is not trusted.
 CLAMP_EPS: Final = 1e-4
+# Two PDF pieces join across at most this many pages: the next page or the one before (CNT-006).
+PDF_MAX_PAGES_APART: Final = 1
 
 PDF_PAGE: Final = "pdf_page"
 WEB_STRIP: Final = "web_strip"
@@ -148,8 +152,9 @@ def _viewport(capture: Any) -> Any:
     return capture.get("viewport") if isinstance(capture, dict) else None
 
 
-def _page(capture: Any) -> Any:
-    return capture.get("page") if isinstance(capture, dict) else None
+def _page(capture: Any) -> int | None:
+    page = capture.get("page") if isinstance(capture, dict) else None
+    return page if isinstance(page, int) and not isinstance(page, bool) and page > 0 else None
 
 
 def _same_source(partner: Piece, piece: Piece) -> bool:
@@ -197,11 +202,22 @@ def _world(partner: Piece | None, piece: Piece | None) -> str | None:
         return None if strip_between(partner, piece) is not None else NO_STRIP
     if piece.kind != _PDF:
         return NO_WORLD
-    if _page(partner.capture) is None or _page(partner.capture) != _page(piece.capture):
+    partner_page, page = _page(partner.capture), _page(piece.capture)
+    if partner_page is None or page is None or abs(partner_page - page) > PDF_MAX_PAGES_APART:
         return PAGES_APART
     if _clamped(partner.capture) or _clamped(piece.capture):
         return NO_WORLD
+    if partner_page != page and (
+        evidence_clip_layout.pdf_pages_placement(partner.capture, piece.capture) is None
+    ):
+        return NO_WORLD
     return None
+
+
+def pdf_source(partner: Piece, piece: Piece) -> str:
+    """How two PDF pieces that can be placed in one world share it: one page (`pdf_page`) or a
+    stack of neighbouring pages (`pdf_pages`, CNT-006). Pure."""
+    return PDF_PAGE if _page(partner.capture) == _page(piece.capture) else PDF_PAGES
 
 
 def _reason(
@@ -256,7 +272,8 @@ def decide(
                     Join(shot.shot_id, lead.shot_id, lead.item_key, WEB_STRIP, strip.sha256)
                 )
             else:
-                found.append(Join(shot.shot_id, lead.shot_id, lead.item_key, PDF_PAGE))
+                source = pdf_source(partner, piece)
+                found.append(Join(shot.shot_id, lead.shot_id, lead.item_key, source))
         else:
             found.append(NoJoin(shot.shot_id, reason))
     return found

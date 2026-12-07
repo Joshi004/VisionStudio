@@ -183,10 +183,12 @@ def resolved_for(
     badge: dict[str, Any],
     context_box: evidence_clip_layout.Box | None,
     partner_context_box: evidence_clip_layout.Box | None = None,
+    lead_page: int | None = None,
 ) -> dict[str, Any]:
     """The `resolved` of the motion service's request for an evidence clip. `context_box` is where
     the (cropped) context image sits in the world, or None when it is not sent; for a follow-on
-    clip, `partner_context_box` is where the lead clip's own context crop sits. Pure."""
+    clip, `partner_context_box` is where the lead clip's own context crop sits, and `lead_page`
+    the page of the lead's piece (used only for pieces on neighbouring pages, CNT-006). Pure."""
     geometry = plan.geometry
     if plan.panel is not None and plan.safe is not None:
         # A split shot (EVD-016): the picture lives in the evidence panel's own pixels.
@@ -274,6 +276,15 @@ def resolved_for(
             ),
             "fade_frames": plan.follow.fade_frames,
         }
+        if plan.follow.page_frame is not None and lead_page is not None:
+            # Two pieces on neighbouring pages (CNT-006): the badge shows the lead's page until
+            # `page_frame`.
+            resolved["follow"]["lead_page"] = lead_page
+            resolved["follow"]["page_frame"] = plan.follow.page_frame
+        if plan.follow.backdrop is not None:
+            resolved["follow"]["lead_backdrop"] = list(plan.follow.backdrop)
+        if plan.follow.cover is not None:
+            resolved["follow"]["page_cover"] = list(plan.follow.cover)
     return resolved
 
 
@@ -853,7 +864,9 @@ def follow_placement(
     partner: evidence_continuity.Piece, piece: evidence_continuity.Piece
 ) -> evidence_clip_layout.Placement | None:
     """The partner placed in the piece's world for a follow-on clip: through their strip for two
-    web pieces (CNT-005), through their page for two PDF pieces. None when they cannot be."""
+    web pieces (CNT-005), through their page for two PDF pieces of one page, and through the
+    stack of their pages for two PDF pieces on neighbouring pages (CNT-006). None when they
+    cannot be."""
     if piece.kind == "web":
         strip = evidence_continuity.strip_between(partner, piece)
         if strip is None:
@@ -861,6 +874,8 @@ def follow_placement(
         return evidence_clip_layout.web_strip_placement(
             partner.capture, piece.capture, strip.box, strip.partner_box
         )
+    if evidence_continuity.pdf_source(partner, piece) == evidence_continuity.PDF_PAGES:
+        return evidence_clip_layout.pdf_pages_placement(partner.capture, piece.capture)
     return evidence_clip_layout.pdf_page_placement(partner.capture, piece.capture)
 
 

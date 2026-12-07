@@ -2451,7 +2451,9 @@ def _evidence_notes(plans: shot_plans.ShotPlansState) -> list[str]:
 # documents, and shots that do not meet, are never noted.
 _JOIN_NOTE_REASONS: Final = {
     evidence_continuity.SPLIT: "one of them is drawn split",
-    evidence_continuity.PAGES_APART: "the quotes are on different pages",
+    evidence_continuity.PAGES_APART: (
+        f"the quotes are more than {evidence_continuity.PDF_MAX_PAGES_APART} page apart"
+    ),
     evidence_continuity.NO_STRIP: (
         "web pieces of one page have no strip between them: capture the later piece again "
         "with the current capture tool"
@@ -2467,9 +2469,9 @@ _WEB_NO_ROOM: Final = "the move would leave the strip of the page that holds bot
 
 
 def _continuity_notes(state: evidence_clips.ShotClipsState) -> list[str]:
-    """Which evidence shots continue the one before them on the same PDF or web page, and why two
-    shots of one document in a row do not (CNT-003, CNT-005). Not a problem, so it is a note.
-    Pure."""
+    """Which evidence shots continue the one before them on the same PDF or web page, or on a
+    neighbouring PDF page, and why two shots of one document in a row do not (CNT-003, CNT-005,
+    CNT-006). Not a problem, so it is a note. Pure."""
     notes: list[str] = []
     for scene in state.entries:
         label = _scene_label(scene.item)
@@ -2477,14 +2479,11 @@ def _continuity_notes(state: evidence_clips.ShotClipsState) -> list[str]:
             shot_id, lead_id = shot.shot["id"], lead.shot["id"]
             web = shot.item is not None and shot.item.kind == "web"
             if shot.follows is not None:
-                where = (
-                    "web page"
-                    if shot.follows.source == evidence_continuity.WEB_STRIP
-                    else "PDF page"
-                )
-                notes.append(
-                    f"{label}: shot {shot_id} continues from shot {lead_id} on the same {where}."
-                )
+                where = {
+                    evidence_continuity.WEB_STRIP: "the same web page",
+                    evidence_continuity.PDF_PAGES: "a neighbouring page of the same PDF",
+                }.get(shot.follows.source, "the same PDF page")
+                notes.append(f"{label}: shot {shot_id} continues from shot {lead_id} on {where}.")
             elif shot.join_note in _JOIN_NOTE_REASONS:
                 reason = (
                     _WEB_NO_ROOM

@@ -48,13 +48,22 @@ export type EvidenceResolved = {
 // The move of a follow-on clip: one camera for each frame of the move (the timeline's zoom), the
 // first being the lead's end camera; the partner's screenshot and its quote's lines in this world;
 // where the lead clip's own context crop sits (or null when the lead sent none); and the frames over
-// which that picture of the lead fades out.
+// which that picture of the lead fades out. For two pieces on neighbouring pages (CNT-006) the badge
+// shows the lead's page until `page_frame`; the lead's picture lies on the background over
+// `lead_backdrop` (the lead's end camera), where the lead showed background and the stack has the
+// other page; and the gap and the lead's page (`page_cover`) turn into the background from
+// `page_frame` to the end of the move, so the clip ends as a plain clip of its piece does. All are
+// null otherwise.
 export type EvidenceFollow = {
   cameras: Box[];
   partner_box: Box;
   partner_rects: Box[];
   partner_context_box: Box | null;
   fade_frames: number;
+  lead_page: number | null;
+  page_frame: number | null;
+  lead_backdrop: Box | null;
+  page_cover: Box | null;
 };
 
 export type EvidenceLayout = "split" | "evidence_alone";
@@ -232,6 +241,25 @@ function readFollow(
   const fade = whole(raw["fade_frames"], "follow.fade_frames");
   if (fade < 1 || fade > cameras.length) throw new Error("The partner's fade must fit the move.");
   const contextBox = raw["partner_context_box"];
+  const leadPageRaw = raw["lead_page"];
+  const pageFrameRaw = raw["page_frame"];
+  const hasLeadPage = leadPageRaw !== null && leadPageRaw !== undefined;
+  const hasPageFrame = pageFrameRaw !== null && pageFrameRaw !== undefined;
+  if (hasLeadPage !== hasPageFrame) {
+    throw new Error("The evidence clip's follow lead_page and page_frame must come together.");
+  }
+  const leadPage = hasLeadPage ? whole(leadPageRaw, "follow.lead_page") : null;
+  const pageFrame = hasPageFrame ? whole(pageFrameRaw, "follow.page_frame") : null;
+  if (leadPage !== null && leadPage < 1) throw new Error("The evidence clip's follow lead_page must be positive.");
+  if (pageFrame !== null && (pageFrame < 1 || pageFrame > cameras.length)) {
+    throw new Error("The evidence clip's page change must fit the move.");
+  }
+  const backdropRaw = raw["lead_backdrop"];
+  const coverRaw = raw["page_cover"];
+  const cover = coverRaw === null || coverRaw === undefined ? null : box(coverRaw, "follow.page_cover");
+  if (cover !== null && pageFrame === null) {
+    throw new Error("The evidence clip's follow page_cover needs a page_frame.");
+  }
   return {
     cameras,
     partner_box: box(raw["partner_box"], "follow.partner_box"),
@@ -239,6 +267,11 @@ function readFollow(
     partner_context_box:
       contextBox === null || contextBox === undefined ? null : box(contextBox, "follow.partner_context_box"),
     fade_frames: fade,
+    lead_page: leadPage,
+    page_frame: pageFrame,
+    lead_backdrop:
+      backdropRaw === null || backdropRaw === undefined ? null : box(backdropRaw, "follow.lead_backdrop"),
+    page_cover: cover,
   };
 }
 
