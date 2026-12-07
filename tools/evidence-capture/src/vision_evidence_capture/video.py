@@ -364,7 +364,7 @@ def capture_video(
     window_end = round(min(float(duration), quote_end + VIDEO_PAD_S), 3)
     expected_s = window_end - window_start
 
-    with tempfile.TemporaryDirectory(prefix="visio-video-") as folder:
+    with tempfile.TemporaryDirectory(prefix="vision-video-") as folder:
         clip = _download_window(address, Path(folder), window_start, window_end, log)
         probe = probe_video(clip)
         problems = media_problems(probe, expected_s)

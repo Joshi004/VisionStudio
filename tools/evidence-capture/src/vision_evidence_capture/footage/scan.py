@@ -370,7 +370,7 @@ def scan_fine(
         folder = rnd.scan_dir(
             mark_id, video.video_id, f"fine-{math.floor(start_s)}-{math.ceil(end_s)}"
         )
-        with tempfile.TemporaryDirectory(prefix="visio-fine-") as temp:
+        with tempfile.TemporaryDirectory(prefix="vision-fine-") as temp:
             work = Path(temp)
             clip = download_range(
                 video, work, start_s, end_s, short_side=FINE_SHORT_SIDE, crf=FINE_CRF, scale=None

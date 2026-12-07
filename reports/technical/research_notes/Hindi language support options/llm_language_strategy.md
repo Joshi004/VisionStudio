@@ -1,6 +1,6 @@
 # LLM language strategy for Hindi stories in a multi-stage pipeline (native Hindi vs English pivot vs hybrid), as of 18 Nov 2026
 
-Scope: Visio Studio's ~20 LLM calls (Story Bible, discovery, definitions, event extraction with verbatim narration/dialogue, shot planning, video/image prompts, music, on-screen callouts, thumbnails, YouTube copy). Default host Bitdeer (GLM-5.3); fallback Qwen3.8 on the owner's GPU. Architectures compared: (A) native Hindi everywhere, (B) English pivot (translate story to English, translate spoken/displayed text back), (C) hybrid (English instructions and internal/visual fields; model reads the original Hindi; spoken/displayed text copied or written in Hindi, never round-tripped).
+Scope: Vision AI STD's ~20 LLM calls (Story Bible, discovery, definitions, event extraction with verbatim narration/dialogue, shot planning, video/image prompts, music, on-screen callouts, thumbnails, YouTube copy). Default host Bitdeer (GLM-5.3); fallback Qwen3.8 on the owner's GPU. Architectures compared: (A) native Hindi everywhere, (B) English pivot (translate story to English, translate spoken/displayed text back), (C) hybrid (English instructions and internal/visual fields; model reads the original Hindi; spoken/displayed text copied or written in Hindi, never round-tripped).
 
 Source-quality note: several 2026 numbers come from independent evaluation sites (sthanika.ai, NC Bench, synthorai, a personal tokenizer benchmark) rather than peer-reviewed papers. They are labelled where used. Model names such as "Claude Opus 4.8", "Qwen3.8-Max", "Gemini 3.6 Flash" are reported as those sources name them; I did not independently verify each model's existence or configuration.
 
@@ -72,7 +72,7 @@ For a high/mid-resource language like Hindi and a strong model, full translate-t
 - Counterpoint (May 2025): larger models' hidden states "are more likely to dissociate from the shared representation", relying more on language-specific subspaces, while still retrieving knowledge across languages — [arXiv 2505.13141](https://arxiv.org/html/2505.13141v2)
 
 ### Inferences
-- Visio Studio's analysis stages (Story Bible, discovery, definitions, shot planning) look like reasoning/extraction tasks, where English instructions and English reasoning are the best-supported choice. That is what option C does without translating the story.
+- Vision AI STD's analysis stages (Story Bible, discovery, definitions, shot planning) look like reasoning/extraction tasks, where English instructions and English reasoning are the best-supported choice. That is what option C does without translating the story.
 - Option B's extra gain over C on comprehension is probably small (≈0.5–1.5 points in the MCQ studies) for strong models, while B adds a translation step that can lose story nuance (section 3) and breaks verbatim copying (section 6).
 - Stages that are cultural or stylistic (tone, register, Hindi titles, callouts) are where native-language processing helps, per "Language Matters". Those stages should see the Hindi text and write in Hindi.
 - None of these studies tested *creative writing* or long-narrative extraction directly. The evidence comes from MCQ, QA, maths and analogies.
@@ -146,7 +146,7 @@ The same Hindi content costs about 1.3× to 4.8× the tokens of English, dependi
 - Romanized vs native script: on o200k the two cost about the same (0.90–1.10×); on Qwen2.5 romanized text needs only 0.28–0.75 of the native-script tokens; on Sarvam tokenizers romanized is *more* expensive. Hinglish (PHINC) costs 1.28× English on o200k, 1.36× on Qwen2.5 — [arXiv 2611.13058](https://arxiv.org/abs/2611.13058)
 
 ### Inferences
-- In Visio Studio, the Hindi story text is re-sent to many of the ~20 calls. Under option A, *every* output field (definitions, shot specs, prompts) would also pay the ~3× GLM tax. Under option C, only the story text and the Hindi spoken/displayed fields pay it, and English internal fields cost the same as today. That is a concrete cost and latency argument for C over A.
+- In Vision AI STD, the Hindi story text is re-sent to many of the ~20 calls. Under option A, *every* output field (definitions, shot specs, prompts) would also pay the ~3× GLM tax. Under option C, only the story text and the Hindi spoken/displayed fields pay it, and English internal fields cost the same as today. That is a concrete cost and latency argument for C over A.
 - Output-token budgets (max_tokens) for stages that emit Hindi narration or dialogue (event extraction, speech units, callouts) should be raised about 3× on GLM/Qwen3 to avoid truncated JSON.
 - Long Hindi stories will hit context limits about 3× sooner on GLM than the same story in English. Scene-level chunking matters more for Hindi.
 
@@ -170,7 +170,7 @@ LLMs do not copy long spans verbatim reliably even in English: they substitute t
 - Common text pipelines that apply NFKD + ASCII-only encoding delete non-Latin text entirely — [disarm docs](https://docs.disarm.dev/user-guide/llm-pipelines)
 
 ### Inferences
-- Visio Studio requires scene slices that concatenate exactly to the story and dialogue copied word-for-word. Given about 77% exact match on English literature for an 8B model, asking the model to *reproduce* Hindi spans will produce mismatches. Safer design:
+- Vision AI STD requires scene slices that concatenate exactly to the story and dialogue copied word-for-word. Given about 77% exact match on English literature for an 8B model, asking the model to *reproduce* Hindi spans will produce mismatches. Safer design:
   1. Normalize the story once at input (NFC, or Nisaba visual normalization) and store it as canonical.
   2. Pre-split it in code into numbered sentences or paragraphs.
   3. Have the model return unit IDs or ranges for scenes and for each narration/dialogue line.
@@ -209,7 +209,7 @@ Models handle Devanagari Hindi better than Romanized Hindi. Transliterating Roma
 ## 8. How existing AI video, dubbing and story products handle Hindi
 
 ### Takeaway
-Dubbing and video-translation tools (HeyGen, ElevenLabs) are translation pipelines by nature, but all of them put a human-editable target-language script between translation and speech. HeyGen guarantees exact speech only for a script the user supplies in proofread mode. The closest analogue to Visio Studio, Pocket FM, lets Hindi writers produce audio from their Hindi text directly. For cross-language work it uses a staged LLM "adaptation" pipeline rather than plain translation.
+Dubbing and video-translation tools (HeyGen, ElevenLabs) are translation pipelines by nature, but all of them put a human-editable target-language script between translation and speech. HeyGen guarantees exact speech only for a script the user supplies in proofread mode. The closest analogue to Vision AI STD, Pocket FM, lets Hindi writers produce audio from their Hindi text directly. For cross-language work it uses a staged LLM "adaptation" pipeline rather than plain translation.
 
 ### Cited Findings
 - HeyGen: an *input* SRT is used as reference "but re-translates the content — the output will not match your file word-for-word"; an *output* SRT uploaded in Proofread mode is "spoken exactly as written"; Brand Glossary keeps terms consistent; text baked into the video image is not translated — [HeyGen help](https://help.heygen.com/en/articles/10029081-how-to-get-started-with-video-translation); the Proofread step lets users edit the translated script word-by-word before generation — [HeyGen Academy](https://www.heygen.com/academy/proofread)
@@ -219,7 +219,7 @@ Dubbing and video-translation tools (HeyGen, ElevenLabs) are translation pipelin
 - Pocket FM (Jan 2026): off-the-shelf models "do not work for us out of the box"; leading TTS providers "perform poorly" on Hindi for dramatic dialogue delivery — [YourStory](https://yourstory.com/2026/01/pocket-fm-hires-former-meta-ai-scientist-to-build-its-own-ai-models-for-storytelling)
 
 ### Inferences
-- Where the source is already Hindi, products keep the author's Hindi text as the spoken script (Pocket FM). Translation is used only when the source language differs, and then always with a human-editable script layer. Visio Studio's case (Hindi in, Hindi out) matches the "no translation of spoken text" pattern, i.e., option C.
+- Where the source is already Hindi, products keep the author's Hindi text as the spoken script (Pocket FM). Translation is used only when the source language differs, and then always with a human-editable script layer. Vision AI STD's case (Hindi in, Hindi out) matches the "no translation of spoken text" pattern, i.e., option C.
 - Pocket FM's design (LLM reads the source directly, builds a registry, then does stage-specific passes) is close to option C's structure.
 
 ### Gaps

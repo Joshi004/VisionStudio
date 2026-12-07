@@ -37,9 +37,12 @@ from PIL import Image, UnidentifiedImageError
 from app.services import evidence_text
 from app.services.number_words import numbers_in
 
-RESULT_SCHEMA: Final = "visio.evidence.result"
+RESULT_SCHEMA: Final = "vision.evidence.result"
 RESULT_VERSION: Final = 1
-TOOL_NAME: Final = "visio-evidence-capture"
+TOOL_NAME: Final = "vision-evidence-capture"
+# Names written before the rename from Visio Studio (2026-12). Rounds made then are still read.
+RESULT_SCHEMAS: Final = (RESULT_SCHEMA, "visio.evidence.result")
+TOOL_NAMES: Final = (TOOL_NAME, "visio-evidence-capture")
 
 STATUSES: Final = ("found", "partial", "not_found", "contradicted", "blocked")
 STATUSES_WITH_EVIDENCE: Final = ("found", "partial", "contradicted")
@@ -92,7 +95,7 @@ VIDEO_SLOTS: Final = (
 )
 VIDEO_SLOT_ORDER: Final = tuple(slot for _, slot, _, _ in VIDEO_SLOTS)
 
-# The limits of the capture tool for a video (`visio_evidence_capture`), so that a clip which
+# The limits of the capture tool for a video (`vision_evidence_capture`), so that a clip which
 # passes its `validate` imports.
 MAX_WINDOW_S: Final = 90.0
 VIDEO_DURATION_TOLERANCE_S: Final = 0.5
@@ -247,7 +250,7 @@ def check_claim(
     claim_id = claim["id"]
     problems: list[str] = []
     # Check 1 for the whole result. Any failure here makes the whole result unusable.
-    if result.get("schema") != RESULT_SCHEMA or result.get("version") != RESULT_VERSION:
+    if result.get("schema") not in RESULT_SCHEMAS or result.get("version") != RESULT_VERSION:
         problems.append("result.json is not a version 1 evidence result.")
     if result.get("round_id") != round_id:
         problems.append(f"round_id is {shown(result.get('round_id'))}, not {shown(round_id)}.")
@@ -418,7 +421,7 @@ def _check_piece(
     if not isinstance(capture, dict):
         shape("capture is missing.")
         capture = {}
-    elif capture.get("tool") != TOOL_NAME:
+    elif capture.get("tool") not in TOOL_NAMES:
         shape(f"The capture was not made by {TOOL_NAME} (coordinates are never written by hand).")
 
     # Check 2: files.

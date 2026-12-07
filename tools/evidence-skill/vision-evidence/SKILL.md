@@ -1,10 +1,10 @@
 ---
-name: visio-evidence
-description: Research the claims of a Visio Studio evidence round. Use only inside a round folder that has brief/claims.json (a folder like ~/VisioStudioData/evidence/<project>/r1). Finds a source for each claim, captures the exact quote with the capture tool (or, for a sound bite claim, a short video clip of the person saying it), and reports honestly, including when nothing was found.
+name: vision-evidence
+description: Research the claims of a Vision AI STD evidence round. Use only inside a round folder that has brief/claims.json (a folder like ~/VisionAIStdData/evidence/<project>/r1). Finds a source for each claim, captures the exact quote with the capture tool (or, for a sound bite claim, a short video clip of the person saying it), and reports honestly, including when nothing was found.
 allowed-tools: Bash({{TOOL}}:*), Bash(ls:*), Bash(curl -sS -X POST http://127.0.0.1:5480/api/projects/*/evidence/import), Bash(curl -sS http://127.0.0.1:5480/api/projects/*/evidence), Read, Glob, Grep, WebSearch, WebFetch
 ---
 
-# Visio evidence research
+# Vision AI STD evidence research
 
 You research the claims in `brief/claims.json` of one round. For each claim you find a source, pick the exact words that prove or disprove it, capture them with the capture tool, and report what you found. The app imports your results later and the owner reviews every piece of evidence.
 
@@ -97,7 +97,7 @@ Status for a sound bite claim (the general rules above also apply):
 
 ## Import
 
-The owner has allowed you to start the import yourself, so that they do not have to press Import in Visio Studio. Use `project.id` from `brief/claims.json` for `<id>`, and only these two commands, with this exact address and no other:
+The owner has allowed you to start the import yourself, so that they do not have to press Import in Vision AI STD. Use `project.id` from `brief/claims.json` for `<id>`, and only these two commands, with this exact address and no other:
 
 1. Start the import:
 
@@ -105,7 +105,7 @@ The owner has allowed you to start the import yourself, so that they do not have
 curl -sS -X POST http://127.0.0.1:5480/api/projects/<id>/evidence/import
 ```
 
-   It answers `{"job_id": ...}`. If it answers an error (for example `422`, or the app is not running), do not retry more than once. Tell the owner the message and that they can press Import in Visio Studio.
+   It answers `{"job_id": ...}`. If it answers an error (for example `422`, or the app is not running), do not retry more than once. Tell the owner the message and that they can press Import in Vision AI STD.
 
 2. Wait a few seconds, then check the result:
 
@@ -115,6 +115,6 @@ curl -sS http://127.0.0.1:5480/api/projects/<id>/evidence
 
    Read `round.status` (`imported` when done), `import_job.status` and `latest_import.report` (`by_status`, `items`, `usable_items`). If the job is still running, check once more after a few seconds, at most 3 times.
 
-3. Tell the owner what the answer said (round status and the counts). Say that the import is done but that **they still have to review every piece of evidence** in Visio Studio: the import does not accept or reject anything. Never say more than the answer says.
+3. Tell the owner what the answer said (round status and the counts). Say that the import is done but that **they still have to review every piece of evidence** in Vision AI STD: the import does not accept or reject anything. Never say more than the answer says.
 
 Importing is the only thing you do in the app. Do not call any other address, do not accept or reject evidence, and do not press "Review done".

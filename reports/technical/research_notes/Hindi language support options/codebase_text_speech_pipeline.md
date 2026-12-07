@@ -1,4 +1,4 @@
-# Codebase audit: English assumptions in Visio Studio's text, language-model and speech pipeline
+# Codebase audit: English assumptions in Vision AI STD's text, language-model and speech pipeline
 
 Scope: a read-only audit of `backend/app` (services, jobs, providers, db, core), plus the design docs, done on 18 Nov 2026. Every citation is `path:line`, relative to the repository root. The links resolve from this notes folder. "Verified" means I ran a small Python check outside the repository (Python 3, `unicodedata`/`re`/`fontTools`). "Inference" marks a conclusion I drew rather than read in the code. Statements about the external models (Parakeet, Breeze TTS 2, MiniMax H3, GLM, Qwen) that are not written in the repository are flagged as coming from outside the code.
 

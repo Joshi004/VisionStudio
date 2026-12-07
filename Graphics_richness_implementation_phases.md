@@ -221,7 +221,7 @@ Each kind is added to `graphics_brief_writer.KINDS` and `KIND_RULES` (shared by 
 
 ### 4.11 Maps (GRX-012)
 
-A module bundled with the motion service (`motion/src/maps/`, importable as `@visio/maps` through both allow lists), made once by a build script from Natural Earth's public-domain country shapes: SVG paths of the world's countries in one fixed projection, `countryPath(code)`, `project(lon, lat)` for a point, and the map's size. The brief names its places. No request leaves the container when a map is drawn.
+A module bundled with the motion service (`motion/src/maps/`, importable as `@vision/maps` through both allow lists), made once by a build script from Natural Earth's public-domain country shapes: SVG paths of the world's countries in one fixed projection, `countryPath(code)`, `project(lon, lat)` for a point, and the map's size. The brief names its places. No request leaves the container when a map is drawn.
 
 **Planning decides:** country codes only, or cities with coordinates too; the projection; the level of detail (it sets the module's size).
 

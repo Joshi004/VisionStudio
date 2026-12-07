@@ -1,7 +1,7 @@
 """Normalising a quote and finding it in a source's text (EVD-006).
 
 **This repeats the rules of the capture tool exactly** (`tools/evidence-capture/src/
-visio_evidence_capture/text.py` and `find_in_text`, `open_pdf`, `page_text` of `pdf.py`,
+vision_evidence_capture/text.py` and `find_in_text`, `open_pdf`, `page_text` of `pdf.py`,
 `Evidence_layer_implementation_phases.md` §4.5 and §4.6 check 3). The tool is not part of the
 backend's image, so the code is copied here. A change to the rules must be made in both places.
 

@@ -1,6 +1,6 @@
 """Which addresses the tool may open. Only public http and https addresses.
 
-The Mac is on a private network and runs the Visio Studio app on localhost, so an address that
+The Mac is on a private network and runs the Vision AI STD app on localhost, so an address that
 leads there is refused, whether it is written as an address or reached by a name, a redirect or
 a DNS answer that changes.
 """

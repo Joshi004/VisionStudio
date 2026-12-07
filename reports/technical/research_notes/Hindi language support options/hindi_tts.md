@@ -1,4 +1,4 @@
-# Hindi text-to-speech options for Visio Studio (as of 18 Nov 2026)
+# Hindi text-to-speech options for Vision AI STD (as of 18 Nov 2026)
 
 Scope: Hindi (hi-IN, Devanagari) narration and character dialogue for YouTube videos, with three pipeline modes (voice design from a description, voice cloning from reference audio + transcript, and "direction" = cloning + tone/emotion/pace instruction). Dialogue audio feeds MiniMax H3 lip sync, so naturalness and stable voice identity matter. Research done 18 Nov 2026; most sources are 2025–2026 model cards, vendor docs and pricing pages. Third-party blogs/aggregators are labelled as secondary.
 
@@ -273,7 +273,7 @@ Several commercial APIs normalize internally: Sarvam Bulbul v3, MiniMax `text_no
 
 ### Inferences
 - **Open models need a normalizer first.** IndicF5, Indic Parler, Chatterbox-hi, Svara, Veena and Kokoro should all get a pre-pass: NeMo Hindi TN, then Latin→Devanagari transliteration of English loanwords where the model is native-script-only. Ordinals and addresses in NeMo are weak, so story text with "पहला/दूसरा" written as digits may need custom rules or an LLM rewrite.
-- For story narration, an **LLM rewrite step** that outputs fully verbalized Devanagari is a practical alternative. The story already passes through an LLM in Visio Studio. It would handle numbers, abbreviations (e.g., "डॉ." → "डॉक्टर") and Hinglish script choice in one step. This needs testing; no source evaluates it for Hindi TTS.
+- For story narration, an **LLM rewrite step** that outputs fully verbalized Devanagari is a practical alternative. The story already passes through an LLM in Vision AI STD. It would handle numbers, abbreviations (e.g., "डॉ." → "डॉक्टर") and Hinglish script choice in one step. This needs testing; no source evaluates it for Hindi TTS.
 - Commercial APIs with built-in normalization (Sarvam, MiniMax quality mode, Cartesia, ElevenLabs) can take raw text. Deterministic pre-normalization still makes output reproducible and keeps captions matching the audio.
 
 ### Gaps

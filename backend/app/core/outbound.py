@@ -44,7 +44,7 @@ import httpx
 from app.core.config import env_value
 from app.core.urls import UrlError, check_request_url, docker_mapped
 
-USER_AGENT = "VisioStudio/0.1"
+USER_AGENT = "VisionAIStd/0.1"
 BITDEER_HOST = "api-inference.bitdeer.ai"
 BITDEER_KEY_ENV = "BITDEEP_API_KEY"
 

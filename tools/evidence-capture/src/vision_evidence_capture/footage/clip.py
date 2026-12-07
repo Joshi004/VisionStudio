@@ -116,7 +116,7 @@ def capture_clip(
         window_end = round(min(video.duration_s, use_to + CLIP_PAD_S), 3)
         expected_s = window_end - window_start
 
-        with tempfile.TemporaryDirectory(prefix="visio-clip-") as temp:
+        with tempfile.TemporaryDirectory(prefix="vision-clip-") as temp:
             work = Path(temp)
             media = download_range(
                 video,

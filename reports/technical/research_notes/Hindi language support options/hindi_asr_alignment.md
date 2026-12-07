@@ -1,6 +1,6 @@
-# Hindi speech recognition, word timestamps and forced alignment for Visio Studio (as of 18 Nov 2026)
+# Hindi speech recognition, word timestamps and forced alignment for Vision AI STD (as of 18 Nov 2026)
 
-Scope: what to use for Hindi (hi-IN, Devanagari) in the three transcription uses of Visio Studio: (1) word timings of the app's own TTS audio, where the exact text is known; (2) word timings of a user's own recorded voice in explainer projects, which are split and spliced at word boundaries, where the script is known but the speaker may deviate; (3) the dialogue check of MiniMax H3 clips, which compares heard words with the intended line. Hinglish (code-mixed Hindi-English) is covered separately in its own section.
+Scope: what to use for Hindi (hi-IN, Devanagari) in the three transcription uses of Vision AI STD: (1) word timings of the app's own TTS audio, where the exact text is known; (2) word timings of a user's own recorded voice in explainer projects, which are split and spliced at word boundaries, where the script is known but the speaker may deviate; (3) the dialogue check of MiniMax H3 clips, which compares heard words with the intended line. Hinglish (code-mixed Hindi-English) is covered separately in its own section.
 
 Context from the codebase (read on 18 Nov 2026): the transcriber sends only `{audio_asset_id}` (plus optional partition/priority) to `/v1/parakeet/transcribe`, with no language field, and expects `word_timestamps: [{word, start, end}]` — [backend/app/providers/transcriber.py](backend/app/providers/transcriber.py). The dialogue check normalises with NFKC + casefold, keeps letters, digits and combining marks, turns everything else into a space, then compares word lists with `difflib.SequenceMatcher`, and its later matching steps (numbers, UK/US spelling, homophones, fillers) are English-only — [backend/app/services/dialogue_check.py](backend/app/services/dialogue_check.py), [backend/app/services/dialogue_matching.py](backend/app/services/dialogue_matching.py).
 
@@ -127,7 +127,7 @@ For Hindi there is exactly one study with human-marked word boundaries (Oct 2026
 
 ### Inferences
 - **Best self-hosted aligner for Hindi today, on the evidence:** a Hindi Devanagari-character wav2vec2 CTC model plus `torchaudio.functional.forced_align` (or WhisperX's alignment step), with no romanisation step. It is also the only option with measured Hindi boundaries. NFA + IndicConformer (MIT) is a close second and fits a NeMo-based GPU server.
-- MMS_FA / ctc-forced-aligner is convenient (one model, all languages), but adds a uroman step that loses Devanagari distinctions, drops digits, has no Hindi boundary evidence, and is CC-BY-NC — a problem if Visio Studio is ever used commercially.
+- MMS_FA / ctc-forced-aligner is convenient (one model, all languages), but adds a uroman step that loses Devanagari distinctions, drops digits, has no Hindi boundary evidence, and is CC-BY-NC — a problem if Vision AI STD is ever used commercially.
 - MFA could be the most precise (it is in English) but for Hindi it needs a dictionary entry for every word (11k words is small; TTS/story vocabulary will include names and English loanwords) and a Hindi acoustic model that may have to be trained; not a quick option.
 - aeneas was not researched in this session; from older knowledge it uses TTS + DTW and is designed for sentence/fragment-level sync, so it is unlikely to beat CTC aligners at word level (unverified).
 - **Practical correction for splicing (use 2):** since CTC aligners end words ~93–102 ms early on Hindi and start ~36–41 ms late, cutting exactly at an aligner's `end` will clip word tails. Cut in the middle of the gap between one word's end and the next word's start, or apply a measured offset (e.g. extend ends ~90 ms and move starts ~35 ms earlier, capped by the neighbour), and re-check on the owner's own recordings.
@@ -245,7 +245,7 @@ The current `normalize_words` is mostly Hindi-safe (it keeps matras/virama, NFKC
 ## 6. Hinglish (code-mixed Hindi-English) audio
 
 ### Takeaway
-Hinglish is common and hurts monolingual models (≈30–50% relative WER increase reported); systems with an explicit code-mix output mode are Sarvam (`codemix`), Deepgram Nova-3 multilingual and the open Trelis `whisper-hinglish-preview`; ElevenLabs Scribe v2 is reported to be strong on code-switch sets. The main practical issue for Visio Studio is script: whether English words come back in Latin or Devanagari, which the comparison step must fold.
+Hinglish is common and hurts monolingual models (≈30–50% relative WER increase reported); systems with an explicit code-mix output mode are Sarvam (`codemix`), Deepgram Nova-3 multilingual and the open Trelis `whisper-hinglish-preview`; ElevenLabs Scribe v2 is reported to be strong on code-switch sets. The main practical issue for Vision AI STD is script: whether English words come back in Latin or Devanagari, which the comparison step must fold.
 
 ### Cited Findings
 - "Recent evaluations have shown that ASR models experience a relative increase in WER of 30–50% when exposed to code-switched speech"; models trained on monolingual data underperform by ~42% WER on the HiACC test set (5.24 h, 3,318 adult + 1,858 child segments; Devanagari for Hindi, Latin for English) — [HiACC paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC12329218/)
@@ -257,7 +257,7 @@ Hinglish is common and hurts monolingual models (≈30–50% relative WER increa
 - parakeet-indic (community) handles mixed-language recordings piece by piece with predicted language tags and writes English words mostly in Latin — [amn-raw/parakeet-indic-v1](https://huggingface.co/amn-raw/parakeet-indic-v1)
 
 ### Inferences
-- For Visio Studio, Hinglish matters mainly for use 2 (users' own voice) and use 3 (H3 dialogue written in Hinglish). The intended text's script convention (e.g. script writers typing `phone` vs `फ़ोन`) will rarely match the ASR's choice, so a script fold in the comparison is more important than the choice of ASR.
+- For Vision AI STD, Hinglish matters mainly for use 2 (users' own voice) and use 3 (H3 dialogue written in Hinglish). The intended text's script convention (e.g. script writers typing `phone` vs `फ़ोन`) will rarely match the ASR's choice, so a script fold in the comparison is more important than the choice of ASR.
 - For alignment (uses 1–2), a Devanagari-only Hindi CTC model cannot spell Latin-script English words; those words must be transliterated to Devanagari in the alignment text (or a romanising aligner like MMS_FA used). This is a reason MMS_FA's uroman route can be convenient for Hinglish despite its other drawbacks.
 
 ### Gaps

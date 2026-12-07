@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Installs the visio-evidence skill for Cursor and Claude Code (EVD-005; sound bite claims, SB-004).
+# Installs the vision-evidence skill for Cursor and Claude Code (EVD-005; sound bite claims, SB-004).
 #
-# It copies tools/evidence-skill/visio-evidence/ to ~/.claude/skills/visio-evidence/ (Cursor and
+# It copies tools/evidence-skill/vision-evidence/ to ~/.claude/skills/vision-evidence/ (Cursor and
 # Claude Code both read that folder) and writes the full command of the capture tool into the
 # copy, in place of {{TOOL}}. Run it again after you edit the skill.
 #
-# It touches only ~/.claude/skills/visio-evidence/. No other skill is read or changed.
+# It touches only ~/.claude/skills/vision-evidence/. No other skill is read or changed.
 
 set -euo pipefail
 
-SKILL_NAME="visio-evidence"
+SKILL_NAME="vision-evidence"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd -P)"
 SOURCE_DIR="${SCRIPT_DIR}/${SKILL_NAME}"
@@ -65,7 +65,7 @@ if [ -n "${MISSING_FFMPEG}" ]; then
   echo "WARNING: not found on the PATH:${MISSING_FFMPEG}. Video captures need them: brew install ffmpeg" >&2
 fi
 
-TOOL_COMMAND="uv run --project ${CAPTURE_DIR} visio-evidence-capture"
+TOOL_COMMAND="uv run --project ${CAPTURE_DIR} vision-evidence-capture"
 
 # --- Build the copy next to its final place, then swap it in ---------------------------------
 

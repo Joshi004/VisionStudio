@@ -1,10 +1,10 @@
 ---
-name: visio-footage
-description: Find footage for the marks of a Visio Studio footage round. Use only inside a round folder that has brief/footage.json (a folder like ~/VisioStudioData/footage/<project>/r1). For each mark it finds a short video moment, a photo, a web page or a PDF page that shows what the owner's note asks for, captures it with the capture tool, and reports honestly, including when nothing was found.
+name: vision-footage
+description: Find footage for the marks of a Vision AI STD footage round. Use only inside a round folder that has brief/footage.json (a folder like ~/VisionAIStdData/footage/<project>/r1). For each mark it finds a short video moment, a photo, a web page or a PDF page that shows what the owner's note asks for, captures it with the capture tool, and reports honestly, including when nothing was found.
 allowed-tools: Bash({{TOOL}}:*), Bash(ls:*), Bash(curl -sS -X POST http://127.0.0.1:5480/api/projects/*/footage/import), Bash(curl -sS http://127.0.0.1:5480/api/projects/*/footage), Read, Glob, Grep, WebSearch, WebFetch
 ---
 
-# Visio footage research
+# Vision AI STD footage research
 
 You research the marks in `brief/footage.json` of one round. A mark is a few words of an explainer's script, with a note on what the viewer should see while the narrator says them ("the handshake in the Oval Office, both leaders, flags behind"). For each mark you look for a picture that fits the note, capture it with the capture tool, and report what you found. The app imports your results later and the owner reviews every piece.
 
@@ -23,7 +23,7 @@ In this file, `TOOL` means this command, and nothing else:
 3. **Never edit `brief/` or any `result.json`.** To change a result, run `TOOL` again (`image`, `page`, `pdf`, `clip`, `remove` or `report`).
 4. **No credentials.** Do not log in, do not use cookies, tokens, keys or a paid account, and do not read any file outside this round folder.
 5. **The only commands you run are `TOOL ...`, `ls` and, once at the very end, the two `curl` commands of the "Import" step below.** No other `curl`, no `cat`, no shell scripts, no installs. To read a file (including a picture), use the file reading tool.
-6. **Do not set or change environment variables.** The owner sets `VISIO_FOOTAGE_CONTACT` (needed for Wikimedia images). If a command asks for it, tell the owner and move on.
+6. **Do not set or change environment variables.** The owner sets `VISION_FOOTAGE_CONTACT` (needed for Wikimedia images). If a command asks for it, tell the owner and move on.
 7. **The `scans/` folders are your working files.** Read the sheets, `cuts.json`, `captions.txt` and `info.json` in them as much as you need, but they are never results: they are not imported, and you never name them in a result.
 8. **Stop and ask the owner** if this folder has no `brief/footage.json`, or if you are asked to do anything other than find footage for this round.
 
@@ -112,7 +112,7 @@ Budget: at most 3 videos looked at with `scan` per mark, and at most 3 tries per
 
 ## Import
 
-The owner has allowed you to start the import yourself, so that they do not have to press Import in Visio Studio. Use `project.id` from `brief/footage.json` for `<id>`, and only these two commands, with this exact address and no other:
+The owner has allowed you to start the import yourself, so that they do not have to press Import in Vision AI STD. Use `project.id` from `brief/footage.json` for `<id>`, and only these two commands, with this exact address and no other:
 
 1. Start the import:
 
@@ -120,7 +120,7 @@ The owner has allowed you to start the import yourself, so that they do not have
 curl -sS -X POST http://127.0.0.1:5480/api/projects/<id>/footage/import
 ```
 
-   It answers `{"job_id": ...}`. If it answers an error (for example `404` or `422`, or the app is not running), do not retry more than once. Tell the owner the message and that they can press Import in Visio Studio. (An older version of the app has no import yet; then there is nothing more to do here.)
+   It answers `{"job_id": ...}`. If it answers an error (for example `404` or `422`, or the app is not running), do not retry more than once. Tell the owner the message and that they can press Import in Vision AI STD. (An older version of the app has no import yet; then there is nothing more to do here.)
 
 2. Wait a few seconds, then check the result:
 
@@ -130,6 +130,6 @@ curl -sS http://127.0.0.1:5480/api/projects/<id>/footage
 
    Read `round.status` (`imported` when done), `import_job.status` and `latest_import.report` (`by_status`, `items`, `usable_items`). If the job is still running, check once more after a few seconds, at most 3 times.
 
-3. Tell the owner what the answer said (round status and the counts). Say that the import is done but that **they still have to review every piece** in Visio Studio: the import does not accept or reject anything. Never say more than the answer says.
+3. Tell the owner what the answer said (round status and the counts). Say that the import is done but that **they still have to review every piece** in Vision AI STD: the import does not accept or reject anything. Never say more than the answer says.
 
 Importing is the only thing you do in the app. Do not call any other address, do not accept or reject footage, and do not press "Review done".

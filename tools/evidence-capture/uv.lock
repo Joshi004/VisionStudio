@@ -606,7 +606,7 @@ wheels = [
 ]
 
 [[package]]
-name = "visio-evidence-capture"
+name = "vision-evidence-capture"
 version = "1.0.0"
 source = { editable = "." }
 dependencies = [

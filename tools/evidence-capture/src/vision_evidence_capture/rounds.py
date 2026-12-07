@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from . import (
-    BRIEF_SCHEMA,
+    BRIEF_SCHEMAS,
     BRIEF_VERSIONS,
     KINDS,
     RELATIONS,
@@ -191,8 +191,8 @@ class Round:
         if not path.is_file() or path.is_symlink():
             if (self.root / "brief" / "footage.json").exists():
                 raise Refused(
-                    f"{self.root} is a footage round. Use visio-footage-capture here; "
-                    "visio-evidence-capture is for evidence rounds."
+                    f"{self.root} is a footage round. Use vision-footage-capture here; "
+                    "vision-evidence-capture is for evidence rounds."
                 )
             raise Refused(
                 f"{self.root} is not a research round: brief/claims.json is missing. Run the "
@@ -204,7 +204,7 @@ class Round:
             raise Refused(f"brief/claims.json cannot be read: {error}") from error
         if (
             not isinstance(brief, dict)
-            or brief.get("schema") != BRIEF_SCHEMA
+            or brief.get("schema") not in BRIEF_SCHEMAS
             or brief.get("version") not in BRIEF_VERSIONS
         ):
             raise Refused("brief/claims.json is not a version 1 or 2 evidence brief.")

@@ -75,7 +75,7 @@ def create_app() -> FastAPI:
     configure_logging(get_config().log_level)
 
     app = FastAPI(
-        title="Visio Studio",
+        title="Vision AI STD",
         docs_url="/api/docs",
         redoc_url=None,
         openapi_url="/api/openapi.json",

@@ -20,7 +20,7 @@ export function AppLayout() {
     <AppShell header={{ height: 60 }} navbar={{ width: 220, breakpoint: "sm" }} padding="md">
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between">
-          <Title order={3}>Visio Studio</Title>
+          <Title order={3}>Vision AI STD</Title>
           <Group gap="md">
             <BackendStatus />
             <Button variant="default" size="xs" onClick={refresh} loading={isRefreshing}>

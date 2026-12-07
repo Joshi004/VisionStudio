@@ -61,9 +61,12 @@ from app.services.evidence_checks import (
 )
 from app.services.footage_frames import strip_layout
 
-RESULT_SCHEMA: Final = "visio.footage.result"
+RESULT_SCHEMA: Final = "vision.footage.result"
 RESULT_VERSION: Final = 1
-TOOL_NAME: Final = "visio-footage-capture"
+TOOL_NAME: Final = "vision-footage-capture"
+# Names written before the rename from Visio Studio (2026-12). Rounds made then are still read.
+RESULT_SCHEMAS: Final = (RESULT_SCHEMA, "visio.footage.result")
+TOOL_NAMES: Final = (TOOL_NAME, "visio-footage-capture")
 
 STATUSES: Final = ("found", "not_found", "blocked")
 KINDS: Final = ("video", "image", "page", "pdf")
@@ -291,7 +294,7 @@ def check_mark(
     allowed (a link)."""
     problems: list[str] = []
     # Check 1 for the whole result. Any failure here makes the whole result unusable.
-    if result.get("schema") != RESULT_SCHEMA or result.get("version") != RESULT_VERSION:
+    if result.get("schema") not in RESULT_SCHEMAS or result.get("version") != RESULT_VERSION:
         problems.append("result.json is not a version 1 footage result.")
     if result.get("round_id") != round_id:
         problems.append(f"round_id is {shown(result.get('round_id'))}, not {shown(round_id)}.")
@@ -446,7 +449,7 @@ def _check_piece(
     if not isinstance(capture, dict):
         shape("capture is missing.")
         capture = {}
-    elif capture.get("tool") != TOOL_NAME:
+    elif capture.get("tool") not in TOOL_NAMES:
         shape(f"The capture was not made by {TOOL_NAME} (captures are never written by hand).")
 
     # Check 2: files.

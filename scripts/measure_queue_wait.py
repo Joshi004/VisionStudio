@@ -3,8 +3,8 @@
 The database is opened with `mode=ro`, so nothing is written. It is meant to run inside the
 backend container, where the database is at /data/app.db:
 
-    docker cp scripts/measure_queue_wait.py visio-studio-backend-1:/tmp/measure_queue_wait.py
-    docker exec visio-studio-backend-1 python /tmp/measure_queue_wait.py [--since 2026-11-02]
+    docker cp scripts/measure_queue_wait.py vision-ai-std-backend-1:/tmp/measure_queue_wait.py
+    docker exec vision-ai-std-backend-1 python /tmp/measure_queue_wait.py [--since 2026-11-02]
 
 Wait is `started_at - created_at`; run is `finished_at - started_at`. A job that was put back in
 the queue and started again shows its whole wait.

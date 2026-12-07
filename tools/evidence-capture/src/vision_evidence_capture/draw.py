@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 from .rounds import Refused, Round
 from .validate import capture_file
 
-DEBUG_FOLDER = "visio-evidence-debug"
+DEBUG_FOLDER = "vision-evidence-debug"
 
 
 def draw_debug(rnd: Round, claim_id: str, evidence_id: str) -> list[Path]:

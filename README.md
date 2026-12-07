@@ -1,4 +1,4 @@
-# Visio Studio
+# Vision AI STD
 
 A three-container app: `frontend` (nginx serving a built React app),
 `backend` (FastAPI with SQLite on a named volume) and `motion` (the Graphics
@@ -84,10 +84,10 @@ flight):
 
 ```bash
 docker compose stop backend
-mkdir -p ~/visio-studio-backup
-docker compose run --rm --no-deps -v "$HOME/visio-studio-backup:/backup" \
+mkdir -p ~/vision-ai-std-backup
+docker compose run --rm --no-deps -v "$HOME/vision-ai-std-backup:/backup" \
   --entrypoint sh backend -c 'cp /data/app.db* /backup/'
-ls ~/visio-studio-backup   # app.db must be there before you go on
+ls ~/vision-ai-std-backup   # app.db must be there before you go on
 docker compose up --build -d
 ```
 
@@ -139,7 +139,7 @@ uv sync
 uv run playwright install chromium
 ```
 
-Run it from the round folder (`~/VisioStudioData/evidence/<project_id>/<round_id>/`), so that `--round` can be left out. Replace `TOOL` with `uv run --project <repository>/tools/evidence-capture visio-evidence-capture`.
+Run it from the round folder (`~/VisionAIStdData/evidence/<project_id>/<round_id>/`), so that `--round` can be left out. Replace `TOOL` with `uv run --project <repository>/tools/evidence-capture vision-evidence-capture`.
 
 ```bash
 TOOL web --claim c1 --evidence e1 --url https://example.com/report \
@@ -159,7 +159,7 @@ It only opens public `http` and `https` addresses (never local or private ones),
 
 ## The evidence research skill
 
-`tools/evidence-skill/visio-evidence/` is the skill that makes a Cursor or Claude Code agent research the claims of a round: it reads `brief/claims.json`, finds a source for each claim, captures the exact quote with the capture tool, reports a status for every claim (`not_found` is an accepted answer) and runs `validate` at the end. "Claude" here means Claude Code (the CLI, or the Code tab of the desktop app); the claude.ai chat cannot run local commands.
+`tools/evidence-skill/vision-evidence/` is the skill that makes a Cursor or Claude Code agent research the claims of a round: it reads `brief/claims.json`, finds a source for each claim, captures the exact quote with the capture tool, reports a status for every claim (`not_found` is an accepted answer) and runs `validate` at the end. "Claude" here means Claude Code (the CLI, or the Code tab of the desktop app); the claude.ai chat cannot run local commands.
 
 Install it once, after the capture tool and its browser (see above):
 
@@ -167,9 +167,9 @@ Install it once, after the capture tool and its browser (see above):
 tools/evidence-skill/install.sh
 ```
 
-The script runs `uv sync` for the capture tool, then copies the skill to `~/.claude/skills/visio-evidence/` and writes the capture tool's full command into the copy. Cursor and Claude Code both read that folder, so one copy is enough. It is a copy, not a link (Cursor does not follow links to skills reliably): **run the script again after you edit the skill**, and restart an open Cursor or Claude Code session. It refuses a repository path with spaces or other unusual characters, and it replaces only that one folder.
+The script runs `uv sync` for the capture tool, then copies the skill to `~/.claude/skills/vision-evidence/` and writes the capture tool's full command into the copy. Cursor and Claude Code both read that folder, so one copy is enough. It is a copy, not a link (Cursor does not follow links to skills reliably): **run the script again after you edit the skill**, and restart an open Cursor or Claude Code session. It refuses a repository path with spaces or other unusual characters, and it replaces only that one folder.
 
-To run a round: in Visio Studio write the brief (the Evidence step), open the round folder (`~/VisioStudioData/evidence/<project_id>/r<n>/`) in Cursor or Claude Code, not the repository, and paste the prompt from the round's `README.md` (the panel has a copy button). When the agent has finished, it starts the import itself (`POST /api/projects/<id>/evidence/import`, allowed in the skill); if it could not, press Import in Visio Studio. Then review the evidence in the app.
+To run a round: in Vision AI STD write the brief (the Evidence step), open the round folder (`~/VisionAIStdData/evidence/<project_id>/r<n>/`) in Cursor or Claude Code, not the repository, and paste the prompt from the round's `README.md` (the panel has a copy button). When the agent has finished, it starts the import itself (`POST /api/projects/<id>/evidence/import`, allowed in the skill); if it could not, press Import in Vision AI STD. Then review the evidence in the app.
 
 How far the rules can be enforced differs:
 
@@ -180,7 +180,7 @@ The agent should never write a file itself: only the capture tool writes, and on
 
 ## Where the data lives
 
-The database is always on the named volume `visio-studio_data`:
+The database is always on the named volume `vision-ai-std_data`:
 
 - `/data/app.db` (plus its `-wal` and `-shm` files) — the SQLite database.
 
@@ -200,14 +200,14 @@ and an empty marker file (the app never creates the marker itself, so a mistyped
 unplugged disk is not mistaken for the right folder):
 
 ```bash
-mkdir -p ~/VisioStudioData/media && touch ~/VisioStudioData/.visio-studio-files
+mkdir -p ~/VisionAIStdData/media && touch ~/VisionAIStdData/.vision-ai-std-files
 ```
 
 Then add two lines to `.env` (an absolute path, not `~`) and restart:
 
 ```text
 COMPOSE_FILE=docker-compose.yml:docker-compose.files.yml
-VISIO_FILES_DIR=/Users/<you>/VisioStudioData
+VISION_FILES_DIR=/Users/<you>/VisionAIStdData
 ```
 
 ```bash
@@ -256,9 +256,9 @@ database aside (do not delete it), then copy the snapshot in:
 ```bash
 docker compose stop backend frontend    # never `down -v`
 docker run --rm --network none --user root --entrypoint sh \
-  -v visio-studio_data:/data \
-  -v "$HOME/VisioStudioData/db-snapshots":/snap:ro \
-  visio-studio-backend -c '
+  -v vision-ai-std_data:/data \
+  -v "$HOME/VisionAIStdData/db-snapshots":/snap:ro \
+  vision-ai-std-backend -c '
     set -e
     stamp=$(date +%Y%m%d-%H%M%S)
     for f in app.db app.db-wal app.db-shm; do

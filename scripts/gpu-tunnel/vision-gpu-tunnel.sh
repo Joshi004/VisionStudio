@@ -1,5 +1,5 @@
 #!/bin/bash
-# visio-gpu-tunnel.sh - Run on the Mac, not on the cluster. Keeps the cluster's
+# vision-gpu-tunnel.sh - Run on the Mac, not on the cluster. Keeps the cluster's
 # model-api gateway reachable at http://localhost:18012, whichever login node
 # the gateway runs on.
 #
@@ -21,22 +21,22 @@
 #      moved. While data keeps moving the tunnel is busy, not dead, so it is kept.
 #
 # It uses port 18012, not 8012, so Cursor's port forwarding can never take it.
-# In VisioStudio, set Settings > GPU server URL to http://localhost:18012.
+# In Vision AI STD, set Settings > GPU server URL to http://localhost:18012.
 #
 # Install as a background service (starts at login, restarted if it stops).
 # macOS blocks background services from reading ~/Documents, so the script is
 # copied out of the repo first. Run from the repo root:
 #   mkdir -p ~/.local/bin
-#   cp scripts/gpu-tunnel/visio-gpu-tunnel.sh ~/.local/bin/ && chmod +x ~/.local/bin/visio-gpu-tunnel.sh
-#   cp scripts/gpu-tunnel/com.visiostudio.gpu-tunnel.plist ~/Library/LaunchAgents/
-#   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.visiostudio.gpu-tunnel.plist
+#   cp scripts/gpu-tunnel/vision-gpu-tunnel.sh ~/.local/bin/ && chmod +x ~/.local/bin/vision-gpu-tunnel.sh
+#   cp scripts/gpu-tunnel/com.visionaistd.gpu-tunnel.plist ~/Library/LaunchAgents/
+#   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.visionaistd.gpu-tunnel.plist
 #
-# Log:        tail -f ~/Library/Logs/visio-gpu-tunnel.log
-# Restart:    launchctl kickstart -k gui/$(id -u)/com.visiostudio.gpu-tunnel
-# Uninstall:  launchctl bootout gui/$(id -u)/com.visiostudio.gpu-tunnel
-#             rm ~/Library/LaunchAgents/com.visiostudio.gpu-tunnel.plist
+# Log:        tail -f ~/Library/Logs/vision-gpu-tunnel.log
+# Restart:    launchctl kickstart -k gui/$(id -u)/com.visionaistd.gpu-tunnel
+# Uninstall:  launchctl bootout gui/$(id -u)/com.visionaistd.gpu-tunnel
+#             rm ~/Library/LaunchAgents/com.visionaistd.gpu-tunnel.plist
 #
-# To try it in a Terminal instead: ./scripts/gpu-tunnel/visio-gpu-tunnel.sh (Ctrl-C stops it).
+# To try it in a Terminal instead: ./scripts/gpu-tunnel/vision-gpu-tunnel.sh (Ctrl-C stops it).
 
 # --- Settings ---------------------------------------------------------------
 # The name you use to ssh into the cluster (the same one you use in Cursor).
@@ -158,7 +158,7 @@ bytes_on_cluster_link() {
 # nothing is touched when another copy of this script is running.
 close_leftover_tunnel() {
   local other_copies
-  other_copies=$(pgrep -f "visio-gpu-tunnel.sh" | grep -vx "$$")
+  other_copies=$(pgrep -f "vision-gpu-tunnel.sh" | grep -vx "$$")
   [ -z "$other_copies" ] || return 0
 
   local pid command

@@ -27,12 +27,13 @@ from . import (
     MAX_VIDEO_BYTES,
     MAX_WINDOW_S,
     RELATIONS,
-    RESULT_SCHEMA,
+    RESULT_SCHEMAS,
     RESULT_VERSION,
     STATUSES,
     STATUSES_WITH_EVIDENCE,
     TIERS,
     TOOL_NAME,
+    TOOL_NAMES,
 )
 from .pdf import find_in_text, open_pdf, page_text
 from .rounds import DATE_TEXT, EVIDENCE_ID, Refused, Round
@@ -124,7 +125,7 @@ def _validate_claim(rnd: Round, claim_id: str, report: Report) -> None:
         return
 
     # Check 1: shape.
-    if result.get("schema") != RESULT_SCHEMA or result.get("version") != RESULT_VERSION:
+    if result.get("schema") not in RESULT_SCHEMAS or result.get("version") != RESULT_VERSION:
         claim.problem("result.json is not a version 1 evidence result.")
     if result.get("round_id") != rnd.round_id:
         claim.problem(f"round_id is {result.get('round_id')!r}, not {rnd.round_id!r}.")
@@ -238,7 +239,7 @@ def _validate_evidence(
     if not isinstance(capture, dict):
         problem("capture is missing.")
         return
-    if capture.get("tool") != TOOL_NAME:
+    if capture.get("tool") not in TOOL_NAMES:
         problem(f"the capture was not made by {TOOL_NAME} (coordinates are never written by hand).")
 
     if item.get("kind") == "video":

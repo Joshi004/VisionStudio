@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Installs the visio-footage skill for Cursor and Claude Code (FTG-010).
+# Installs the vision-footage skill for Cursor and Claude Code (FTG-010).
 #
-# It copies tools/footage-skill/visio-footage/ to ~/.claude/skills/visio-footage/ (Cursor and
+# It copies tools/footage-skill/vision-footage/ to ~/.claude/skills/vision-footage/ (Cursor and
 # Claude Code both read that folder) and writes the full command of the capture tool into the
 # copy, in place of {{TOOL}}. Run it again after you edit the skill.
 #
-# It touches only ~/.claude/skills/visio-footage/. No other skill is read or changed (the
-# visio-evidence skill has its own script in tools/evidence-skill/).
+# It touches only ~/.claude/skills/vision-footage/. No other skill is read or changed (the
+# vision-evidence skill has its own script in tools/evidence-skill/).
 
 set -euo pipefail
 
-SKILL_NAME="visio-footage"
+SKILL_NAME="vision-footage"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd -P)"
 SOURCE_DIR="${SCRIPT_DIR}/${SKILL_NAME}"
@@ -66,7 +66,7 @@ if [ -n "${MISSING_FFMPEG}" ]; then
   echo "WARNING: not found on the PATH:${MISSING_FFMPEG}. YouTube scans and clips need them: brew install ffmpeg" >&2
 fi
 
-TOOL_COMMAND="uv run --project ${CAPTURE_DIR} visio-footage-capture"
+TOOL_COMMAND="uv run --project ${CAPTURE_DIR} vision-footage-capture"
 
 # --- Build the copy next to its final place, then swap it in ---------------------------------
 
@@ -104,11 +104,11 @@ echo
 
 # Wikimedia refuses programs that do not say who runs them. The image command reads this
 # variable (an email address or a website of yours) and sends it with the request.
-if [ -z "${VISIO_FOOTAGE_CONTACT:-}" ]; then
-  echo "NOTE: VISIO_FOOTAGE_CONTACT is not set in this shell. Without it, photos from Wikimedia"
+if [ -z "${VISION_FOOTAGE_CONTACT:-}" ]; then
+  echo "NOTE: VISION_FOOTAGE_CONTACT is not set in this shell. Without it, photos from Wikimedia"
   echo "Commons are refused. Set it to your own email address or website, for example by adding"
   echo "this line to ~/.zshenv:"
-  echo "  export VISIO_FOOTAGE_CONTACT=\"you@example.com\""
+  echo "  export VISION_FOOTAGE_CONTACT=\"you@example.com\""
   echo "Then restart Cursor or Claude Code so that it sees the variable."
   echo
 fi

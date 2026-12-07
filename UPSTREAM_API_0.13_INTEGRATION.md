@@ -8,7 +8,7 @@ API this app last approved (snapshot rows 55 and 56 in `api_snapshot`, version *
 
 ## 1. Summary
 
-| What | Upstream version | State in VisioStudio |
+| What | Upstream version | State in Vision AI STD |
 |---|---|---|
 | **Lip sync on LTX audio-to-video** (`lip_sync: true` on LTX-2.3 and LTX-2.5) | 0.12.0 | API approved, **never used**. The Talking character lab calls LTX-2.3 audio-to-video without `lip_sync`. LTX-2.5 audio-to-video is not wired at all. |
 | **TBDub standalone lip sync** (`POST /v1/tbdub/videos/lip-sync`) | 0.12.0 | Not used. |
@@ -37,7 +37,7 @@ removed:
 
 ## 2. What we call today vs what the server offers
 
-| Upstream endpoint | Used by VisioStudio |
+| Upstream endpoint | Used by Vision AI STD |
 |---|---|
 | `POST /v1/ltx/videos/generate` | Yes: scene clips and Video lab (LTX-2.3, first frame) |
 | `POST /v1/ltx/videos/keyframe-interpolation` | Yes: LTX-2.3, first and last frame |

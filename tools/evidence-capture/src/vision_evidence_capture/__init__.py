@@ -1,4 +1,4 @@
-"""Visio Studio evidence capture tool (EVD-004, SB-003).
+"""Vision AI STD evidence capture tool (EVD-004, SB-003).
 
 The only thing that makes screenshots, highlight rectangles (EV-5) and video windows. It writes
 inside `results/<claim_id>/` of a research round and nowhere else.
@@ -6,13 +6,17 @@ inside `results/<claim_id>/` of a research round and nowhere else.
 
 from typing import Final
 
-TOOL_NAME: Final = "visio-evidence-capture"
+TOOL_NAME: Final = "vision-evidence-capture"
 # Version 2 (SB-003) adds the `video` command and the `video` kind.
 TOOL_VERSION: Final = "2"
 
-RESULT_SCHEMA: Final = "visio.evidence.result"
+RESULT_SCHEMA: Final = "vision.evidence.result"
 RESULT_VERSION: Final = 1
-BRIEF_SCHEMA: Final = "visio.evidence.brief"
+BRIEF_SCHEMA: Final = "vision.evidence.brief"
+# Names written before the rename from Visio Studio (2026-12). Rounds made then are still read.
+TOOL_NAMES: Final = (TOOL_NAME, "visio-evidence-capture")
+RESULT_SCHEMAS: Final = (RESULT_SCHEMA, "visio.evidence.result")
+BRIEF_SCHEMAS: Final = (BRIEF_SCHEMA, "visio.evidence.brief")
 # Version 2 (SB-001) adds `want` and `speaker` to each claim; the `video` command checks `want`.
 BRIEF_VERSIONS: Final = (1, 2)
 

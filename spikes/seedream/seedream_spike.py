@@ -4,7 +4,7 @@ Throwaway script. Each test is one paid call (about $0.035 per generated image).
 test at a time, inside the backend image so Pillow is there, with the key from .env:
 
     docker run --rm --env-file .env -v "$PWD/spikes/seedream:/x" \
-        visio-studio-backend:latest python /x/seedream_spike.py t1
+        vision-ai-std-backend:latest python /x/seedream_spike.py t1
 
 Inputs come from input/prompts.json; images and a log (output/log.jsonl) go to output/.
 Both folders are ignored by git. The key is sent only to api-inference.bitdeer.ai and is
@@ -123,7 +123,7 @@ def jpeg_bytes(name: str) -> bytes:
 
 def multipart(fields: dict[str, str], files: list[tuple[str, str, bytes]]) -> tuple[bytes, str]:
     """A multipart/form-data body: text fields, then (field, filename, JPEG bytes) files."""
-    boundary = "----visiostudiospike" + hashlib.sha256(os.urandom(8)).hexdigest()[:16]
+    boundary = "----visionaistdspike" + hashlib.sha256(os.urandom(8)).hexdigest()[:16]
     parts: list[bytes] = []
     for key, value in fields.items():
         parts.append(
@@ -179,7 +179,7 @@ def save_image(name: str, index: int, item: dict) -> dict:
     else:
         link = item["url"]
         started = time.time()
-        download = urllib.request.Request(link, headers={"User-Agent": "visio-studio-spike/1"})
+        download = urllib.request.Request(link, headers={"User-Agent": "vision-ai-std-spike/1"})
         with urllib.request.urlopen(download, timeout=120) as response:  # no key: not Bitdeer
             data = response.read()
         source = f"url (host {urlparse(link).hostname}, download {time.time() - started:.1f} s)"
@@ -218,7 +218,7 @@ def main(name: str) -> None:
         headers={
             "Content-Type": content_type,
             "Authorization": f"Bearer {key}",
-            "User-Agent": "visio-studio-spike/1",
+            "User-Agent": "vision-ai-std-spike/1",
         },
     )
     request_mb = len(request.data) / 1e6

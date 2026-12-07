@@ -1,4 +1,4 @@
-name: visio-studio
+name: vision-ai-std
 services:
   backend:
     build: ./backend

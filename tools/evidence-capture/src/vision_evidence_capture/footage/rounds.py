@@ -23,7 +23,7 @@ from ..rounds import (
     now_utc_text,
 )
 from . import (
-    BRIEF_SCHEMA,
+    BRIEF_SCHEMAS,
     BRIEF_VERSION,
     KINDS,
     ON_SCREEN_TEXT,
@@ -188,8 +188,8 @@ class FootageRound:
         if not path.is_file() or path.is_symlink():
             if (brief_dir / "claims.json").exists():
                 raise Refused(
-                    f"{self.root} is an evidence round. Use visio-evidence-capture here; "
-                    "visio-footage-capture is for footage rounds."
+                    f"{self.root} is an evidence round. Use vision-evidence-capture here; "
+                    "vision-footage-capture is for footage rounds."
                 )
             raise Refused(
                 f"{self.root} is not a footage round: brief/footage.json is missing. Run the "
@@ -201,7 +201,7 @@ class FootageRound:
             raise Refused(f"brief/footage.json cannot be read: {error}") from error
         if (
             not isinstance(brief, dict)
-            or brief.get("schema") != BRIEF_SCHEMA
+            or brief.get("schema") not in BRIEF_SCHEMAS
             or brief.get("version") != BRIEF_VERSION
         ):
             raise Refused("brief/footage.json is not a version 1 footage brief.")

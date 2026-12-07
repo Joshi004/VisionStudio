@@ -17,7 +17,7 @@ from .rounds import Captured, Described, FootageRound, Refused, file_names, piec
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 JPEG_QUALITY = 95
 EXIF_ORIENTATION = 0x0112
-CONTACT_ENV = "VISIO_FOOTAGE_CONTACT"
+CONTACT_ENV = "VISION_FOOTAGE_CONTACT"
 CONTACT_MAX_CHARS = 200
 
 
@@ -93,7 +93,7 @@ def prepare_image(data: bytes) -> tuple[bytes, str, tuple[int, int], list[str]]:
 
 
 def contact_from_env() -> str | None:
-    """Who runs the tool (an email address or a website), from `VISIO_FOOTAGE_CONTACT`. It goes
+    """Who runs the tool (an email address or a website), from `VISION_FOOTAGE_CONTACT`. It goes
     into the request's User-Agent, so it must be one plain printable line."""
     text = " ".join(os.environ.get(CONTACT_ENV, "").split())
     if not text:

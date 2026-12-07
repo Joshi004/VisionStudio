@@ -44,7 +44,7 @@ _logger = logging.getLogger(__name__)
 MEDIA_URL_PREFIX = "/media/"
 # An empty file the owner creates once at the root of the files folder (STOR-001). The app never
 # writes it: if it did, a wrong folder would get one too and look right.
-FILES_MARKER = ".visio-studio-files"
+FILES_MARKER = ".vision-ai-std-files"
 _EXTENSION = re.compile(r"[a-z0-9]{1,5}")
 _PARTIAL_KEY = re.compile(r"[A-Za-z0-9_-]{1,100}")
 # The folder is a project id, or `lab` for the Image lab, which belongs to no project (Phase 13).
@@ -97,8 +97,8 @@ class Storage:
         """
         if self._marker is not None and not self._marker.is_file():
             return (
-                f"The files folder {self._marker.parent} is not the Visio Studio files folder "
-                f"(its {FILES_MARKER} marker file is missing). Check VISIO_FILES_DIR in .env "
+                f"The files folder {self._marker.parent} is not the Vision AI STD files folder "
+                f"(its {FILES_MARKER} marker file is missing). Check VISION_FILES_DIR in .env "
                 "and that the disk is connected."
             )
         probe = self._tmp_dir / f"{uuid.uuid4().hex}.probe"

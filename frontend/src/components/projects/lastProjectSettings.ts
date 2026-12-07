@@ -1,3 +1,4 @@
+import { adoptLegacyKey } from "../../legacyStorage";
 import { isCalloutStyle } from "./calloutStyles";
 import type { CalloutStyle } from "./calloutStyles";
 import { isCaptionMode } from "./captionModes";
@@ -56,7 +57,7 @@ export const DEFAULT_SETTINGS: NewProjectSettings = {
   calloutStyle: "boxes",
 };
 
-const STORAGE_KEY = "visiostudio.newProject.lastSettings";
+const STORAGE_KEY = "visionaistd.newProject.lastSettings";
 
 type StoredValues = Record<string, unknown>;
 
@@ -97,6 +98,7 @@ function positiveInteger(value: unknown): number | null {
  */
 export function readLastSettings(): NewProjectSettings {
   let stored: unknown;
+  adoptLegacyKey(STORAGE_KEY);
   try {
     stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
   } catch {

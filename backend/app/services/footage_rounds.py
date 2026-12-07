@@ -68,7 +68,7 @@ from app.services.storage import FILES_MARKER, StorageError
 
 JOB_TYPE: Final = "write_footage_brief"
 
-BRIEF_SCHEMA: Final = "visio.footage.brief"
+BRIEF_SCHEMA: Final = "vision.footage.brief"
 BRIEF_VERSION: Final = 1
 # What the agent may keep for one mark, and how long a video piece may be (§4.5 `rules`).
 MAX_PIECES_PER_MARK: Final = 3
@@ -79,7 +79,7 @@ WORDS_PER_SECOND: Final = 2.5
 
 # The skill the agent is told to use (FTG-010). The prompt is plain text so that it works the same
 # in Cursor and in Claude Code.
-SKILL_NAME: Final = "visio-footage"
+SKILL_NAME: Final = "vision-footage"
 README_PROMPT: Final = (
     f"Use the {SKILL_NAME} skill to find footage for every mark in brief/footage.json of this "
     "round, each on its own. Then run validate and show me the table of results."
@@ -104,7 +104,7 @@ ALL_COVERED_MESSAGE: Final = (
     "a new brief."
 )
 NOT_SEPARATE_MESSAGE: Final = (
-    "Footage research needs the files folder on the Mac (VISIO_FILES_DIR in .env), because the "
+    "Footage research needs the files folder on the Mac (VISION_FILES_DIR in .env), because the "
     "research agent works in it."
 )
 NOTHING_WAITING_MESSAGE: Final = "No footage mark is waiting for research."
@@ -268,17 +268,17 @@ def readme_text(*, round_id: str, project_id: int, host_folder: str | None) -> s
     where = host_folder if host_folder is not None else "this folder"
     return f"""# Footage research, round {round_id}
 
-Written by Visio Studio for project {project_id}. Folder on the Mac: `{where}`
+Written by Vision AI STD for project {project_id}. Folder on the Mac: `{where}`
 
 ## First time only
 
-Run `tools/footage-skill/install.sh` in the Visio Studio repository. It installs the
+Run `tools/footage-skill/install.sh` in the Vision AI STD repository. It installs the
 `{SKILL_NAME}` skill for Cursor and Claude Code and the capture tool it uses. Run it again after
 the skill changes.
 
 ## How to run it
 
-1. Open this folder in Cursor or Claude Code. Do not open the Visio Studio repository: it holds
+1. Open this folder in Cursor or Claude Code. Do not open the Vision AI STD repository: it holds
    secrets the research does not need.
 2. Paste this prompt:
 
@@ -290,7 +290,7 @@ the skill changes.
    web searches, and no other command. In Cursor, do not set the run mode to run everything
    without asking.
 4. When the agent has finished it starts the import itself (the skill allows it). If it could not,
-   go back to Visio Studio and press Import. Then review each piece there.
+   go back to Vision AI STD and press Import. Then review each piece there.
 
 ## What is in this folder
 
@@ -327,8 +327,8 @@ def folder_problem() -> str | None:
         return NOT_SEPARATE_MESSAGE
     if not (config.files_dir / FILES_MARKER).is_file():
         return (
-            f"The files folder {config.files_dir} is not the Visio Studio files folder (its "
-            f"{FILES_MARKER} marker file is missing). Check VISIO_FILES_DIR in .env and that the "
+            f"The files folder {config.files_dir} is not the Vision AI STD files folder (its "
+            f"{FILES_MARKER} marker file is missing). Check VISION_FILES_DIR in .env and that the "
             "disk is connected."
         )
     return None

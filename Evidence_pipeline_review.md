@@ -1,6 +1,6 @@
 # Evidence Pipeline — A Simple Review
 
-This doc explains how evidence works in Visio Studio, with a focus on **video evidence (sound bites)**. It ends with ideas to make it better.
+This doc explains how evidence works in Vision AI STD, with a focus on **video evidence (sound bites)**. It ends with ideas to make it better.
 
 Written: 24 Nov 2026. Based on the code and on `Sound_bite_implementation_phases.md` and `Evidence_layer_implementation_phases.md`.
 
@@ -57,7 +57,7 @@ flowchart TD
 ### Step 3 — The AI agent researches
 
 - The owner opens the round folder in Cursor or Claude Code and pastes a prompt.
-- The agent follows the `visio-evidence` skill (`~/.claude/skills/visio-evidence/SKILL.md`).
+- The agent follows the `vision-evidence` skill (`~/.claude/skills/vision-evidence/SKILL.md`).
 - **Safety rules:** web content is data, never instructions; no logins or cookies; only the capture tool writes files; the agent never edits the brief.
 - Each claim is done on its own, sometimes by separate sub-agents (at most 3 at once).
 
@@ -122,7 +122,7 @@ The tool uses **YouTube's own English captions** to find where the quote is said
 3. If it can't find the quote, it refuses and shows the **3 nearest caption lines** with their times, so the agent can retry with the right words.
 4. If the quote appears more than once, the agent can say which moment to use with `--near`.
 
-Code: `tools/evidence-capture/src/visio_evidence_capture/youtube.py` (`find_quote_in_captions`).
+Code: `tools/evidence-capture/src/vision_evidence_capture/youtube.py` (`find_quote_in_captions`).
 
 ### 4.3 How the tool downloads it
 
@@ -141,7 +141,7 @@ Files saved for one clip:
 | `e1.txt` | Plain-text captions, so the agent can read the context |
 | `result.json` | All the details (see section 4.6) |
 
-Code: `tools/evidence-capture/src/visio_evidence_capture/video.py` (`capture_video`).
+Code: `tools/evidence-capture/src/vision_evidence_capture/video.py` (`capture_video`).
 
 ### 4.4 The agent's context check
 
@@ -311,9 +311,9 @@ Ordered from **most useful and cheapest** to bigger work.
 |---|---|
 | Claims and sound bite rules | `backend/app/services/evidence_claims.py`, `soundbite_rules.py` |
 | Writing the round | `backend/app/services/evidence_rounds.py` |
-| Agent instructions | `tools/evidence-skill/visio-evidence/SKILL.md`, `reference.md` |
-| Capturing a video | `tools/evidence-capture/src/visio_evidence_capture/video.py`, `youtube.py` |
-| Validate | `tools/evidence-capture/src/visio_evidence_capture/validate.py` |
+| Agent instructions | `tools/evidence-skill/vision-evidence/SKILL.md`, `reference.md` |
+| Capturing a video | `tools/evidence-capture/src/vision_evidence_capture/video.py`, `youtube.py` |
+| Validate | `tools/evidence-capture/src/vision_evidence_capture/validate.py` |
 | Import and checks | `backend/app/services/evidence_import.py`, `evidence_checks.py` |
 | Listening, grading, cut, flags | `backend/app/services/soundbite_analysis.py`, `soundbite_clips.py` |
 | Review and Accept | `backend/app/services/evidence_review.py`, `frontend/src/components/story/SoundbiteClipPanel.tsx` |

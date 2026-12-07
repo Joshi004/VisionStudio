@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
+import { adoptLegacyKey } from "../../legacyStorage";
+
 /** Which stage panels of a project page are open, and how to open or close one. */
 export type ProjectPanels = {
   isOpen: (key: string) => boolean;
@@ -19,11 +21,12 @@ export function useProjectPanels(): ProjectPanels {
 }
 
 function storageKey(projectId: number): string {
-  return `visiostudio.project.${projectId}.openPanels`;
+  return `visionaistd.project.${projectId}.openPanels`;
 }
 
 /** What the browser remembers. Anything unexpected (bad JSON, no storage) means nothing is open. */
 function readOpenKeys(projectId: number): string[] {
+  adoptLegacyKey(storageKey(projectId));
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(storageKey(projectId)) ?? "[]");
     return Array.isArray(parsed)

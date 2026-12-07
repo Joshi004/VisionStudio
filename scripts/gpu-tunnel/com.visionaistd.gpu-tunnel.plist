@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  launchd agent for visio-gpu-tunnel.sh. Install steps are at the top of that script.
+  launchd agent for vision-gpu-tunnel.sh. Install steps are at the top of that script.
   launchd needs absolute paths: on another Mac, replace /Users/nareshjoshi below.
 -->
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.visiostudio.gpu-tunnel</string>
+    <string>com.visionaistd.gpu-tunnel</string>
 
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/nareshjoshi/.local/bin/visio-gpu-tunnel.sh</string>
+        <string>/Users/nareshjoshi/.local/bin/vision-gpu-tunnel.sh</string>
     </array>
 
     <key>EnvironmentVariables</key>
@@ -29,8 +29,8 @@
     <integer>30</integer>
 
     <key>StandardOutPath</key>
-    <string>/Users/nareshjoshi/Library/Logs/visio-gpu-tunnel.log</string>
+    <string>/Users/nareshjoshi/Library/Logs/vision-gpu-tunnel.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/nareshjoshi/Library/Logs/visio-gpu-tunnel.log</string>
+    <string>/Users/nareshjoshi/Library/Logs/vision-gpu-tunnel.log</string>
 </dict>
 </plist>

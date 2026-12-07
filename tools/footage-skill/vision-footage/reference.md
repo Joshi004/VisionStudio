@@ -45,7 +45,7 @@ TOOL image --mark f2 --piece p1 --url "https://upload.wikimedia.org/.../Photo.jp
 
 - `--url` is the address of **the picture file itself** (JPEG, PNG or WebP), not of a page that shows it. A page address is refused with a message that says to use `page`. `--page-url` is the page you found it on (optional but give it).
 - At most 20 MB and 40 million pixels. WebP is saved as PNG. A picture with a longer side under 1280 pixels gets a `WARNING` (it will look soft full screen): look for a larger one.
-- Wikimedia refuses programs that do not say who runs them. If the tool says to set `VISIO_FOOTAGE_CONTACT`, **tell the owner** (it is an email address or a website of theirs, set before Cursor or Claude Code starts) and treat Wikimedia as blocked for now; use another source. You never set it yourself.
+- Wikimedia refuses programs that do not say who runs them. If the tool says to set `VISION_FOOTAGE_CONTACT`, **tell the owner** (it is an email address or a website of theirs, set before Cursor or Claude Code starts) and treat Wikimedia as blocked for now; use another source. You never set it yourself.
 
 ## `page`: a web page, scrolled to what the script talks about
 
@@ -151,7 +151,7 @@ TOOL clip --mark f3 --piece p1 --url "https://www.youtube.com/watch?v=XXXXXXXXXX
 | `yt-dlp could not get the video` with a note about `uv lock --upgrade-package yt-dlp` | It may be a fault of the downloader and not of the video. Tell the owner, and report `blocked` with that attempt. |
 | `ffmpeg is not installed` (or `ffprobe`) | Tell the owner (`brew install ffmpeg`). Do not try to install it yourself. |
 | `yt-dlp: ...` warnings (for example no JavaScript runtime) | Normal. Ignore them. |
-| `Set VISIO_FOOTAGE_CONTACT ...` | Tell the owner (see `image`). Use another source meanwhile. |
+| `Set VISION_FOOTAGE_CONTACT ...` | Tell the owner (see `image`). Use another source meanwhile. |
 | `That address did not give a JPEG, PNG or WebP picture` | The address is a page, not the picture. Use `page`, or find the picture's own address. |
 | A refusal that lists nearby text of the page (the focus words were not found) | Use the exact words from the list and run the command again. |
 | `The focus words are on screen N of the page, below the first 4 screens` | Use a page where the words are higher up, or capture the page with no focus. |

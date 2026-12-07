@@ -1,4 +1,4 @@
-"""Visio Studio footage capture (FTG-008, FTG-009): images, web pages, PDF pages and YouTube clips
+"""Vision AI STD footage capture (FTG-008, FTG-009): images, web pages, PDF pages and YouTube clips
 for a footage round.
 
 A second command of the evidence capture tool's package. It reads `brief/footage.json` and writes
@@ -8,14 +8,18 @@ result are fixed in `Footage_broll_implementation_phases.md` (§4.3, §4.5, §4.
 
 from typing import Final
 
-TOOL_NAME: Final = "visio-footage-capture"
+TOOL_NAME: Final = "vision-footage-capture"
 # Version 2 (FTG-009) adds `scan`, `scan --fine` and `clip` and the `video` kind.
 TOOL_VERSION: Final = "2"
 
-BRIEF_SCHEMA: Final = "visio.footage.brief"
+BRIEF_SCHEMA: Final = "vision.footage.brief"
 BRIEF_VERSION: Final = 1
-RESULT_SCHEMA: Final = "visio.footage.result"
+RESULT_SCHEMA: Final = "vision.footage.result"
 RESULT_VERSION: Final = 1
+# Names written before the rename from Visio Studio (2026-12). Rounds made then are still read.
+TOOL_NAMES: Final = (TOOL_NAME, "visio-footage-capture")
+RESULT_SCHEMAS: Final = (RESULT_SCHEMA, "visio.footage.result")
+BRIEF_SCHEMAS: Final = (BRIEF_SCHEMA, "visio.footage.brief")
 
 # What the agent may say (§4.6). There is no `partial` or `contradicted`: footage proves nothing.
 STATUSES: Final = ("found", "not_found", "blocked")

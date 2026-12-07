@@ -61,7 +61,7 @@ Three promises are made in the first minute and kept at the end:
 
 ## Things Naresh must confirm before recording
 
-- **"Part of the software I build runs on… Qwen3.8-27B."** In Visio Studio, Qwen3.8-27B is an option per language-model role (the `llm_provider`, `description_llm_provider` and `image_prompt_llm_provider` settings). The code default is GLM-5.3 on Bitdeer (`backend/app/core/settings.py`). If no role is set to Qwen in practice, change the line to "part of the software I build can run on…".
+- **"Part of the software I build runs on… Qwen3.8-27B."** In Vision AI STD, Qwen3.8-27B is an option per language-model role (the `llm_provider`, `description_llm_provider` and `image_prompt_llm_provider` settings). The code default is GLM-5.3 on Bitdeer (`backend/app/core/settings.py`). If no role is set to Qwen in practice, change the line to "part of the software I build can run on…".
 - **The confession beat.** `backend/app/providers/qwen38.py` sends `"thinking": True` and drops `reasoning_effort` (its `to_request` keeps only the messages), so the code never picks a level. The script says only what the code shows: "unless the server picks one, Qwen runs at its highest setting." Ask the GPU server team which level `/v1/qwen38/generate` uses.
   - If it's `xhigh`, a stronger line could replace the last sentence: "And the server was running it at the highest setting. On every job."
   - If the server already uses a lower level, change the line, and the twist still works for viewers.
