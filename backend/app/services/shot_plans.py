@@ -175,9 +175,10 @@ class SceneEntry:
     # current and the scene has suggestions.
     overlays: tuple[graphic_overlays.Overlay, ...] = ()
     unplaced_overlays: tuple[graphic_overlays.Unplaced, ...] = ()
-    # Where an overlay and evidence share the screen (OVL-007): the split stretches of this scene
-    # and the overlays that meet evidence but are drawn full screen over it. The cards a stretch
-    # takes in are no longer in `cards`, and its evidence shots are not in `splits`.
+    # Where an overlay and evidence share the screen (OVL-007, TRN-003): the split stretches of
+    # this scene and the overlays that meet evidence but are drawn full screen over it. The cards
+    # a stretch shows only in its split are no longer in `cards` (a card also shown alone stays),
+    # and its evidence shots are not in `splits`.
     stretches: tuple[split_stretches.Stretch, ...] = ()
     refused_stretches: tuple[split_stretches.Refused, ...] = ()
     # The footage over this scene's shots (FTG-004): each piece the owner chose to show on a
@@ -1293,15 +1294,29 @@ def _evidence_overlays(
     return placement.cards, placement.unplaced, lines
 
 
+def _pauses(words: list[dict[str, Any]], take_map: TakeMap) -> list[float]:
+    """The scene times of the gaps between the words of a take, where a cut can go. A gap in a
+    sound bite's clip, or next to a word without a time, is left out."""
+    pauses: list[float] = []
+    for number in range(2, len(words) + 1):
+        try:
+            pauses.append(take_map.to_scene(cut_planning_writer.cut_time(words, number)))
+        except (TakeMapError, KeyError, TypeError, ValueError):
+            continue
+    return pauses
+
+
 def _split_stretches(
     scene_id: str,
     row: ShotPlan | None,
     timeline: scene_timeline.SceneTimeline | None,
+    clock: take_timings.TakeClock | None,
     overlays: tuple[graphic_overlays.Overlay, ...],
     cards: tuple[evidence_cards.Card, ...],
 ) -> split_stretches.Found:
     """The places where an overlay and evidence share the screen (OVL-007): an overlay that meets
-    a full-screen evidence shot or a card. Nothing without overlays or without evidence."""
+    a full-screen evidence shot or a card. Nothing without overlays or without evidence. The
+    changes of layout inside a stretch go on gaps between the take's words (TRN-003)."""
     nothing = split_stretches.Found(stretches=(), refused=())
     if not overlays or row is None or timeline is None:
         return nothing
@@ -1337,7 +1352,12 @@ def _split_stretches(
             )
     if not evidence and not cards:
         return nothing
-    return split_stretches.find(scene_id, overlays, evidence, cards, bites)
+    pauses = (
+        _pauses(clock.words, timeline.take_map)
+        if clock is not None and clock.words and timeline.take_map is not None
+        else []
+    )
+    return split_stretches.find(scene_id, overlays, evidence, cards, bites, pauses)
 
 
 def _graphic_overlays(
@@ -1523,12 +1543,7 @@ def _footage(
     blocked = [(overlay.start_s, overlay.end_s) for overlay in overlays] + [
         (stretch.start_s, stretch.end_s) for stretch in stretches
     ]
-    pauses: list[float] = []
-    for number in range(2, len(words) + 1):
-        try:
-            pauses.append(take_map.to_scene(cut_planning_writer.cut_time(words, number)))
-        except (TakeMapError, KeyError, TypeError, ValueError):
-            continue  # a pause in a sound bite's clip, or a word without a time
+    pauses = _pauses(words, take_map)
     placement = footage_placement.place_footage(wanted, slots, blocked, pauses, timeline.total_s)
     return footage_placement.Placement(
         pieces=placement.pieces,
@@ -2013,11 +2028,15 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
             if status == "planned"
             else ((), ())
         )
-        # Where an overlay meets evidence they share the screen (OVL-007): the cards a stretch
-        # takes in are drawn in it, and an evidence shot in it has no callout beside it.
-        found = _split_stretches(str(item["id"]), row, timeline, overlays, cards)
+        # Where an overlay meets evidence they share the screen (OVL-007, TRN-003): a card only
+        # shown in the split is drawn in it, and an evidence shot in it has no callout beside it.
+        found = _split_stretches(
+            str(item["id"]), row, timeline, loaded.clocks.get(item["id"]), overlays, cards
+        )
         if found.stretches:
-            absorbed = {card_id for stretch in found.stretches for card_id in stretch.card_ids}
+            absorbed = {
+                card_id for stretch in found.stretches for card_id in stretch.absorbed_card_ids
+            }
             stretched = {shot_id for stretch in found.stretches for shot_id in stretch.shot_ids}
             cards = tuple(card for card in cards if card.card_id not in absorbed)
             splits = {key: value for key, value in splits.items() if key not in stretched}

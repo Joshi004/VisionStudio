@@ -1155,7 +1155,8 @@ class SplitClipsState:
 @memoized_state
 async def split_state(session: AsyncSession, project: Project) -> SplitClipsState:
     """The evidence beside graphic overlays in the newest plans, scene by scene, with where each
-    clip stands. Worked out on every read; nothing here is stored but the clips."""
+    clip stands. Each clip covers its segment, which lies in a split phase of its stretch
+    (TRN-003). Worked out on every read; nothing here is stored but the clips."""
     if not evidence_claims.wanted(project):
         return SplitClipsState(wanted=False, entries=[])
     plans = await shot_plans.state(session, project)

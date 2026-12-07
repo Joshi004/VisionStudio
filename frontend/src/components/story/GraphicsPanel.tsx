@@ -264,7 +264,7 @@ type ShotGraphicsProps = {
   shot: ShotGraphic;
   /** The graphic is an overlay: it has its own heading and no planner's description. */
   isOverlay?: boolean;
-  /** The overlay is drawn beside evidence, in half of the frame (OVL-007). */
+  /** The overlay is drawn in a split stretch, at the size of half the frame (OVL-007, TRN-003). */
   split?: boolean;
   busy: boolean;
   onMake: (shot: ShotGraphic) => void;
@@ -333,8 +333,8 @@ function ShotGraphics({
             </Text>
             {split && (
               <Text size="xs" c="dimmed">
-                Shown beside the evidence, in half of the screen. The times above are the whole
-                stretch it is drawn for.
+                Shown beside the evidence while both are on screen, and on its own before or
+                after. The times above are the span it is drawn for.
               </Text>
             )}
             {!isOverlay && (

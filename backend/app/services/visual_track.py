@@ -26,7 +26,9 @@ picture on either side stays a plain cut.
 
 The graphic pictures are a graphic shot and a full-screen graphic overlay. Every other artificial
 picture is evidence-like, a split stretch included (owner, TRN-001 planning): at its edges it brings
-the proof on screen.
+the proof on screen. A stretch whose graphic is alone at an edge (TRN-003) counts as a graphic at
+that edge. A stretch is one picture over its whole span, alone phases included, so a change of
+layout inside it is never a transition here.
 
 A transition starts on the first frame of the incoming picture and lasts `TRANSITION_S`, at most a
 third of the incoming picture, and never past the end of the shot it starts in. An incoming picture
@@ -38,9 +40,11 @@ Pure: no I/O, no clock. Frames are the story frames of the timeline entries.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Final
+
+from app.services import split_stretches
 
 # The layers a picture comes from: a shot by its kind, an overlay, a split stretch, footage by kind.
 GRAPHIC_SHOT: Final = "graphic_shot"
@@ -140,17 +144,33 @@ def _stretch_key(piece: dict[str, Any]) -> str:
 
 
 def _split_spans(
-    overlays: Sequence[dict[str, Any]], splits: Sequence[dict[str, Any]]
+    overlays: Sequence[dict[str, Any]],
+    splits: Sequence[dict[str, Any]],
+    stretches: Sequence[dict[str, Any]],
 ) -> list[_Span]:
-    """The pieces of every split stretch, all keyed by their stretch: the evidence side, then the
-    graphics drawn beside it. A graphic whose evidence was left out (a scene render) is its own."""
+    """The pieces of every split stretch, all keyed by their stretch: its whole span (TRN-003),
+    the evidence side, then the graphics drawn in it. A graphic whose stretch and evidence were
+    left out (a scene render) is its own."""
     spans = [
-        _Span(piece["start_frame"], _end(piece), SPLIT, _stretch_key(piece)) for piece in splits
+        _Span(stretch["start_frame"], _end(stretch), SPLIT, stretch["id"]) for stretch in stretches
     ]
+    spans.extend(
+        _Span(piece["start_frame"], _end(piece), SPLIT, _stretch_key(piece)) for piece in splits
+    )
     for overlay in overlays:
         if not overlay.get("split"):
             continue
         start, end = overlay["start_frame"], _end(overlay)
+        around = next(
+            (
+                stretch["id"]
+                for stretch in stretches
+                if stretch["scene_id"] == overlay["scene_id"]
+                and stretch["start_frame"] < end
+                and start < _end(stretch)
+            ),
+            None,
+        )
         beside = next(
             (
                 piece
@@ -161,7 +181,12 @@ def _split_spans(
             ),
             None,
         )
-        key = _stretch_key(beside) if beside is not None else overlay["id"]
+        if around is not None:
+            key = around
+        elif beside is not None:
+            key = _stretch_key(beside)
+        else:
+            key = overlay["id"]
         spans.append(_Span(start, end, SPLIT, key))
     return spans
 
@@ -179,10 +204,11 @@ def runs(
     overlays: Sequence[dict[str, Any]],
     splits: Sequence[dict[str, Any]],
     footage: Sequence[dict[str, Any]],
+    stretches: Sequence[dict[str, Any]] = (),
 ) -> list[Run]:
     """The pictures on top over the frames the shots cover, in order. Neighbouring frames with the
-    same picture are one run: an overlay over two shots, or a whole split stretch. Two pieces of
-    footage are two runs, even from one montage."""
+    same picture are one run: an overlay over two shots, or a whole split stretch with its alone
+    phases (`stretches`, TRN-003). Two pieces of footage are two runs, even from one montage."""
     shot_spans = [
         _Span(
             shot["start_frame"],
@@ -207,7 +233,7 @@ def runs(
         for overlay in overlays
         if not overlay.get("split")
     ]
-    layers = (overlay_spans, _split_spans(overlays, splits), footage_spans, shot_spans)
+    layers = (overlay_spans, _split_spans(overlays, splits, stretches), footage_spans, shot_spans)
     edges = sorted({edge for spans in layers for span in spans for edge in (span.start, span.end)})
     found: list[Run] = []
     for low, high in zip(edges, edges[1:], strict=False):
@@ -233,11 +259,34 @@ def kind_between(from_layer: str, to_layer: str) -> str:
     return SLIDE_IN if to_layer in GRAPHIC_LIKE else PUSH
 
 
+def stretch_edges(stretches: Sequence[dict[str, Any]]) -> dict[str, tuple[str, str]]:
+    """The layout of the first and the last phase of each split stretch entry, by its id."""
+    return {
+        stretch["id"]: (stretch["phases"][0]["layout"], stretch["phases"][-1]["layout"])
+        for stretch in stretches
+        if stretch["phases"]
+    }
+
+
+def _edge_layer(run: Run, edges: Mapping[str, tuple[str, str]], first: bool) -> str:
+    """The layer a run counts as at one of its edges: a split stretch that is graphic alone at
+    that edge counts as a graphic (TRN-003)."""
+    if run.layer != SPLIT or run.layer_id not in edges:
+        return run.layer
+    layout = edges[run.layer_id][0 if first else 1]
+    return GRAPHIC_OVERLAY if layout == split_stretches.LAYOUT_GRAPHIC_ALONE else run.layer
+
+
 def transitions(
-    track: Sequence[Run], shot_spans: Sequence[tuple[int, int]], fps: int
+    track: Sequence[Run],
+    shot_spans: Sequence[tuple[int, int]],
+    fps: int,
+    edges: Mapping[str, tuple[str, str]] | None = None,
 ) -> list[Transition]:
     """A transition at each change between two artificial runs. `shot_spans` are the
-    `(start_frame, end_frame)` of the shots, so a move never runs past the end of its shot."""
+    `(start_frame, end_frame)` of the shots, so a move never runs past the end of its shot.
+    `edges` are the first and last layouts of the split stretches (`stretch_edges`)."""
+    edges = edges or {}
     default = round(TRANSITION_S * fps)
     min_incoming = round(MIN_INCOMING_S * fps)
     found: list[Transition] = []
@@ -254,7 +303,9 @@ def transitions(
         found.append(
             Transition(
                 frame=frame,
-                kind=kind_between(before.layer, after.layer),
+                kind=kind_between(
+                    _edge_layer(before, edges, first=False), _edge_layer(after, edges, first=True)
+                ),
                 frames=frames,
                 from_layer=before.layer,
                 to_layer=after.layer,

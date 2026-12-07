@@ -57,8 +57,10 @@ from app.services import (
     evidence_clips,
     footage_clips,
     graphic_theme,
+    graphics_resolve,
     projects,
     provenance,
+    render_commands,
     scene_timeline,
     shot_graphics,
     shot_plans,
@@ -67,6 +69,7 @@ from app.services import (
     soundbite_clips,
     soundbite_render,
     speech_synthesis,
+    split_stretches,
     story_render_plan,
     take_timings,
     word_timings,
@@ -682,22 +685,40 @@ def _overlay_sources(
     scene_id: str,
     overlays: dict[tuple[str, str], shot_graphics.ShotEntry],
     panel: tuple[int, int, int, int],
+    frame_size: tuple[int, int],
 ) -> list[story_render_plan.OverlaySource]:
     """The graphic overlays of a scene for the render plan (OVL-005), in the order they start."""
     sources = [
-        _overlay_source(entry, panel)
+        _overlay_source(entry, panel, frame_size)
         for (scene, _id), entry in overlays.items()
         if scene == scene_id
     ]
     return sorted(sources, key=lambda source: source.start_s)
 
 
+def _graphic_background(used: shot_graphics.UsedVideo | None) -> str:
+    """The background colour a graphic was drawn with (`inputs.resolved.theme.background`), or the
+    dark palette's when it has none that can be read."""
+    row = used.attempt.row if used is not None else None
+    inputs = row.inputs if row is not None else None
+    resolved = inputs.get("resolved") if isinstance(inputs, dict) else None
+    theme = resolved.get("theme") if isinstance(resolved, dict) else None
+    colour = theme.get("background") if isinstance(theme, dict) else None
+    if isinstance(colour, str) and render_commands.is_plate_colour(colour):
+        return colour
+    return graphics_resolve.COLOURS["dark"]["background"]
+
+
 def _overlay_source(
-    entry: shot_graphics.ShotEntry, panel: tuple[int, int, int, int]
+    entry: shot_graphics.ShotEntry,
+    panel: tuple[int, int, int, int],
+    frame_size: tuple[int, int],
 ) -> story_render_plan.OverlaySource:
-    """One overlay for the render plan. An overlay in a split stretch (OVL-007) is laid in the
-    graphic's panel `(x, y, width, height)` for the span it is drawn for; any other is full screen
-    for its own span."""
+    """One overlay for the render plan. An overlay in a split stretch (OVL-007) is drawn at the
+    size of the graphic's panel `(x, y, width, height)` for the span it is drawn for, and laid in
+    that panel while the evidence is beside it. While it is alone in the stretch (TRN-003) it is
+    laid centred on the frame over a plate of its background colour. Any other overlay is full
+    screen for its own span."""
     overlay = entry.overlay
     assert overlay is not None
     segment = entry.stretch.graphic_of(overlay.overlay_id) if entry.stretch is not None else None
@@ -709,6 +730,29 @@ def _overlay_source(
             end_s=overlay.end_s,
             graphic=_graphic_source(entry.used),
         )
+    width, height = frame_size
+    # Whole even pixels, so the 4:2:0 picture is not shifted by half a chroma sample.
+    centre = ((width - panel[2]) // 4 * 2, (height - panel[3]) // 4 * 2)
+    background = _graphic_background(entry.used)
+    pieces = tuple(
+        story_render_plan.OverlayPiece(
+            start_s=piece.start_s,
+            end_s=piece.end_s,
+            layout=piece.layout,
+            x=panel[0],
+            y=panel[1],
+        )
+        if piece.layout == split_stretches.LAYOUT_SPLIT
+        else story_render_plan.OverlayPiece(
+            start_s=piece.start_s,
+            end_s=piece.end_s,
+            layout=piece.layout,
+            x=centre[0],
+            y=centre[1],
+            plate=background,
+        )
+        for piece in segment.pieces
+    )
     return story_render_plan.OverlaySource(
         overlay_id=overlay.overlay_id,
         text=overlay.text,
@@ -718,7 +762,26 @@ def _overlay_source(
         split=True,
         x=panel[0],
         y=panel[1],
+        pieces=pieces,
     )
+
+
+def _stretch_sources(
+    stretches: tuple[split_stretches.Stretch, ...],
+) -> list[story_render_plan.StretchSource]:
+    """The split stretches of a scene with their phases, for the render plan (TRN-003)."""
+    return [
+        story_render_plan.StretchSource(
+            stretch_id=stretch.stretch_id,
+            start_s=stretch.start_s,
+            end_s=stretch.end_s,
+            phases=tuple(
+                story_render_plan.StretchPhaseSource(phase.start_s, phase.end_s, phase.layout)
+                for phase in stretch.phases
+            ),
+        )
+        for stretch in stretches
+    ]
 
 
 async def scene_sources(
@@ -743,6 +806,7 @@ async def scene_sources(
     splits = await split_clips_now(session, project) if with_overlays else {}
     footage = await footage_clips_now(session, project) if with_overlays else {}
     panel = shot_graphics.graphic_panel(project)
+    frame_size = (project.out_width, project.out_height)
     evidence = await evidence_clips_now(session, project)
     bite_state = await evidence_clips.soundbite_state(session, project)
     bite_clips = {
@@ -907,8 +971,15 @@ async def scene_sources(
                 voice=voice,
                 cards=cards,
                 source_lines=source_lines,
-                overlays=_overlay_sources(scene_id, overlays, panel) if blocked is None else [],
+                overlays=(
+                    _overlay_sources(scene_id, overlays, panel, frame_size)
+                    if blocked is None
+                    else []
+                ),
                 splits=_split_sources(scene_id, splits) if blocked is None else [],
+                stretches=(
+                    _stretch_sources(entry.stretches) if blocked is None and with_overlays else []
+                ),
                 footage=_footage_sources(scene_id, footage) if blocked is None else [],
             )
         )

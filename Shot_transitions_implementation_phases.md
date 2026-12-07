@@ -78,7 +78,7 @@ A project with no artificial picture next to another renders exactly as today.
 | TR-2 | **Animate only between two artificial pictures.** Artificial: a graphic shot, a graphic overlay, an evidence shot, a split stretch, and footage of kind `page`, `pdf` or `image` (owner, 2026-12-07: photos count). Natural: a take (presenter or B-roll), a sound bite, video footage, a placeholder. A cut with a natural picture on either side is a plain cut. |
 | TR-3 | **Inside the frames there are.** A transition uses frames the timeline already has. The frame count, the voice, the music and the sound effects do not change, and the pre-master audio is bit-identical. |
 | TR-4 | **Nothing is scaled unevenly.** Evidence reframes with its camera, which always has the shape of its panel. A graphic is drawn at each shape it is shown at, from one source, and is only ever scaled evenly for the few frames of a move. |
-| TR-5 | **A small set of moves.** About 10 frames (0.42 s at 24 fps), eased in and out:<br>• graphic → graphic: **push** (one canvas sliding on);<br>• graphic → evidence, page, PDF or photo: **slide up** (the new picture comes up over the held outgoing frame, like a document laid on top);<br>• evidence-like → graphic: **slide in** from the graphic's side (right in landscape, top in portrait);<br>• evidence-like → evidence-like: **push**.<br>At its outer edges a split stretch counts as evidence-like (owner, TRN-001 planning): graphic → split is a slide up, split → graphic a slide in. TRN-003 may replace this with the layout of the stretch's first or last phase.<br>Directions follow the orientation: a split's graphic side is right in landscape and top in portrait. |
+| TR-5 | **A small set of moves.** About 10 frames (0.42 s at 24 fps), eased in and out:<br>• graphic → graphic: **push** (one canvas sliding on);<br>• graphic → evidence, page, PDF or photo: **slide up** (the new picture comes up over the held outgoing frame, like a document laid on top);<br>• evidence-like → graphic: **slide in** from the graphic's side (right in landscape, top in portrait);<br>• evidence-like → evidence-like: **push**.<br>At its outer edges a split stretch counts as evidence-like (owner, TRN-001 planning): graphic → split is a slide up, split → graphic a slide in. Since TRN-003, an edge where the stretch's graphic is alone counts as a graphic instead (a push from or to a graphic).<br>Directions follow the orientation: a split's graphic side is right in landscape and top in portrait. |
 | TR-6 | **No transition sound** (owner, 2026-12-07). The existing graphic and evidence sounds stay as they are. |
 | TR-7 | **No flicker.** Minimum alone time 1.5 s: a shorter alone part joins the split, which is today's behaviour for that end. Minimum split 2.0 s: a shorter overlap makes no stretch, so the overlay covers the evidence full screen as in OVL-005, with TR-5 moves at its edges. A gap shorter than 1.5 s between two overlaps stays split. A move is put on the nearest gap between words within ±0.3 s. **Planning decides** the exact values. |
 | TR-8 | **One source, two shapes.** A graphic shown full screen and in a panel is never written twice from scratch. A component is one piece of code drawn at both sizes. A blocks scene keeps its blocks, and the model gives only a second region map. The motion checks prove that both drawings show the same texts (§4.5). If that fails after repairs, the graphic is drawn once at panel size and shown centred while alone (the **centred panel**). |
@@ -146,10 +146,13 @@ overlays + evidence shots + cards
   - **`moves`:** `Move(at_s, from_layout, to_layout)`, built with the TR-7 rules.
 - **New refusal `too_short`:** the overlap is under the minimum split. No stretch is made, and the overlay stays full screen over the evidence (OVL-005).
 - **The outer span is unchanged**, so callouts stay dropped in it (`graphic_spans`) and footage stays out of it (FT-12).
-- **Segments.**
-  - On the evidence side, each member is drawn over its own span, not stretched back.
-  - On the graphic side, a member is drawn over its own span, as one segment for each phase it shows in, carrying the shape of that phase.
+- **Segments** (as built in TRN-003).
+  - On the graphic side, each overlay is one segment, drawn over the window of graphic phases it is in (a run of `split` and `graphic_alone`): the first from the window's start, each held until the next starts, the last to the window's end. `Segment.pieces` cuts it by layout. So an overlay is drawn from its own words, except when a short evidence lead (under the minimum alone time) joins the split.
+  - On the evidence side, the members are drawn over each `split` phase only, by the same rule. A member in two split phases has two segments (`part` 2 gives the id `{stretch}:{source}#2`).
+  - **Until TRN-004** (owner, TRN-003 planning), evidence that is alone shows its own full-screen evidence clip (or the card over its shot), and the change to the split is a plain cut. TRN-004 extends an evidence shot's split clip over its whole span and eases its panel.
+  - A card is drawn only in the stretch (`absorbed_card_ids`) when its whole span is inside split phases. Otherwise it stays a card, and the opaque split clip covers it during the split (Q-T3).
   - Two overlays over one evidence shot with a short gap (TR-7) keep today's rule for the gap: the first is held until the second starts.
+- **In the timeline**, the optional key `split_stretches` holds each stretch's span, phases and moves in story frames, and an overlay with an alone part has `pieces` (layout, place and plate). The visual track sees a stretch's whole span as one `split` run, so no transition is drawn inside it.
 
 ### 4.5 One source, two shapes (TR-8)
 
@@ -158,14 +161,14 @@ overlays + evidence shots + cards
   - The motion checks (`POST /checks`, `motion/src/server/checks.ts`) run at both sizes. They already give the text on screen at each frame drawn. The set of texts at each beat frame must be the same at both sizes. If it is not, or a check fails, the repair loop runs (`shot_graphics.queue_repair`).
 - **A component that already exists** for one shape gets a **second-shape write**. The model gets its code and is asked to add the other shape without changing what is shown. The check also compares the texts at the original size against the original drawing's.
 - **Blocks engine (`remotion_blocks`).** The scene's blocks, texts and beats are kept. The model returns only a region map, `{block id: [col, row, col, row]}` on the 12 × 12 grid, for the other shape. Code checks that the ids are the same set and the regions are valid.
-- **Fallback, the centred panel.** If the two-shape write fails after repairs, the graphic is drawn once at panel size. While alone it is shown centred over a full-frame plate of the theme's background, and it glides to its side at the change. The board says so.
+- **Fallback, the centred panel.** If the two-shape write fails after repairs, the graphic is drawn once at panel size. While alone it is shown centred over a full-frame plate of the background colour it was drawn with, and it glides to its side at the change (TRN-003 shows it centred and cuts to its side; the glide comes with TRN-005). The board says so.
 
 ### 4.6 What runs again
 
 | Change | What runs again |
 |--------|-----------------|
 | TRN-001, TRN-002 land | Renders only (the timeline gains `transitions`). No clip, no graphic, no model call. |
-| TRN-003, TRN-004 land | The split evidence clips of every stretch (new look key `moves`): motion renders only. |
+| TRN-003, TRN-004 land | The split evidence clips of every stretch (new spans in TRN-003, new look key `moves` in TRN-004): motion renders only. In TRN-003 also the overlays in stretches (new spans, made again from their input with no model call) and the card clips of cards that are no longer drawn only in a stretch. |
 | TRN-005 lands | A graphic with an alone phase in a stretch: one second-shape write (a model call) and two drawings. Every other graphic is unchanged. |
 | A word timing changes | Moves inside a stretch shift: evidence split clips and graphic variants are drawn again, with no model call. |
 
@@ -177,7 +180,7 @@ overlays + evidence shots + cards
 |----|-------|------|-------------------|--------|
 | TRN-001 | The visual track and the transition plan | Code | — | Completed |
 | TRN-002 | Transitions in stage 1 | Code | TRN-001 | Completed |
-| TRN-003 | Split only while both are on screen | Code | — | Not Started |
+| TRN-003 | Split only while both are on screen | Code | — | Completed |
 | TRN-004 | Evidence panel moves | Code | TRN-003 | Not Started |
 | TRN-005 | The graphic in two shapes from one source | Code | TRN-002, TRN-003 | Not Started |
 | TRN-006 | Owner review on real projects | Owner | TRN-002, TRN-004, TRN-005 | Not Started |
@@ -190,7 +193,7 @@ overlays + evidence shots + cards
 
 Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel (§4.5), so the split rework can ship before the second-shape writes.
 
-**Progress snapshot:** 2 of 6 completed (TRN-001, TRN-002).
+**Progress snapshot:** 3 of 6 completed (TRN-001, TRN-002, TRN-003).
 
 ---
 
@@ -353,7 +356,7 @@ Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel 
 
 ### TRN-003 — Split only while both are on screen
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** A split stretch splits the screen only while both members are on, and says where the layout changes (TR-1, TR-7, §4.4).
 
@@ -399,12 +402,46 @@ Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel 
 - Standard checks.
 
 **Completion checklist.**
-- [ ] Phases and moves
-- [ ] Users updated
-- [ ] Centred panel stand-in
-- [ ] Checks above
+- [x] Phases and moves
+- [x] Users updated
+- [x] Centred panel stand-in
+- [x] Checks above (project 94 has no shot plan in the snapshot that was read, and the identity check on a database copy is left to the owner, see below)
 
 **Completion notes.**
+
+- **Decisions** (the Planning decides items, and one owner choice):
+  - **Evidence alone until TRN-004** (owner): the evidence shot's own full-screen clip (or the card over its shot) shows, and the split clip covers only the split phases. Each change is a plain cut. A split clip over the whole shot would show an empty half until TRN-004 eases its panel.
+  - **TR-7 values:** the Q-T1 defaults, `split_stretches.MIN_ALONE_S = 1.5`, `MIN_SPLIT_S = 2.0` and `SNAP_S = 0.3`. A gap between two splits is an alone phase, so it uses the same 1.5 s.
+  - **Cards** (Q-T3 default): a card stays a card while it is alone. It is taken out of `SceneEntry.cards` only when its whole span is inside split phases.
+  - **Stretch edges** (TR-5): an edge where the graphic is alone counts as a graphic in the visual track.
+  - **The plate colour** is the background the graphic was drawn with (`inputs.resolved.theme.background` of its attempt), so it always matches the video. The dark palette's background is used when none can be read. The plan said the current theme; the recorded colour is safer, as the video may be from an older theme.
+- **`split_stretches.find`** (pure):
+  - `too_short` first: an overlay that shares under `MIN_SPLIT_S` with the union of the evidence it meets makes no stretch (board text "…on screen with the evidence for under two seconds…").
+  - Raw phases from who is on; then smoothing, one change at a time on the shortest phase that is too short (an alone phase becomes `split`, a short `split` takes in its shorter alone neighbour), until none is; then each inner edge is snapped to the nearest word gap within ±0.3 s, as long as the edges stay in order.
+  - `Phase`, `Move`, `Stretch.phases`, `moves`, `shot_ids`, `card_ids` (all members) and `absorbed_card_ids`; `Segment.pieces` and `Segment.part`. Segments follow §4.4. An evidence member that only grazes a split phase (by `SNAP_S` or less, the slack of a snapped edge) gets no segment there, unless nothing else is on.
+  - `find(..., pauses)`: `shot_plans._pauses` gives the scene times of the take's word gaps, the same loop `_footage` used.
+- **Users:**
+  - `shot_plans`: `_split_stretches` takes the clock, and only `absorbed_card_ids` are removed from `cards`.
+  - `shot_graphics` and `evidence_clips` read the new segment spans with no logic change. Overlays and split clips whose span changed go out of date and are made again with no model call.
+  - `story_renders._overlay_source` builds `OverlayPiece`s: `split` at the panel, `graphic_alone` centred (whole even pixels) with the plate. `_stretch_sources` passes the phases.
+  - `story_render_plan`: the overlay's optional `pieces` (only when it has an alone part, and covering its frames exactly), the optional key `split_stretches` (span, phases, moves), both shifted by `_shift_timeline`. `TIMELINE_VERSION` stays 6.
+  - `visual_track.runs(..., stretches)` lays each stretch's whole span on the `split` layer. `transitions(..., edges)` takes `stretch_edges(...)`.
+  - `render_story`: `OverlayPiece` and `_parse_overlay_pieces`. The pieces must follow one another and cover the overlay, and a plate must be `#RRGGBB` (`render_commands.is_plate_colour`), or the render raises `RenderFailed`. `graphic_overlay_pieces` turns them into `LaidPiece`s with a clip offset, and `card_overlays` lays them. The render job does not read `split_stretches`: only the plan's visual track does.
+  - `render_commands.Overlay.plate`: `_picture_graph` pads a plated clip to the frame with the colour (`pad=W:H:x:y:color=0xRRGGBB`) and lays it at 0, 0. Without a plate the graph is as before.
+  - The help text in `GraphicsPanel.tsx`. `story_pipeline_targets._overlay_notes` shows the new refusal text with no change.
+- **Checks run** (throwaway scripts, not kept):
+  - 25 sample cases on `find`, all passing: evidence first, graphic first, graphic ends first, evidence ends first, a short alone part, a short overlap (`too_short`), a short gap between two overlays (first held), two overlays over one shot with a long gap (`#2`), an overlay over two shots, a sound bite in the way, snapping within and beyond 0.3 s, a card inside the split (absorbed) and a card with an alone part (kept), and two short splits joined.
+  - `build_plan` with a graphic shot, a take and an evidence shot, and an overlay that starts over the take: `pieces` (alone at x 480 with the plate, then split at x 960), `split_stretches` with moves at frames 144 and 240, one `push` at the stretch's start and none inside it. Without the stretch key the same timeline gives a `slide_up` and a `push` inside the stretch. `build_scene_plan` of the scene at 10 s shifts both keys. `parse_timeline` reads the pieces and refuses a bad plate colour and pieces that do not cover the overlay.
+  - `_picture_graph` with a plated piece then a split piece of one clip, on FFmpeg 8.0, in 1920×1080 and 1080×1920: 60 frames each, and frames 29 and 30 looked at (the panel centred over the plate, then at its panel, nothing scaled).
+  - `shot_plans.state` of every project on a copy of the snapshot `app-2026-12-07_0903Z.db`: eight stretches in projects 91 and 92, no error or refusal. Every graphic is drawn from its words except where a short evidence lead joined the split (91 `shipped_models`: words at 25.0 s, drawn from 23.75 s); the evidence is drawn only in split phases; cards inside a split are absorbed.
+  - `ruff format --check .` passes. `ruff check .` reports only the E501 in `app/services/lab_deletion.py`, which this phase did not touch. `npm run lint` and `npm run typecheck` in `frontend/` pass. No API change, so no `gen:api`.
+- **Not checked.**
+  - Project 94's `g2` stretch: the snapshot read has no shot plan for project 94 (its scenes have no recorded voice), so the expected outcome was checked on projects 91 and 92 instead.
+  - The identity check on a copy of the real database is left to the owner. Steps:
+    1. Take a `sqlite3 .backup` of the running backend's database.
+    2. In a throwaway container from the backend image, with the snapshot as `DATA_DIR` and the files folder read-only, dump as sorted JSON for every project: `shot_plans.state` (stretches, refused stretches, cards), `shot_graphics.state`, `scene_renders.state` and `story_renders.state`. Do this once at the previous commit and once with this code.
+    3. Expect differences only in projects with a stretch: phases, moves and segment spans; graphics and split clips out of date; renders out of date through them; and cards with an alone part back in `cards`.
+  - A real render: the plated piece was checked on synthetic clips with FFmpeg 8.0, and the image has 7.1.5 (`pad` and `overlay` are old filters).
 
 ### TRN-004 — Evidence panel moves
 
@@ -548,3 +585,4 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 | 2026-12-07 | — | Document written. |
 | 2026-12-07 | TRN-001 | Completed: pure `visual_track.py` (runs and transitions), the optional timeline key `transitions` (shifted for scene renders), parsed by the render job with footage `kind`. A split stretch counts as evidence-like at its edges (TR-5). No migration; `TIMELINE_VERSION` stays 6. Verified with throwaway sample cases; the identity check on a database copy is left to the owner. |
 | 2026-12-07 | TRN-002 | Completed: pass 2 of stage 1 writes each shot that holds a transition again from its pass-1 file (owner's choice), with the frame before the move held as a still, the eased move laid in `yuv444`, and the sound copied (`render_commands.transition_args`, `render_story.shot_transitions`, phase *drawing the transitions*). The frame number in the move expressions comes from `t`, as `overlay`'s `n` is off by one in `x`/`y`. Push is horizontal over a black canvas that never shows. No migration, no timeline change. Verified on synthetic clips (frame count, audio MD5, per-frame PSNR, contact sheets, push seam, a cut); the render of a project copy is left to the owner. |
+| 2026-12-07 | TRN-003 | Completed: split stretches have phases (`graphic_alone`, `split`, `evidence_alone`) and moves with the TR-7 rules (1.5 s, 2.0 s, word gaps within 0.3 s) and the new refusal `too_short`. The split is drawn only in split phases: until TRN-004 evidence that is alone shows its own clip or card (owner), and a graphic that is alone is shown centred over a plate of its background colour. New optional timeline key `split_stretches` and overlay `pieces`; the visual track sees a whole stretch as one run and counts a graphic-alone edge as a graphic. No migration; `TIMELINE_VERSION` stays 6. Verified with throwaway sample cases, plan and filter checks, and the stretches of a snapshot copy; the identity check on a database copy is left to the owner. |

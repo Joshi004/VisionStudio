@@ -83,6 +83,7 @@ from app.services import (
     font_metrics,
     placeholder_frame,
     render_commands,
+    split_stretches,
     story_render_plan,
     story_renders,
     visual_track,
@@ -332,9 +333,25 @@ class EvidenceCard:
 
 
 @dataclass(frozen=True)
+class OverlayPiece:
+    """A part of a graphic overlay in a split stretch with one layout (TRN-003): from story frame
+    `start_frame` for `frames` frames, laid at `(x, y)`, over a full-frame `plate` of that colour
+    when it has one."""
+
+    start_frame: int
+    frames: int
+    layout: str
+    x: int
+    y: int
+    plate: str | None = None
+
+
+@dataclass(frozen=True)
 class GraphicOverlay:
     """A graphic overlay (OVL-005) laid full screen over the shots it spans: its video (H.264,
-    no alpha), the story frame it starts at and where it sits in the picture (always 0, 0).
+    no alpha), the story frame it starts at and where it sits in the picture (0, 0, or its panel
+    in a split stretch). `pieces`, when there are any, cover its frames and each says where that
+    part is laid (TRN-003).
     """
 
     overlay_id: str
@@ -345,6 +362,7 @@ class GraphicOverlay:
     clip_frames: int
     x: int
     y: int
+    pieces: tuple[OverlayPiece, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -814,8 +832,43 @@ def _parse_graphic_overlays(raw: dict[str, Any], total_frames: int) -> tuple[Gra
             or start + frames > total_frames
         ):
             raise RenderFailed(_CHANGED_MESSAGE)
-        overlays.append(GraphicOverlay(overlay_id, text, path, start, frames, clip_frames, x, y))
+        pieces = _parse_overlay_pieces(entry.get("pieces", []), start, frames)
+        overlays.append(
+            GraphicOverlay(overlay_id, text, path, start, frames, clip_frames, x, y, pieces)
+        )
     return tuple(overlays)
+
+
+def _parse_overlay_pieces(raw: object, start: int, frames: int) -> tuple[OverlayPiece, ...]:
+    """The pieces of a graphic overlay (TRN-003): none when the key is missing. They must follow
+    one another and cover the overlay's frames exactly, and a plate must be a `#RRGGBB` colour,
+    because it goes into the filter graph."""
+    if not isinstance(raw, list):
+        raise RenderFailed(_CHANGED_MESSAGE)
+    pieces: list[OverlayPiece] = []
+    reach = start
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise RenderFailed(_CHANGED_MESSAGE)
+        numbers = [_whole(entry.get(key)) for key in ("start_frame", "frames", "x", "y")]
+        layout, plate = entry.get("layout"), entry.get("plate")
+        if (
+            any(value is None for value in numbers)
+            or layout not in split_stretches.LAYOUTS
+            or (
+                plate is not None
+                and not (isinstance(plate, str) and render_commands.is_plate_colour(plate))
+            )
+        ):
+            raise RenderFailed(_CHANGED_MESSAGE)
+        piece_start, piece_frames, x, y = (value or 0 for value in numbers)
+        if piece_start != reach or piece_frames < 1 or x < 0 or y < 0:
+            raise RenderFailed(_CHANGED_MESSAGE)
+        pieces.append(OverlayPiece(piece_start, piece_frames, layout, x, y, plate))
+        reach = piece_start + piece_frames
+    if pieces and reach != start + frames:
+        raise RenderFailed(_CHANGED_MESSAGE)
+    return tuple(pieces)
 
 
 def _parse_footage_overlays(raw: dict[str, Any], total_frames: int) -> tuple[FootageOverlay, ...]:
@@ -1396,7 +1449,11 @@ class RenderStoryHandler(JobHandler):
                 (overlay, await probe_graphic_overlay(storage, overlay))
                 for overlay in timeline.graphic_overlays
             ]
-            on_overlays = card_overlays(overlay_files, [shot.frames for shot in timeline.shots])
+            # A graphic alone in a split stretch is laid centred over its plate (TRN-003).
+            on_overlays = card_overlays(
+                graphic_overlay_pieces(overlay_files, timeline.width, timeline.height),
+                [shot.frames for shot in timeline.shots],
+            )
             shot_overlays = [
                 [*already_on, *overlays_on]
                 for already_on, overlays_on in zip(shot_overlays, on_overlays, strict=True)
@@ -1970,13 +2027,56 @@ def _with_footage_credits(timeline: Timeline) -> tuple[caption_ass.SourceLineEve
     return tuple(sorted((*timeline.source_lines, *credits), key=lambda line: line.start_ms))
 
 
+@dataclass(frozen=True)
+class LaidPiece:
+    """A piece of a graphic overlay to lay (TRN-003): its story frames, its place, the clip frame
+    it starts with (`clip_offset`) and its plate `(width, height, colour)`, if any."""
+
+    start_frame: int
+    frames: int
+    x: int
+    y: int
+    clip_offset: int
+    plate: tuple[int, int, str] | None
+
+
+def graphic_overlay_pieces(
+    overlays: Sequence[tuple[GraphicOverlay, Path]], width: int, height: int
+) -> list[tuple[GraphicOverlay | LaidPiece, Path]]:
+    """The graphic overlays to lay: an overlay without pieces as it is, and an overlay with pieces
+    as one entry for each, with its place, its clip frames and its plate the size of the output."""
+    laid: list[tuple[GraphicOverlay | LaidPiece, Path]] = []
+    for overlay, path in overlays:
+        if not overlay.pieces:
+            laid.append((overlay, path))
+            continue
+        laid.extend(
+            (
+                LaidPiece(
+                    start_frame=piece.start_frame,
+                    frames=piece.frames,
+                    x=piece.x,
+                    y=piece.y,
+                    clip_offset=piece.start_frame - overlay.start_frame,
+                    plate=(width, height, piece.plate) if piece.plate is not None else None,
+                ),
+                path,
+            )
+            for piece in overlay.pieces
+        )
+    return laid
+
+
 def card_overlays(
-    cards: Sequence[tuple[EvidenceCard | GraphicOverlay | SplitEvidence | FootageOverlay, Path]],
+    cards: Sequence[
+        tuple[EvidenceCard | GraphicOverlay | SplitEvidence | FootageOverlay | LaidPiece, Path]
+    ],
     shot_frames: Sequence[int],
 ) -> list[list[render_commands.Overlay]]:
     """The overlays of each shot for the evidence cards (and for the graphic overlays, OVL-005),
     as `DrawnCallouts.overlays_by_shot` does for callouts: a card that runs across a cut is split
-    over the shots it crosses.
+    over the shots it crosses. A piece of a graphic overlay (TRN-003) starts at its own clip frame
+    and may have a plate.
     """
     shots: list[list[render_commands.Overlay]] = []
     first = 0
@@ -1988,14 +2088,16 @@ def card_overlays(
             high = min(end, card.start_frame + card.frames)
             if high <= low:
                 continue
+            offset = card.clip_offset if isinstance(card, LaidPiece) else 0
             overlays.append(
                 render_commands.Overlay(
                     path=path,
                     x=card.x,
                     y=card.y,
                     at_frame=low - first,
-                    from_frame=low - card.start_frame,
-                    to_frame=high - card.start_frame,
+                    from_frame=low - card.start_frame + offset,
+                    to_frame=high - card.start_frame + offset,
+                    plate=card.plate if isinstance(card, LaidPiece) else None,
                 )
             )
         shots.append(overlays)

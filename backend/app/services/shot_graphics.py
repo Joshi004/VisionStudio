@@ -513,9 +513,11 @@ def _prepare_overlay(
     recorded are timed from the overlay's start, so they need no shift, and the clip lasts
     `graphic_overlays.clip_frames`.
 
-    An overlay in a split stretch (OVL-007) is drawn for its segment of the stretch, which may
-    start before its own start, at the size of the graphic's panel. The words keep their own
-    times, so they are shifted by how much earlier the clip starts.
+    An overlay in a split stretch (OVL-007) is drawn for its segment of the stretch, at the size
+    of the graphic's panel, also for the parts where it is alone (TRN-003: the render shows those
+    centred). A segment may start a little before the overlay's own start (a short alone part of
+    the evidence joins the split). The words keep their own times, so they are shifted by how
+    much earlier the clip starts.
     """
     if plan.timeline is None or plan.timeline.take_map is None:
         return None, NO_TIMELINE_MESSAGE

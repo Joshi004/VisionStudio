@@ -92,6 +92,13 @@ size), and the optional key `split_evidence` holds the evidence side: each entry
 opaque video (the evidence drawn in its half, the other half empty) laid at (0, 0) under the
 overlays. The version stays 6.
 
+**Split only while both are on** (TRN-003). The evidence side covers only the stretch's split
+phases: while evidence is alone, its own shot or card shows. The optional key `split_stretches`
+holds each stretch's whole span, its `phases` (`split`, `graphic_alone`, `evidence_alone`) and the
+`moves` between them, in story frames. An overlay that is also alone in its stretch has `pieces`
+that cover its frames: a `split` piece at its panel, a `graphic_alone` piece centred at its `(x, y)`
+over a full-frame `plate` of the graphic's background colour. The version stays 6.
+
 **Sound effects** (EXM-007). A project with `sound_effects` on and a selected take for its graphic
 and evidence sounds (`SoundEffectSource`) may have the optional key `sound_effects`: the graphic
 sound at the first frame of every graphic shot and graphic overlay, the evidence sound at the first
@@ -130,6 +137,7 @@ from app.services import (
     font_metrics,
     frame_counts,
     render_commands,
+    split_stretches,
     visual_track,
 )
 from app.services.take_map import NO_REPLACED, TakeMap, TakeMapError
@@ -149,6 +157,8 @@ from app.services.take_map import NO_REPLACED, TakeMap, TakeMapError
 # The optional `graphic_overlays` key (OVL-005) holds the graphics laid over the shots; a timeline
 # without it renders as before, so the version stays 6 here too.
 # The optional `transitions` key (TRN-001) only marks where a cut animates; the version stays 6.
+# The optional `split_stretches` key and an overlay's optional `pieces` (TRN-003) say where a split
+# stretch is split and where its graphic is alone; the version stays 6.
 TIMELINE_VERSION: Final = 6
 # The versions the render job reads.
 READABLE_TIMELINE_VERSIONS: Final = (5, 6)
@@ -392,6 +402,20 @@ class SourceLineSource:
 
 
 @dataclass(frozen=True)
+class OverlayPiece:
+    """A part of a graphic drawn in a split stretch with one layout (TRN-003): beside the evidence
+    at its panel's `(x, y)`, or alone, centred at `(x, y)` over a full-frame `plate` of the
+    graphic's background colour (`#RRGGBB`), the stand-in until TRN-005."""
+
+    start_s: float
+    end_s: float
+    layout: str
+    x: int
+    y: int
+    plate: str | None = None
+
+
+@dataclass(frozen=True)
 class OverlaySource:
     """A graphic overlay over the shots of a scene (OVL-005): `start_s` and `end_s` sit on the
     scene's timeline like a shot's, and `graphic` is the video the owner's choice (or the rule)
@@ -403,11 +427,33 @@ class OverlaySource:
     start_s: float
     end_s: float
     graphic: GraphicSource | None
-    # Drawn beside evidence in a panel of the frame (OVL-007): `start_s` and `end_s` are then the
-    # stretch's span for this graphic, and `(x, y)` is its panel on the frame.
+    # Drawn in a split stretch at the size of a panel (OVL-007): `start_s` and `end_s` are then
+    # the span it is drawn for in the stretch, and `(x, y)` is its panel on the frame. `pieces`
+    # cut that span by layout (TRN-003).
     split: bool = False
     x: int = 0
     y: int = 0
+    pieces: tuple[OverlayPiece, ...] = ()
+
+
+@dataclass(frozen=True)
+class StretchPhaseSource:
+    """A part of a split stretch with one layout (TRN-003), on the scene's timeline."""
+
+    start_s: float
+    end_s: float
+    layout: str
+
+
+@dataclass(frozen=True)
+class StretchSource:
+    """A split stretch of a scene (TRN-003): its whole span and its phases, on the scene's
+    timeline."""
+
+    stretch_id: str
+    start_s: float
+    end_s: float
+    phases: tuple[StretchPhaseSource, ...]
 
 
 @dataclass(frozen=True)
@@ -604,6 +650,8 @@ class SceneSource:
     overlays: list[OverlaySource] = field(default_factory=list)
     # The evidence drawn beside those overlays (OVL-007). Empty without a split stretch.
     splits: list[SplitSource] = field(default_factory=list)
+    # The split stretches with their phases (TRN-003). Empty without a split stretch.
+    stretches: list[StretchSource] = field(default_factory=list)
     # The footage over its shots (FTG-006). Empty without footage.
     footage: list[FootageSource] = field(default_factory=list)
 
@@ -1889,9 +1937,47 @@ def _overlay_entries(
                     "y": overlay.y,
                     # Only an overlay drawn beside evidence has this key (OVL-007).
                     **({"split": True} if overlay.split else {}),
+                    # Only an overlay that is also alone in its stretch has this key (TRN-003).
+                    **(
+                        {
+                            "pieces": _piece_entries(
+                                overlay, scene.story_start_s, start_frame, frames, fps
+                            )
+                        }
+                        if any(
+                            piece.layout == split_stretches.LAYOUT_GRAPHIC_ALONE
+                            for piece in overlay.pieces
+                        )
+                        else {}
+                    ),
                 }
             )
     return entries, missing
+
+
+def _piece_entries(
+    overlay: OverlaySource, story_start_s: float, start_frame: int, frames: int, fps: int
+) -> list[dict[str, Any]]:
+    """The pieces of an overlay in story frames (TRN-003). They cover the overlay's frames
+    exactly: the first starts with it and the last ends with it."""
+    end_frame = start_frame + frames
+    edges = [start_frame]
+    for piece in overlay.pieces[1:]:
+        edge = frame_at(_ms(story_start_s + piece.start_s), fps)
+        edges.append(min(max(edge, edges[-1]), end_frame))
+    edges.append(end_frame)
+    return [
+        {
+            "start_frame": low,
+            "frames": high - low,
+            "layout": piece.layout,
+            "x": piece.x,
+            "y": piece.y,
+            **({"plate": piece.plate} if piece.plate is not None else {}),
+        }
+        for piece, low, high in zip(overlay.pieces, edges[:-1], edges[1:], strict=True)
+        if high > low
+    ]
 
 
 def _split_entries(
@@ -1972,6 +2058,51 @@ def _split_entries(
                 }
             )
     return entries, missing
+
+
+def _stretch_entries(
+    scenes: list[SceneSource], fps: int, total_frames: int
+) -> list[dict[str, Any]]:
+    """The split stretches of the scenes as timeline entries (TRN-003): the whole span, the
+    phases and the moves between them, in story frames. A phase that rounds to no frame is left
+    out, and a move is only kept between two phases that are kept."""
+    entries: list[dict[str, Any]] = []
+    for scene in scenes:
+        if scene.story_start_s is None:
+            continue
+        for stretch in scene.stretches:
+            start_frame = frame_at(_ms(scene.story_start_s + stretch.start_s), fps)
+            end_frame = min(frame_at(_ms(scene.story_start_s + stretch.end_s), fps), total_frames)
+            if end_frame <= start_frame:
+                continue
+            phases: list[dict[str, Any]] = []
+            for phase in stretch.phases:
+                low = max(start_frame, frame_at(_ms(scene.story_start_s + phase.start_s), fps))
+                high = min(end_frame, frame_at(_ms(scene.story_start_s + phase.end_s), fps))
+                if high > low:
+                    phases.append(
+                        {"start_frame": low, "frames": high - low, "layout": phase.layout}
+                    )
+            entries.append(
+                {
+                    "id": f"{scene.scene_id}/{stretch.stretch_id}",
+                    "scene_id": scene.scene_id,
+                    "stretch_id": stretch.stretch_id,
+                    "start_frame": start_frame,
+                    "frames": end_frame - start_frame,
+                    "phases": phases,
+                    "moves": [
+                        {
+                            "frame": after["start_frame"],
+                            "from_layout": before["layout"],
+                            "to_layout": after["layout"],
+                        }
+                        for before, after in zip(phases, phases[1:], strict=False)
+                        if before["layout"] != after["layout"]
+                    ],
+                }
+            )
+    return entries
 
 
 def _footage_entries(
@@ -2716,14 +2847,19 @@ def _build(
             "in the Evidence clips step."
         )
     graphic_spans.extend((entry["start_ms"], entry["end_ms"]) for entry in split_entries)
+    # Where a stretch is split and where its graphic or its evidence is alone (TRN-003).
+    stretch_entries = _stretch_entries(scenes, fps, cursor)
     warnings.extend(_overlay_evidence_warnings(overlay_entries, card_entries, shots))
     source_line_entries = _source_line_entries(scenes)
     # Where a cut between two drawn pictures animates (TRN-001).
     transition_entries = visual_track.entries(
         visual_track.transitions(
-            visual_track.runs(shots, overlay_entries, split_entries, footage_entries),
+            visual_track.runs(
+                shots, overlay_entries, split_entries, footage_entries, stretch_entries
+            ),
             [(shot["start_frame"], shot["start_frame"] + shot["frames"]) for shot in shots],
             fps,
+            visual_track.stretch_edges(stretch_entries),
         )
     )
 
@@ -2833,6 +2969,7 @@ def _build(
         **({"footage_overlays": footage_entries} if footage_entries else {}),
         # Only a render with evidence beside a graphic has this key (OVL-007).
         **({"split_evidence": split_entries} if split_entries else {}),
+        **({"split_stretches": stretch_entries} if stretch_entries else {}),
         # Only a render with a change between two drawn pictures has this key (TRN-001).
         **({"transitions": transition_entries} if transition_entries else {}),
         # Only a render of a project with sound effects has this key (EXM-007).
@@ -2973,6 +3110,8 @@ def _shift_timeline(timeline: dict[str, Any], first_frame: int, fps: int) -> Non
         overlay["start_frame"] -= first_frame
         overlay["start_ms"] = earlier(overlay["start_ms"])
         overlay["end_ms"] = earlier(overlay["end_ms"])
+        for piece in overlay.get("pieces", []):
+            piece["start_frame"] -= first_frame
     for footage in timeline.get("footage_overlays", []):
         footage["start_frame"] -= first_frame
         footage["start_ms"] = earlier(footage["start_ms"])
@@ -2981,6 +3120,23 @@ def _shift_timeline(timeline: dict[str, Any], first_frame: int, fps: int) -> Non
         piece["start_frame"] -= first_frame
         piece["start_ms"] = earlier(piece["start_ms"])
         piece["end_ms"] = earlier(piece["end_ms"])
+    if "split_stretches" in timeline:
+        for stretch in timeline["split_stretches"]:
+            stretch["start_frame"] -= first_frame
+            for phase in stretch["phases"]:
+                phase["start_frame"] -= first_frame
+            for move in stretch["moves"]:
+                move["frame"] -= first_frame
+        kept_stretches = [
+            stretch
+            for stretch in timeline["split_stretches"]
+            if stretch["start_frame"] >= 0
+            and stretch["start_frame"] + stretch["frames"] <= timeline["total_frames"]
+        ]
+        if kept_stretches:
+            timeline["split_stretches"] = kept_stretches
+        else:
+            del timeline["split_stretches"]
     if "transitions" in timeline:
         for transition in timeline["transitions"]:
             transition["frame"] -= first_frame

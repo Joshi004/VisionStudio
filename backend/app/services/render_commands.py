@@ -50,6 +50,7 @@ FADE_S: Final = 0.02
 _BASE: Final = ["-hide_banner", "-nostdin", "-loglevel", "error", "-n"]
 _PAN_MONO_TO_STEREO: Final = "pan=stereo|c0=c0|c1=c0"
 _STEREO: Final = "aformat=channel_layouts=stereo"
+_PLATE_COLOUR: Final = re.compile(r"#[0-9A-Fa-f]{6}")
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,15 @@ class Overlay:
     # The clip's frames shown: from `from_frame` up to, not including, `to_frame`.
     from_frame: int
     to_frame: int
+    # A full-frame plate `(width, height, "#RRGGBB")` the clip is set on at `(x, y)` (TRN-003):
+    # the plate is laid at 0, 0 and covers the whole picture under it.
+    plate: tuple[int, int, str] | None = None
+
+
+def is_plate_colour(value: str) -> bool:
+    """Whether `value` is a `#RRGGBB` colour, the only shape a plate colour may take in a filter
+    graph."""
+    return _PLATE_COLOUR.fullmatch(value) is not None
 
 
 def _picture_graph(picture: str, overlays: Sequence[Overlay], fps: int) -> str:
@@ -78,6 +88,9 @@ def _picture_graph(picture: str, overlays: Sequence[Overlay], fps: int) -> str:
     all key frames, so a clip may start at any of them). The blend is made in `yuv444`: the
     callout's coloured edges keep their chroma, and no YUV to RGB conversion is added. `eof_action=
     pass` shows the shot alone before the clip's first frame and after its last.
+
+    A clip with a plate is padded to the plate's size with its colour, at its `(x, y)`, and the
+    whole is laid at 0, 0, so the plate shows only on the frames the clip shows on.
     """
     if not overlays:
         return f"{picture},format=yuv420p[v]"
@@ -91,13 +104,21 @@ def _picture_graph(picture: str, overlays: Sequence[Overlay], fps: int) -> str:
             or overlay.y < 0
         ):
             raise ValueError("An overlay needs a place and at least one frame.")
+        pad = ""
+        x, y = overlay.x, overlay.y
+        if overlay.plate is not None:
+            width, height, colour = overlay.plate
+            if width < 1 or height < 1 or not is_plate_colour(colour):
+                raise ValueError("A plate needs a size and a #RRGGBB colour.")
+            pad = f",pad={width}:{height}:{x}:{y}:color=0x{colour[1:]}"
+            x, y = 0, 0
         clip = (
             f"[{number + 1}:v:0]fps={fps},"
             f"trim=start_frame={overlay.from_frame}:end_frame={overlay.to_frame},"
-            f"setpts=PTS-STARTPTS+{overlay.at_frame}/({fps}*TB)[c{number}]"
+            f"setpts=PTS-STARTPTS+{overlay.at_frame}/({fps}*TB){pad}[c{number}]"
         )
         blend = (
-            f"[b{number}][c{number}]overlay=x={overlay.x}:y={overlay.y}"
+            f"[b{number}][c{number}]overlay=x={x}:y={y}"
             f":format=yuv444:eof_action=pass[b{number + 1}]"
         )
         steps.extend([clip, blend])
