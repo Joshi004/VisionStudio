@@ -28,7 +28,8 @@ The graphic pictures are a graphic shot and a full-screen graphic overlay. Every
 picture is evidence-like, a split stretch included (owner, TRN-001 planning): at its edges it brings
 the proof on screen. A stretch whose graphic is alone at an edge (TRN-003) counts as a graphic at
 that edge. A stretch is one picture over its whole span, alone phases included, so a change of
-layout inside it is never a transition here.
+layout inside it is never a transition here. So is a follow-on evidence shot with the evidence shot
+it continues (CNT-003): its clip starts on its lead's last picture and scrolls the same page.
 
 A transition starts on the first frame of the incoming picture and lasts `TRANSITION_S`, at most a
 third of the incoming picture, and never past the end of the shot it starts in. An incoming picture
@@ -137,6 +138,22 @@ def shot_layer(shot: dict[str, Any]) -> str:
     return TAKE
 
 
+def _shot_keys(shots: Sequence[dict[str, Any]]) -> list[str]:
+    """The picture each shot shows: its own `scene/shot`, or for a follow-on evidence shot
+    (CNT-003, `evidence.follows`) the picture of its lead, so a chain of them is one picture."""
+    found: dict[str, str] = {}
+    keys: list[str] = []
+    for shot in shots:
+        key = f"{shot['scene_id']}/{shot['shot_id']}"
+        evidence = shot.get("evidence")
+        lead = evidence.get("follows") if isinstance(evidence, dict) else None
+        if isinstance(lead, str):
+            key = found.get(f"{shot['scene_id']}/{lead}", key)
+        found[f"{shot['scene_id']}/{shot['shot_id']}"] = key
+        keys.append(key)
+    return keys
+
+
 def _stretch_key(piece: dict[str, Any]) -> str:
     """The stretch a split evidence entry belongs to: its `segment_id` is `{stretch_id}:{source}`,
     and a stretch id (`{first}-{last}`) has no colon."""
@@ -207,16 +224,12 @@ def runs(
     stretches: Sequence[dict[str, Any]] = (),
 ) -> list[Run]:
     """The pictures on top over the frames the shots cover, in order. Neighbouring frames with the
-    same picture are one run: an overlay over two shots, or a whole split stretch with its alone
-    phases (`stretches`, TRN-003). Two pieces of footage are two runs, even from one montage."""
+    same picture are one run: an overlay over two shots, a whole split stretch with its alone
+    phases (`stretches`, TRN-003), or evidence shots that continue one another (CNT-003). Two
+    pieces of footage are two runs, even from one montage."""
     shot_spans = [
-        _Span(
-            shot["start_frame"],
-            _end(shot),
-            shot_layer(shot),
-            f"{shot['scene_id']}/{shot['shot_id']}",
-        )
-        for shot in shots
+        _Span(shot["start_frame"], _end(shot), shot_layer(shot), key)
+        for shot, key in zip(shots, _shot_keys(shots), strict=True)
     ]
     footage_spans = [
         # An unknown kind is taken as video: a plain cut is always safe.

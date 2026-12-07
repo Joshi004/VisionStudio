@@ -376,6 +376,9 @@ class EvidenceSource:
     file_exists: bool
     # True for a clip drawn split with a callout (EVD-016): callouts that start in it are kept.
     split: bool = False
+    # The shot id of the evidence shot right before it in its scene, when the clip was drawn as a
+    # follow-on clip of that shot's (CNT-003): it starts on that clip's last picture.
+    follows: str | None = None
 
 
 @dataclass(frozen=True)
@@ -971,12 +974,15 @@ def _sound_moments(
 ) -> list[_SoundMoment]:
     """Where the graphic and evidence sounds may play (EXM-007): the first frame of every graphic
     shot and graphic overlay, and of every evidence shot and evidence card. A placeholder shot has
-    neither key, so it has no moment.
+    neither key, so it has no moment. A follow-on evidence shot (CNT-003) has none either: its
+    document is already on screen.
     """
     moments: list[_SoundMoment] = []
     for shot in shots:
         ref = f"{shot['scene_id']}/{shot['shot_id']}"
         if isinstance(shot.get("evidence"), dict):
+            if shot["evidence"].get("follows") is not None:
+                continue
             moments.append(
                 (shot["start_frame"], 0, ROLE_EVIDENCE, "evidence_shot", ref, shot["scene_id"])
             )
@@ -2594,6 +2600,7 @@ def _build(
                         "evidence": {
                             "clip_id": evidence.clip_id,
                             **({"layout": "split"} if evidence.split else {}),
+                            **({"follows": evidence.follows} if evidence.follows else {}),
                         },
                     }
                 )

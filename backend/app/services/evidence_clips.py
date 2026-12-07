@@ -48,6 +48,7 @@ from app.services import (
     evidence_cards,
     evidence_claims,
     evidence_clip_layout,
+    evidence_continuity,
     evidence_import,
     evidence_layout,
     evidence_review,
@@ -322,11 +323,13 @@ async def current_look(
     *,
     split: bool = False,
     panel: tuple[int, int, int, int] | None = None,
+    follows: evidence_continuity.Join | None = None,
 ) -> dict[str, Any]:
     """What a clip made now would be made with: a preview's length, or the `frames` of an evidence
     shot. A stored clip that differs is out of date. `split` is a shot drawn split with a callout
     (EVD-016): the look then names the layout and the panel the picture is drawn in. `panel` is
     that panel when it is not the callout's one (the evidence beside a graphic, OVL-007).
+    `follows` is the lead of a follow-on shot (CNT-003): the look then names it and its piece.
     """
     accent, source = await accent_for(session, project)
     layout: dict[str, Any] = (
@@ -341,7 +344,7 @@ async def current_look(
         if split or panel is not None
         else {}
     )
-    return {
+    look: dict[str, Any] = {
         **layout,
         "width": project.out_width,
         "height": project.out_height,
@@ -351,6 +354,13 @@ async def current_look(
         "accent_source": source,
         "clip_version": CLIP_VERSION,
     }
+    if follows is not None:
+        look["follows"] = {
+            "lead_shot_id": follows.lead_shot_id,
+            "partner_item_key": follows.partner_item_key,
+            "source": follows.source,
+        }
+    return look
 
 
 _SOUNDBITE_LOOK_KEYS: Final = (
@@ -378,8 +388,9 @@ _LOOK_KEYS: Final = (
 # The layout of a split shot (EVD-016) is compared whether or not the look has it: a clip drawn
 # split is out of date once its shot is not split any more, and the other way round. A clip made
 # before the layout existed has neither, which equals a look without. `moves` is only in the look
-# of a split clip whose panel moves (TRN-004).
-_LAYOUT_KEYS: Final = ("layout", "panel", "moves")
+# of a split clip whose panel moves (TRN-004), and `follows` only in that of a follow-on shot's
+# clip (CNT-003).
+_LAYOUT_KEYS: Final = ("layout", "panel", "moves", "follows")
 
 
 # --- The look of a sound bite clip (SB-009) ---------------------------------------------------
@@ -646,6 +657,13 @@ class ShotClipEntry:
     blocked_reason: str | None
     # The shot is drawn split with the callouts of this list (EVD-016); empty for a full shot.
     split_callouts: tuple[str, ...] = ()
+    # The lead this shot continues (CNT-003), and the lead's piece in the newest import. None for
+    # a shot drawn on its own.
+    follows: evidence_continuity.Join | None = None
+    partner: EvidenceItem | None = None
+    # Why a shot right after another evidence shot does not continue it (an
+    # `evidence_continuity` reason), or None.
+    join_note: str | None = None
 
     @property
     def done(self) -> bool:
@@ -761,22 +779,107 @@ def _blocked_reason(
     return None
 
 
+def _continuity_piece(item: EvidenceItem) -> evidence_continuity.Piece:
+    source = item.source if isinstance(item.source, dict) else {}
+    final_url = source.get("final_url")
+    return evidence_continuity.Piece(
+        item_key=item.item_key,
+        kind=item.kind,
+        capture=item.capture,
+        pdf_sha256=item.pdf_sha256,
+        final_url=final_url if isinstance(final_url, str) else None,
+    )
+
+
+def _room_test(width: int, height: int) -> evidence_continuity.Room:
+    """The `no_room` test of `evidence_continuity`: the follow-on clip of the pair, on a frame of
+    this size, keeps its camera on the page (`evidence_clip_layout.follow_plan`)."""
+
+    def fits(
+        lead: evidence_continuity.Shot,
+        shot: evidence_continuity.Shot,
+        partner: evidence_continuity.Piece,
+        piece: evidence_continuity.Piece,
+    ) -> bool:
+        geometry = evidence_clip_layout.geometry_of(piece.capture)
+        partner_geometry = evidence_clip_layout.geometry_of(partner.capture)
+        placement = evidence_clip_layout.pdf_page_placement(partner.capture, piece.capture)
+        if geometry is None or partner_geometry is None or placement is None or shot.frames is None:
+            return False
+        try:
+            found = evidence_clip_layout.follow_plan(
+                geometry, partner_geometry, placement, width, height, FPS, shot.frames
+            )
+        except ValueError:
+            return False
+        return found is not None
+
+    return fits
+
+
+def _scene_joins(
+    entry: shot_plans.SceneEntry,
+    pieces: dict[str, evidence_continuity.Piece],
+    room: evidence_continuity.Room,
+) -> dict[str, evidence_continuity.Join | evidence_continuity.NoJoin]:
+    """Which evidence shots of one scene continue the evidence shot before them (CNT-001), by
+    shot id. Empty for a scene without a timeline."""
+    if entry.timeline is None or entry.row is None or not isinstance(entry.row.content, dict):
+        return {}
+    spans = {span.shot_id: span for span in entry.timeline.shots}
+    split = set(entry.splits) | {
+        shot_id for stretch in entry.stretches for shot_id in stretch.shot_ids
+    }
+    shots: list[evidence_continuity.Shot] = []
+    for shot in entry.row.content.get("shots", []):
+        shot_id = str(shot.get("id"))
+        span = spans.get(shot_id)
+        if span is None:
+            continue
+        about = shot.get("evidence")
+        item_key = (
+            about["item_key"]
+            if shot.get("type") == scene_timeline.EVIDENCE_SHOT_TYPE
+            and isinstance(about, dict)
+            and isinstance(about.get("item_key"), str)
+            else None
+        )
+        shots.append(
+            evidence_continuity.Shot(
+                shot_id=shot_id,
+                start_s=span.start_s,
+                end_s=span.end_s,
+                frames=span.clip_frames,
+                item_key=item_key,
+                split=shot_id in split,
+            )
+        )
+    return {found.shot_id: found for found in evidence_continuity.decide(shots, pieces, FPS, room)}
+
+
 @memoized_state
 async def shot_state(session: AsyncSession, project: Project) -> ShotClipsState:
     """The clips of the evidence shots of the newest plans, scene by scene. Worked out on every
-    read; nothing here is stored but the clips.
+    read; nothing here is stored but the clips. An evidence shot that continues the one before it
+    (CNT-003) names its lead in its look, so its clip is drawn as a follow-on clip.
     """
     if not evidence_claims.wanted(project):
         return ShotClipsState(wanted=False, entries=[])
     plans = await shot_plans.state(session, project)
     pieces = await _newest_pieces(session, project)
     newest = await _newest_shot_clips(session, project)
-    looks: dict[tuple[int, bool], dict[str, Any]] = {}
+    looks: dict[tuple[int, bool, evidence_continuity.Join | None], dict[str, Any]] = {}
+    # A piece with no picture cannot be drawn, so it is never a lead.
+    continuity_pieces = {
+        key: _continuity_piece(item) for key, item in pieces.items() if item.image_path
+    }
+    room = _room_test(project.out_width, project.out_height)
 
     scenes: list[SceneShotClips] = []
     for entry in plans.entries:
         if entry.row is None or not isinstance(entry.row.content, dict):
             continue
+        joins = _scene_joins(entry, continuity_pieces, room)
         shots: list[ShotClipEntry] = []
         for shot in entry.row.content.get("shots", []):
             if shot.get("type") != scene_timeline.EVIDENCE_SHOT_TYPE:
@@ -790,11 +893,13 @@ async def shot_state(session: AsyncSession, project: Project) -> ShotClipsState:
             clip, job = newest.get((entry.item["id"], shot["id"]), (None, None))
             look = {}
             split_callouts = entry.splits.get(str(shot["id"]), ())
+            decided = joins.get(str(shot["id"]))
+            follows = decided if isinstance(decided, evidence_continuity.Join) else None
             if frames is not None:
-                key = (frames, bool(split_callouts))
+                key = (frames, bool(split_callouts), follows)
                 if key not in looks:
                     looks[key] = await current_look(
-                        session, project, frames, split=bool(split_callouts)
+                        session, project, frames, split=bool(split_callouts), follows=follows
                     )
                 look = looks[key]
             status, error = _clip_status(clip, job, item_key, look) if look else ("none", None)
@@ -813,6 +918,11 @@ async def shot_state(session: AsyncSession, project: Project) -> ShotClipsState:
                     last_error=error,
                     blocked_reason=_blocked_reason(entry, item, frames),
                     split_callouts=split_callouts,
+                    follows=follows,
+                    partner=pieces.get(follows.partner_item_key) if follows is not None else None,
+                    join_note=(
+                        decided.reason if isinstance(decided, evidence_continuity.NoJoin) else None
+                    ),
                 )
             )
         if shots:
@@ -847,7 +957,13 @@ async def queue_shot_clip(
         raise EvidenceClipError(found.blocked_reason)
     assert found.item is not None and found.frames is not None  # the refusal made sure
 
-    look = await current_look(session, project, found.frames, split=found.split)
+    look = await current_look(
+        session, project, found.frames, split=found.split, follows=found.follows
+    )
+    # A follow-on clip (CNT-003) draws its lead's piece too: it is the second of `items`.
+    partner = found.partner if found.follows is not None else None
+    items = [found.item_key] + ([partner.item_key] if partner is not None else [])
+    item_ids = [found.item.id] + ([partner.id] if partner is not None else [])
     job, created = await store.create_job(
         session,
         project_id=project.id,
@@ -868,8 +984,8 @@ async def queue_shot_clip(
         shot_plan_id=found.plan_id,
         attempt=(found.clip.attempt + 1) if found.clip is not None else 1,
         inputs={
-            "items": [found.item_key],
-            "item_ids": [found.item.id],
+            "items": items,
+            "item_ids": item_ids,
             "item_key": found.item_key,
             "claim_id": found.claim_id,
             "piece": found.piece,

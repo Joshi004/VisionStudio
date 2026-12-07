@@ -19,6 +19,8 @@ makes the exact-length clips of evidence shots with this same job.
    alpha channel. A split evidence shot (EVD-016, `inputs.layout` `split`) is planned for its
    evidence panel (`inputs.panel`) and drawn inside it, on the full frame. With `inputs.moves`
    (TRN-004) it is full screen while its evidence is alone, and its panel eases between the two.
+   A follow-on clip (CNT-003, `inputs.follows`) starts on the last picture of the clip of the
+   evidence shot before it, a piece of the same PDF page, and moves over the page to its own quote.
 5. The file is stored, and the clip gets its path, its SHA-256, its frame count, its metrics (the
    quote's text height on the frame among them) and its warnings (`small_text` when the quote is
    too small to read).
@@ -53,6 +55,7 @@ from app.providers import motion_renderer
 from app.services import (
     evidence_clip_layout,
     evidence_clips,
+    evidence_continuity,
     evidence_layout,
     ffmpeg,
     graphics_lab,
@@ -110,6 +113,10 @@ class _Plan:
     panel: tuple[int, int, int, int] | None = None
     # The panel's moves between full screen and the panel (TRN-004), only with a panel.
     moves: tuple[evidence_clip_layout.PanelMove, ...] = ()
+    # A follow-on clip (CNT-003): the lead's piece, its pictures and its capture. None for any
+    # other clip.
+    partner: _Partner | None = None
+    partner_capture: Any = None
 
     @property
     def card(self) -> bool:
@@ -182,6 +189,8 @@ class RenderEvidenceClipHandler(JobHandler):
                 )
             except ValueError as exc:
                 raise RenderFailed(f"The split clip's moves do not fit it: {exc}") from None
+        elif plan.partner is not None:
+            layout = _follow_layout(plan, geometry)
         else:
             layout = evidence_clip_layout.plan(
                 geometry,
@@ -201,7 +210,9 @@ class RenderEvidenceClipHandler(JobHandler):
         versions = {"remotion": health.get("remotion"), "chrome": health.get("chrome")}
 
         await phase_writer.note(job_id, phases.PREPARING_EVIDENCE)
-        pictures = await anyio.to_thread.run_sync(_prepare_pictures, storage, plan, layout)
+        pictures = await anyio.to_thread.run_sync(
+            _prepare_pictures, storage, plan, layout, plan.partner
+        )
         resolved = evidence_clips.resolved_for(
             layout,
             accent=plan.accent,
@@ -253,6 +264,7 @@ class RenderEvidenceClipHandler(JobHandler):
             "min_text_height_px": layout.min_text_height_px,
             "layout": evidence_clips.LAYOUT_SPLIT if plan.panel is not None else "full",
             "moves": len(plan.moves),
+            "follow": layout.follow is not None,
             "zoom": round(layout.zoom, 4),
             "picture_bytes": pictures.base64_bytes,
             "context_sent": pictures.context is not None,
@@ -479,6 +491,9 @@ async def _plan(clip_id: int) -> _Plan:
         moves = _moves(inputs.get("moves"), panel is not None)
         if not item.usable or not item.image_path:
             raise RenderFailed("The piece of evidence has no picture to draw.")
+        partner, partner_capture = await _follow_partner(
+            session, inputs, item, full=panel is None and frame is None
+        )
         try:
             plan = _Plan(
                 clip_id=clip.id,
@@ -495,6 +510,8 @@ async def _plan(clip_id: int) -> _Plan:
                 frame=frame,
                 panel=panel,
                 moves=moves,
+                partner=partner,
+                partner_capture=partner_capture,
             )
         except (KeyError, TypeError, ValueError):
             raise RenderFailed("The evidence clip does not say its size and length.") from None
@@ -531,6 +548,58 @@ def _moves(raw: object, split: bool) -> tuple[evidence_clip_layout.PanelMove, ..
         evidence_clip_layout.PanelMove(entry["start_frame"], entry["frames"], entry["to"])
         for entry in raw
     )
+
+
+async def _follow_partner(
+    session: AsyncSession, inputs: dict[str, Any], item: EvidenceItem, *, full: bool
+) -> tuple[_Partner | None, Any]:
+    """The lead's piece of a follow-on clip (`inputs.follows`, CNT-003), the second of
+    `item_ids`, as its pictures and its capture; `(None, None)` for any other clip. Only a full
+    screen clip of two pieces of one PDF page continues another. Raises RenderFailed."""
+    follows = inputs.get("follows")
+    if follows is None:
+        return None, None
+    item_ids = inputs.get("item_ids")
+    if (
+        not full
+        or not isinstance(follows, dict)
+        or follows.get("source") != evidence_continuity.PDF_PAGE
+        or not isinstance(follows.get("lead_shot_id"), str)
+        or not isinstance(follows.get("partner_item_key"), str)
+        or not isinstance(item_ids, list)
+        or len(item_ids) != 2
+        or not _whole(item_ids[1])
+    ):
+        raise RenderFailed("The follow-on clip does not say which piece it continues.")
+    partner = await session.get(EvidenceItem, item_ids[1])
+    if partner is None or partner.item_key != follows["partner_item_key"]:
+        raise RenderFailed("The piece this follow-on clip continues is gone.")
+    if item.kind != "pdf" or partner.kind != "pdf" or not partner.usable or not partner.image_path:
+        raise RenderFailed("A follow-on clip needs two pieces of one PDF page with their pictures.")
+    return _Partner(partner.image_path, partner.context_path), partner.capture
+
+
+def _follow_layout(
+    plan: _Plan, geometry: evidence_clip_layout.Geometry
+) -> evidence_clip_layout.ClipPlan:
+    """The plan of a follow-on clip (CNT-002): from the lead's last picture over the page to this
+    quote. Raises RenderFailed when the two pieces no longer fit one page."""
+    partner = evidence_clip_layout.geometry_of(plan.partner_capture)
+    placement = evidence_clip_layout.pdf_page_placement(plan.partner_capture, plan.capture)
+    if partner is None or placement is None:
+        raise RenderFailed(
+            "The two pieces of this follow-on clip are not crops of one page any more. "
+            "Plan the shots again."
+        )
+    try:
+        layout = evidence_clip_layout.follow_plan(
+            geometry, partner, placement, plan.width, plan.height, plan.fps, plan.frames
+        )
+    except ValueError as exc:
+        raise RenderFailed(str(exc)) from None
+    if layout is None:
+        raise RenderFailed("The move to this quote would leave the page. Plan the shots again.")
+    return layout
 
 
 # --- A sound bite clip (SB-009) ---------------------------------------------------------------

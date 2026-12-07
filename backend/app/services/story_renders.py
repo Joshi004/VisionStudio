@@ -506,12 +506,16 @@ def _evidence_source(
     if clip is None or clip.media_path is None:
         return None
     inputs = clip.inputs if isinstance(clip.inputs, dict) else {}
+    # A ready clip has the look of now, so it names the lead only when the shot continues it.
+    follows = inputs.get("follows")
+    lead = follows.get("lead_shot_id") if isinstance(follows, dict) else None
     return story_render_plan.EvidenceSource(
         clip_id=clip.id,
         path=clip.media_path,
         frame_count=clip.frame_count,
         file_exists=file_exists(clip.media_path),
         split=inputs.get("layout") == evidence_clips.LAYOUT_SPLIT,
+        follows=lead if isinstance(lead, str) else None,
     )
 
 
