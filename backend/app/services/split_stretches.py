@@ -25,12 +25,15 @@ Each side of a stretch is a list of **segments**:
 - on the graphic side, the overlays, drawn over each window of phases that shows a graphic (a run
   of `split` and `graphic_alone`): the first from the window's start, each up to where the next
   one starts, the last up to the window's end. `pieces` cuts a graphic segment by layout;
-- on the evidence side, the evidence shots and cards drawn in the split, over each `split` phase
-  by the same rule. A member shown in two split phases has two segments (`part` 1 and 2).
+- on the evidence side, the cards drawn in the split, over each `split` phase by the same rule. A
+  card shown in two split phases has two segments (`part` 1 and 2);
+- and each evidence shot as one segment over its whole span (TRN-004), reaching past it only into
+  split time where it is held. `pieces` cuts it by layout (`split` and `evidence_alone`), and its
+  clip eases its panel between full screen and its half at each change, over `MOVE_S` on the
+  alone side of the change.
 
-While evidence is alone, the evidence shot's own full-screen clip or the card over its shot shows,
-so it has no segment there. A card whose whole span is inside split phases is drawn only in the
-stretch (`absorbed_card_ids`).
+While a card is alone, the card over its shot shows, so it has no segment there. A card whose
+whole span is inside split phases is drawn only in the stretch (`absorbed_card_ids`).
 
 Pure: no I/O, no clock. Times are seconds on the scene's timeline, the same numbers as
 `ShotSpan.start_s` and `end_s`.
@@ -61,6 +64,9 @@ LAYOUTS: Final = (LAYOUT_SPLIT, LAYOUT_GRAPHIC_ALONE, LAYOUT_EVIDENCE_ALONE)
 MIN_ALONE_S: Final = 1.5
 MIN_SPLIT_S: Final = 2.0
 SNAP_S: Final = 0.3
+# How long a panel takes to change between full screen and its half (TRN-004, TRN-005). The move
+# is drawn in the alone phase next to the change, so a split phase is always fully split.
+MOVE_S: Final = 10 / 24
 
 TOO_LONG: Final = "too_long"
 SOUNDBITE: Final = "soundbite"
@@ -103,8 +109,8 @@ class Move:
 class Segment:
     """One thing drawn in a panel of a stretch, from `draw_start_s` to `draw_end_s`. `source_id` is
     the overlay's id (`{first}-{last}`), the evidence shot's id or the card's id. `item_key` is the
-    piece of an evidence segment. `pieces` is the drawn span cut by layout (graphic segments
-    only), and `part` counts the segments of one evidence member, from 1."""
+    piece of an evidence segment. `pieces` is the drawn span cut by layout (graphic segments and
+    evidence shot segments), and `part` counts the segments of one card, from 1."""
 
     kind: str
     source_id: str
@@ -364,10 +370,15 @@ def _graphic_segments(graphics: list[_Member], phases: list[Phase]) -> tuple[Seg
 
 
 def _evidence_segments(proof: list[_Member], phases: list[Phase]) -> tuple[Segment, ...]:
-    """The evidence drawn in each split phase. A member that only grazes a phase (the slack of a
-    snapped move) is left out of it, unless nothing else is on."""
+    """The evidence drawn in the stretch. A card is drawn in each split phase it is in; one that
+    only grazes a phase (the slack of a snapped move) is left out of it, unless nothing else is
+    on. An evidence shot is one segment (TRN-004): its own span and the split time it is held
+    for, kept inside the run of evidence phases it is in, kept out of every card's span and
+    drawing (a card that meets the shot shows as before) and cut by layout."""
     parts: dict[str, int] = {}
     found: list[Segment] = []
+    held: dict[str, list[tuple[float, float]]] = {}
+    cards = [(member.start_s, member.end_s) for member in proof if member.kind == KIND_CARD]
     for phase in phases:
         if phase.layout != LAYOUT_SPLIT:
             continue
@@ -376,15 +387,40 @@ def _evidence_segments(proof: list[_Member], phases: list[Phase]) -> tuple[Segme
             for member in proof
             if _overlap(member.start_s, member.end_s, phase.start_s, phase.end_s) > _EPSILON
         ]
+        # A shot is never left out as grazing: its segment covers its whole span anyway.
         inside = [
             member
             for member in touching
-            if _overlap(member.start_s, member.end_s, phase.start_s, phase.end_s) > SNAP_S
+            if member.kind == KIND_SHOT
+            or _overlap(member.start_s, member.end_s, phase.start_s, phase.end_s) > SNAP_S
         ]
         for member, begin, finish in _drawn(inside or touching, phase.start_s, phase.end_s):
+            if member.kind == KIND_SHOT:
+                held.setdefault(member.source_id, []).append((begin, finish))
+                continue
             parts[member.source_id] = parts.get(member.source_id, 0) + 1
             found.append(_segment(member, begin, finish, (), parts[member.source_id]))
-    return tuple(found)
+            cards.append((begin, finish))
+
+    windows = _windows(phases, (LAYOUT_SPLIT, LAYOUT_EVIDENCE_ALONE))
+    for member in proof:
+        spans = held.get(member.source_id)
+        if member.kind != KIND_SHOT or not spans:
+            continue
+        begin = min(member.start_s, *(low for low, _ in spans))
+        finish = max(member.end_s, *(high for _, high in spans))
+        # A snapped edge may put the shot's first or last moments in a graphic-alone phase, where
+        # the graphic's plate covers it: the segment stays out of it.
+        low, high = max(windows, key=lambda window: _overlap(begin, finish, *window))
+        begin, finish = max(begin, low), min(finish, high)
+        for card_start, card_end in sorted(cards):
+            if card_start <= begin + _EPSILON < card_end:
+                begin = card_end
+            elif begin < card_start < finish:
+                finish = card_start
+        if finish - begin > _EPSILON:
+            found.append(_segment(member, begin, finish, _pieces(phases, begin, finish)))
+    return tuple(sorted(found, key=lambda segment: (segment.draw_start_s, segment.source_id)))
 
 
 def _absorbed(proof: list[_Member], phases: list[Phase]) -> tuple[str, ...]:

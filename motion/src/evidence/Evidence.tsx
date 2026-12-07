@@ -1,10 +1,11 @@
 import { useMemo } from "react";
 import { AbsoluteFill, Img, useCurrentFrame } from "remotion";
 
-import { cameraAt, clamp, Highlights, placeFor, sweepBands, useBlobUrl } from "../shared/camera";
-import type { Box } from "../shared/camera";
+import { cameraAt, cameraOf, clamp, Highlights, placeFor, sweepBands, useBlobUrl } from "../shared/camera";
+import type { Box, Camera } from "../shared/camera";
 import type { GraphicInput } from "../types";
 import { readEvidence } from "./props";
+import type { EvidenceResolved } from "./props";
 
 // The evidence clip of EVD-008 (`Evidence_layer_implementation_phases.md` §4.7). It opens on the
 // screenshot, zooms in to the quote, sweeps a highlight across the quote's lines in the accent
@@ -22,6 +23,38 @@ const BADGE_FADE_FRAMES = 8;
 // The line between the evidence panel and the callout panel of a split shot.
 const PANEL_LINE_PX = 4;
 
+// What a split clip shows at a frame: where its panel is on the frame, the camera (in the panel's
+// shape), the badge in the panel's own pixels and the opacity of the line at the panel's edge.
+type View = { rect: Box; camera: Camera; badge: Box; edge: number };
+
+// A split clip is in its panel, except a clip whose evidence is also alone (TRN-004): that one is
+// full screen in its `evidence_alone` layout, and every frame of a move between the two was worked
+// out by the backend.
+function viewAt(frame: number, resolved: EvidenceResolved, panel: NonNullable<EvidenceResolved["panel"]>, size: { width: number; height: number }): View {
+  const { timeline, moving } = resolved;
+  let layout = moving === null ? "split" : moving.first_layout;
+  for (const move of moving === null ? [] : moving.moves) {
+    if (frame < move.start_frame) break;
+    const step = move.steps[frame - move.start_frame];
+    if (step !== undefined) return { rect: step.rect, camera: cameraOf(step.camera), badge: step.badge_box, edge: step.edge };
+    layout = move.to;
+  }
+  if (layout === "split" || moving === null) {
+    return {
+      rect: [panel.x, panel.y, panel.width, panel.height],
+      camera: cameraAt(frame, resolved.start, resolved.end, timeline.zoom_start, timeline.zoom_end),
+      badge: resolved.badge_box,
+      edge: 1,
+    };
+  }
+  return {
+    rect: [0, 0, size.width, size.height],
+    camera: cameraAt(frame, moving.full.start, moving.full.end, timeline.zoom_start, timeline.zoom_end),
+    badge: moving.full.badge_box,
+    edge: 0,
+  };
+}
+
 export function Evidence(props: GraphicInput) {
   const { resolved, input } = useMemo(() => readEvidence(props), [props]);
   const imageUrl = useBlobUrl(input.image);
@@ -30,11 +63,16 @@ export function Evidence(props: GraphicInput) {
   // A split shot draws in its evidence panel: the camera has the panel's shape, so the picture's
   // size is worked out from the panel and not from the frame.
   const { panel } = resolved;
-  const width = panel === null ? props.width : panel.width;
-  const height = panel === null ? props.height : panel.height;
+  const view =
+    panel === null
+      ? null
+      : viewAt(frame, resolved, panel, { width: props.width, height: props.height });
+  const width = view === null ? props.width : view.rect[2];
+  const height = view === null ? props.height : view.rect[3];
 
   const { start, end, timeline, accent } = resolved;
-  const camera = cameraAt(frame, start, end, timeline.zoom_start, timeline.zoom_end);
+  const camera =
+    view === null ? cameraAt(frame, start, end, timeline.zoom_start, timeline.zoom_end) : view.camera;
   // A world box as a box of the output frame.
   const place = placeFor(camera, width);
 
@@ -46,7 +84,7 @@ export function Evidence(props: GraphicInput) {
   );
   const bands = sweepBands(resolved.rects, sweep);
 
-  const [badgeX, badgeY, badgeW, badgeH] = resolved.badge_box;
+  const [badgeX, badgeY, badgeW, badgeH] = view === null ? resolved.badge_box : view.badge;
   const { publisher, date, page } = resolved.badge;
   const meta = [date, page === null ? null : `p. ${page}`].filter((part) => part !== null).join("  ·  ");
 
@@ -122,32 +160,35 @@ export function Evidence(props: GraphicInput) {
           : { borderRadius: card.radius, opacity: Math.min(fadeIn, fadeOut), isolation: "isolate" as const }),
       }}
     >
-      {panel === null ? (
+      {panel === null || view === null ? (
         content
       ) : (
         <>
           <div
             style={{
               position: "absolute",
-              left: panel.x,
-              top: panel.y,
-              width: panel.width,
-              height: panel.height,
+              left: view.rect[0],
+              top: view.rect[1],
+              width: view.rect[2],
+              height: view.rect[3],
               overflow: "hidden",
               background: resolved.background,
             }}
           >
             {content}
           </div>
-          <div
-            style={{
-              position: "absolute",
-              background: accent,
-              ...(panel.edge === "top"
-                ? { left: panel.x, top: panel.y - PANEL_LINE_PX / 2, width: panel.width, height: PANEL_LINE_PX }
-                : { left: panel.x + panel.width - PANEL_LINE_PX / 2, top: panel.y, width: PANEL_LINE_PX, height: panel.height }),
-            }}
-          />
+          {view.edge > 0 && (
+            <div
+              style={{
+                position: "absolute",
+                background: accent,
+                opacity: view.edge,
+                ...(panel.edge === "top"
+                  ? { left: view.rect[0], top: view.rect[1] - PANEL_LINE_PX / 2, width: view.rect[2], height: PANEL_LINE_PX }
+                  : { left: view.rect[0] + view.rect[2] - PANEL_LINE_PX / 2, top: view.rect[1], width: PANEL_LINE_PX, height: view.rect[3] }),
+              }}
+            />
+          )}
         </>
       )}
     </AbsoluteFill>

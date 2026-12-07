@@ -17,7 +17,8 @@ makes the exact-length clips of evidence shots with this same job.
    difference fails the job. The file is not kept. An evidence card (EVD-011, `purpose` `card`) is
    drawn at the card's own size as a transparent ProRes 4444 clip instead, and checked for an
    alpha channel. A split evidence shot (EVD-016, `inputs.layout` `split`) is planned for its
-   evidence panel (`inputs.panel`) and drawn inside it, on the full frame.
+   evidence panel (`inputs.panel`) and drawn inside it, on the full frame. With `inputs.moves`
+   (TRN-004) it is full screen while its evidence is alone, and its panel eases between the two.
 5. The file is stored, and the clip gets its path, its SHA-256, its frame count, its metrics (the
    quote's text height on the frame among them) and its warnings (`small_text` when the quote is
    too small to read).
@@ -104,6 +105,8 @@ class _Plan:
     # A split evidence shot (EVD-016): the evidence panel on the output frame, `(x, y, width,
     # height)`. `width` and `height` stay the output frame's size, which the video has.
     panel: tuple[int, int, int, int] | None = None
+    # The panel's moves between full screen and the panel (TRN-004), only with a panel.
+    moves: tuple[evidence_clip_layout.PanelMove, ...] = ()
 
     @property
     def card(self) -> bool:
@@ -162,16 +165,20 @@ class RenderEvidenceClipHandler(JobHandler):
             raise RenderFailed("The piece of evidence has no usable position of its quote.")
         if plan.panel is not None:
             # The picture is planned for the evidence panel and drawn inside it (EVD-016).
-            layout = evidence_clip_layout.plan(
-                geometry,
-                plan.panel[2],
-                plan.panel[3],
-                plan.fps,
-                plan.frames,
-                frame=(plan.width, plan.height),
-                panel=plan.panel,
-                panel_edge=evidence_layout.panels(plan.width, plan.height).edge,
-            )
+            try:
+                layout = evidence_clip_layout.plan(
+                    geometry,
+                    plan.panel[2],
+                    plan.panel[3],
+                    plan.fps,
+                    plan.frames,
+                    frame=(plan.width, plan.height),
+                    panel=plan.panel,
+                    panel_edge=evidence_layout.panels(plan.width, plan.height).edge,
+                    moves=plan.moves,
+                )
+            except ValueError as exc:
+                raise RenderFailed(f"The split clip's moves do not fit it: {exc}") from None
         else:
             layout = evidence_clip_layout.plan(
                 geometry,
@@ -238,6 +245,7 @@ class RenderEvidenceClipHandler(JobHandler):
             "text_height_px": layout.text_height_px,
             "min_text_height_px": layout.min_text_height_px,
             "layout": evidence_clips.LAYOUT_SPLIT if plan.panel is not None else "full",
+            "moves": len(plan.moves),
             "zoom": round(layout.zoom, 4),
             "picture_bytes": pictures.base64_bytes,
             "context_sent": pictures.context is not None,
@@ -359,6 +367,7 @@ async def _plan(clip_id: int) -> _Plan:
             ):
                 raise RenderFailed("The split evidence shot does not say its panel.")
             panel = (raw_panel[0], raw_panel[1], raw_panel[2], raw_panel[3])
+        moves = _moves(inputs.get("moves"), panel is not None)
         if not item.usable or not item.image_path:
             raise RenderFailed("The piece of evidence has no picture to draw.")
         try:
@@ -376,11 +385,43 @@ async def _plan(clip_id: int) -> _Plan:
                 context_path=item.context_path,
                 frame=frame,
                 panel=panel,
+                moves=moves,
             )
         except (KeyError, TypeError, ValueError):
             raise RenderFailed("The evidence clip does not say its size and length.") from None
         await session.commit()
     return plan
+
+
+def _whole(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _moves(raw: object, split: bool) -> tuple[evidence_clip_layout.PanelMove, ...]:
+    """The panel moves of a split clip (`inputs.moves`, TRN-004), or none. Their order and fit
+    in the clip are checked when the clip is planned. Raises RenderFailed."""
+    if raw is None:
+        return ()
+    layouts = (evidence_clip_layout.LAYOUT_SPLIT, evidence_clip_layout.LAYOUT_ALONE)
+    if (
+        not split
+        or not isinstance(raw, list)
+        or not raw
+        or not all(
+            isinstance(entry, dict)
+            and _whole(entry.get("start_frame"))
+            and _whole(entry.get("frames"))
+            and entry["start_frame"] >= 0
+            and entry["frames"] >= 0
+            and entry.get("to") in layouts
+            for entry in raw
+        )
+    ):
+        raise RenderFailed("The split evidence clip does not say its moves.")
+    return tuple(
+        evidence_clip_layout.PanelMove(entry["start_frame"], entry["frames"], entry["to"])
+        for entry in raw
+    )
 
 
 # --- A sound bite clip (SB-009) ---------------------------------------------------------------

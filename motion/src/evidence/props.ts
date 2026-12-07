@@ -36,6 +36,24 @@ export type EvidenceResolved = {
   // of the frame (the callout panel) is the background. `edge` is the side of the evidence panel that
   // touches the callout panel, where a line is drawn.
   panel: { x: number; y: number; width: number; height: number; edge: "top" | "right" } | null;
+  // Only for a split clip whose evidence is also alone (TRN-004): the layout at the first frame,
+  // the cameras and the badge of the full frame, and every frame of each move between the full
+  // frame and the panel. Without it the clip is in its panel on every frame.
+  moving: EvidenceMoving | null;
+};
+
+export type EvidenceLayout = "split" | "evidence_alone";
+
+// One frame of a move: the panel's rectangle on the frame, the camera (in the rectangle's shape),
+// the badge in the rectangle's own pixels, and the opacity of the line at the panel's edge.
+export type MoveStep = { rect: Box; camera: Box; badge_box: Box; edge: number };
+
+export type EvidenceMove = { start_frame: number; frames: number; to: EvidenceLayout; steps: MoveStep[] };
+
+export type EvidenceMoving = {
+  first_layout: EvidenceLayout;
+  full: { start: Box; end: Box; badge_box: Box };
+  moves: EvidenceMove[];
 };
 
 export type EvidenceInput = { image: EvidenceImage; context: EvidenceImage | null };
@@ -92,6 +110,79 @@ function image(value: unknown, what: string): EvidenceImage {
     throw new Error(`The evidence clip's ${what} must be a PNG or a JPEG.`);
   }
   return { mime, base64: text(raw["base64"], `${what} data`) };
+}
+
+function layout(value: unknown, what: string): EvidenceLayout {
+  if (value !== "split" && value !== "evidence_alone") {
+    throw new Error(`The evidence clip's ${what} must be split or evidence_alone.`);
+  }
+  return value;
+}
+
+// The full shape and the moves of a split clip whose evidence is also alone (TRN-004). The moves
+// must be in order, change the layout each time and stay inside the clip; the zoom and the sweep
+// never run through one; and every camera has the shape of its rectangle.
+function readMoving(
+  raw: Record<string, unknown>,
+  frames: number,
+  frame: { width: number; height: number },
+  timeline: EvidenceResolved["timeline"],
+): EvidenceMoving {
+  const full = record(raw["full"], "full shape");
+  if (!Array.isArray(raw["moves"]) || raw["moves"].length === 0) {
+    throw new Error("The evidence clip's moves must be a list of at least one move.");
+  }
+  const first = layout(raw["first_layout"], "first layout");
+  let current = first;
+  let reach = 0;
+  const moves = (raw["moves"] as unknown[]).map((entry, index) => {
+    const what = `move ${index + 1}`;
+    const move = record(entry, what);
+    const start = whole(move["start_frame"], `${what} start_frame`);
+    const length = whole(move["frames"], `${what} frames`);
+    const to = layout(move["to"], `${what} layout`);
+    if (to === current) throw new Error(`The evidence clip's ${what} does not change the layout.`);
+    if (start < reach || length < 0 || start + length > frames) {
+      throw new Error(`The evidence clip's ${what} is out of order or outside the clip.`);
+    }
+    const end = start + length;
+    const overlaps = (low: number, high: number) => low < end && start < high;
+    if (overlaps(timeline.zoom_start, timeline.zoom_end) || overlaps(timeline.sweep_start, timeline.sweep_end + 1)) {
+      throw new Error(`The zoom or the sweep of the evidence clip runs through its ${what}.`);
+    }
+    if (!Array.isArray(move["steps"]) || move["steps"].length !== length) {
+      throw new Error(`The evidence clip's ${what} must have one step for each of its frames.`);
+    }
+    const steps = (move["steps"] as unknown[]).map((rawStep, number) => {
+      const stepWhat = `${what} step ${number + 1}`;
+      const step = record(rawStep, stepWhat);
+      const rect = box(step["rect"], `${stepWhat} rect`);
+      const camera = box(step["camera"], `${stepWhat} camera`);
+      const edge = Number(step["edge"]);
+      if (rect[0] < -0.5 || rect[1] < -0.5 || rect[0] + rect[2] > frame.width + 0.5 || rect[1] + rect[3] > frame.height + 0.5) {
+        throw new Error(`The evidence clip's ${stepWhat} does not fit the frame.`);
+      }
+      if (Math.abs(camera[2] / camera[3] - rect[2] / rect[3]) > 1e-3 * (rect[2] / rect[3])) {
+        throw new Error(`The camera of the evidence clip's ${stepWhat} does not have its panel's shape.`);
+      }
+      if (!Number.isFinite(edge) || edge < 0 || edge > 1) {
+        throw new Error(`The evidence clip's ${stepWhat} edge must be between 0 and 1.`);
+      }
+      return { rect, camera, badge_box: box(step["badge_box"], `${stepWhat} badge_box`), edge };
+    });
+    current = to;
+    reach = end;
+    return { start_frame: start, frames: length, to, steps };
+  });
+  return {
+    first_layout: first,
+    full: {
+      start: box(full["start"], "full start camera"),
+      end: box(full["end"], "full end camera"),
+      badge_box: box(full["badge_box"], "full badge_box"),
+    },
+    moves,
+  };
 }
 
 // Reads and checks a render's `resolved` and `input`. Every problem is a readable error, which
@@ -162,6 +253,12 @@ export function readEvidence(props: GraphicInput): Evidence {
     panel = { x, y, width: panelWidth, height: panelHeight, edge };
   }
 
+  let moving: EvidenceMoving | null = null;
+  if (raw["moves"] !== undefined && raw["moves"] !== null) {
+    if (panel === null) throw new Error("Only a split evidence clip can move its panel.");
+    moving = readMoving(raw, props.frames, { width: props.width, height: props.height }, timeline);
+  }
+
   const resolved: EvidenceResolved = {
     accent: colour(raw["accent"], "accent"),
     background: colour(raw["background"], "background"),
@@ -187,6 +284,7 @@ export function readEvidence(props: GraphicInput): Evidence {
     },
     card,
     panel,
+    moving,
   };
 
   const contextRaw = input["context"];

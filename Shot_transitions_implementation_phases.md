@@ -148,8 +148,8 @@ overlays + evidence shots + cards
 - **The outer span is unchanged**, so callouts stay dropped in it (`graphic_spans`) and footage stays out of it (FT-12).
 - **Segments** (as built in TRN-003).
   - On the graphic side, each overlay is one segment, drawn over the window of graphic phases it is in (a run of `split` and `graphic_alone`): the first from the window's start, each held until the next starts, the last to the window's end. `Segment.pieces` cuts it by layout. So an overlay is drawn from its own words, except when a short evidence lead (under the minimum alone time) joins the split.
-  - On the evidence side, the members are drawn over each `split` phase only, by the same rule. A member in two split phases has two segments (`part` 2 gives the id `{stretch}:{source}#2`).
-  - **Until TRN-004** (owner, TRN-003 planning), evidence that is alone shows its own full-screen evidence clip (or the card over its shot), and the change to the split is a plain cut. TRN-004 extends an evidence shot's split clip over its whole span and eases its panel.
+  - On the evidence side, a card is drawn over each `split` phase only, by the same rule. A card in two split phases has two segments (`part` 2 gives the id `{stretch}:{source}#2`).
+  - An evidence shot is one segment over its whole span (TRN-004): its own span, plus the split time it is held for, kept inside its run of evidence phases and out of every card's span. `Segment.pieces` cuts it into `split` and `evidence_alone`, and its split clip eases its panel between full screen and its half at each change. A card that is alone stays a card over its shot, and its change to the split is a plain cut (Q-T3).
   - A card is drawn only in the stretch (`absorbed_card_ids`) when its whole span is inside split phases. Otherwise it stays a card, and the opaque split clip covers it during the split (Q-T3).
   - Two overlays over one evidence shot with a short gap (TR-7) keep today's rule for the gap: the first is held until the second starts.
 - **In the timeline**, the optional key `split_stretches` holds each stretch's span, phases and moves in story frames, and an overlay with an alone part has `pieces` (layout, place and plate). The visual track sees a stretch's whole span as one `split` run, so no transition is drawn inside it.
@@ -181,7 +181,7 @@ overlays + evidence shots + cards
 | TRN-001 | The visual track and the transition plan | Code | — | Completed |
 | TRN-002 | Transitions in stage 1 | Code | TRN-001 | Completed |
 | TRN-003 | Split only while both are on screen | Code | — | Completed |
-| TRN-004 | Evidence panel moves | Code | TRN-003 | Not Started |
+| TRN-004 | Evidence panel moves | Code | TRN-003 | Completed |
 | TRN-005 | The graphic in two shapes from one source | Code | TRN-002, TRN-003 | Not Started |
 | TRN-006 | Owner review on real projects | Owner | TRN-002, TRN-004, TRN-005 | Not Started |
 
@@ -193,7 +193,7 @@ overlays + evidence shots + cards
 
 Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel (§4.5), so the split rework can ship before the second-shape writes.
 
-**Progress snapshot:** 3 of 6 completed (TRN-001, TRN-002, TRN-003).
+**Progress snapshot:** 4 of 6 completed (TRN-001, TRN-002, TRN-003, TRN-004).
 
 ---
 
@@ -445,7 +445,7 @@ Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel 
 
 ### TRN-004 — Evidence panel moves
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** The evidence clip of a stretch member eases between full screen and its panel at each move, with its camera always in the shape of what is shown (TR-4).
 
@@ -481,12 +481,43 @@ Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel 
 - Standard checks, `npm run typecheck` in `motion/`.
 
 **Completion checklist.**
-- [ ] Layout with moves
-- [ ] Look key and job inputs
-- [ ] Motion drawing
-- [ ] Checks above
+- [x] Layout with moves
+- [x] Look key and job inputs
+- [x] Motion drawing
+- [x] Checks above (the identity check on a database copy is left to the owner, see below)
 
 **Completion notes.**
+
+- **Decisions** (the Planning decides item, and the other choices of the plan):
+  - **The camera keeps the quote centred** (owner). Each frame of a move has its own panel rectangle, and its camera is worked out for exactly that size: `end_camera` with the stage blended between the two shapes once the zoom is done, `start_camera` before it. The motion service only looks the boxes up.
+  - **A move is drawn in the alone phase** (owner): into the split it ends at the change, out of it it starts at the change. A split phase is always fully split, so the graphic (which cuts in until TRN-005) never lands on a moving panel.
+  - **Length:** `split_stretches.MOVE_S = 10 / 24` (shared with TRN-005). An alone part between two changes shares its frames between both moves; a move under `evidence_clip_layout.MIN_MOVE_FRAMES = 4` is a plain cut (`frames` 0).
+  - **Only evidence shots move.** A card keeps the TRN-003 rule (Q-T3). At a graphic-alone edge the evidence clip starts or ends at its panel: the graphic side of those edges is TRN-005.
+  - **Zoom and sweep:** in the first part between moves that fits wide + zoom + sweep at full speed (the last part also needs the hold), else in the longest part, shrunk as `timeline()` shrinks them.
+  - **Readability** is judged at panel size, so `split_small_text` is unchanged. **`CLIP_VERSION` is not raised**: a clip without moves is drawn exactly as before.
+  - The shot's own `PURPOSE_SHOT` clip is still made and trimmed as the base shot; it is now fully covered.
+- **`split_stretches`:** `_evidence_segments` gives an evidence shot one segment over its own span, plus the split time it is held for. That segment stays inside its run of evidence phases (a snapped edge never puts it in a graphic-alone phase) and out of every card's span and drawing, so a card that overlaps an evidence shot shows as before (as in project 91 `space_vs_time_trade`). A shot is never left out of a phase as grazing. Its `pieces` cut it by layout, and `part` is always 1.
+- **`evidence_clip_layout`** (pure): `PanelMove`, `panel_moves(edges, frames, fps)`, `placed_timeline`, `Shape`, `MoveStep`, `PlannedMove`. `plan(..., moves=...)` adds `full`, `first_layout` and `moves` with a step for each frame. A camera whose aspect differs from its rectangle's, or a zoom inside a move, raises `AssertionError`; moves out of order, overlapping or outside the clip raise `ValueError`. `timeline(..., hold=False)` is for a part that more frames follow. `end_camera` and `start_camera` take float sizes.
+- **`evidence_clips`:** `split_moves(segment, frames)` puts the changes on the clip's frames by the `card_frames` rule. `_LAYOUT_KEYS` has `moves`; `split_look` writes it only when there is a move, so a wholly split clip keeps its look. `SplitClipEntry.moves`, and `queue_split_clip` stores the moves in `inputs`. `resolved_for` adds `first_layout`, `full` and `moves` (with `steps`: `rect`, `camera`, `badge_box`, `edge`).
+- **`render_evidence_clip`:** `_moves` reads `inputs.moves` (only with `layout: split`; a bad entry is `RenderFailed`), passes them to the plan (a `ValueError` becomes `RenderFailed`) and records `metrics.moves`.
+- **Motion:** `props.ts` reads `moving` (`first_layout`, `full`, `moves`) and refuses moves without a panel, out of order, outside the clip, through the zoom or the sweep, with a step count that is not the move's length, a rectangle outside the frame, or a camera that does not have its rectangle's shape (1e-3). `Evidence.tsx` `viewAt` gives each frame its rectangle, camera, badge and edge opacity: a move's step, the panel in a split, or the full frame with the `full` cameras while alone. `shared/camera.tsx` has `cameraOf`.
+- **Checks run** (throwaway scripts, not kept):
+  - 66 sample cases, all passing:
+    - on `find`: evidence first; evidence ends last; two overlays over one shot with a long gap (one segment: split, alone, split, alone); an overlay over two shots; snapped edges before the shot's start, inside its end (kept out of graphic alone) and after it; a shot that grazes a split phase; a card (unchanged, not absorbed); a card over a shot's tail (the shot yields);
+    - on `panel_moves`: moves on the alone side, shortened to 6 frames, dropped to cuts;
+    - on `plan`, in 1920×1080 and 1080×1920: the zoom and the sweep never in a move; the camera's aspect equal to the rectangle's on every move frame; the padded quote inside every zoomed move camera; the zoom in the first part that fits; no moves gives the plan of before; overlapping moves refused.
+  - The stretches of every project on a copy of the snapshot `app-2026-12-07_0903Z.db`, compared with the previous commit's rule: 15 of 18 evidence segments are unchanged, so their clips stay current. The three that changed are the evidence shots with an alone lead (91 `recipe_2026` shot_5, 91 `user_reports` shot_3, 92 `scene_upgrade_calls` shot_1), now over the whole shot with one move each, and `plan` accepts each one.
+  - Motion renders on a local motion service (this checkout's bundle, Chrome 158): clips with two moves and with a move on the wide camera, in both orientations. Each was H.264 `yuv420p` with the exact frame count (260 and 193). Frames around each move were looked at: nothing squashed, the quote centred in the stage, the edge line fading in at the panel's moving edge (right in landscape, top in portrait).
+  - A split clip without moves, drawn with the previous bundle and with this one, in both orientations: identical decoded frames (`framemd5`).
+  - `ruff format --check .` passes. `ruff check .` reports only the E501 in `app/services/lab_deletion.py`, which this phase did not touch. `npm run typecheck` in `motion/` passes. No API change, so no `gen:api`.
+- **Not checked.**
+  - The identity check on a copy of the real database is left to the owner. Steps:
+    1. Take a `sqlite3 .backup` of the running backend's database.
+    2. In a throwaway container from the backend image, with the snapshot as `DATA_DIR` and the files folder read-only, dump `shot_plans.state` stretches (evidence segments, spans and pieces) and `evidence_clips.split_state` (status and moves of each entry) for every project, once at the previous commit and once with this code.
+    3. Expect differences only in evidence shots that are also alone in a stretch: their segment over the whole shot, their `moves`, and their split clip out of date. Card segments, and the clips of wholly split shots, stay as they were.
+  - A real render through the image: the motion service of the image was not rebuilt. The moves were drawn by the same composition on a local service.
+  - A local motion service started with `PORT` set does not load its bundle: Remotion's own file server also reads `PORT`. Start it without `PORT` (the default 8090).
+- **For TRN-005.** The clip's move frames come from scene seconds (`split_moves`), and the timeline's `split_stretches.moves` come from story frames, so they can differ by one frame. The graphic's moves should be lined up with the clip's `inputs.moves`.
 
 ### TRN-005 — The graphic in two shapes from one source
 
@@ -586,3 +617,4 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 | 2026-12-07 | TRN-001 | Completed: pure `visual_track.py` (runs and transitions), the optional timeline key `transitions` (shifted for scene renders), parsed by the render job with footage `kind`. A split stretch counts as evidence-like at its edges (TR-5). No migration; `TIMELINE_VERSION` stays 6. Verified with throwaway sample cases; the identity check on a database copy is left to the owner. |
 | 2026-12-07 | TRN-002 | Completed: pass 2 of stage 1 writes each shot that holds a transition again from its pass-1 file (owner's choice), with the frame before the move held as a still, the eased move laid in `yuv444`, and the sound copied (`render_commands.transition_args`, `render_story.shot_transitions`, phase *drawing the transitions*). The frame number in the move expressions comes from `t`, as `overlay`'s `n` is off by one in `x`/`y`. Push is horizontal over a black canvas that never shows. No migration, no timeline change. Verified on synthetic clips (frame count, audio MD5, per-frame PSNR, contact sheets, push seam, a cut); the render of a project copy is left to the owner. |
 | 2026-12-07 | TRN-003 | Completed: split stretches have phases (`graphic_alone`, `split`, `evidence_alone`) and moves with the TR-7 rules (1.5 s, 2.0 s, word gaps within 0.3 s) and the new refusal `too_short`. The split is drawn only in split phases: until TRN-004 evidence that is alone shows its own clip or card (owner), and a graphic that is alone is shown centred over a plate of its background colour. New optional timeline key `split_stretches` and overlay `pieces`; the visual track sees a whole stretch as one run and counts a graphic-alone edge as a graphic. No migration; `TIMELINE_VERSION` stays 6. Verified with throwaway sample cases, plan and filter checks, and the stretches of a snapshot copy; the identity check on a database copy is left to the owner. |
+| 2026-12-07 | TRN-004 | Completed: an evidence shot in a stretch is one split segment over its whole span, and its clip eases its panel between full screen and its half at each change (`split_stretches.MOVE_S`, 10 frames, drawn in the alone phase). The backend works out every move frame's rectangle and camera, so the quote stays centred and the camera always has the panel's shape (owner's choices). The zoom and the sweep never run through a move. New `evidence_clip.inputs.moves` (part of the look); cards are unchanged; no `#2` parts for shots. No migration; `CLIP_VERSION` unchanged. Verified with throwaway sample cases, a snapshot copy compared with the previous rule (only shots with an alone lead change), local motion renders in both orientations, and identical frames for a clip without moves; the identity check on a database copy is left to the owner. |

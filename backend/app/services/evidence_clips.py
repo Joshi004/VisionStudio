@@ -232,6 +232,32 @@ def resolved_for(
             "radius": plan.card_radius,
             "fade_frames": evidence_clip_layout.card_fade_frames(plan.fps),
         }
+    if plan.full is not None:
+        # A split clip whose evidence is also alone (TRN-004): the full-frame shape, and every
+        # frame of each move between it and the panel.
+        resolved["first_layout"] = plan.first_layout
+        resolved["full"] = {
+            "start": list(plan.full.start),
+            "end": list(plan.full.end),
+            "badge_box": list(plan.full.badge),
+        }
+        resolved["moves"] = [
+            {
+                "start_frame": planned.move.start_frame,
+                "frames": planned.move.frames,
+                "to": planned.move.to_layout,
+                "steps": [
+                    {
+                        "rect": list(step.rect),
+                        "camera": list(step.camera),
+                        "badge_box": list(step.badge),
+                        "edge": step.edge_opacity,
+                    }
+                    for step in planned.steps
+                ],
+            }
+            for planned in plan.moves
+        ]
     return resolved
 
 
@@ -337,8 +363,9 @@ _LOOK_KEYS: Final = (
 )
 # The layout of a split shot (EVD-016) is compared whether or not the look has it: a clip drawn
 # split is out of date once its shot is not split any more, and the other way round. A clip made
-# before the layout existed has neither, which equals a look without.
-_LAYOUT_KEYS: Final = ("layout", "panel")
+# before the layout existed has neither, which equals a look without. `moves` is only in the look
+# of a split clip whose panel moves (TRN-004).
+_LAYOUT_KEYS: Final = ("layout", "panel", "moves")
 
 
 # --- The look of a sound bite clip (SB-009) ---------------------------------------------------
@@ -1097,11 +1124,38 @@ def split_ref(scene_id: str, segment_id: str) -> str:
     return f"{scene_id}/{segment_id}"
 
 
-async def split_look(session: AsyncSession, project: Project, frames: int) -> dict[str, Any]:
+def split_moves(segment: split_stretches.Segment, frames: int) -> list[dict[str, Any]]:
+    """The panel moves of the split clip of an evidence shot whose evidence is also alone
+    (TRN-004), as its look keeps them: `{start_frame, frames, to}` in clip frames. Empty for a
+    clip that is split all through. Each change is put on the clip's frames by the same rule as
+    its length (`card_frames`). Pure."""
+    edges = [
+        (
+            frame_counts.target_frames(segment.draw_start_s, piece.start_s, frame_counts.H3_FPS),
+            piece.layout,
+        )
+        for piece in segment.pieces[1:]
+    ]
+    return [
+        {"start_frame": move.start_frame, "frames": move.frames, "to": move.to_layout}
+        for move in evidence_clip_layout.panel_moves(edges, frames, FPS)
+    ]
+
+
+async def split_look(
+    session: AsyncSession,
+    project: Project,
+    frames: int,
+    moves: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """What the clip of evidence beside a graphic made now would be made with: the frame, the
-    frames and the panel of the evidence of a stretch (`evidence_layout.graphic_split_panels`)."""
+    frames and the panel of the evidence of a stretch (`evidence_layout.graphic_split_panels`),
+    and the panel's moves when it has some (`split_moves`)."""
     panel = evidence_layout.graphic_split_panels(project.out_width, project.out_height).evidence
-    return await current_look(session, project, frames, panel=panel)
+    look = await current_look(session, project, frames, panel=panel)
+    if moves:
+        look["moves"] = moves
+    return look
 
 
 @dataclass(frozen=True)
@@ -1116,6 +1170,8 @@ class SplitClipEntry:
     # The evidence panel on the output frame, `(x, y, width, height)`.
     panel: tuple[int, int, int, int]
     frames: int
+    # The panel's moves (`split_moves`), empty when the clip is split all through.
+    moves: list[dict[str, Any]]
     status: ShotClipStatus
     clip: EvidenceClip | None
     job: Job | None
@@ -1155,8 +1211,9 @@ class SplitClipsState:
 @memoized_state
 async def split_state(session: AsyncSession, project: Project) -> SplitClipsState:
     """The evidence beside graphic overlays in the newest plans, scene by scene, with where each
-    clip stands. Each clip covers its segment, which lies in a split phase of its stretch
-    (TRN-003). Worked out on every read; nothing here is stored but the clips."""
+    clip stands. Each clip covers its segment: a card's lies in a split phase of its stretch
+    (TRN-003), and an evidence shot's covers the shot, with its panel moving where the evidence is
+    alone (TRN-004). Worked out on every read; nothing here is stored but the clips."""
     if not evidence_claims.wanted(project):
         return SplitClipsState(wanted=False, entries=[])
     plans = await shot_plans.state(session, project)
@@ -1165,7 +1222,7 @@ async def split_state(session: AsyncSession, project: Project) -> SplitClipsStat
     pieces = await _newest_pieces(session, project)
     newest = await _newest_clips_by(session, project, PURPOSE_SPLIT, "segment_id")
     panel = evidence_layout.graphic_split_panels(project.out_width, project.out_height).evidence
-    looks: dict[int, dict[str, Any]] = {}
+    looks: dict[tuple[int, tuple[tuple[int, int, str], ...]], dict[str, Any]] = {}
 
     scenes: list[SceneSplitClips] = []
     for plan in plans.entries:
@@ -1173,11 +1230,16 @@ async def split_state(session: AsyncSession, project: Project) -> SplitClipsStat
         for stretch in plan.stretches:
             for segment in stretch.evidence:
                 frames = card_frames(segment.draw_start_s, segment.draw_end_s)
-                if frames not in looks:
-                    looks[frames] = await split_look(session, project, frames)
+                moves = split_moves(segment, frames)
+                key = (
+                    frames,
+                    tuple((move["start_frame"], move["frames"], move["to"]) for move in moves),
+                )
+                if key not in looks:
+                    looks[key] = await split_look(session, project, frames, moves)
                 item_key = segment.item_key or ""
                 clip, job = newest.get((plan.item["id"], stretch.segment_id(segment)), (None, None))
-                status, error = _clip_status(clip, job, item_key, looks[frames])
+                status, error = _clip_status(clip, job, item_key, looks[key])
                 item = pieces.get(item_key)
                 found.append(
                     SplitClipEntry(
@@ -1188,6 +1250,7 @@ async def split_state(session: AsyncSession, project: Project) -> SplitClipsStat
                         item=item,
                         panel=panel,
                         frames=frames,
+                        moves=moves,
                         status=status,
                         clip=clip,
                         job=job,
@@ -1226,7 +1289,7 @@ async def queue_split_clip(
         raise EvidenceClipError(found.blocked_reason)
     assert found.item is not None  # the refusal made sure
 
-    look = await split_look(session, project, found.frames)
+    look = await split_look(session, project, found.frames, found.moves)
     job, created = await store.create_job(
         session,
         project_id=project.id,

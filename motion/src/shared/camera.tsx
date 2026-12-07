@@ -38,6 +38,10 @@ export function useBlobUrl(image: ImagePayload | null): string | null {
 
 export type Camera = { x: number; y: number; width: number };
 
+// A camera box the backend worked out for one frame (a frame of a panel move, TRN-004). Its height
+// follows from the area it is drawn in, which has the box's shape.
+export const cameraOf = (box: Box): Camera => ({ x: box[0], y: box[1], width: box[2] });
+
 // The camera's place at a frame: its middle moves in a straight line, its width by the same ratio
 // every frame (so the zoom looks even), both eased.
 export function cameraAt(frame: number, start: Box, end: Box, zoomStart: number, zoomEnd: number): Camera {
