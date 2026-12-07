@@ -344,6 +344,18 @@ class OverlayPiece:
     x: int
     y: int
     plate: str | None = None
+    # `full` for a piece that shows the full-screen drawing (TRN-005).
+    variant: str | None = None
+
+
+@dataclass(frozen=True)
+class OverlayShapeMove:
+    """A change of shape of a graphic overlay (TRN-005): from story frame `frame` for `frames`
+    frames, inside a split piece, `to` its panel or to the full frame."""
+
+    frame: int
+    frames: int
+    to: str
 
 
 @dataclass(frozen=True)
@@ -351,7 +363,8 @@ class GraphicOverlay:
     """A graphic overlay (OVL-005) laid full screen over the shots it spans: its video (H.264,
     no alpha), the story frame it starts at and where it sits in the picture (0, 0, or its panel
     in a split stretch). `pieces`, when there are any, cover its frames and each says where that
-    part is laid (TRN-003).
+    part is laid (TRN-003). `full_path` is its full-screen drawing, for the same frames, and
+    `moves` its changes of shape (TRN-005).
     """
 
     overlay_id: str
@@ -363,6 +376,9 @@ class GraphicOverlay:
     x: int
     y: int
     pieces: tuple[OverlayPiece, ...] = ()
+    full_path: str | None = None
+    full_clip_frames: int = 0
+    moves: tuple[OverlayShapeMove, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -833,10 +849,82 @@ def _parse_graphic_overlays(raw: dict[str, Any], total_frames: int) -> tuple[Gra
         ):
             raise RenderFailed(_CHANGED_MESSAGE)
         pieces = _parse_overlay_pieces(entry.get("pieces", []), start, frames)
+        full_path, full_clip_frames = _parse_overlay_full(entry.get("full"), source_frames)
+        if full_path is None and any(
+            piece.variant == story_render_plan.VARIANT_FULL for piece in pieces
+        ):
+            raise RenderFailed(_CHANGED_MESSAGE)
+        moves = _parse_overlay_moves(entry.get("moves", []), pieces)
         overlays.append(
-            GraphicOverlay(overlay_id, text, path, start, frames, clip_frames, x, y, pieces)
+            GraphicOverlay(
+                overlay_id,
+                text,
+                path,
+                start,
+                frames,
+                clip_frames,
+                x,
+                y,
+                pieces,
+                full_path,
+                full_clip_frames,
+                moves,
+            )
         )
     return tuple(overlays)
+
+
+def _parse_overlay_full(raw: object, source_frames: int) -> tuple[str | None, int]:
+    """The full-screen drawing of a graphic overlay (TRN-005), as its path and frames: none when
+    the key is missing. It is drawn for the overlay's frames, so it needs as many."""
+    if raw is None:
+        return None, 0
+    if not isinstance(raw, dict):
+        raise RenderFailed(_CHANGED_MESSAGE)
+    path, clip_frames = raw.get("path"), _whole(raw.get("clip_frames"))
+    if not isinstance(path, str) or clip_frames is None or clip_frames < source_frames - 1:
+        raise RenderFailed(_CHANGED_MESSAGE)
+    return path, clip_frames
+
+
+def _parse_overlay_moves(
+    raw: object, pieces: tuple[OverlayPiece, ...]
+) -> tuple[OverlayShapeMove, ...]:
+    """The changes of shape of a graphic overlay (TRN-005): none when the key is missing. Each
+    lies inside one split piece, at its start when it goes to the panel and at its end when it
+    goes to the full frame, and the piece beside it there is the graphic alone."""
+    if not isinstance(raw, list):
+        raise RenderFailed(_CHANGED_MESSAGE)
+    moves: list[OverlayShapeMove] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise RenderFailed(_CHANGED_MESSAGE)
+        frame, frames, to = _whole(entry.get("frame")), _whole(entry.get("frames")), entry.get("to")
+        if frame is None or frames is None or frames < 1:
+            raise RenderFailed(_CHANGED_MESSAGE)
+        if not any(_move_fits(frame, frames, to, pieces, index) for index in range(len(pieces))):
+            raise RenderFailed(_CHANGED_MESSAGE)
+        moves.append(OverlayShapeMove(frame, frames, str(to)))
+    return tuple(moves)
+
+
+def _move_fits(
+    frame: int, frames: int, to: object, pieces: tuple[OverlayPiece, ...], index: int
+) -> bool:
+    """Whether a change of shape lies at the right end of the split piece `pieces[index]`."""
+    piece = pieces[index]
+    if piece.layout != split_stretches.LAYOUT_SPLIT or frames > piece.frames:
+        return False
+    alone = split_stretches.LAYOUT_GRAPHIC_ALONE
+    if to == story_render_plan.MOVE_TO_PANEL:
+        return frame == piece.start_frame and index > 0 and pieces[index - 1].layout == alone
+    if to == story_render_plan.MOVE_TO_FULL:
+        return (
+            frame + frames == piece.start_frame + piece.frames
+            and index + 1 < len(pieces)
+            and pieces[index + 1].layout == alone
+        )
+    return False
 
 
 def _parse_overlay_pieces(raw: object, start: int, frames: int) -> tuple[OverlayPiece, ...]:
@@ -851,7 +939,7 @@ def _parse_overlay_pieces(raw: object, start: int, frames: int) -> tuple[Overlay
         if not isinstance(entry, dict):
             raise RenderFailed(_CHANGED_MESSAGE)
         numbers = [_whole(entry.get(key)) for key in ("start_frame", "frames", "x", "y")]
-        layout, plate = entry.get("layout"), entry.get("plate")
+        layout, plate, variant = entry.get("layout"), entry.get("plate"), entry.get("variant")
         if (
             any(value is None for value in numbers)
             or layout not in split_stretches.LAYOUTS
@@ -859,12 +947,17 @@ def _parse_overlay_pieces(raw: object, start: int, frames: int) -> tuple[Overlay
                 plate is not None
                 and not (isinstance(plate, str) and render_commands.is_plate_colour(plate))
             )
+            or variant not in (None, story_render_plan.VARIANT_FULL)
+            or (
+                variant is not None
+                and (plate is not None or layout == split_stretches.LAYOUT_SPLIT)
+            )
         ):
             raise RenderFailed(_CHANGED_MESSAGE)
         piece_start, piece_frames, x, y = (value or 0 for value in numbers)
         if piece_start != reach or piece_frames < 1 or x < 0 or y < 0:
             raise RenderFailed(_CHANGED_MESSAGE)
-        pieces.append(OverlayPiece(piece_start, piece_frames, layout, x, y, plate))
+        pieces.append(OverlayPiece(piece_start, piece_frames, layout, x, y, plate, variant))
         reach = piece_start + piece_frames
     if pieces and reach != start + frames:
         raise RenderFailed(_CHANGED_MESSAGE)
@@ -1449,7 +1542,8 @@ class RenderStoryHandler(JobHandler):
                 (overlay, await probe_graphic_overlay(storage, overlay))
                 for overlay in timeline.graphic_overlays
             ]
-            # A graphic alone in a split stretch is laid centred over its plate (TRN-003).
+            # A graphic alone in a split stretch is laid full screen (TRN-005) or centred over its
+            # plate (TRN-003), and changes shape inside the split.
             on_overlays = card_overlays(
                 graphic_overlay_pieces(overlay_files, timeline.width, timeline.height),
                 [shot.frames for shot in timeline.shots],
@@ -1972,18 +2066,49 @@ async def probe_card(storage: Storage, card: EvidenceCard) -> Path:
     return path
 
 
-async def probe_graphic_overlay(storage: Storage, overlay: GraphicOverlay) -> Path:
-    """The video of a graphic overlay; refuses one that cannot be read or is too short."""
+@dataclass(frozen=True)
+class OverlayFiles:
+    """The files of a graphic overlay: its video and that video's size, and its full-screen
+    drawing (TRN-005), when it has one."""
+
+    path: Path
+    width: int
+    height: int
+    full_path: Path | None = None
+
+
+async def probe_graphic_overlay(storage: Storage, overlay: GraphicOverlay) -> OverlayFiles:
+    """The videos of a graphic overlay; refuses one that cannot be read or is too short."""
+    path, width, height = await _probe_graphic(
+        storage, overlay.path, overlay.clip_frames, overlay.text
+    )
+    full_path = None
+    if overlay.full_path is not None:
+        full_path, _, _ = await _probe_graphic(
+            storage, overlay.full_path, overlay.full_clip_frames, overlay.text
+        )
+    return OverlayFiles(path, width, height, full_path)
+
+
+async def _probe_graphic(
+    storage: Storage, stored: str, clip_frames: int, text: str
+) -> tuple[Path, int, int]:
+    """One video of a graphic overlay and its size; refuses one that cannot be read or is too
+    short."""
     try:
-        path = storage.get_path(overlay.path)
+        path = storage.get_path(stored)
     except StorageError as exc:
         raise RenderFailed("A file of this render could not be found on disk.") from exc
     probe = await ffmpeg.probe_video(path)
-    if probe is None or probe.frame_count is None or probe.frame_count < overlay.clip_frames:
-        raise RenderFailed(
-            f"The graphic over '{overlay.text}' could not be read. Make the graphic again."
-        )
-    return path
+    if (
+        probe is None
+        or probe.frame_count is None
+        or probe.frame_count < clip_frames
+        or not probe.width
+        or not probe.height
+    ):
+        raise RenderFailed(f"The graphic over '{text}' could not be read. Make the graphic again.")
+    return path, probe.width, probe.height
 
 
 async def probe_footage(storage: Storage, piece: FootageOverlay) -> Path:
@@ -2030,7 +2155,9 @@ def _with_footage_credits(timeline: Timeline) -> tuple[caption_ass.SourceLineEve
 @dataclass(frozen=True)
 class LaidPiece:
     """A piece of a graphic overlay to lay (TRN-003): its story frames, its place, the clip frame
-    it starts with (`clip_offset`) and its plate `(width, height, colour)`, if any."""
+    it starts with (`clip_offset`) and its plate `(width, height, colour)`, if any. A piece of a
+    change of shape (TRN-005) has a `move`, whose `at_frame` is a story frame here, and may be
+    the plate only."""
 
     start_frame: int
     frames: int
@@ -2038,32 +2165,131 @@ class LaidPiece:
     y: int
     clip_offset: int
     plate: tuple[int, int, str] | None
+    plate_only: bool = False
+    move: render_commands.OverlayMove | None = None
 
 
 def graphic_overlay_pieces(
-    overlays: Sequence[tuple[GraphicOverlay, Path]], width: int, height: int
+    overlays: Sequence[tuple[GraphicOverlay, OverlayFiles]], width: int, height: int
 ) -> list[tuple[GraphicOverlay | LaidPiece, Path]]:
     """The graphic overlays to lay: an overlay without pieces as it is, and an overlay with pieces
-    as one entry for each, with its place, its clip frames and its plate the size of the output."""
+    as one entry for each, with its video, its place, its clip frames and its plate the size of
+    the output. Its changes of shape (TRN-005) are laid over its pieces: the full-screen drawing
+    shrinking into the panel and fading out (or the reverse), or, without that drawing, the plate
+    fading while the panel glides between the centre and its place. The panel does not also stay
+    in its place while it glides."""
     laid: list[tuple[GraphicOverlay | LaidPiece, Path]] = []
-    for overlay, path in overlays:
+    for overlay, files in overlays:
         if not overlay.pieces:
-            laid.append((overlay, path))
+            laid.append((overlay, files.path))
             continue
-        laid.extend(
-            (
-                LaidPiece(
-                    start_frame=piece.start_frame,
-                    frames=piece.frames,
-                    x=piece.x,
-                    y=piece.y,
-                    clip_offset=piece.start_frame - overlay.start_frame,
-                    plate=(width, height, piece.plate) if piece.plate is not None else None,
-                ),
-                path,
-            )
-            for piece in overlay.pieces
+        gliding = [] if files.full_path is not None else overlay.moves
+        for piece in overlay.pieces:
+            path = files.full_path if piece.variant is not None else files.path
+            assert path is not None
+            for low, high in _frames_without(piece, gliding):
+                laid.append(
+                    (
+                        LaidPiece(
+                            start_frame=low,
+                            frames=high - low,
+                            x=piece.x,
+                            y=piece.y,
+                            clip_offset=low - overlay.start_frame,
+                            plate=(width, height, piece.plate) if piece.plate is not None else None,
+                        ),
+                        path,
+                    )
+                )
+        for move in overlay.moves:
+            laid.extend(_shape_move(overlay, files, move, width, height))
+    return laid
+
+
+def _frames_without(
+    piece: OverlayPiece, moves: Sequence[OverlayShapeMove]
+) -> list[tuple[int, int]]:
+    """The story frames `(low, high)` of a piece, without those of `moves` when it is a split
+    piece."""
+    parts = [(piece.start_frame, piece.start_frame + piece.frames)]
+    if piece.layout != split_stretches.LAYOUT_SPLIT:
+        return parts
+    for move in moves:
+        cut_low, cut_high = move.frame, move.frame + move.frames
+        parts = [
+            part
+            for low, high in parts
+            for part in ((low, min(high, cut_low)), (max(low, cut_high), high))
+            if part[1] > part[0]
+        ]
+    return parts
+
+
+def _shape_move(
+    overlay: GraphicOverlay,
+    files: OverlayFiles,
+    move: OverlayShapeMove,
+    width: int,
+    height: int,
+) -> list[tuple[LaidPiece, Path]]:
+    """What one change of shape of an overlay lays (TRN-005), with the panel box from its split
+    piece and the size of its video, and the centred place and plate from the alone piece beside
+    it."""
+    index = next(
+        index
+        for index, piece in enumerate(overlay.pieces)
+        if piece.layout == split_stretches.LAYOUT_SPLIT
+        and piece.start_frame <= move.frame < piece.start_frame + piece.frames
+    )
+    split = overlay.pieces[index]
+    into_panel = move.to == story_render_plan.MOVE_TO_PANEL
+    # `_parse_overlay_moves` made sure the graphic is alone on that side of the split piece.
+    alone = overlay.pieces[index - 1] if into_panel else overlay.pieces[index + 1]
+    panel = (split.x, split.y, files.width, files.height)
+    offset = move.frame - overlay.start_frame
+
+    def piece_of(
+        start: tuple[int, int, int, int],
+        end: tuple[int, int, int, int],
+        fade: str | None,
+        plate: tuple[int, int, str] | None = None,
+    ) -> LaidPiece:
+        """The piece of a move into the panel, `start` to `end`, or of the same move backwards
+        when the graphic goes out to the full frame."""
+        if not into_panel:
+            start, end = end, start
+            if fade == render_commands.FADE_OUT:
+                fade = render_commands.FADE_IN
+        return LaidPiece(
+            start_frame=move.frame,
+            frames=move.frames,
+            x=0,
+            y=0,
+            clip_offset=offset,
+            plate=plate,
+            plate_only=plate is not None,
+            move=render_commands.OverlayMove(move.frame, move.frames, start, end, fade),
         )
+
+    if files.full_path is not None:
+        # Even scaling: the full frame shrinks to the largest size that fits the panel.
+        scale = min(files.width / width, files.height / height)
+        shrunk_w, shrunk_h = round(width * scale), round(height * scale)
+        shrunk = (
+            panel[0] + (panel[2] - shrunk_w) // 2,
+            panel[1] + (panel[3] - shrunk_h) // 2,
+            shrunk_w,
+            shrunk_h,
+        )
+        whole = (0, 0, width, height)
+        return [(piece_of(whole, shrunk, render_commands.FADE_OUT), files.full_path)]
+    centred = (alone.x, alone.y, files.width, files.height)
+    laid: list[tuple[LaidPiece, Path]] = []
+    if alone.plate is not None:
+        whole = (0, 0, width, height)
+        plate = (width, height, alone.plate)
+        laid.append((piece_of(whole, whole, render_commands.FADE_OUT, plate), files.path))
+    laid.append((piece_of(centred, panel, None), files.path))
     return laid
 
 
@@ -2089,6 +2315,7 @@ def card_overlays(
             if high <= low:
                 continue
             offset = card.clip_offset if isinstance(card, LaidPiece) else 0
+            move = card.move if isinstance(card, LaidPiece) else None
             overlays.append(
                 render_commands.Overlay(
                     path=path,
@@ -2098,6 +2325,9 @@ def card_overlays(
                     from_frame=low - card.start_frame + offset,
                     to_frame=high - card.start_frame + offset,
                     plate=card.plate if isinstance(card, LaidPiece) else None,
+                    plate_only=isinstance(card, LaidPiece) and card.plate_only,
+                    # The move's start in this shot's frames: before it when it began earlier.
+                    move=replace(move, at_frame=move.at_frame - first) if move else None,
                 )
             )
         shots.append(overlays)

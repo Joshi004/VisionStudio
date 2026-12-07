@@ -16,6 +16,7 @@ message.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -37,6 +38,10 @@ ENTRANCE_FRAMES: Final = {"snappy": 12, "smooth": 18, "calm": 24}
 MAX_CHECK_FRAMES: Final = 16
 # The longest error text sent to the model in a repair, each error on its own.
 REPAIR_ERROR_MAX_CHARS: Final = 2_000
+# The frames whose words differ between two drawings that are reported (TRN-005), and the words
+# named in each.
+MAX_TEXT_PROBLEMS: Final = 6
+MAX_LISTED_WORDS: Final = 8
 
 
 @dataclass(frozen=True)
@@ -139,6 +144,114 @@ async def check_component(
         _logger.warning("job %d: the component could not be checked: %s", job_id, exc)
         return Checked(None, str(exc))
     return Checked(answer)
+
+
+@dataclass(frozen=True)
+class ShapeChecks:
+    """The browser checks of a component drawn at the panel's size and, for an overlay that is
+    also alone in its stretch, full screen (TRN-005). `full` is None when there is no full size or
+    the panel check failed, and `problems` are the frames whose words differ between the two (or
+    from what the panel showed before a second-shape write).
+    """
+
+    panel: Checked
+    full: Checked | None = None
+    problems: tuple[str, ...] = ()
+
+    @property
+    def full_failed(self) -> bool:
+        return (self.full is not None and self.full.failed) or bool(self.problems)
+
+    @property
+    def failed(self) -> bool:
+        return self.panel.failed or self.full_failed
+
+    def errors(self) -> list[str]:
+        """The sentences of every failure, for the model and for the card."""
+        errors = errors_of(self.panel.answer) if self.panel.failed and self.panel.answer else []
+        if self.full is not None and self.full.failed and self.full.answer is not None:
+            errors += [
+                f"In the full-screen drawing: {error}" for error in errors_of(self.full.answer)
+            ]
+        return [*errors, *self.problems]
+
+
+def _words_by_frame(texts: object) -> dict[int, Counter[str]]:
+    """The words on screen at each frame of a check's `texts`, in lower case."""
+    found: dict[int, Counter[str]] = {}
+    for item in texts if isinstance(texts, list) else []:
+        frame = item.get("frame") if isinstance(item, dict) else None
+        text = item.get("text") if isinstance(item, dict) else None
+        if isinstance(frame, int) and not isinstance(frame, bool) and isinstance(text, str):
+            found[frame] = Counter(text.lower().split())
+    return found
+
+
+def _quoted(words: Counter[str]) -> str:
+    listed = sorted(words.elements())
+    shown = ", ".join(f"'{word}'" for word in listed[:MAX_LISTED_WORDS])
+    return shown + (" and more" if len(listed) > MAX_LISTED_WORDS else "")
+
+
+def same_texts(first: object, second: object, what: str) -> list[str]:
+    """The frames at which two checks of one component show other words (TRN-005), one sentence
+    each: `first` and `second` are the `texts` of the answers, and `what` names the second drawing
+    against the first. Line breaks do not count, so the words are compared as a multiset. Only the
+    frames both checks drew are compared. Pure.
+    """
+    one, two = _words_by_frame(first), _words_by_frame(second)
+    problems: list[str] = []
+    for frame in sorted(set(one) & set(two)):
+        missing, added = one[frame] - two[frame], two[frame] - one[frame]
+        if not missing and not added:
+            continue
+        parts = [
+            *([f"without {_quoted(missing)}"] if missing else []),
+            *([f"with {_quoted(added)} added"] if added else []),
+        ]
+        problems.append(f"At frame {frame}, {what} shows other words: {'; '.join(parts)}.")
+    return problems[:MAX_TEXT_PROBLEMS]
+
+
+async def check_shapes(
+    job_id: int,
+    resolved: dict[str, Any],
+    full_resolved: dict[str, Any] | None,
+    code: str,
+    *,
+    stage: int | None = None,
+    baseline: object = None,
+) -> ShapeChecks:
+    """Checks a component at the panel's size and then, when it passed and there is a full size,
+    full screen (TRN-005), and compares the words both show at each frame. `baseline` is the
+    `texts` the panel showed before a second-shape write: the panel must still show them.
+    """
+    panel = await check_component(job_id, resolved, code, stage=stage)
+    if panel.failed:
+        return ShapeChecks(panel)
+    problems: list[str] = []
+    if baseline is not None and panel.answer is not None:
+        problems += same_texts(baseline, panel.answer.get("texts"), "the panel drawing than before")
+    if full_resolved is None:
+        return ShapeChecks(panel, problems=tuple(problems))
+    full = await check_component(job_id, full_resolved, code, stage=stage)
+    if panel.answer is not None and full.answer is not None and not full.failed:
+        problems += same_texts(
+            panel.answer.get("texts"), full.answer.get("texts"), "the full-screen drawing"
+        )
+    return ShapeChecks(panel, full, tuple(problems))
+
+
+def shapes_record(checked: ShapeChecks, repairs: int, repair_limit: int) -> dict[str, Any]:
+    """What is stored of the full-screen check of a component (TRN-005), beside `checks_record`
+    of the panel check: the check itself and the frames whose words differ."""
+    record = (
+        checks_record(checked.full, repairs, repair_limit)
+        if checked.full is not None
+        else {"checked": False, "reason": "The panel check failed first."}
+    )
+    record["texts_differ"] = list(checked.problems)
+    return record
 
 
 async def measure_layout(job_id: int, resolved: dict[str, Any], scene: dict[str, Any]) -> Measured:

@@ -158,10 +158,11 @@ overlays + evidence shots + cards
 
 - **Component engine (`generated_component`).**
   - When an overlay has an alone phase in a stretch, the write is told both sizes, full and panel, and lays out from `width` and `height`. One piece of code means the same elements, texts, numbers, colours and beat times at both sizes. Only the layout differs.
-  - The motion checks (`POST /checks`, `motion/src/server/checks.ts`) run at both sizes. They already give the text on screen at each frame drawn. The set of texts at each beat frame must be the same at both sizes. If it is not, or a check fails, the repair loop runs (`shot_graphics.queue_repair`).
+  - The motion checks (`POST /checks`, `motion/src/server/checks.ts`) run at both sizes. They already give the text on screen at each frame drawn. At every check frame the words on screen (lower case, line breaks ignored) must be the same at both sizes. If they are not, or a check fails, the write job's repair loop runs, with the `graphics_component_repairs` budget.
 - **A component that already exists** for one shape gets a **second-shape write**. The model gets its code and is asked to add the other shape without changing what is shown. The check also compares the texts at the original size against the original drawing's.
 - **Blocks engine (`remotion_blocks`).** The scene's blocks, texts and beats are kept. The model returns only a region map, `{block id: [col, row, col, row]}` on the 12 × 12 grid, for the other shape. Code checks that the ids are the same set and the regions are valid.
-- **Fallback, the centred panel.** If the two-shape write fails after repairs, the graphic is drawn once at panel size. While alone it is shown centred over a full-frame plate of the background colour it was drawn with, and it glides to its side at the change (TRN-003 shows it centred and cuts to its side; the glide comes with TRN-005). The board says so.
+- **Fallback, the centred panel.** If the two-shape write fails after repairs, the graphic is drawn once at panel size. While alone it is shown centred over a full-frame plate of the background colour it was drawn with, and at the change the plate fades while the panel glides to its side (TRN-005; TRN-003 cut). The board says so on the graphic's card and in the graphics step's warnings.
+- **The move** (TRN-005) happens inside the split phase. Into it, the full drawing shrinks evenly toward the panel and fades out over the panel drawing, in its first `MOVE_S`; out of it, the same backwards in its last. The render lays the moving drawing one frame at a time, each frame with a fixed size, opacity and place from the eased progress.
 
 ### 4.6 What runs again
 
@@ -169,7 +170,7 @@ overlays + evidence shots + cards
 |--------|-----------------|
 | TRN-001, TRN-002 land | Renders only (the timeline gains `transitions`). No clip, no graphic, no model call. |
 | TRN-003, TRN-004 land | The split evidence clips of every stretch (new spans in TRN-003, new look key `moves` in TRN-004): motion renders only. In TRN-003 also the overlays in stretches (new spans, made again from their input with no model call) and the card clips of cards that are no longer drawn only in a stretch. |
-| TRN-005 lands | A graphic with an alone phase in a stretch: one second-shape write (a model call) and two drawings. Every other graphic is unchanged. |
+| TRN-005 lands | A graphic with an alone phase in a stretch: one second-shape write or region map (a model call) and its full-screen drawing, when Make the graphics or a run asks for it. A new component is written for both sizes in its one write; a new blocks scene takes one more small call in its job. Every other graphic is unchanged. |
 | A word timing changes | Moves inside a stretch shift: evidence split clips and graphic variants are drawn again, with no model call. |
 
 ---
@@ -182,7 +183,7 @@ overlays + evidence shots + cards
 | TRN-002 | Transitions in stage 1 | Code | TRN-001 | Completed |
 | TRN-003 | Split only while both are on screen | Code | — | Completed |
 | TRN-004 | Evidence panel moves | Code | TRN-003 | Completed |
-| TRN-005 | The graphic in two shapes from one source | Code | TRN-002, TRN-003 | Not Started |
+| TRN-005 | The graphic in two shapes from one source | Code | TRN-002, TRN-003 | Completed |
 | TRN-006 | Owner review on real projects | Owner | TRN-002, TRN-004, TRN-005 | Not Started |
 
 **Tracks that can run at the same time:**
@@ -193,7 +194,7 @@ overlays + evidence shots + cards
 
 Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel (§4.5), so the split rework can ship before the second-shape writes.
 
-**Progress snapshot:** 4 of 6 completed (TRN-001, TRN-002, TRN-003, TRN-004).
+**Progress snapshot:** 5 of 6 completed (TRN-001, TRN-002, TRN-003, TRN-004, TRN-005).
 
 ---
 
@@ -521,7 +522,7 @@ Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel 
 
 ### TRN-005 — The graphic in two shapes from one source
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** A graphic that is alone in a stretch is truly full screen, and changes size without reflow jumps (TR-4, TR-8, §4.5).
 
@@ -551,13 +552,71 @@ Between TRN-003 and TRN-005 a graphic alone in a stretch uses the centred panel 
 - Standard checks.
 
 **Completion checklist.**
-- [ ] Two-shape writes and region maps
-- [ ] Variants stored and drawn
-- [ ] Render at moves
-- [ ] Fallback
-- [ ] Checks above
+- [x] Two-shape writes and region maps
+- [x] Variants stored and drawn
+- [x] Render at moves
+- [x] Fallback
+- [x] Checks above (no real second-shape write was made: those are model calls, left to TRN-006 with the owner's go-ahead)
 
 **Completion notes.**
+
+- **Decisions** (the Planning decides items, and the other choices of the plan):
+  - **The move happens inside the split phase** (owner). Into the split, the full drawing shrinks over the first `round(MOVE_S * fps)` frames of the split piece; out of it, it grows over the last ones. The evidence clip is already at its panel there (TRN-004 draws its own moves in the evidence-alone phase, and at a graphic-alone edge it starts or ends at its panel), so nothing else moves with it.
+  - **Both drawings cover the whole graphic segment** (owner): the same span, `shift_s`, frames and beats, so `check_frames` gives the same frames at both sizes. The render picks the file per piece.
+  - **The variant lives in `inputs`**, with no migration. Only the full-screen drawing has `inputs.variant = "full"`, plus `shape_of` (the panel attempt) and `source_sha256` (a hash of the panel's code, or of its blocks without `region`). Existing rows have no `variant` key and their hashes do not change.
+  - **Repairs:** the two-size checks run inside the write job's repair loop, with the `graphics_component_repairs` budget (0 to 3). When it is spent, the fallback applies.
+  - **Text comparison:** at every check frame both checks drew, the multiset of lower-cased, whitespace-split words of the motion check's `texts`. Line breaks do not count.
+  - **Scope:** only changes between `graphic_alone` and `split` move. At `evidence_alone` edges the graphic still cuts in at its panel.
+- **`shot_graphics`:**
+  - `_prepare_overlay` also resolves the brief at the output size when the segment has an alone part (`has_alone_part`), with the same span and shift.
+  - Rows are grouped by variant too. `ShotEntry` has `full_resolved`, `full` (the full-screen attempts of the version in use whose `source_sha256` matches its input), `full_video` and `panel_only`. An overlay is done when its panel is ready and its full drawing is ready or failed for good.
+  - `_start_full`, after the engines, once the version in use is ready:
+    - an out-of-date full drawing is made again from its input;
+    - one with no video is rendered again;
+    - a component whose input was checked at the full size (`input.shapes`) is copied with no model call;
+    - otherwise a **second-shape write** (component) or a **region map** (blocks) is queued.
+  - A full drawing whose render fails is failed outright, with no repair. `panel_only_note` gives the board's sentence.
+- **Component engine:**
+  - A write for an overlay with an alone part is told both sizes (`_TWO_SIZES`, each with its own safe area, caption band and smallest text) and is checked at both (`shot_graphic_common.check_shapes`, `same_texts`).
+  - Passing at both sizes, the job saves the panel attempt with `input.shapes` and makes the full-screen attempt from the same input in the same transaction.
+  - If the full size still fails, the panel is saved and the full attempt is made failed outright, with why.
+  - The job's `second_shape` mode first checks the existing code again at panel size, with no model call. Its texts are the baseline the new panel drawing must still show. On success it makes a new panel attempt with the new code and moves the full attempt onto it.
+- **Blocks engine:**
+  - `graphics_block_scene_writer.region_map_request` (and `region_retry_request`) asks only for `{"regions": {id: region}}` on the full size's grid.
+  - `graphics_blocks.check_region_map` requires exactly the placed ids (arrows and highlights follow their elements), checks each region with the scene rules, and swaps them in.
+  - The placed scene is measured at the full size and asked once more when it has problems.
+  - A new scene for an overlay with an alone part always takes this second, small call in the same job. The job's `region_map` mode places an existing scene with no scene call.
+- **Render:**
+  - `story_renders._overlay_source` points `graphic_alone` pieces at the full drawing (0, 0, no plate, `variant` `full`) when there is one, else the centred panel on its plate. `overlay_reasons` also notices a full drawing that was added, lost or changed.
+  - The plan has the optional overlay keys `full` (attempt, path, frames) and `moves` (`frame`, `frames`, `to`: `panel` or `full`), plus the piece key `variant`.
+    - A move lasts `MOVE_S`, or half the split piece when it moves at both ends. One under `visual_track.MIN_TRANSITION_FRAMES` is a cut.
+    - `_shift_timeline` shifts the moves. `TIMELINE_VERSION` stays 6.
+  - `render_story` parses and checks them: a move must sit at the right end of a split piece beside an alone piece. It probes the full file and the panel's size.
+    - With the full drawing, a move lays it over the static panel, scaling evenly from the full frame to the largest size that fits the panel. Its centre eases to the panel's and it fades out (the reverse when going out).
+    - Without it, the **fallback glide**: the plate fades while the panel glides between the centre and its box, and the static panel is left out of those frames.
+  - `render_commands`:
+    - **Deviation from the plan:** a moving overlay is laid one frame at a time. Its frames are split into one branch per frame, each with a fixed `scale`, a fixed opacity (`lutyuv` on its alpha) and a fixed place, all from `eased_value`, the same curve as `eased_progress`.
+    - Why: a per-frame `scale` (`eval=frame`) changes the frame size inside the graph. The filters after it keep their first size, which crashed FFmpeg 8.0 (a segfault) in portrait and misplaced the picture in landscape. The per-frame approach also needs no `t` in `scale` and no `geq`.
+- **Board:**
+  - The graphics step warns about every overlay shown at its panel's size. The overlay's API output has `full_screen_note` (`ShotGraphicOverlayOut`), shown on its card.
+  - The split help text in `GraphicsPanel.tsx` describes both shapes.
+  - **Deviation from the plan:** the plan put the sentence in `reasons`, but `reasons` only show when an entry is out of date.
+  - `frontend/src/api/schema.d.ts` was edited by hand for the new field, because the running backend had not reloaded the new code. Run `npm run gen:api` after a restart to confirm it.
+- **Checks run** (throwaway scripts, not kept; no model call):
+  - `same_texts`: a pair that differs only in line breaks and case passes; a pair with other words gives one sentence per frame.
+  - `check_region_map` refuses a missing id, an extra id (an arrow), a column past 12, a row in the caption area, an unknown key and a non-object; a valid map swaps the regions and keeps the arrow.
+  - `resolve_for_shot` at panel and full size (1920×1080 and 1080×1920, a synthetic brief): the same frames, fps, beats and check frames.
+  - Plan entries: `full` and two 10-frame moves for an alone, split, alone overlay. A split piece of 7 frames between two alone pieces is a cut, an evidence-alone edge has no move, and a full piece without its drawing counts as missing.
+  - The move filter on synthetic clips, through `_parse_graphic_overlays`, `graphic_overlay_pieces`, `card_overlays` and `_picture_graph`, in 1920×1080 and 1080×1920, with and without the full drawing:
+    - frame counts exact, both as one shot and as two shots with a cut inside a move;
+    - audio MD5 unchanged;
+    - contact sheets of the moves looked at: the full drawing shrinks evenly into the panel and fades out, and grows back; in the fallback the plate fades while the panel glides, its frames continuous.
+  - `ruff format --check .` passes. `ruff check .` reports only the E501 in `app/services/lab_deletion.py`, which this phase did not touch. `npm run lint` and `npm run typecheck` pass in `frontend/`, and `npm run typecheck` in `motion/`.
+- **Not checked.**
+  - No real second-shape write or region map was made: they are model calls. Pressing Make the graphics (or a pipeline run) on a project with a graphic alone in a stretch queues them, one per such graphic. That is TRN-006, with the owner's go-ahead.
+  - The filters were run on FFmpeg 8.0 here, not on the image's 7.1.5. They are all long-standing (`split`, `trim`, `scale`, `format`, `lutyuv`, `pad`, `drawbox`, `overlay`), with no per-frame expression.
+  - The identity check on a database copy is left to the owner. Expect only overlays that are also alone in a stretch to change: not done until their full drawing exists or has failed, and renders out of date once it does. Every other graphic and timeline entry stays as it was.
+- **For TRN-006.** Judge the feel of the shrink against the evidence appearing at the change, and the fallback glide. A component that drifts while adding a shape is caught only for its words (§8.2).
 
 ### TRN-006 — Owner review on real projects
 
@@ -618,3 +677,4 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 | 2026-12-07 | TRN-002 | Completed: pass 2 of stage 1 writes each shot that holds a transition again from its pass-1 file (owner's choice), with the frame before the move held as a still, the eased move laid in `yuv444`, and the sound copied (`render_commands.transition_args`, `render_story.shot_transitions`, phase *drawing the transitions*). The frame number in the move expressions comes from `t`, as `overlay`'s `n` is off by one in `x`/`y`. Push is horizontal over a black canvas that never shows. No migration, no timeline change. Verified on synthetic clips (frame count, audio MD5, per-frame PSNR, contact sheets, push seam, a cut); the render of a project copy is left to the owner. |
 | 2026-12-07 | TRN-003 | Completed: split stretches have phases (`graphic_alone`, `split`, `evidence_alone`) and moves with the TR-7 rules (1.5 s, 2.0 s, word gaps within 0.3 s) and the new refusal `too_short`. The split is drawn only in split phases: until TRN-004 evidence that is alone shows its own clip or card (owner), and a graphic that is alone is shown centred over a plate of its background colour. New optional timeline key `split_stretches` and overlay `pieces`; the visual track sees a whole stretch as one run and counts a graphic-alone edge as a graphic. No migration; `TIMELINE_VERSION` stays 6. Verified with throwaway sample cases, plan and filter checks, and the stretches of a snapshot copy; the identity check on a database copy is left to the owner. |
 | 2026-12-07 | TRN-004 | Completed: an evidence shot in a stretch is one split segment over its whole span, and its clip eases its panel between full screen and its half at each change (`split_stretches.MOVE_S`, 10 frames, drawn in the alone phase). The backend works out every move frame's rectangle and camera, so the quote stays centred and the camera always has the panel's shape (owner's choices). The zoom and the sweep never run through a move. New `evidence_clip.inputs.moves` (part of the look); cards are unchanged; no `#2` parts for shots. No migration; `CLIP_VERSION` unchanged. Verified with throwaway sample cases, a snapshot copy compared with the previous rule (only shots with an alone lead change), local motion renders in both orientations, and identical frames for a clip without moves; the identity check on a database copy is left to the owner. |
+| 2026-12-07 | TRN-005 | Completed: a graphic that is also alone in its stretch gets a full-screen drawing from the same source (`inputs.variant` `full`, tied to the panel's input by `source_sha256`). A component is written and checked at both sizes in one write, with the words compared at every check frame; an existing one gets a second-shape write. A blocks scene gets a region map only. The full drawing shrinks into the panel and fades out in the first frames of the split piece, and grows back in its last (owner's choices); the fallback, when the full size fails after repairs, glides the centred panel to its side as the plate fades. The render lays a moving drawing one frame at a time (a per-frame `scale` crashed FFmpeg). New optional timeline keys `full`, `moves` and piece `variant`; new API field `full_screen_note`; a warning on the graphics step. No migration; `TIMELINE_VERSION` stays 6. Verified with throwaway checks and synthetic renders in both orientations; no model call was made, and the real second-shape writes are left to TRN-006. |

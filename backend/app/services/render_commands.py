@@ -54,6 +54,26 @@ _PLATE_COLOUR: Final = re.compile(r"#[0-9A-Fa-f]{6}")
 
 
 @dataclass(frozen=True)
+class OverlayMove:
+    """A clip that changes place, size and opacity over a move (TRN-005): from `start_box` to
+    `end_box` (`(x, y, width, height)` in the picture) over the `frames` frames from shot frame
+    `at_frame`, eased in and out. `at_frame` is negative when the move began in an earlier shot.
+    The size is scaled from the clip's own and kept even; `fade` `out` takes it from opaque to
+    clear, `in` the other way, and None keeps it opaque.
+    """
+
+    at_frame: int
+    frames: int
+    start_box: tuple[int, int, int, int]
+    end_box: tuple[int, int, int, int]
+    fade: str | None = None
+
+
+FADE_IN: Final = "in"
+FADE_OUT: Final = "out"
+
+
+@dataclass(frozen=True)
 class Overlay:
     """A drawn callout laid over a shot in stage 1 (CMO-005): a transparent clip (ProRes 4444),
     its place in the picture, and which frames of it show over which frames of the shot.
@@ -70,6 +90,10 @@ class Overlay:
     # A full-frame plate `(width, height, "#RRGGBB")` the clip is set on at `(x, y)` (TRN-003):
     # the plate is laid at 0, 0 and covers the whole picture under it.
     plate: tuple[int, int, str] | None = None
+    # Only the plate is laid, with nothing of the clip on it but its timing (TRN-005).
+    plate_only: bool = False
+    # The clip moves (TRN-005): its boxes replace `(x, y)`.
+    move: OverlayMove | None = None
 
 
 def is_plate_colour(value: str) -> bool:
@@ -90,7 +114,13 @@ def _picture_graph(picture: str, overlays: Sequence[Overlay], fps: int) -> str:
     pass` shows the shot alone before the clip's first frame and after its last.
 
     A clip with a plate is padded to the plate's size with its colour, at its `(x, y)`, and the
-    whole is laid at 0, 0, so the plate shows only on the frames the clip shows on.
+    whole is laid at 0, 0, so the plate shows only on the frames the clip shows on. A plate-only
+    clip is painted over with the plate's colour.
+
+    A moving clip (TRN-005) is laid one frame at a time: it is split into one branch per frame it
+    shows (a move is a few frames), and each branch keeps its own frame and gets a fixed size, a
+    fixed opacity and a fixed place, worked out here from one eased progress. No frame changes
+    size inside a branch, which the filters after a per-frame `scale` would not follow.
     """
     if not overlays:
         return f"{picture},format=yuv420p[v]"
@@ -104,26 +134,79 @@ def _picture_graph(picture: str, overlays: Sequence[Overlay], fps: int) -> str:
             or overlay.y < 0
         ):
             raise ValueError("An overlay needs a place and at least one frame.")
-        pad = ""
-        x, y = overlay.x, overlay.y
+        after = ""
+        x, y = str(overlay.x), str(overlay.y)
         if overlay.plate is not None:
             width, height, colour = overlay.plate
             if width < 1 or height < 1 or not is_plate_colour(colour):
                 raise ValueError("A plate needs a size and a #RRGGBB colour.")
-            pad = f",pad={width}:{height}:{x}:{y}:color=0x{colour[1:]}"
-            x, y = 0, 0
-        clip = (
+            if overlay.plate_only:
+                after = (
+                    f",pad={width}:{height}:0:0,"
+                    f"drawbox=x=0:y=0:w=iw:h=ih:color=0x{colour[1:]}:t=fill"
+                )
+            else:
+                after = f",pad={width}:{height}:{x}:{y}:color=0x{colour[1:]}"
+            x, y = "0", "0"
+        elif overlay.plate_only:
+            raise ValueError("A plate-only overlay needs a plate.")
+        timing = (
             f"[{number + 1}:v:0]fps={fps},"
             f"trim=start_frame={overlay.from_frame}:end_frame={overlay.to_frame},"
-            f"setpts=PTS-STARTPTS+{overlay.at_frame}/({fps}*TB){pad}[c{number}]"
+            f"setpts=PTS-STARTPTS+{overlay.at_frame}/({fps}*TB){after}"
         )
+        if overlay.move is not None:
+            steps.extend(_moving_steps(number, overlay, overlay.move, timing))
+            continue
         blend = (
             f"[b{number}][c{number}]overlay=x={x}:y={y}"
             f":format=yuv444:eof_action=pass[b{number + 1}]"
         )
-        steps.extend([clip, blend])
+        steps.extend([f"{timing}[c{number}]", blend])
     steps.append(f"[b{len(overlays)}]format=yuv420p[v]")
     return ";".join(steps)
+
+
+def _moving_steps(number: int, overlay: Overlay, move: OverlayMove, timing: str) -> list[str]:
+    """The steps that lay a moving clip (TRN-005), `[b{number}]` in and `[b{number + 1}]` out: its
+    `timing` chain split into one branch per frame it shows, each with that frame's size (even,
+    so its 4:2:0 frame scales cleanly), opacity and place, from the eased progress of the move."""
+    x0, y0, w0, h0 = move.start_box
+    x1, y1, w1, h1 = move.end_box
+    if move.frames < 1 or min(w0, h0, w1, h1) < 1:
+        raise ValueError("A move needs at least one frame and boxes with a size.")
+    if move.fade not in (None, FADE_IN, FADE_OUT):
+        raise ValueError(f"Unknown fade: {move.fade}.")
+    count = overlay.to_frame - overlay.from_frame
+    branches = [f"m{number}_{index}" for index in range(count)]
+    steps = [
+        f"{timing}[{branches[0]}]"
+        if count == 1
+        else f"{timing},split={count}" + "".join(f"[{name}]" for name in branches)
+    ]
+    previous = f"b{number}"
+    for index, branch in enumerate(branches):
+        eased = eased_value(overlay.at_frame + index, move.at_frame, move.frames)
+        width = max(2, 2 * round((w0 + (w1 - w0) * eased) / 2))
+        height = max(2, 2 * round((h0 + (h1 - h0) * eased) / 2))
+        x = math.floor(x0 + w0 / 2 + (x1 + w1 / 2 - x0 - w0 / 2) * eased - width / 2)
+        y = math.floor(y0 + h0 / 2 + (y1 + h1 / 2 - y0 - h0 / 2) * eased - height / 2)
+        filters = [f"trim=start_frame={index}:end_frame={index + 1}"] if count > 1 else []
+        if (w0, h0) != (w1, h1):
+            filters.append(f"scale={width}:{height}")
+        if move.fade is not None:
+            alpha = eased if move.fade == FADE_IN else 1 - eased
+            filters.extend(["format=yuva444p", f"lutyuv=y=val:u=val:v=val:a=val*{alpha:.4f}"])
+        out = f"b{number + 1}" if index == count - 1 else f"b{number}_{index}"
+        steps.extend(
+            [
+                f"[{branch}]{','.join(filters) or 'null'}[c{number}_{index}]",
+                f"[{previous}][c{number}_{index}]overlay=x={x}:y={y}"
+                f":format=yuv444:eof_action=pass[{out}]",
+            ]
+        )
+        previous = out
+    return steps
 
 
 @dataclass(frozen=True)
@@ -528,6 +611,13 @@ def eased_progress(at_frame: int, frames: int, fps: int) -> str:
         raise ValueError("A move needs a start and at least one frame.")
     p = f"clip(({frame_number(fps)}+1-{at_frame})/{frames + 1},0,1)"
     return f"if(lt({p},0.5),4*pow({p},3),1-pow(2-2*{p},3)/2)"
+
+
+def eased_value(frame: int, at_frame: int, frames: int) -> float:
+    """What `eased_progress` is at shot frame `frame`, worked out here (TRN-005). `at_frame` may
+    be before the shot (negative)."""
+    p = min(max((frame + 1 - at_frame) / (frames + 1), 0.0), 1.0)
+    return 4 * p**3 if p < 0.5 else 1 - (2 - 2 * p) ** 3 / 2
 
 
 def _move_positions(

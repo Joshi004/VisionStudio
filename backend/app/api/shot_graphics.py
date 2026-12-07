@@ -168,6 +168,9 @@ class ShotGraphicOverlayOut(ShotGraphicShotOut):
     # Drawn beside evidence in a panel of the frame (OVL-007), `start_s` and `end_s` being the
     # stretch's span for this graphic.
     split: bool
+    # Why the graphic is shown at its panel's size, centred, while it is alone in its stretch: its
+    # full-screen drawing failed for good (TRN-005). None otherwise.
+    full_screen_note: str | None
 
 
 class ShotGraphicSceneOut(BaseModel):
@@ -311,6 +314,7 @@ def _overlay_out(entry: shot_graphics.ShotEntry, project: Project) -> ShotGraphi
         suggestion_id=entry.overlay.suggestion_id,
         shot_ids=list(entry.overlay.shot_ids),
         split=entry.stretch is not None,
+        full_screen_note=shot_graphics.panel_only_note(entry),
     )
 
 

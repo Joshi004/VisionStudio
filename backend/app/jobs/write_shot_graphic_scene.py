@@ -27,6 +27,17 @@ is saved as "layout not checked" and the render then reports the service's messa
 In the transaction that marks the job succeeded, the scene becomes the attempt's `input` and its
 render job is queued. A failure puts its message on the attempt.
 
+**Two sizes** (TRN-005). An overlay that is also alone in its stretch is drawn a second time at
+the output size, from the same blocks. With `full_resolved` in its input the job makes one more,
+small call after the scene: the **region map**, a region for each block on the grid of the full
+size (`graphics_block_scene_writer.region_map_request`, checked by
+`graphics_blocks.check_region_map`). The placed scene is measured at the full size and, with
+problems, asked once more the same way. The full-screen attempt is made with the scene in the
+same transaction; when the map cannot be had it is made as failed for good, and the overlay is
+drawn at panel size only. With `region_map` in its input (the full-screen drawing of a panel
+attempt that has no such drawing yet), the job skips the scene call: it places the scene it is
+given and saves it as the input of its own attempt.
+
 The model is the **story role**. A paid job, so the rules in `jobs/llm_call.py` hold: a refusal
 is never retried, every answer is saved the moment it arrives, and a restart queues it again
 (`never_rerun`). Logs hold the job id, what each attempt did and its token counts, never the
@@ -74,6 +85,20 @@ class _Task:
     orientation: str
     brief: dict[str, Any]
     resolved: dict[str, Any]
+    # The full-screen size of an overlay that is also alone in its stretch (TRN-005).
+    full_resolved: dict[str, Any] | None = None
+    # The scene to place at the full size, without a scene call (TRN-005).
+    region_map: dict[str, Any] | None = None
+
+
+def _read_region_map(value: object) -> dict[str, Any] | None:
+    """The scene of a `region_map` input, or None when the input is not complete."""
+    if not isinstance(value, dict):
+        return None
+    scene = value.get("scene")
+    if not isinstance(scene, dict) or not isinstance(scene.get("elements"), list):
+        return None
+    return scene
 
 
 def _read_task(job_input: dict[str, Any]) -> _Task | None:
@@ -85,6 +110,12 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
     orientation = job_input.get("orientation")
     brief = job_input.get("brief")
     resolved = job_input.get("resolved")
+    full_resolved = job_input.get("full_resolved")
+    region_map = _read_region_map(job_input.get("region_map"))
+    if full_resolved is not None and not isinstance(full_resolved, dict):
+        return None
+    if "region_map" in job_input and (region_map is None or full_resolved is None):
+        return None
     if (
         not isinstance(row_id, int)
         or isinstance(row_id, bool)
@@ -97,7 +128,9 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
         or not isinstance(resolved, dict)
     ):
         return None
-    return _Task(row_id, line, context, mood, orientation, brief, resolved)
+    return _Task(
+        row_id, line, context, mood, orientation, brief, resolved, full_resolved, region_map
+    )
 
 
 def _scene_reader(context: str, resolved: dict[str, Any]) -> llm_call.ReadAnswer:
@@ -116,6 +149,24 @@ def _scene_reader(context: str, resolved: dict[str, Any]) -> llm_call.ReadAnswer
         except ValueError as exc:
             return str(exc), None
         return None, scene
+
+    return read
+
+
+def _regions_reader(scene: dict[str, Any], resolved: dict[str, Any]) -> llm_call.ReadAnswer:
+    """Reads the model's region map: the scene placed at the size of `resolved`, or why the
+    answer cannot be used.
+    """
+
+    def read(result: llm.ChatResult) -> tuple[str | None, dict[str, Any] | None]:
+        if result.finish_reason == "length":
+            return shot_graphic_common.TOO_LONG, None
+        try:
+            answer = graphics_block_scene_writer.parse_answer(result.content)
+            placed = graphics_blocks.check_region_map(scene, answer, resolved)
+        except ValueError as exc:
+            return str(exc), None
+        return None, placed
 
     return read
 
@@ -148,6 +199,9 @@ class WriteShotGraphicSceneHandler(JobHandler):
             return
 
         await phase_writer.note(job_id, phases.PREPARING_PROMPT)
+        if task.region_map is not None:
+            await self._place_only(job_id, target, task, job_input, started)
+            return
         body = graphics_block_scene_writer.build_request(
             task.line,
             task.orientation,
@@ -211,8 +265,140 @@ class WriteShotGraphicSceneHandler(JobHandler):
         if measured.problems is None:
             layout["reason"] = measured.reason
 
+        full_scene: dict[str, Any] | None = None
+        full_error: str | None = None
+        if task.full_resolved is not None:
+            full_scene, full_error, full_usage = await self._place(
+                job_id, target, task, {**scene, "layout": layout}, calls
+            )
+            usage = shot_graphic_common.sum_usage(usage, full_usage)
+
         await phase_writer.note(job_id, phases.SAVING_BLOCK_SCENE)
-        await self._save(job_id, task, scene, layout, calls, usage, started)
+        await self._save(job_id, task, scene, layout, calls, usage, started, full_scene, full_error)
+
+    async def _place(
+        self,
+        job_id: int,
+        target: llm_target.LlmTarget,
+        task: _Task,
+        scene: dict[str, Any],
+        calls: dict[str, Any],
+    ) -> tuple[dict[str, Any] | None, str | None, dict[str, int]]:
+        """The region map of `scene` at the full size (TRN-005), measured there and asked once
+        more with problems, like the scene itself. Returns the placed scene with its layout
+        record, or None and why it could not be had, and the tokens of the calls. The calls are
+        recorded in `calls`.
+        """
+        assert task.full_resolved is not None
+        body = graphics_block_scene_writer.region_map_request(
+            task.line, scene, task.full_resolved, model=target.model
+        )
+        read = _regions_reader(scene, task.full_resolved)
+        first = await llm_call.ask_model(
+            job_id, target, body, read, timeout_s=REQUEST_TIMEOUT_S, keep={"calls": dict(calls)}
+        )
+        calls["region_map"] = first.record()
+        usage = shot_graphic_common.sum_usage(first.usage)
+        placed: dict[str, Any] | None = first.value
+        if placed is None:
+            return None, f"The graphic could not be placed full screen: {first.failure}", usage
+
+        measured = await shot_graphic_common.measure_layout(job_id, task.full_resolved, placed)
+        layout: dict[str, Any] = {"checked": measured.problems is not None, "asked_again": False}
+        if measured.problems:
+            retry_body = graphics_block_scene_writer.region_retry_request(
+                body, placed, measured.problems
+            )
+            second = await llm_call.ask_model(
+                job_id,
+                target,
+                retry_body,
+                read,
+                timeout_s=REQUEST_TIMEOUT_S,
+                keep={"calls": dict(calls)},
+                max_attempts=1,
+            )
+            calls["region_retry"] = second.record()
+            usage = shot_graphic_common.sum_usage(first.usage, second.usage)
+            layout["asked_again"] = True
+            if second.value is not None:
+                again = await shot_graphic_common.measure_layout(
+                    job_id, task.full_resolved, second.value
+                )
+                if again.problems is not None and len(again.problems) <= len(measured.problems):
+                    placed, measured = second.value, again
+                else:
+                    layout["kept_first"] = True
+            else:
+                layout["kept_first"] = True
+
+        layout["problems"] = measured.problems or []
+        if measured.problems is None:
+            layout["reason"] = measured.reason
+        return {**placed, "layout": layout}, None, usage
+
+    async def _place_only(
+        self,
+        job_id: int,
+        target: llm_target.LlmTarget,
+        task: _Task,
+        job_input: dict[str, Any],
+        started: float,
+    ) -> None:
+        """The `region_map` mode (TRN-005): places the given scene at the full size and saves it
+        as the input of this job's attempt, the full-screen drawing, and queues its render. A
+        map that cannot be had fails the drawing for good.
+        """
+        assert task.region_map is not None and task.full_resolved is not None
+        body = graphics_block_scene_writer.region_map_request(
+            task.line, task.region_map, task.full_resolved, model=target.model
+        )
+        job_input.update(
+            server_url=docker_mapped(target.base_url),
+            endpoint=llm_target.endpoint(target),
+            instructions_sha256=llm_call.instructions_sha256(body),
+            request=body,
+        )
+        async with SessionLocal() as session:
+            await store.update_input(session, job_id, job_input)
+
+        calls: dict[str, Any] = {}
+        placed, error, usage = await self._place(job_id, target, task, task.region_map, calls)
+        if placed is None:
+            await shot_graphic_common.fail_attempt(
+                job_id, task.row_id, error or "The graphic could not be placed.", outright=True
+            )
+            return
+
+        await phase_writer.note(job_id, phases.SAVING_BLOCK_SCENE)
+        async with SessionLocal() as session:
+            row = await session.get(ShotGraphic, task.row_id)
+            if row is None:
+                await store.fail_job(session, job_id, "The attempt this job was made for is gone.")
+                return
+            row.input = placed
+            row.last_error = None
+            row.failed_outright = False
+            render = await shot_graphics.queue_render(session, row)
+            output = {
+                "calls": calls,
+                "layout": placed["layout"],
+                "usage": usage,
+                "shot_graphic_id": row.id,
+                "render_job_id": render.id,
+                "seconds": round(time.monotonic() - started, 1),
+            }
+            if not await store.finish_job(session, job_id, output):
+                await session.rollback()
+                return
+            await session.commit()
+        _logger.info(
+            "job %d: shot block scene placed full screen (problems=%d, asked again=%s), usage=%s",
+            job_id,
+            len(placed["layout"]["problems"]),
+            placed["layout"]["asked_again"],
+            usage,
+        )
 
     async def _save(
         self,
@@ -223,9 +409,13 @@ class WriteShotGraphicSceneHandler(JobHandler):
         calls: dict[str, Any],
         usage: dict[str, int],
         started: float,
+        full_scene: dict[str, Any] | None = None,
+        full_error: str | None = None,
     ) -> None:
         """Saves the scene as the input of the attempt, queues its render, and finishes the job,
-        in one transaction.
+        in one transaction. For an overlay that is also alone in its stretch (TRN-005) it also
+        makes the full-screen drawing with `full_scene` and queues its render, or, with
+        `full_error`, records that it failed for good.
         """
         async with SessionLocal() as session:
             row = await session.get(ShotGraphic, task.row_id)
@@ -243,6 +433,16 @@ class WriteShotGraphicSceneHandler(JobHandler):
                 "render_job_id": render.id,
                 "seconds": round(time.monotonic() - started, 1),
             }
+            if task.full_resolved is not None:
+                full = await shot_graphics.add_full_attempt(
+                    session, row, task.full_resolved, input=full_scene, error=full_error
+                )
+                full.input_job_id = job_id
+                output["full_shot_graphic_id"] = full.id
+                if full_error is None:
+                    output["full_render_job_id"] = (
+                        await shot_graphics.queue_render(session, full)
+                    ).id
             if not await store.finish_job(session, job_id, output):
                 # The job was cancelled meanwhile: the scene is not kept.
                 await session.rollback()

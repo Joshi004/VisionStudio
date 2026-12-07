@@ -9,6 +9,10 @@ catalogue. The code is checked by `graphics_code_checks.check_code`, and the mot
 compiles it and draws three still frames (`POST /checks`). When that fails, `repair_request` asks
 once more with the code and the error.
 
+A graphic overlay that is drawn both in a panel and full screen (TRN-005) is written once for both
+sizes: the instructions name the second size (`_TWO_SIZES`). Code written for the panel only is
+written again for both by `second_shape_request`.
+
 The model never types a number: the props give it every fact and derived value with the text that
 shows it (G-7). It never types a time either: the props give it the frame of every beat (G-9).
 The answer is code, not JSON, so the request asks for one fenced block and the reader takes the
@@ -87,6 +91,18 @@ inside the safe area and above the caption area. A moving background in the them
 ({background_style}, {motion} motion) is already drawn under your component: soft drifting \
 light, a fine grain and a vignette. Do not paint an opaque background over the whole frame; \
 draw only your content on top of it."""
+
+# Only for an overlay that is drawn both in a panel beside its evidence and full screen while it
+# is alone (TRN-005): the same code is drawn at both sizes.
+_TWO_SIZES: Final = """\
+TWO SIZES. The same component is also drawn full screen, at {full_size}, from the same props \
+except the size: there the safe area is left {full_left}, top {full_top}, right {full_right}, \
+bottom {full_bottom}, and the caption area is from y = {full_caption_top} to y = \
+{full_caption_bottom}. Lay everything out from `width`, `height`, `safeArea` and `captionZone`: \
+the same code is drawn on canvases of different sizes, so never type a size or a position in \
+pixels. Both drawings must show exactly the same texts and numbers at every frame, with the same \
+beats and the same colours: only the layout and the sizes may change. In the full-screen \
+drawing, text must be at least {full_min_text} px high."""
 
 _HARD_RULES: Final = """\
 THE RULES.
@@ -194,26 +210,41 @@ def _examples_part() -> str | None:
     return "\n\n".join([_EXAMPLES_INTRO, *blocks])
 
 
-def _instructions(resolved: dict[str, Any]) -> str:
+def _size_values(resolved: dict[str, Any], prefix: str = "") -> dict[str, str]:
+    """The placeholders of one size: its shape, safe area, caption area and smallest text."""
     width, height = int(resolved["width"]), int(resolved["height"])
     area, caption = resolved["safe_area"], resolved["caption_zone"]
-    theme = resolved["theme"]
     values = {
-        "max_chars": f"{graphics_code_checks.MAX_CODE_CHARS:,}",
         "size": f"{'landscape' if width >= height else 'portrait'}, {width} x {height}",
-        "fps": str(int(resolved["fps"])),
-        "frames": str(int(resolved["frames"])),
         "left": str(int(area["left"])),
         "top": str(int(area["top"])),
         "right": str(int(area["right"])),
         "bottom": str(int(area["bottom"])),
         "caption_top": str(int(caption["top"])),
         "caption_bottom": str(int(caption["bottom"])),
-        "background_style": str(theme["background_style"]),
-        "motion": str(theme["motion"]),
         "min_text": str(round(0.02 * height)),
     }
-    text = "\n\n".join(_PARTS)
+    return {prefix + key: value for key, value in values.items()}
+
+
+def _instructions(resolved: dict[str, Any], full: dict[str, Any] | None = None) -> str:
+    """The instructions of a component call. `full` is the resolved brief of the full-screen
+    drawing of an overlay that is also drawn in a panel (TRN-005): the instructions then name
+    both sizes."""
+    theme = resolved["theme"]
+    values = {
+        "max_chars": f"{graphics_code_checks.MAX_CODE_CHARS:,}",
+        "fps": str(int(resolved["fps"])),
+        "frames": str(int(resolved["frames"])),
+        "background_style": str(theme["background_style"]),
+        "motion": str(theme["motion"]),
+        **_size_values(resolved),
+        **(_size_values(full, "full_") if full is not None else {}),
+    }
+    parts = list(_PARTS)
+    if full is not None:
+        parts.insert(parts.index(_THIS_GRAPHIC) + 1, _TWO_SIZES)
+    text = "\n\n".join(parts)
     for key, value in values.items():
         text = text.replace("{" + key + "}", value)
     # Added after the placeholders are filled: an example's JSX can hold `{size}` or `{frames}`.
@@ -229,9 +260,11 @@ def build_request(
     *,
     model: str,
     mood: str | None = None,
+    full_resolved: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The exact request body of the first call. It is stored on the job. `mood` is the video's
-    mood for a graphic shot (EXG-005); the lab's brief carries its own.
+    mood for a graphic shot (EXG-005); the lab's brief carries its own. `full_resolved` asks for
+    a component that is also drawn full screen (TRN-005).
     """
     user = (
         f"LINE:\n{line}\n\nORIENTATION: {orientation}\n\nBRIEF:\n"
@@ -240,7 +273,7 @@ def build_request(
     return {
         "model": model,
         "messages": [
-            {"role": "system", "content": _instructions(resolved)},
+            {"role": "system", "content": _instructions(resolved, full_resolved)},
             {"role": "user", "content": user},
         ],
         "max_tokens": MAX_TOKENS,
@@ -283,6 +316,27 @@ def repair_request(
         f"```tsx\n{code}\n```\n\nWrite the whole component again with these errors fixed and "
         "everything else kept as it was, in one ```tsx code block."
     )
+    return _with_note(body, note)
+
+
+def second_shape_request(body: dict[str, Any], code: str) -> dict[str, Any]:
+    """`body` (a request that names both sizes, TRN-005) with a note added to its last user
+    message: the component already written for the first size, to be written again so that it is
+    also drawn full screen, with what it shows at the first size kept as it is. `body` is not
+    changed.
+    """
+    note = (
+        "\n\nNOTE: This component was already written, checked and drawn at the first size only:"
+        f"\n```tsx\n{code}\n```\n\nWrite the whole component again so that the same code is also "
+        "drawn full screen, as TWO SIZES says. At the first size it must show exactly what it "
+        "shows now: the same elements, texts, numbers, colours and beat times. Change only how it "
+        "lays itself out from its props. Answer in one ```tsx code block."
+    )
+    return _with_note(body, note)
+
+
+def _with_note(body: dict[str, Any], note: str) -> dict[str, Any]:
+    """`body` with `note` added to its last user message. `body` is not changed."""
     messages = [dict(message) for message in body["messages"]]
     for message in reversed(messages):
         if message.get("role") == "user" and isinstance(message.get("content"), str):

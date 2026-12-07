@@ -540,6 +540,52 @@ def check_scene(answer: dict[str, Any], line: str, resolved: dict[str, Any]) -> 
     return {"blocks_version": BLOCKS_VERSION, "elements": elements}
 
 
+def placed_ids(scene: dict[str, Any]) -> list[str]:
+    """The ids of a scene's elements that have a region (every block but those that follow
+    another), in the scene's order."""
+    return [
+        str(element["id"])
+        for element in scene.get("elements") or []
+        if isinstance(element, dict) and element.get("block") not in FOLLOWING
+    ]
+
+
+def check_region_map(
+    scene: dict[str, Any], answer: object, resolved: dict[str, Any]
+) -> dict[str, Any]:
+    """A checked scene with its regions for another size (TRN-005): the model's answer is
+    `{"regions": {id: region}}`, with exactly the ids of the scene's elements that have a region,
+    each region valid on the grid of `resolved`. Everything else of the scene is kept. Raises
+    ValueError with a message fit for the user and for the model's corrected retry.
+    """
+    if not isinstance(answer, dict):
+        raise ValueError("The answer was not a JSON object.")
+    unknown = [key for key in answer if key != "regions"]
+    if unknown:
+        raise ValueError(f'The answer has "{unknown[0]}", which is not allowed there.')
+    regions = answer.get("regions")
+    if not isinstance(regions, dict):
+        raise ValueError('The answer needs "regions": an object from element id to region.')
+    wanted = placed_ids(scene)
+    missing = [name for name in wanted if name not in regions]
+    if missing:
+        raise ValueError(f"There is no region for {', '.join(missing)}. Give one to each element.")
+    extra = [str(name) for name in regions if name not in wanted]
+    if extra:
+        raise ValueError(
+            f"{', '.join(extra)} is not an element with a region. Give regions only to "
+            f"{', '.join(wanted)}."
+        )
+    ctx = _Context("", resolved)
+    placed = {name: ctx.region(regions[name], name) for name in wanted}
+    elements = [
+        {**element, "region": placed[element["id"]]} if element.get("id") in placed else element
+        for element in scene["elements"]
+    ]
+    kept = {key: value for key, value in scene.items() if key not in ("elements", "layout")}
+    return {**kept, "elements": elements}
+
+
 # --- The layout check --------------------------------------------------------------------------
 
 

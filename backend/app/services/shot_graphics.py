@@ -41,13 +41,25 @@ the owner chose (`shot_graphic_choice`, which counts only while it names the sho
 brief), else the newest component attempt with a current video, else the newest block attempt
 with a current video when the component failed outright. Otherwise the shot has none. A shot is
 **done** when it has one. The owner may also choose Automatic, which deletes the row.
+
+**The full-screen drawing of an overlay** (TRN-005, `Shot_transitions_implementation_phases.md`
+§4.5). An overlay that is also alone in its split stretch is drawn a second time, at the output
+size, from the same source and over the same span and beats as its panel drawing: an attempt with
+`inputs.variant` `full` (every other attempt has no variant). It follows the version the overlay
+uses and the input of that attempt (`inputs.source_sha256`, the hash of the code, or of the
+elements without their regions), so a new input makes it again. A component written for an
+overlay with an alone part is written for both sizes in one call and checked at both, with the
+same words on screen; its saved input lists the `shapes` that passed. A block scene keeps its
+blocks and gets a second region map for the full size. Code that has only the panel shape gets a
+second-shape write (a model call). When the full drawing fails for good, the overlay is drawn at
+panel size only and the render shows it centred while it is alone (`panel_only`).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
 from sqlalchemy import delete, func, select
@@ -122,6 +134,13 @@ ENGINE_BUSY_MESSAGE: Final = "This version is already being made."
 STOPPED_MESSAGE: Final = "It stopped before a video was made."
 NO_VIDEO_TO_CHOOSE_MESSAGE: Final = "This version has no current video to use."
 
+# The full-screen drawing of an overlay that is also alone in its split stretch (TRN-005).
+VARIANT_FULL: Final = "full"
+PANEL_ONLY_MESSAGE: Final = (
+    "This graphic could not be drawn full screen, so it is drawn at the size of its panel only and "
+    "shown centred while it is alone beside its evidence."
+)
+
 # Why a version is the one the video uses (`UsedVideo.because`).
 USED_CHOSEN: Final = "chosen"
 USED_DEFAULT: Final = "default"
@@ -139,6 +158,39 @@ def resolved_sha256(resolved: dict[str, Any]) -> str:
     """A hash of a resolved brief: two attempts with the same hash are drawn from the same."""
     text = json.dumps(resolved, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def variant_of(row: ShotGraphic) -> str | None:
+    """`full` for the full-screen drawing of an overlay (TRN-005), else None."""
+    variant = row.inputs.get("variant") if isinstance(row.inputs, dict) else None
+    return variant if variant == VARIANT_FULL else None
+
+
+def source_sha256(engine: str, value: Any) -> str | None:
+    """A hash of what an attempt draws that is the same at every size (TRN-005): the code of a
+    component, or the elements of a block scene without their regions. None when it has none."""
+    if engine == COMPONENT:
+        code = graphics_render.code_of(value)
+        if code is None:
+            return None
+        return hashlib.sha256(code.encode("utf-8")).hexdigest()
+    elements = value.get("elements") if isinstance(value, dict) else None
+    if not isinstance(elements, list):
+        return None
+    shared = [
+        {key: item for key, item in element.items() if key != "region"}
+        if isinstance(element, dict)
+        else element
+        for element in elements
+    ]
+    text = json.dumps(shared, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def has_shape(value: Any, width: int, height: int) -> bool:
+    """Whether a component's saved input passed its checks at this size (`shapes`, TRN-005)."""
+    shapes = value.get("shapes") if isinstance(value, dict) else None
+    return isinstance(shapes, list) and [width, height] in shapes
 
 
 def resolve_for_shot(
@@ -296,6 +348,35 @@ class ShotEntry:
     # The split stretch an overlay is drawn in beside evidence (OVL-007), or None when it is full
     # screen. Its graphic is then drawn in a panel of the frame, for the stretch's segment.
     stretch: split_stretches.Stretch | None = None
+    # An overlay that is also alone in its stretch (TRN-005): the resolved brief of its full-screen
+    # drawing and its hash, and that drawing's attempts for the version the overlay uses and the
+    # input of that attempt. `full` is None until the overlay has a video.
+    full_resolved: dict[str, Any] | None = None
+    full_resolved_sha256: str | None = None
+    full: EngineEntry | None = None
+
+    @property
+    def wants_full(self) -> bool:
+        return self.full_resolved is not None
+
+    @property
+    def full_video(self) -> AttemptEntry | None:
+        """The full-screen drawing the render shows while the overlay is alone, or None."""
+        return self.full.best if self.full is not None else None
+
+    @property
+    def panel_only(self) -> bool:
+        """The full-screen drawing failed for good: the render shows the panel centred."""
+        return self.full is not None and self.full.failed_outright
+
+
+def panel_only_note(entry: ShotEntry) -> str | None:
+    """What the board says about an overlay whose full-screen drawing failed for good (TRN-005):
+    that it is shown at its panel's size, and why. None otherwise."""
+    if entry.full is None or not entry.full.failed_outright:
+        return None
+    why = entry.full.last_error
+    return f"{PANEL_ONLY_MESSAGE} {why}" if why else PANEL_ONLY_MESSAGE
 
 
 @dataclass(frozen=True)
@@ -413,6 +494,9 @@ class _Prepared:
     voice_path: str | None
     voice_offset_s: float
     material: dict[str, Any]
+    # The full-screen drawing of an overlay that is also alone in its stretch (TRN-005).
+    full_resolved: dict[str, Any] | None = None
+    full_sha256: str | None = None
 
 
 def _prepare(
@@ -514,10 +598,11 @@ def _prepare_overlay(
     `graphic_overlays.clip_frames`.
 
     An overlay in a split stretch (OVL-007) is drawn for its segment of the stretch, at the size
-    of the graphic's panel, also for the parts where it is alone (TRN-003: the render shows those
-    centred). A segment may start a little before the overlay's own start (a short alone part of
-    the evidence joins the split). The words keep their own times, so they are shifted by how
-    much earlier the clip starts.
+    of the graphic's panel. A segment may start a little before the overlay's own start (a short
+    alone part of the evidence joins the split). The words keep their own times, so they are
+    shifted by how much earlier the clip starts. An overlay that is also alone in its stretch is
+    drawn a second time at the output size (TRN-005), over the same span with the same shift, so
+    both drawings have the same frames and beats.
     """
     if plan.timeline is None or plan.timeline.take_map is None:
         return None, NO_TIMELINE_MESSAGE
@@ -559,9 +644,30 @@ def _prepare_overlay(
             height=height,
             caption=caption,
         )
+        full = (
+            resolve_for_shot(
+                brief=brief.content,
+                words=words,
+                theme=theme.content["theme"],
+                span=span,
+                shift_s=shift_s,
+                width=project.out_width,
+                height=project.out_height,
+            )
+            if segment is not None and has_alone_part(segment)
+            else None
+        )
     except ShotGraphicsError as exc:
         return None, str(exc)
-    return _prepared(resolved, words, context, theme, clock, voice_offset_s), None
+    prepared = _prepared(resolved, words, context, theme, clock, voice_offset_s)
+    if full is None:
+        return prepared, None
+    return replace(prepared, full_resolved=full, full_sha256=resolved_sha256(full)), None
+
+
+def has_alone_part(segment: split_stretches.Segment) -> bool:
+    """Whether a graphic's segment has a part where it is alone in its stretch (TRN-005)."""
+    return any(piece.layout == split_stretches.LAYOUT_GRAPHIC_ALONE for piece in segment.pieces)
 
 
 def _refusal(
@@ -603,7 +709,9 @@ def _out_of_date_reasons(engines: list[EngineEntry], theme: Any) -> list[str]:
 
 async def _rows_by_shot(
     session: AsyncSession, project_id: int, target: str = shot_graphic_briefs.TARGET_SHOT
-) -> dict[tuple[str, str, int, str], list[ShotGraphic]]:
+) -> dict[tuple[str, str, int, str, str | None], list[ShotGraphic]]:
+    """The attempts of a project's shots (or overlays), by scene, shot, brief, version and
+    variant (None, or `full` for the full-screen drawing of an overlay, TRN-005)."""
     statement = (
         select(ShotGraphic)
         .where(
@@ -613,9 +721,10 @@ async def _rows_by_shot(
         .order_by(ShotGraphic.id)
         .execution_options(populate_existing=True)
     )
-    grouped: dict[tuple[str, str, int, str], list[ShotGraphic]] = {}
+    grouped: dict[tuple[str, str, int, str, str | None], list[ShotGraphic]] = {}
     for row in (await session.execute(statement)).scalars():
-        grouped.setdefault((row.scene_id, row.shot_id, row.brief_id, row.engine), []).append(row)
+        key = (row.scene_id, row.shot_id, row.brief_id, row.engine, variant_of(row))
+        grouped.setdefault(key, []).append(row)
     return grouped
 
 
@@ -691,7 +800,7 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
             engines = [
                 _engine(
                     key,
-                    grouped.get((scene_id, shot["id"], brief.id, key), [])
+                    grouped.get((scene_id, shot["id"], brief.id, key, None), [])
                     if brief is not None
                     else [],
                     jobs,
@@ -733,7 +842,7 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
             engines = [
                 _engine(
                     key,
-                    overlay_grouped.get((scene_id, overlay.overlay_id, brief.id, key), [])
+                    overlay_grouped.get((scene_id, overlay.overlay_id, brief.id, key, None), [])
                     if brief is not None
                     else [],
                     jobs,
@@ -745,6 +854,22 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
             choice = (
                 picked.engine
                 if picked is not None and brief is not None and picked.brief_id == brief.id
+                else None
+            )
+            used = _used(engines, choice)
+            full = (
+                _full_engine(
+                    used,
+                    overlay_grouped.get(
+                        (scene_id, overlay.overlay_id, brief.id, used.engine, VARIANT_FULL), []
+                    ),
+                    jobs,
+                    prepared.full_sha256,
+                )
+                if used is not None
+                and brief is not None
+                and prepared is not None
+                and prepared.full_sha256 is not None
                 else None
             )
             overlays.append(
@@ -760,6 +885,7 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
                     choice,
                     overlay=overlay,
                     stretch=stretch,
+                    full=full,
                 )
             )
         scenes.append(
@@ -777,6 +903,22 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
         theme_version=theme.version if theme is not None else None,
         theme_current=theme is not None and not theme_state.out_of_date,
     )
+
+
+def _full_engine(
+    used: UsedVideo, rows: list[ShotGraphic], jobs: dict[int, Job], sha: str | None
+) -> EngineEntry:
+    """The full-screen drawing of an overlay (TRN-005): its attempts for the version the overlay
+    uses that were drawn from the input of the attempt it uses, and where they stand."""
+    source = source_sha256(used.engine, used.attempt.row.input)
+    mine = [
+        row
+        for row in rows
+        if source is not None
+        and isinstance(row.inputs, dict)
+        and row.inputs.get("source_sha256") == source
+    ]
+    return _engine(used.engine, mine, jobs, sha)
 
 
 def _stretch_of(
@@ -823,6 +965,7 @@ def _shot_entry(
     choice: str | None,
     overlay: graphic_overlays.Overlay | None = None,
     stretch: split_stretches.Stretch | None = None,
+    full: EngineEntry | None = None,
 ) -> ShotEntry:
     target = (
         shot_graphic_briefs.TARGET_OVERLAY
@@ -830,8 +973,16 @@ def _shot_entry(
         else shot_graphic_briefs.TARGET_SHOT
     )
     used = _used(engines, choice)
-    done = used is not None
-    working = any(e.status in ("writing", "rendering") for e in engines)
+    wants_full = prepared is not None and prepared.full_resolved is not None
+    # An overlay that is also alone in its stretch also needs its full-screen drawing, or to have
+    # failed it for good, in which case it is shown at panel size (TRN-005).
+    full_settled = (
+        not wants_full or full is not None and (full.status == "ready" or full.failed_outright)
+    )
+    done = used is not None and full_settled
+    working = any(e.status in ("writing", "rendering") for e in engines) or (
+        full is not None and full.status in ("writing", "rendering")
+    )
     refusal = _refusal(theme_state, brief, brief_status, problem, target)
     reasons: list[str] = []
     errors: list[str] = []
@@ -841,13 +992,16 @@ def _shot_entry(
     elif done:
         status = "ready"
     else:
-        reasons = _out_of_date_reasons(engines, theme)
+        considered = [*engines, *([full] if full is not None else [])]
+        reasons = _out_of_date_reasons(considered, theme)
         errors = [
             f"{e.label}: {e.last_error}"
             for e in engines
             if e.status == "failed" and e.last_error is not None
         ]
-        if any(e.status == "out_of_date" for e in engines):
+        if full is not None and full.status == "failed" and full.last_error is not None:
+            errors.append(f"Full screen: {full.last_error}")
+        if any(e.status == "out_of_date" for e in considered):
             status = "out_of_date"
         elif errors:
             status = "failed"
@@ -878,6 +1032,9 @@ def _shot_entry(
         target=target,
         overlay=overlay,
         stretch=stretch,
+        full_resolved=prepared.full_resolved if prepared is not None else None,
+        full_resolved_sha256=prepared.full_sha256 if prepared is not None else None,
+        full=full,
     )
 
 
@@ -908,7 +1065,11 @@ def _write_key(scene_id: str, shot: ShotEntry) -> str:
     return graphic_key(scene_id, shot.shot["id"])
 
 
-def _attempt_inputs(shot: ShotEntry, rerender_of: int | None = None) -> dict[str, Any]:
+def _attempt_inputs(
+    shot: ShotEntry, rerender_of: int | None = None, full_of: ShotGraphic | None = None
+) -> dict[str, Any]:
+    """The `inputs` of a new attempt. With `full_of`, the attempt is the full-screen drawing of an
+    overlay (TRN-005) drawn from the input of that attempt of its panel drawing."""
     assert shot.resolved is not None and shot.brief is not None and shot.theme is not None
     inputs: dict[str, Any] = {
         "resolved": shot.resolved,
@@ -916,9 +1077,27 @@ def _attempt_inputs(shot: ShotEntry, rerender_of: int | None = None) -> dict[str
         "brief": {"id": shot.brief.id, "version": shot.brief.version},
         "theme": {"id": shot.theme.id, "version": shot.theme.version},
     }
+    if full_of is not None:
+        assert shot.full_resolved is not None
+        inputs.update(
+            resolved=shot.full_resolved,
+            resolved_sha256=shot.full_resolved_sha256,
+            **_full_keys(full_of),
+        )
     if rerender_of is not None:
         inputs["rerender_of"] = rerender_of
     return inputs
+
+
+def _full_keys(panel: ShotGraphic, value: Any = None) -> dict[str, Any]:
+    """The keys that make an attempt the full-screen drawing of `panel`'s overlay (TRN-005): its
+    variant, the attempt it was made from and the hash of the shared input (`value`, else the
+    input `panel` holds)."""
+    return {
+        "variant": VARIANT_FULL,
+        "shape_of": panel.id,
+        "source_sha256": source_sha256(panel.engine, panel.input if value is None else value),
+    }
 
 
 async def queue_render(session: AsyncSession, row: ShotGraphic) -> Job:
@@ -957,6 +1136,7 @@ async def _new_row(
     input: Any = None,
     rerender_of: int | None = None,
     repair_of: int | None = None,
+    full_of: ShotGraphic | None = None,
 ) -> ShotGraphic:
     assert shot.brief is not None
     row = ShotGraphic(
@@ -969,7 +1149,7 @@ async def _new_row(
         attempt=await _next_attempt(session, shot.brief.id, engine),
         repair_of=repair_of,
         input=input,
-        inputs=_attempt_inputs(shot, rerender_of),
+        inputs=_attempt_inputs(shot, rerender_of, full_of),
     )
     session.add(row)
     await session.flush()
@@ -985,13 +1165,21 @@ async def _write(
     *,
     repair_of: int | None = None,
     repair: dict[str, Any] | None = None,
+    full_of: ShotGraphic | None = None,
 ) -> Job | None:
     """A new attempt that asks the model for the code or the scene. None when a job of this kind
     is already waiting or running for the shot. `repair_of` and `repair` make it the repair of a
     component whose render failed (see `queue_repair`).
+
+    An overlay that is also alone in its stretch is written for both sizes (TRN-005): the job is
+    given the full-screen resolved brief too. With `full_of`, the attempt is the full-screen
+    drawing of that panel attempt, and the job only adds the full shape to its input: a
+    second-shape write of a component, or a region map for a block scene.
     """
     assert shot.material is not None and shot.brief is not None and shot.resolved is not None
-    row = await _new_row(session, project, scene_id, shot, engine, repair_of=repair_of)
+    row = await _new_row(
+        session, project, scene_id, shot, engine, repair_of=repair_of, full_of=full_of
+    )
     job_input: dict[str, Any] = {
         WRITE_DEDUPE_KEY: _write_key(scene_id, shot),
         RENDER_DEDUPE_KEY: row.id,
@@ -1010,6 +1198,20 @@ async def _write(
     }
     if repair is not None:
         job_input["repair"] = repair
+    if shot.full_resolved is not None:
+        job_input["full_resolved"] = shot.full_resolved
+    if full_of is not None:
+        if engine == COMPONENT:
+            job_input["second_shape"] = {
+                "of": full_of.id,
+                "code": graphics_render.code_of(full_of.input),
+            }
+        else:
+            scene = full_of.input if isinstance(full_of.input, dict) else {}
+            job_input["region_map"] = {
+                "of": full_of.id,
+                "scene": {key: value for key, value in scene.items() if key != "layout"},
+            }
     job, created = await store.create_job(
         session,
         project_id=project.id,
@@ -1034,14 +1236,100 @@ async def _again_from(
     shot: ShotEntry,
     engine: str,
     source: ShotGraphic,
+    full_of: ShotGraphic | None = None,
 ) -> Job:
     """A new attempt that has the input of `source` and no model call: its render checks the
-    input again and draws it from what is current now.
+    input again and draws it from what is current now. With `full_of`, it is a full-screen
+    drawing of that panel attempt (TRN-005).
     """
     row = await _new_row(
-        session, project, scene_id, shot, engine, input=source.input, rerender_of=source.id
+        session,
+        project,
+        scene_id,
+        shot,
+        engine,
+        input=source.input,
+        rerender_of=source.id,
+        full_of=full_of,
     )
     return await queue_render(session, row)
+
+
+async def _new_attempt_like(
+    session: AsyncSession, model: ShotGraphic, *, input: Any, inputs: dict[str, Any]
+) -> ShotGraphic:
+    """A new attempt of the same shot, brief and version as `model`, with this input."""
+    row = ShotGraphic(
+        project_id=model.project_id,
+        target=model.target,
+        scene_id=model.scene_id,
+        shot_id=model.shot_id,
+        brief_id=model.brief_id,
+        engine=model.engine,
+        attempt=await _next_attempt(session, model.brief_id, model.engine),
+        input=input,
+        inputs=inputs,
+    )
+    session.add(row)
+    await session.flush()
+    return row
+
+
+async def add_full_attempt(
+    session: AsyncSession,
+    panel: ShotGraphic,
+    full_resolved: dict[str, Any],
+    *,
+    input: Any,
+    recheck: bool = False,
+    error: str | None = None,
+) -> ShotGraphic:
+    """The full-screen drawing of an overlay (TRN-005), made by the job that wrote `panel`'s
+    input: an attempt with that input drawn at the output size. `recheck` has its render check
+    the input in the browser first (it could not be checked at that size). With `error` it is
+    the full-screen drawing that failed for good: it has no input, and the overlay is drawn at
+    panel size only. No commit, and no render is queued here.
+    """
+    recorded = panel.inputs if isinstance(panel.inputs, dict) else {}
+    inputs = {key: value for key, value in recorded.items() if key != "rerender_of"}
+    inputs.update(
+        resolved=full_resolved,
+        resolved_sha256=resolved_sha256(full_resolved),
+        **_full_keys(panel),
+    )
+    if recheck:
+        inputs["rerender_of"] = panel.id
+    row = await _new_attempt_like(
+        session, panel, input=input if error is None else None, inputs=inputs
+    )
+    if error is not None:
+        row.last_error = error[: store.ERROR_MAX_CHARS]
+        row.failed_outright = True
+    return row
+
+
+async def add_second_shape_panel(
+    session: AsyncSession, full: ShotGraphic, input: Any
+) -> ShotGraphic | None:
+    """After a second-shape write (TRN-005): the panel attempt with the new code, made from the
+    panel attempt the write started from (`inputs.shape_of` of `full`), and `full` moved onto
+    it. None when that attempt is gone. No commit, and no render is queued here.
+    """
+    recorded = full.inputs if isinstance(full.inputs, dict) else {}
+    of = recorded.get("shape_of")
+    source = await session.get(ShotGraphic, of) if isinstance(of, int) else None
+    if source is None:
+        return None
+    source_inputs = source.inputs if isinstance(source.inputs, dict) else {}
+    panel = await _new_attempt_like(
+        session,
+        source,
+        input=input,
+        inputs={key: value for key, value in source_inputs.items() if key != "rerender_of"},
+    )
+    full.input = input
+    full.inputs = {**recorded, **_full_keys(panel)}
+    return panel
 
 
 async def repair_limit(session: AsyncSession) -> int:
@@ -1132,6 +1420,42 @@ async def _start_engine(
     return await queue_render(session, source.row)
 
 
+async def _start_full(
+    session: AsyncSession, project: Project, scene_id: str, shot: ShotEntry
+) -> Job | None:
+    """Makes what is missing of the full-screen drawing of an overlay that is also alone in its
+    stretch (TRN-005), once the attempt it uses has a current video and no newer attempt of that
+    version is being made: nothing while it is being made, is current or failed for good; a new
+    attempt with the input it has when it is out of date; the render again when its input has no
+    video; else a copy of the panel's input when that was written and checked for the full size
+    too; else a second-shape write (a model call) or, for a block scene, a region map.
+    """
+    if shot.used is None or shot.full is None or shot.full_resolved is None:
+        return None
+    used = next(engine for engine in shot.engines if engine.key == shot.used.engine)
+    full = shot.full
+    if (
+        used.status != "ready"
+        or full.status in ("writing", "rendering", "ready")
+        or full.failed_outright
+    ):
+        return None
+    panel = shot.used.attempt.row
+    source = next((a for a in full.attempts if a.row.input is not None), None)
+    if source is not None:
+        if not source.current:
+            return await _again_from(
+                session, project, scene_id, shot, full.key, source.row, full_of=panel
+            )
+        if source.has_video:
+            return None
+        return await queue_render(session, source.row)
+    width, height = int(shot.full_resolved["width"]), int(shot.full_resolved["height"])
+    if full.key == COMPONENT and has_shape(panel.input, width, height):
+        return await _again_from(session, project, scene_id, shot, full.key, panel, full_of=panel)
+    return await _write(session, project, scene_id, shot, full.key, full_of=panel)
+
+
 def _find(
     state_: ShotGraphicsState,
     scene_id: str,
@@ -1186,6 +1510,9 @@ async def _start(
         job = await _start_engine(session, project, scene_id, shot, engine)
         if job is not None:
             jobs.append(job)
+    full = await _start_full(session, project, scene_id, shot)
+    if full is not None:
+        jobs.append(full)
     await session.commit()
     return jobs
 

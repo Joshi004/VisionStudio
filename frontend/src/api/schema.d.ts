@@ -18198,6 +18198,8 @@ export interface components {
             shot_ids: string[];
             /** Split */
             split: boolean;
+            /** Full Screen Note */
+            full_screen_note: string | null;
         };
         /** ShotGraphicSceneOut */
         ShotGraphicSceneOut: {

@@ -2321,6 +2321,9 @@ async def _evaluate_graphics(
         return StepView([Target(PROJECT_KEY, "", True)])
     state = await shot_graphics.state(session, project)
     targets: list[Target] = []
+    # An overlay whose full-screen drawing failed for good is done, shown at its panel's size
+    # while it is alone (TRN-005); the step says so.
+    warnings: list[str] = []
     for scene in state.entries:
         scene_id = scene.item["id"]
         for shot in scene.shots:
@@ -2342,10 +2345,16 @@ async def _evaluate_graphics(
         for overlay in scene.overlays:
             overlay_id = overlay.shot["id"]
             active = overlay.status == "working"
+            label = _overlay_label(scene.item, str(overlay.shot["spoken_text"]))
+            if overlay.panel_only:
+                warnings.append(
+                    f"{label}: drawn at the size of its panel only, and shown centred while it is "
+                    "alone beside its evidence."
+                )
             targets.append(
                 Target(
                     _overlay_key(scene_id, overlay_id),
-                    _overlay_label(scene.item, str(overlay.shot["spoken_text"])),
+                    label,
                     overlay.done,
                     active=active,
                     block=None if overlay.done or active else overlay.refusal,
@@ -2355,7 +2364,7 @@ async def _evaluate_graphics(
                     group=scene_id,
                 )
             )
-    return StepView(targets)
+    return StepView(targets, warnings=warnings)
 
 
 async def _start_graphics(

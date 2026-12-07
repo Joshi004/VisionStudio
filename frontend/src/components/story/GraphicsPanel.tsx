@@ -224,6 +224,7 @@ function SceneGraphics({ scene, busy, shotHandlers, overlayHandlers }: SceneGrap
           shot={overlay}
           isOverlay
           split={overlay.split}
+          fullScreenNote={overlay.full_screen_note}
           busy={busy}
           {...overlayHandlers}
         />
@@ -264,8 +265,13 @@ type ShotGraphicsProps = {
   shot: ShotGraphic;
   /** The graphic is an overlay: it has its own heading and no planner's description. */
   isOverlay?: boolean;
-  /** The overlay is drawn in a split stretch, at the size of half the frame (OVL-007, TRN-003). */
+  /**
+   * The overlay is drawn in a split stretch, at the size of half the frame (OVL-007, TRN-003), and
+   * full screen too while it is alone (TRN-005).
+   */
   split?: boolean;
+  /** Why the overlay is shown at its panel's size while it is alone (TRN-005), or null. */
+  fullScreenNote?: string | null;
   busy: boolean;
   onMake: (shot: ShotGraphic) => void;
   onAskAgain: (shot: ShotGraphic, engine: ShotGraphicEngine["key"]) => void;
@@ -277,6 +283,7 @@ function ShotGraphics({
   shot,
   isOverlay = false,
   split = false,
+  fullScreenNote = null,
   busy,
   onMake,
   onAskAgain,
@@ -333,8 +340,10 @@ function ShotGraphics({
             </Text>
             {split && (
               <Text size="xs" c="dimmed">
-                Shown beside the evidence while both are on screen, and on its own before or
-                after. The times above are the span it is drawn for.
+                Shown beside the evidence while both are on screen, and full screen on its own
+                before or after: it is drawn in both shapes from one source, and shrinks into its
+                panel or grows out of it. The videos below are the panel drawing. The times above
+                are the span it is drawn for.
               </Text>
             )}
             {!isOverlay && (
@@ -372,6 +381,11 @@ function ShotGraphics({
         {shot.last_error && (
           <Text size="sm" c="red" style={{ wordBreak: "break-word" }}>
             {shot.last_error}
+          </Text>
+        )}
+        {fullScreenNote && (
+          <Text size="sm" c="yellow.8" style={{ wordBreak: "break-word" }}>
+            {fullScreenNote}
           </Text>
         )}
         {shot.status === "out_of_date" && (

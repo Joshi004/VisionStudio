@@ -99,6 +99,16 @@ holds each stretch's whole span, its `phases` (`split`, `graphic_alone`, `eviden
 that cover its frames: a `split` piece at its panel, a `graphic_alone` piece centred at its `(x, y)`
 over a full-frame `plate` of the graphic's background colour. The version stays 6.
 
+**The graphic in two shapes** (TRN-005). A graphic that is also alone in its stretch is drawn a
+second time at the output size, from the same source and for the same span. The overlay entry then
+has `full` (that drawing's attempt, path and frames), and its `graphic_alone` pieces have `variant`
+`full` and lie at 0, 0 with no plate. Without that drawing they stay centred on their plate. The
+entry's `moves` (`frame`, `frames`, `to`) are the changes of shape, inside the `split` pieces: the
+first frames of a split piece after an alone one move `to` the `panel` (the full drawing shrinks
+evenly toward the panel and fades out over it, or, without it, the plate fades out while the panel
+glides to its place), and the last frames of one before an alone piece move `to` the `full` frame,
+the same backwards. The version stays 6.
+
 **Sound effects** (EXM-007). A project with `sound_effects` on and a selected take for its graphic
 and evidence sounds (`SoundEffectSource`) may have the optional key `sound_effects`: the graphic
 sound at the first frame of every graphic shot and graphic overlay, the evidence sound at the first
@@ -159,7 +169,14 @@ from app.services.take_map import NO_REPLACED, TakeMap, TakeMapError
 # The optional `transitions` key (TRN-001) only marks where a cut animates; the version stays 6.
 # The optional `split_stretches` key and an overlay's optional `pieces` (TRN-003) say where a split
 # stretch is split and where its graphic is alone; the version stays 6.
+# An overlay's optional `full`, a piece's `variant` and an overlay's `moves` (TRN-005) draw the
+# graphic full screen while it is alone and move it between its two shapes; the version stays 6.
 TIMELINE_VERSION: Final = 6
+# A piece of an overlay that shows its full-screen drawing (TRN-005).
+VARIANT_FULL: Final = "full"
+# Where a move of an overlay goes (TRN-005): into its panel, or out to the full frame.
+MOVE_TO_PANEL: Final = "panel"
+MOVE_TO_FULL: Final = "full"
 # The versions the render job reads.
 READABLE_TIMELINE_VERSIONS: Final = (5, 6)
 
@@ -404,8 +421,9 @@ class SourceLineSource:
 @dataclass(frozen=True)
 class OverlayPiece:
     """A part of a graphic drawn in a split stretch with one layout (TRN-003): beside the evidence
-    at its panel's `(x, y)`, or alone, centred at `(x, y)` over a full-frame `plate` of the
-    graphic's background colour (`#RRGGBB`), the stand-in until TRN-005."""
+    at its panel's `(x, y)`, or alone. Alone it is the full-screen drawing at 0, 0 (`variant`
+    `full`, TRN-005), or, when the graphic has none, the panel drawing centred at `(x, y)` over a
+    full-frame `plate` of the graphic's background colour (`#RRGGBB`)."""
 
     start_s: float
     end_s: float
@@ -413,6 +431,7 @@ class OverlayPiece:
     x: int
     y: int
     plate: str | None = None
+    variant: str | None = None
 
 
 @dataclass(frozen=True)
@@ -434,6 +453,8 @@ class OverlaySource:
     x: int = 0
     y: int = 0
     pieces: tuple[OverlayPiece, ...] = ()
+    # The full-screen drawing its `full` pieces show (TRN-005), drawn for the same span.
+    full: GraphicSource | None = None
 
 
 @dataclass(frozen=True)
@@ -1898,11 +1919,10 @@ def _overlay_entries(
             label = f"'{overlay.text}' of scene {scene.index}"
             graphic = overlay.graphic
             needed = source_frames_needed(frames, fps)
-            if (
-                graphic is None
-                or not graphic.file_exists
-                or graphic.frame_count is None
-                or graphic.frame_count < needed - 1
+            full = overlay.full
+            full_used = any(piece.variant == VARIANT_FULL for piece in overlay.pieces)
+            if not _usable_graphic(graphic, needed) or (
+                full_used and not _usable_graphic(full, needed)
             ):
                 if not placeholders:
                     missing.append(label)
@@ -1916,6 +1936,15 @@ def _overlay_entries(
                     }
                 )
                 continue
+            assert graphic is not None and graphic.frame_count is not None
+            pieces = (
+                _piece_entries(overlay, scene.story_start_s, start_frame, frames, fps)
+                if any(
+                    piece.layout == split_stretches.LAYOUT_GRAPHIC_ALONE for piece in overlay.pieces
+                )
+                else []
+            )
+            moves = _move_entries(pieces, fps)
             entries.append(
                 {
                     "id": f"{scene.scene_id}/{overlay.overlay_id}",
@@ -1938,21 +1967,72 @@ def _overlay_entries(
                     # Only an overlay drawn beside evidence has this key (OVL-007).
                     **({"split": True} if overlay.split else {}),
                     # Only an overlay that is also alone in its stretch has this key (TRN-003).
+                    **({"pieces": pieces} if pieces else {}),
+                    # Only an overlay drawn full screen while alone has these (TRN-005).
                     **(
                         {
-                            "pieces": _piece_entries(
-                                overlay, scene.story_start_s, start_frame, frames, fps
-                            )
+                            "full": {
+                                "graphic_id": full.graphic_id,
+                                "engine": full.engine,
+                                "attempt": full.attempt,
+                                "path": full.path,
+                                "clip_frames": full.frame_count,
+                            }
                         }
-                        if any(
-                            piece.layout == split_stretches.LAYOUT_GRAPHIC_ALONE
-                            for piece in overlay.pieces
-                        )
+                        if full_used and full is not None
                         else {}
                     ),
+                    **({"moves": moves} if moves else {}),
                 }
             )
     return entries, missing
+
+
+def _usable_graphic(graphic: GraphicSource | None, needed: int) -> bool:
+    """Whether a graphic's video has the frames an overlay needs (one source frame short is
+    allowed, as for a shot)."""
+    return (
+        graphic is not None
+        and graphic.file_exists
+        and graphic.frame_count is not None
+        and graphic.frame_count >= needed - 1
+    )
+
+
+def _move_entries(pieces: list[dict[str, Any]], fps: int) -> list[dict[str, Any]]:
+    """Where a graphic changes shape between alone and beside its evidence (TRN-005), in story
+    frames: inside each `split` piece that follows a `graphic_alone` piece, its first frames move
+    `to` the panel, and inside each one that a `graphic_alone` piece follows, its last frames move
+    `to` the full frame. A move lasts `split_stretches.MOVE_S`, or half the piece when it moves at
+    both ends and is shorter; a move shorter than `visual_track.MIN_TRANSITION_FRAMES` is a cut.
+    """
+    longest = round(split_stretches.MOVE_S * fps)
+    moves: list[dict[str, Any]] = []
+    for index, piece in enumerate(pieces):
+        if piece["layout"] != split_stretches.LAYOUT_SPLIT:
+            continue
+        alone_before = (
+            index > 0 and pieces[index - 1]["layout"] == split_stretches.LAYOUT_GRAPHIC_ALONE
+        )
+        alone_after = (
+            index + 1 < len(pieces)
+            and pieces[index + 1]["layout"] == split_stretches.LAYOUT_GRAPHIC_ALONE
+        )
+        room = piece["frames"] // 2 if alone_before and alone_after else piece["frames"]
+        frames = min(longest, room)
+        if frames < visual_track.MIN_TRANSITION_FRAMES:
+            continue
+        if alone_before:
+            moves.append({"frame": piece["start_frame"], "frames": frames, "to": MOVE_TO_PANEL})
+        if alone_after:
+            moves.append(
+                {
+                    "frame": piece["start_frame"] + piece["frames"] - frames,
+                    "frames": frames,
+                    "to": MOVE_TO_FULL,
+                }
+            )
+    return moves
 
 
 def _piece_entries(
@@ -1974,6 +2054,7 @@ def _piece_entries(
             "x": piece.x,
             "y": piece.y,
             **({"plate": piece.plate} if piece.plate is not None else {}),
+            **({"variant": piece.variant} if piece.variant is not None else {}),
         }
         for piece, low, high in zip(overlay.pieces, edges[:-1], edges[1:], strict=True)
         if high > low
@@ -3112,6 +3193,8 @@ def _shift_timeline(timeline: dict[str, Any], first_frame: int, fps: int) -> Non
         overlay["end_ms"] = earlier(overlay["end_ms"])
         for piece in overlay.get("pieces", []):
             piece["start_frame"] -= first_frame
+        for move in overlay.get("moves", []):
+            move["frame"] -= first_frame
     for footage in timeline.get("footage_overlays", []):
         footage["start_frame"] -= first_frame
         footage["start_ms"] = earlier(footage["start_ms"])

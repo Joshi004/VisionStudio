@@ -667,12 +667,20 @@ def _graphic_beats(inputs: object) -> tuple[tuple[str, float], ...]:
 
 
 def _graphic_source(used: shot_graphics.UsedVideo | None) -> story_render_plan.GraphicSource | None:
-    row = used.attempt.row if used is not None else None
-    if used is None or row is None or row.media_path is None:
+    if used is None:
+        return None
+    return _attempt_source(used.engine, used.attempt)
+
+
+def _attempt_source(
+    engine: str, attempt: shot_graphics.AttemptEntry
+) -> story_render_plan.GraphicSource | None:
+    row = attempt.row
+    if row.media_path is None:
         return None
     return story_render_plan.GraphicSource(
         graphic_id=row.id,
-        engine=used.engine,
+        engine=engine,
         attempt=row.attempt,
         path=row.media_path,
         frame_count=row.frame_count,
@@ -716,9 +724,9 @@ def _overlay_source(
 ) -> story_render_plan.OverlaySource:
     """One overlay for the render plan. An overlay in a split stretch (OVL-007) is drawn at the
     size of the graphic's panel `(x, y, width, height)` for the span it is drawn for, and laid in
-    that panel while the evidence is beside it. While it is alone in the stretch (TRN-003) it is
-    laid centred on the frame over a plate of its background colour. Any other overlay is full
-    screen for its own span."""
+    that panel while the evidence is beside it. While it is alone in the stretch it shows its
+    full-screen drawing (TRN-005) or, while it has none, it is laid centred on the frame over a
+    plate of its background colour (TRN-003). Any other overlay is full screen for its own span."""
     overlay = entry.overlay
     assert overlay is not None
     segment = entry.stretch.graphic_of(overlay.overlay_id) if entry.stretch is not None else None
@@ -734,6 +742,12 @@ def _overlay_source(
     # Whole even pixels, so the 4:2:0 picture is not shifted by half a chroma sample.
     centre = ((width - panel[2]) // 4 * 2, (height - panel[3]) // 4 * 2)
     background = _graphic_background(entry.used)
+    full_video = entry.full_video
+    full = (
+        _attempt_source(entry.used.engine, full_video)
+        if entry.used is not None and full_video is not None
+        else None
+    )
     pieces = tuple(
         story_render_plan.OverlayPiece(
             start_s=piece.start_s,
@@ -743,6 +757,15 @@ def _overlay_source(
             y=panel[1],
         )
         if piece.layout == split_stretches.LAYOUT_SPLIT
+        else story_render_plan.OverlayPiece(
+            start_s=piece.start_s,
+            end_s=piece.end_s,
+            layout=piece.layout,
+            x=0,
+            y=0,
+            variant=story_render_plan.VARIANT_FULL,
+        )
+        if full is not None
         else story_render_plan.OverlayPiece(
             start_s=piece.start_s,
             end_s=piece.end_s,
@@ -763,6 +786,7 @@ def _overlay_source(
         x=panel[0],
         y=panel[1],
         pieces=pieces,
+        full=full,
     )
 
 
@@ -1438,7 +1462,8 @@ def overlay_reasons(
     scene_id: str | None = None,
 ) -> list[str]:
     """Why the graphic overlays a render laid over its shots (OVL-005) are not the ones there are
-    now: one was removed, has no video now or is another video, or one with a video was added. A
+    now: one was removed, has no video now or is another video, its full-screen drawing (TRN-005)
+    was added, lost or changed, or one with a video was added. A
     render is compared with the overlays of its own scene only when `scene_id` is given. An
     overlay that has no video yet does not count as added: a render cannot have it.
     """
@@ -1463,6 +1488,19 @@ def overlay_reasons(
                 f"{_version_text(now.used.engine, now.used.attempt.row.attempt)}; this video used "
                 f"{_version_text(entry.get('engine'), entry.get('attempt'))})."
             )
+        else:
+            full_then = entry.get("full")
+            then_id = full_then.get("graphic_id") if isinstance(full_then, dict) else None
+            now_id = now.full_video.row.id if now.full_video is not None else None
+            if then_id != now_id:
+                reasons.append(
+                    f"{label} is drawn full screen while alone now; this video showed it at panel "
+                    "size."
+                    if then_id is None
+                    else f"{label} has no full-screen drawing now; this video had one."
+                    if now_id is None
+                    else f"{label} has another full-screen drawing since this video was made."
+                )
     for key, now in overlays.items():
         if key in seen or now.used is None or now.overlay is None:
             continue

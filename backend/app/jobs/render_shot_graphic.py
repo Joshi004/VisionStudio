@@ -12,7 +12,8 @@ the block scene) and the resolved brief it is drawn from (`inputs.resolved`).
 1. An attempt made by a new theme (`inputs.rerender_of`) has an input that was written for the
    old look. It is checked again first, which costs no model call: a component in the browser, a
    block scene by measuring its layout (§3.3). A component that no longer compiles or draws has
-   failed outright (§3.7); a block scene keeps its new layout problems as warnings.
+   failed outright (§3.7); a block scene keeps its new layout problems as warnings. A full-screen
+   drawing copied from its panel's input is checked again the same way (TRN-005).
 2. The motion service draws the video, and it is downloaded.
 3. `ffprobe` checks it: the exact frame count, the size, 24 frames a second, H.264 and `yuv420p`.
    Any difference fails the job. The video is not kept.
@@ -26,7 +27,8 @@ chain's repairs (`graphics_component_repairs`) last. The same holds for a compon
 free check of step 1. With the repairs used up the component has failed outright. A service that
 cannot be reached is neither repaired nor a failure outright (`MotionServiceError`): it says
 nothing about the graphic, and the render is started again later. A frame count, size or frame
-rate that is wrong is not either.
+rate that is wrong is not either. The full-screen drawing of an overlay (TRN-005) is never
+repaired: one that cannot be drawn has failed for good, and the overlay is drawn at panel size.
 
 A local job: nothing is paid for and no model is asked. A restart makes the video again from the
 start. Logs hold the job id, never the words.
@@ -93,6 +95,8 @@ class _Plan:
     rerender: bool
     brief: dict[str, Any]
     context: str
+    # The full-screen drawing of an overlay (TRN-005).
+    full: bool = False
 
 
 class RenderShotGraphicHandler(JobHandler):
@@ -224,8 +228,9 @@ class RenderShotGraphicHandler(JobHandler):
             if checked.failed:
                 assert checked.answer is not None
                 errors = shot_graphic_common.errors_of(checked.answer)
+                where = "full screen" if plan.full else "with the new look"
                 raise ComponentFailed(
-                    "The component does not work with the new look: " + " ".join(errors), errors
+                    f"The component does not work {where}: " + " ".join(errors), errors
                 )
             async with SessionLocal() as session:
                 limit = await shot_graphics.repair_limit(session)
@@ -280,6 +285,7 @@ async def _plan(row_id: int) -> _Plan:
             rerender=inputs.get("rerender_of") is not None,
             brief=brief.content,
             context=str(context.get("text") or "") if isinstance(context, dict) else "",
+            full=shot_graphics.variant_of(row) == shot_graphics.VARIANT_FULL,
         )
         await session.commit()
     return plan
@@ -338,6 +344,17 @@ async def _fail_drawing(job_id: int, row_id: int | None, message: str, errors: l
         job = await store.get_job(session, job_id)
         row = await session.get(ShotGraphic, row_id)
         project = await session.get(Project, row.project_id) if row is not None else None
+        if (
+            job is not None
+            and job.status == "running"
+            and row is not None
+            and shot_graphics.variant_of(row) == shot_graphics.VARIANT_FULL
+        ):
+            # The full-screen drawing of an overlay (TRN-005) is not repaired: its code is the
+            # panel's, so the overlay is drawn at panel size only.
+            await session.rollback()
+            await shot_graphic_common.fail_attempt(job_id, row_id, message, outright=True)
+            return
         if (
             job is None
             or job.status != "running"

@@ -29,7 +29,18 @@ from app.services.text_limits import length_rule
 MAX_TOKENS: Final = 32_000
 REASONING_EFFORT: Final = "high"
 
-_RULES: Final = """\
+_GRID: Final = """\
+THE GRID. The video is {size}. The graphic is placed on a grid of 12 columns and {rows} rows \
+inside the safe area. A cell is {cell_w} x {cell_h} pixels. A region is [first column, first \
+row, last column, last row], counted from 1, both ends included, for example [1, 1, 12, 2] is \
+the top two rows across the whole width. Columns go from 1 to 12 and rows from 1 to {rows}: \
+everything below row {rows} is kept free for the captions. Give every block with a region the \
+room its content needs (a long text needs a wide region), and keep regions of different \
+elements apart so that no two texts overlap. Leave at least one empty column (or row) between \
+two elements that an arrow joins, so the arrow has room."""
+
+_RULES: Final = (
+    """\
 You are designing a short explainer graphic from building blocks. You are given one line of an \
 explainer script and the brief of its graphic: what it should show, the numbers it uses (facts \
 and derived values), and the beats (the moments of the line at which each part appears). Other \
@@ -41,14 +52,9 @@ the graphic freely: choose the blocks, where they go and how they move so that t
 suits the line. Vary the layout from one line to the next; do not always use a title, a chart \
 and a badge.
 
-THE GRID. The video is {size}. The graphic is placed on a grid of 12 columns and {rows} rows \
-inside the safe area. A cell is {cell_w} x {cell_h} pixels. A region is [first column, first \
-row, last column, last row], counted from 1, both ends included, for example [1, 1, 12, 2] is \
-the top two rows across the whole width. Columns go from 1 to 12 and rows from 1 to {rows}: \
-everything below row {rows} is kept free for the captions. Give every block with a region the \
-room its content needs (a long text needs a wide region), and keep regions of different \
-elements apart so that no two texts overlap. Leave at least one empty column (or row) between \
-two elements that an arrow joins, so the arrow has room.
+"""
+    + _GRID
+    + """
 
 BLOCKS (every element has an "id" of 1 to 16 lowercase letters, digits or underscores \
 starting with a letter, unique in the scene, a "block", a "region" unless the block follows \
@@ -81,6 +87,24 @@ text would be small, give it a larger region or use fewer words. No text may tou
 area or another element's text.
 
 {length_rule}"""
+)
+
+# The region map of a scene for a second size (TRN-005): the blocks stay, only the regions change.
+_REGION_MAP: Final = (
+    """\
+You are placing an explainer graphic that is already designed on a canvas of another size. It is \
+made of building blocks laid on a grid. Its blocks, texts, beats and effects are fixed: you only \
+choose where each block goes on the new canvas. Keep the design: what is above, beside or inside \
+what, and which element is the largest.
+
+"""
+    + _GRID
+    + """
+
+YOUR ANSWER is one JSON object: {"regions": {element id: region}}, with one region for each of \
+these elements and no other: {ids}. The arrows and highlights follow their elements and get no \
+region."""
+)
 
 _BLOCKS: Final = """\
 - "text": {"style": "title" | "label" | "body", "text": text, "align": "left" | "center" | \
@@ -118,16 +142,22 @@ _SHAPE: Final = """{"elements": [{"id": "title", "block": "text", "style": "titl
 "draw"}}]} (the ids, texts and regions here only show the form, never copy them)"""
 
 
-def _instructions(resolved: dict[str, Any]) -> str:
+def _with_grid(text: str, resolved: dict[str, Any]) -> str:
+    """`text` with the placeholders of the grid of `resolved` filled."""
     width, height = int(resolved["width"]), int(resolved["height"])
     area = resolved["safe_area"]
     shape = f"{'landscape' if width >= height else 'portrait'}, {width} x {height}"
     return (
-        _RULES.replace("{max_elements}", str(graphics_blocks.MAX_ELEMENTS))
-        .replace("{size}", shape)
+        text.replace("{size}", shape)
         .replace("{rows}", str(graphics_blocks.grid_rows(resolved)))
         .replace("{cell_w}", str(round((int(area["right"]) - int(area["left"])) / 12)))
         .replace("{cell_h}", str(round((int(area["bottom"]) - int(area["top"])) / 12)))
+    )
+
+
+def _instructions(resolved: dict[str, Any]) -> str:
+    return (
+        _with_grid(_RULES.replace("{max_elements}", str(graphics_blocks.MAX_ELEMENTS)), resolved)
         .replace("{blocks}", _BLOCKS)
         .replace("{length_rule}", length_rule(graphics_blocks.LIMIT_NAMES))
         + "\n\nAnswer with one JSON object only, in exactly this form: "
@@ -181,6 +211,57 @@ def layout_retry_request(
         "scene again with these problems fixed (move or resize regions, shorten texts, or change "
         "beats) and everything else kept as it was."
     )
+    return _with_note(body, note)
+
+
+def region_map_request(
+    line: str, scene: dict[str, Any], resolved: dict[str, Any], *, model: str
+) -> dict[str, Any]:
+    """The request of the region map of a checked scene for the size of `resolved` (TRN-005):
+    the model is given the scene and answers with a region for each element that has one. It is
+    checked by `graphics_blocks.check_region_map`.
+    """
+    ids = ", ".join(graphics_blocks.placed_ids(scene))
+    elements = json.dumps({"elements": scene["elements"]}, ensure_ascii=False)
+    return {
+        "model": model,
+        "messages": [
+            {
+                "role": "system",
+                "content": _with_grid(_REGION_MAP, resolved).replace("{ids}", ids),
+            },
+            {"role": "user", "content": f"LINE:\n{line}\n\nSCENE:\n{elements}"},
+        ],
+        "max_tokens": MAX_TOKENS,
+        "stream": True,
+        "stream_options": {"include_usage": True},
+        "response_format": {"type": "json_object"},
+        "reasoning_effort": REASONING_EFFORT,
+    }
+
+
+def region_retry_request(
+    body: dict[str, Any], scene: dict[str, Any], problems: list[str]
+) -> dict[str, Any]:
+    """`body` (a region map request) with a note added to its last user message: the regions the
+    model gave, which were valid, and the layout problems found when the scene was measured at
+    the new size. `body` is not changed.
+    """
+    listed = "\n".join(f"- {problem}" for problem in problems)
+    regions = {
+        element["id"]: element["region"] for element in scene["elements"] if "region" in element
+    }
+    note = (
+        "\n\nNOTE: An earlier answer to this request was valid, but when the scene was measured "
+        f"in the browser at the new size these layout problems were found:\n{listed}\n\nThe "
+        f"earlier regions were:\n{json.dumps({'regions': regions}, ensure_ascii=False)}\n\nGive "
+        "the regions again with these problems fixed."
+    )
+    return _with_note(body, note)
+
+
+def _with_note(body: dict[str, Any], note: str) -> dict[str, Any]:
+    """`body` with `note` added to its last user message. `body` is not changed."""
     messages = [dict(message) for message in body["messages"]]
     for message in reversed(messages):
         if message.get("role") == "user" and isinstance(message.get("content"), str):
