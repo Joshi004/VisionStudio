@@ -31,11 +31,22 @@ from app.services import graphics_code_checks
 from app.services.graphics_template_spec_writer import brief_for_model
 
 # A component is long, and GLM-5.3 can think for tens of thousands of tokens before writing it.
-# The cap only bounds the call (tokens are paid as used) and stays under GLM-5.3's output limit of
-# 128K, which includes the thinking. Qwen3.8 ignores it and asks for its own 49,152. "max" is
-# GLM-5.3's deepest reasoning level.
-MAX_TOKENS: Final = 96_000
+# The code itself is about 4K tokens (10K at most); the rest is thinking, and on process and
+# concept briefs the thinking alone has used up 96K (measured on 2026-12-08). The cap only bounds
+# the call (tokens are paid as used) and stays under GLM-5.3's output limit of 128K, which
+# includes the thinking. Qwen3.8 ignores it and asks for its own 49,152. "max" is GLM-5.3's
+# deepest reasoning level.
+MAX_TOKENS: Final = 120_000
 REASONING_EFFORT: Final = "max"
+
+# The correction the retry of a cut-off answer is sent in place of the plain "cut off" message:
+# such an answer has almost always spent the whole budget thinking and written no code, so the
+# same request again fails the same way. The reasoning level is kept.
+CUT_OFF_CORRECTION: Final = (
+    "The answer used its whole token budget on planning and wrote no code. Plan briefly this "
+    "time: settle on one layout and one motion idea early, do not go back over decisions already "
+    "made, then write the complete component in one ```tsx code block."
+)
 
 # The version of the stage, the moving background the motion service draws under a component
 # (`Graphics_richness_implementation_phases.md` §4.3). The component jobs write it on the saved

@@ -176,7 +176,15 @@ class WriteLabGraphicComponentHandler(JobHandler):
             await store.update_input(session, job_id, job_input)
 
         read = _code_reader()
-        first = await llm_call.ask_model(job_id, target, body, read, timeout_s=REQUEST_TIMEOUT_S)
+        first = await llm_call.ask_model(
+            job_id,
+            target,
+            body,
+            read,
+            timeout_s=REQUEST_TIMEOUT_S,
+            cut_off_correction=graphics_component_writer.CUT_OFF_CORRECTION,
+            keep_thinking=True,
+        )
         code: str | None = first.value
         if code is None:
             await self._fail(job_id, f"The component could not be written: {first.failure}")
@@ -201,6 +209,7 @@ class WriteLabGraphicComponentHandler(JobHandler):
                 timeout_s=REQUEST_TIMEOUT_S,
                 keep={"calls": dict(calls)},
                 max_attempts=1,
+                keep_thinking=True,
             )
             calls["repair"] = second.record()
             usage = _sum_usage(first.usage, second.usage)

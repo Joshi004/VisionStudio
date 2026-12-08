@@ -297,7 +297,13 @@ class WriteShotGraphicComponentHandler(JobHandler):
 
         if task.repair is None:
             first = await llm_call.ask_model(
-                job_id, target, body, read, timeout_s=REQUEST_TIMEOUT_S
+                job_id,
+                target,
+                body,
+                read,
+                timeout_s=REQUEST_TIMEOUT_S,
+                cut_off_correction=graphics_component_writer.CUT_OFF_CORRECTION,
+                keep_thinking=True,
             )
             if first.value is None:
                 what = (
@@ -353,6 +359,7 @@ class WriteShotGraphicComponentHandler(JobHandler):
                 timeout_s=REQUEST_TIMEOUT_S,
                 keep={"calls": dict(calls)},
                 max_attempts=1,
+                keep_thinking=True,
             )
             repairs += 1
             calls[f"repair_{repairs}"] = answer.record()
