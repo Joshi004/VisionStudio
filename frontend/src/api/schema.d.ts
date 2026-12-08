@@ -1451,18 +1451,14 @@ export interface paths {
         /** Get Thumbnails */
         get: operations["get_thumbnails_api_projects__project_id__thumbnails_get"];
         put?: never;
-        /**
-         * Make Thumbnails
-         * @description Starts one picture for each chosen concept of a version.
-         */
-        post: operations["make_thumbnails_api_projects__project_id__thumbnails_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/thumbnail-concepts/run": {
+    "/api/projects/{project_id}/thumbnail-ideas/run": {
         parameters: {
             query?: never;
             header?: never;
@@ -1472,18 +1468,18 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Run Thumbnail Concepts
-         * @description Starts the job that writes the four thumbnail concepts. If one is already waiting or
-         *     running for the project, its id is returned and no second job is made.
+         * Run Thumbnail Ideas
+         * @description Starts the job that writes one idea or four. Refused while ideas are being written, so
+         *     what was asked for is never dropped.
          */
-        post: operations["run_thumbnail_concepts_api_projects__project_id__thumbnail_concepts_run_post"];
+        post: operations["run_thumbnail_ideas_api_projects__project_id__thumbnail_ideas_run_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/thumbnail-concepts": {
+    "/api/projects/{project_id}/thumbnail-ideas/{idea_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1492,11 +1488,92 @@ export interface paths {
         };
         get?: never;
         /**
-         * Save Thumbnail Concepts
-         * @description Saves the owner's edit of the four concepts as the next version.
+         * Save Thumbnail Idea
+         * @description Saves the owner's edit of an idea as a new idea, and hides the edited one.
          */
-        put: operations["save_thumbnail_concepts_api_projects__project_id__thumbnail_concepts_put"];
+        put: operations["save_thumbnail_idea_api_projects__project_id__thumbnail_ideas__idea_id__put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide Thumbnail Idea
+         * @description Hides an idea from the list, or shows it again. Its pictures stay.
+         */
+        post: operations["hide_thumbnail_idea_api_projects__project_id__thumbnail_ideas__idea_id__hidden_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/prompts/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Thumbnail Prompt
+         * @description Starts the job that writes the idea's next prompt, and draws it when `then` is
+         *     `picture`. Refused while a prompt of the idea is being written.
+         */
+        post: operations["run_thumbnail_prompt_api_projects__project_id__thumbnail_ideas__idea_id__prompts_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Thumbnail Prompt
+         * @description Saves a prompt the owner wrote as the idea's next version.
+         */
+        put: operations["save_thumbnail_prompt_api_projects__project_id__thumbnail_ideas__idea_id__prompt_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draw Thumbnail
+         * @description Draws one prompt of the idea (its newest when none is named).
+         */
+        post: operations["draw_thumbnail_api_projects__project_id__thumbnail_ideas__idea_id__pictures_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8699,126 +8776,6 @@ export interface components {
             /** No Proof On Screen */
             no_proof_on_screen: boolean;
         };
-        /**
-         * ConceptIn
-         * @description One concept as the owner saves it. The service checks it again with the model's rules.
-         */
-        ConceptIn: {
-            /** Label */
-            label: string;
-            /** Strategy */
-            strategy: string;
-            /** Hook Id */
-            hook_id: string;
-            /** Click Reason */
-            click_reason: string;
-            /** Headline */
-            headline: string;
-            /**
-             * Text Area
-             * @enum {string}
-             */
-            text_area: "left" | "right" | "top" | "bottom" | "top_left" | "top_right" | "bottom_left" | "bottom_right";
-            /** People */
-            people: components["schemas"]["PersonIn"][];
-            /** Environment */
-            environment?: string | null;
-            /** People Reason */
-            people_reason: string;
-            /** Image Prompt */
-            image_prompt: string;
-        };
-        /**
-         * ConceptOut
-         * @description One concept. The fields from `strategy` to `image_prompt` are in an idea made with the
-         *     click hooks; `idea`, `composition`, `background` and `mood` only in an older one, which can
-         *     still be drawn but not edited.
-         */
-        ConceptOut: {
-            /** Label */
-            label: string;
-            /** Headline */
-            headline: string;
-            /**
-             * Text Area
-             * @enum {string}
-             */
-            text_area: "left" | "right" | "top" | "bottom" | "top_left" | "top_right" | "bottom_left" | "bottom_right";
-            /** People */
-            people: components["schemas"]["PersonOut"][];
-            /** Environment */
-            environment?: string | null;
-            /** People Reason */
-            people_reason: string;
-            /** Strategy */
-            strategy?: string | null;
-            /** Hook Id */
-            hook_id?: string | null;
-            /** Click Reason */
-            click_reason?: string | null;
-            /** Image Prompt */
-            image_prompt?: string | null;
-            /** Idea */
-            idea?: string | null;
-            /** Composition */
-            composition?: string | null;
-            /** Background */
-            background?: string | null;
-            /** Mood */
-            mood?: string | null;
-        };
-        /** ConceptsContent */
-        ConceptsContent: {
-            hooks?: components["schemas"]["HooksOut"] | null;
-            /** Concepts */
-            concepts: components["schemas"]["ConceptOut"][];
-        };
-        /** ConceptsIn */
-        ConceptsIn: {
-            /** Concepts */
-            concepts: components["schemas"]["ConceptIn"][];
-        };
-        /** ConceptsOut */
-        ConceptsOut: {
-            /** Version */
-            version: number;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "ai" | "manual";
-            /** Job Id */
-            job_id: number | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Feedback */
-            feedback: string | null;
-            /** Id */
-            id: number;
-            content: components["schemas"]["ConceptsContent"];
-        };
-        /** ConceptsVersionOut */
-        ConceptsVersionOut: {
-            /** Version */
-            version: number;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "ai" | "manual";
-            /** Job Id */
-            job_id: number | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Feedback */
-            feedback: string | null;
-        };
         /** ConfigProblemOut */
         ConfigProblemOut: {
             /** Name */
@@ -9437,6 +9394,11 @@ export interface components {
             total_bytes: number;
             /** Resumed From */
             resumed_from: number;
+        };
+        /** DrawIn */
+        DrawIn: {
+            /** Prompt Id */
+            prompt_id?: number | null;
         };
         /** EditModelOut */
         EditModelOut: {
@@ -12126,6 +12088,10 @@ export interface components {
          * @description What the model found clickable: who the viewer is, what the video promises, and the hooks.
          */
         HooksOut: {
+            /** Id */
+            id: number;
+            /** Version */
+            version: number;
             /** Viewer */
             viewer: string;
             /** Promise */
@@ -12133,22 +12099,145 @@ export interface components {
             /** Hooks */
             hooks: components["schemas"]["HookOut"][];
         };
-        /** IdeasState */
-        IdeasState: {
-            latest: components["schemas"]["ConceptsOut"] | null;
-            /** Versions */
-            versions: components["schemas"]["ConceptsVersionOut"][];
-            job: components["schemas"]["ThumbnailJobOut"] | null;
-            /** Out Of Date */
-            out_of_date: boolean;
+        /**
+         * IdeaContentOut
+         * @description What an idea says. `strategy`, `hook_id` and `click_reason` are None only in an idea
+         *     converted from before the click hooks.
+         */
+        IdeaContentOut: {
+            /** Label */
+            label: string;
+            /** Strategy */
+            strategy?: string | null;
+            /** Hook Id */
+            hook_id?: string | null;
+            /** Click Reason */
+            click_reason?: string | null;
+            /** Scene */
+            scene: string;
+            /** Headline */
+            headline: string;
+            /**
+             * Text Area
+             * @enum {string}
+             */
+            text_area: "left" | "right" | "top" | "bottom" | "top_left" | "top_right" | "bottom_left" | "bottom_right";
+            /** People */
+            people: components["schemas"]["PersonOut"][];
+            /** Environment */
+            environment?: string | null;
+            /**
+             * People Reason
+             * @default
+             */
+            people_reason: string;
+        };
+        /** IdeaHiddenIn */
+        IdeaHiddenIn: {
+            /** Hidden */
+            hidden: boolean;
+        };
+        /**
+         * IdeaIn
+         * @description One idea as the owner saves it. The service checks it again with the model's rules.
+         */
+        IdeaIn: {
+            /** Label */
+            label: string;
+            /** Strategy */
+            strategy?: string | null;
+            /** Hook Id */
+            hook_id?: string | null;
+            /** Click Reason */
+            click_reason?: string | null;
+            /** Scene */
+            scene: string;
+            /** Headline */
+            headline: string;
+            /**
+             * Text Area
+             * @enum {string}
+             */
+            text_area: "left" | "right" | "top" | "bottom" | "top_left" | "top_right" | "bottom_left" | "bottom_right";
+            /** People */
+            people: components["schemas"]["PersonIn"][];
+            /** Environment */
+            environment?: string | null;
+            /**
+             * People Reason
+             * @default
+             */
+            people_reason: string;
+        };
+        /** IdeaOut */
+        IdeaOut: {
+            /** Id */
+            id: number;
+            /** Number */
+            number: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ai" | "manual";
+            /** Hidden */
+            hidden: boolean;
+            /** Edited From Id */
+            edited_from_id: number | null;
+            request: components["schemas"]["IdeaRequestOut"] | null;
+            content: components["schemas"]["IdeaContentOut"];
             /** Reasons */
             reasons: string[];
-            /** Blocked Reason */
-            blocked_reason: string | null;
-            /** Cast */
-            cast: components["schemas"]["CastOptionOut"][];
-            /** Places */
-            places: components["schemas"]["PlaceOptionOut"][];
+            /** Prompts */
+            prompts: components["schemas"]["PromptOut"][];
+            prompt_job: components["schemas"]["ThumbnailJobOut"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * IdeaRequestOut
+         * @description What the owner asked for when the idea was written.
+         */
+        IdeaRequestOut: {
+            /** Hint */
+            hint?: string | null;
+            /**
+             * Presenter
+             * @default auto
+             * @enum {string}
+             */
+            presenter: "with" | "without" | "auto";
+            /**
+             * Count
+             * @default 4
+             */
+            count: number;
+        };
+        /** IdeasRunIn */
+        IdeasRunIn: {
+            /**
+             * Count
+             * @default 1
+             * @enum {integer}
+             */
+            count: 1 | 4;
+            /** Hint */
+            hint?: string | null;
+            /**
+             * Presenter
+             * @default auto
+             * @enum {string}
+             */
+            presenter: "with" | "without" | "auto";
+            /**
+             * Then
+             * @default prompt
+             * @enum {string}
+             */
+            then: "prompt" | "picture";
         };
         /**
          * ImageEntryOut
@@ -12388,7 +12477,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /**
              * Status
              * @enum {string}
@@ -12473,7 +12562,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /**
              * Kind
              * @enum {string}
@@ -12524,7 +12613,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /**
              * Status
              * @enum {string}
@@ -13354,13 +13443,6 @@ export interface components {
              * @enum {string}
              */
             kind: "younger_self" | "older_self" | "twin";
-        };
-        /** MakeThumbnailsIn */
-        MakeThumbnailsIn: {
-            /** Concept Version */
-            concept_version: number;
-            /** Indexes */
-            indexes: number[];
         };
         /** MapIn */
         MapIn: {
@@ -14820,10 +14902,6 @@ export interface components {
             id: string;
             /** Look */
             look: string;
-            /** Expression */
-            expression?: string | null;
-            /** Pose */
-            pose?: string | null;
         };
         /** PhotoDescribeIn */
         PhotoDescribeIn: {
@@ -15453,7 +15531,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /** Running */
             running: number;
             /** Queued */
@@ -15862,12 +15940,48 @@ export interface components {
              */
             target_model: "ltx-2.3" | "ltx-2.5" | "minimax-h3";
         };
+        /** PromptIn */
+        PromptIn: {
+            /** Prompt */
+            prompt: string;
+        };
         /** PromptMessageOut */
         PromptMessageOut: {
             /** Role */
             role: string;
             /** Content */
             content: string;
+        };
+        /**
+         * PromptOut
+         * @description One version of an idea's image prompt.
+         */
+        PromptOut: {
+            /** Id */
+            id: number;
+            /** Version */
+            version: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ai" | "manual";
+            /** Prompt */
+            prompt: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PromptRunIn */
+        PromptRunIn: {
+            /** Note */
+            note?: string | null;
+            /** Then */
+            then?: "picture" | null;
         };
         /** PromptShotSkeletonOut */
         PromptShotSkeletonOut: {
@@ -20976,10 +21090,12 @@ export interface components {
         ThumbnailOut: {
             /** Id */
             id: number;
-            /** Concept Version */
-            concept_version: number;
-            /** Concept Index */
-            concept_index: number;
+            /** Idea Id */
+            idea_id: number | null;
+            /** Prompt Id */
+            prompt_id: number | null;
+            /** Prompt Version */
+            prompt_version: number | null;
             /** Headline */
             headline: string;
             /**
@@ -21008,11 +21124,6 @@ export interface components {
             /** Reasons */
             reasons: string[];
         };
-        /** ThumbnailRunIn */
-        ThumbnailRunIn: {
-            /** Feedback */
-            feedback?: string | null;
-        };
         /** ThumbnailRunOut */
         ThumbnailRunOut: {
             /** Job Id */
@@ -21020,7 +21131,16 @@ export interface components {
         };
         /** ThumbnailsState */
         ThumbnailsState: {
-            ideas: components["schemas"]["IdeasState"];
+            hooks: components["schemas"]["HooksOut"] | null;
+            /** Ideas */
+            ideas: components["schemas"]["IdeaOut"][];
+            job: components["schemas"]["ThumbnailJobOut"] | null;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Cast */
+            cast: components["schemas"]["CastOptionOut"][];
+            /** Places */
+            places: components["schemas"]["PlaceOptionOut"][];
             /** Thumbnails */
             thumbnails: components["schemas"]["ThumbnailOut"][];
             /** Width */
@@ -25501,51 +25621,7 @@ export interface operations {
             };
         };
     };
-    make_thumbnails_api_projects__project_id__thumbnails_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MakeThumbnailsIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThumbnailsState"];
-                };
-            };
-            /** @description No such project. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The Story Bible is missing, the ideas or the note cannot be used, or the thumbnail cannot be made. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    run_thumbnail_concepts_api_projects__project_id__thumbnail_concepts_run_post: {
+    run_thumbnail_ideas_api_projects__project_id__thumbnail_ideas_run_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -25556,7 +25632,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["ThumbnailRunIn"] | null;
+                "application/json": components["schemas"]["IdeasRunIn"] | null;
             };
         };
         responses: {
@@ -25578,7 +25654,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The Story Bible is missing, the ideas or the note cannot be used, or the thumbnail cannot be made. */
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25589,18 +25665,19 @@ export interface operations {
             };
         };
     };
-    save_thumbnail_concepts_api_projects__project_id__thumbnail_concepts_put: {
+    save_thumbnail_idea_api_projects__project_id__thumbnail_ideas__idea_id__put: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 project_id: number;
+                idea_id: number;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ConceptsIn"];
+                "application/json": components["schemas"]["IdeaIn"];
             };
         };
         responses: {
@@ -25622,7 +25699,187 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The Story Bible is missing, the ideas or the note cannot be used, or the thumbnail cannot be made. */
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    hide_thumbnail_idea_api_projects__project_id__thumbnail_ideas__idea_id__hidden_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                idea_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdeaHiddenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailsState"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_thumbnail_prompt_api_projects__project_id__thumbnail_ideas__idea_id__prompts_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                idea_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PromptRunIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailsState"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_thumbnail_prompt_api_projects__project_id__thumbnail_ideas__idea_id__prompt_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                idea_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailsState"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    draw_thumbnail_api_projects__project_id__thumbnail_ideas__idea_id__pictures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                idea_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DrawIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailsState"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25667,7 +25924,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The Story Bible is missing, the ideas or the note cannot be used, or the thumbnail cannot be made. */
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25712,7 +25969,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The Story Bible is missing, the ideas or the note cannot be used, or the thumbnail cannot be made. */
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28045,7 +28302,7 @@ export interface operations {
                 /** @description Only jobs with one of these statuses (repeat it). */
                 status?: ("queued" | "running" | "succeeded" | "failed" | "cancelled")[] | null;
                 /** @description Only jobs of one of these types (repeat it). */
-                type?: ("lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text")[] | null;
+                type?: ("lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt")[] | null;
                 limit?: number;
                 offset?: number;
             };

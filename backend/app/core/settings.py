@@ -445,7 +445,7 @@ REGISTRY: tuple[SettingSpec, ...] = (
         key=IMAGE_PROMPT_PROVIDER_KEY,
         group=GROUP_LLM,
         label="Image prompt provider",
-        help=_provider_help("writes the image prompts for character looks"),
+        help=_provider_help("writes the image prompts for character looks and for thumbnail ideas"),
         value_type="string",
         default=PROVIDER_BITDEER,
         choices=_PROVIDER_CHOICES,
@@ -455,8 +455,8 @@ REGISTRY: tuple[SettingSpec, ...] = (
         group=GROUP_LLM,
         label="Image prompt model (Bitdeer)",
         help=(
-            "Bitdeer model that writes the image prompt for a character look. It uses the "
-            "LLM URL above, and only when its provider is "
+            "Bitdeer model that writes the image prompt for a character look and for a "
+            "thumbnail idea. It uses the LLM URL above, and only when its provider is "
             "Bitdeer."
         ),
         value_type="string",

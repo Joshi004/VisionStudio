@@ -209,7 +209,8 @@ class Job(Base):
         # 0096, and the four evidence jobs, since revision 0098, and the transcription of a
         # sound bite clip, since revision 0100, and the writing of a sound effect's prompt, since
         # revision 0104, and the five footage jobs, since revision 0106, and the layout of a
-        # scene's text for reading aloud, since revision 0108.
+        # scene's text for reading aloud, since revision 0108, and the thumbnail idea and its
+        # image prompt, since revision 0111.
         CheckConstraint(
             "type IN ('lab_image', 'lab_video', 'write_lab_video_prompt', 'lab_voice', "
             "'write_character_look_prompt', 'write_character_take_prompt', 'write_story_bible', "
@@ -241,7 +242,8 @@ class Job(Base):
             "'render_evidence_clip', 'transcribe_evidence_clip', 'write_sound_effect', "
             "'suggest_footage_marks', 'write_footage_brief', 'import_footage', "
             "'prepare_footage_file', 'render_footage_clip', "
-            "'suggest_graphic_suggestions', 'format_reading_text')",
+            "'suggest_graphic_suggestions', 'format_reading_text', "
+            "'write_thumbnail_ideas', 'write_thumbnail_prompt')",
             name="type_valid",
         ),
         CheckConstraint(
@@ -1552,7 +1554,9 @@ class ThumbnailConcepts(Base):
     Follows the artifact provenance convention (DATABASE_STRUCTURE.md Section 2.1): every run or
     edit is a new row with the next `version`, and a stored row is never changed. `inputs` holds
     the Story Bible (and the render, when frames were used) it was written from, so staleness is
-    worked out on read. `content` is `{concepts: [...]}`.
+    worked out on read. `content` is `{hooks, concepts: [...]}`. Since migration 0111 nothing
+    writes it: every version was converted into `ThumbnailHooks`, `ThumbnailIdea` and
+    `ThumbnailPrompt` rows, and it is kept only as the record of what was converted.
     """
 
     __tablename__ = "thumbnail_concepts"
@@ -1575,13 +1579,108 @@ class ThumbnailConcepts(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
 
 
+class ThumbnailHooks(Base):
+    """One version of what the model found clickable in a project's video (migration 0111): the
+    viewer, the promise and the hooks the thumbnail ideas are built on.
+
+    Every run that looks for hooks adds a row with the next `version`, and a stored row is never
+    changed. `inputs` holds the Story Bible and the hash of the script it was found from. `content`
+    is `{viewer, promise, hooks: [...]}`.
+    """
+
+    __tablename__ = "thumbnail_hooks"
+    __table_args__ = (
+        UniqueConstraint("project_id", "version"),
+        Index("idx_thumbnail_hooks_project", "project_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    inputs: Mapped[Any] = mapped_column(JSON)
+    content: Mapped[Any] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class ThumbnailIdea(Base):
+    """One thumbnail idea of a project (migration 0111): what the picture shows, the strategy,
+    the headline and who appears. Its image prompts are `ThumbnailPrompt` rows.
+
+    `number` counts the project's ideas from 1 ("Idea 7"). `request` is what the owner asked for
+    (`{hint, presenter}`), NULL for an idea written without one or by hand. `inputs` holds the
+    Story Bible and the hash of the script, so staleness is worked out on read. A hand edit is a
+    new row (`edited_from_id`) and the edited row is hidden: `hidden` is the only column that
+    changes. `content` is `{label, strategy, hook_id, click_reason, scene, headline, text_area,
+    people, environment, people_reason}` (`services/thumbnail_idea_writer.check_idea`).
+    """
+
+    __tablename__ = "thumbnail_ideas"
+    __table_args__ = (
+        CheckConstraint("source IN ('ai', 'manual')", name="source_valid"),
+        UniqueConstraint("project_id", "number"),
+        Index("idx_thumbnail_ideas_project", "project_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    number: Mapped[int]
+    hooks_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thumbnail_hooks.id", ondelete="SET NULL"), default=None
+    )
+    source: Mapped[str]
+    # The job that wrote it. NULL for an idea the owner edited.
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    edited_from_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thumbnail_ideas.id", ondelete="SET NULL"), default=None
+    )
+    request: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    inputs: Mapped[Any] = mapped_column(JSON)
+    content: Mapped[Any] = mapped_column(JSON)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class ThumbnailPrompt(Base):
+    """One version of the image prompt of one thumbnail idea (migration 0111), written by the
+    model (`ai`) or by the owner (`manual`). A stored row is never changed. `inputs` holds the
+    owner's note and the prompt it was about, when there was one.
+    """
+
+    __tablename__ = "thumbnail_prompts"
+    __table_args__ = (
+        CheckConstraint("source IN ('ai', 'manual')", name="source_valid"),
+        UniqueConstraint("idea_id", "version"),
+        Index("idx_thumbnail_prompts_project", "project_id"),
+        Index("idx_thumbnail_prompts_idea", "idea_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    idea_id: Mapped[int] = mapped_column(ForeignKey("thumbnail_ideas.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    source: Mapped[str]
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    inputs: Mapped[Any] = mapped_column(JSON)
+    prompt: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
 class Thumbnail(Base):
-    """One thumbnail picture made from one concept of one concept version (migration 0086).
+    """One thumbnail picture (migration 0086), drawn from one image prompt of one idea (migration
+    0111: `idea_id`, `prompt_id`). `concept_version` and `concept_index` are only set on a picture
+    made before the ideas had rows of their own.
 
     `lab_run_id` is the Image lab run that makes the picture and `background_image_id` the lab
     image it made. `path` is the finished PNG (the picture with the headline drawn on it) under
     the project's media folder, NULL until the picture exists. `headline` and `text_area` start
-    as the concept's and the owner may change the headline later. At most one thumbnail of a
+    as the idea's and the owner may change the headline later. At most one thumbnail of a
     project is `chosen`.
     """
 
@@ -1589,12 +1688,13 @@ class Thumbnail(Base):
     __table_args__ = (
         Index("idx_thumbnails_project", "project_id"),
         Index("idx_thumbnails_lab_run", "lab_run_id"),
+        Index("idx_thumbnails_idea", "idea_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
-    concept_version: Mapped[int]
-    concept_index: Mapped[int]
+    concept_version: Mapped[int | None] = mapped_column(default=None)
+    concept_index: Mapped[int | None] = mapped_column(default=None)
     lab_run_id: Mapped[int | None] = mapped_column(
         ForeignKey("lab_run.id", ondelete="SET NULL"), default=None
     )
@@ -1608,6 +1708,12 @@ class Thumbnail(Base):
     text_area: Mapped[str]
     chosen: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+    idea_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thumbnail_ideas.id", ondelete="SET NULL"), default=None
+    )
+    prompt_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thumbnail_prompts.id", ondelete="SET NULL"), default=None
+    )
 
 
 class ShotGraphicBrief(Base):

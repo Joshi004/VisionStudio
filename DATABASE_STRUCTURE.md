@@ -271,6 +271,8 @@ Status: Derived from `ANALYSIS.md` (originally Revision 3, now updated for Revis
 
 **Update (REV-003 reviewed graphics fold, 2026-12-08):** migration `0110` (head revision is now `0110`). (1) **One new table, `review_mark`** (Section 4.108): the owner's mark that a graphic (a graphic shot or a graphic overlay) is reviewed, with the fingerprint of what was reviewed, the id of the attempt whose video is used (`"<used>"`, or `"<used>/<full>"` for an overlay with a full-screen drawing). `shot_graphics.state` compares it with the fingerprint worked out now: equal, the graphic is reviewed; different, the mark has lapsed (the row is kept until the owner marks or unmarks again). Nothing in the pipeline reads it. (2) A project copy leaves the marks out (`_DROPPED_TABLES`): they name attempt ids, which a copy renumbers. The downgrade drops the table.
 
+**Update (THB thumbnails as idea → prompt → picture, 2026-12-08):** migration `0111` (head revision is now `0111`). A thumbnail is now made in three steps, each made again on its own: an idea, the idea's image prompt, and the picture. (1) **Three new tables** (Sections 4.109 to 4.111): `thumbnail_hooks` (versions of what the model found clickable), `thumbnail_ideas` (one row per idea; a hand edit is a new row and the edited one is hidden) and `thumbnail_prompts` (versions of one idea's image prompt). (2) **`thumbnails`** gains `idea_id` and `prompt_id` (what the picture was drawn from), and `concept_version` and `concept_index` may be NULL (Section 4.81). (3) **Two new job types** replace `write_thumbnail_concepts`: `write_thumbnail_ideas` (Story role; finds the hooks, or reuses the newest current ones for one idea, then writes one idea from the owner's hint or four, with the presenter in it, not in it or as the model decides) and `write_thumbnail_prompt` (image-prompt role, one per idea; an optional owner's note). `write_thumbnail_concepts` stays in the CHECK for its rows; a job of it still waiting or running when the migration ran was failed. See Section 5. (4) **Backfill:** every `thumbnail_concepts` version was converted (hooks, one idea per concept with its `image_prompt` as prompt version 1, the ideas of all but a project's newest version hidden, each thumbnail linked to its idea and prompt); a concept from before the hooks got a prompt put together from its older fields. `thumbnail_concepts` is not changed and nothing writes it any more. (5) The routes `.../thumbnail-concepts/run`, `PUT .../thumbnail-concepts` and `POST .../thumbnails` are replaced by `.../thumbnail-ideas/run`, `PUT .../thumbnail-ideas/{idea_id}`, `.../thumbnail-ideas/{idea_id}/hidden`, `.../thumbnail-ideas/{idea_id}/prompts/run`, `PUT .../thumbnail-ideas/{idea_id}/prompt` and `.../thumbnail-ideas/{idea_id}/pictures`. (6) The YouTube draft's thumbnail work (`youtube_draft._start_thumbnail`) draws the newest four current ideas that have no picture (writing a prompt first where one has none), or writes four ideas, their prompts and their pictures; Upload waits while a picture is being made or will be made by a running ideas or prompt job. The downgrade deletes the new tables, columns and jobs, and every thumbnail drawn from an idea. A project copy still refuses a project that has thumbnails, as before.
+
 **Update (EVD-011 evidence cards, EVD-012 source lines, EVD-016 split evidence shots, 2026-11-17):** migration `0099`. (1) **`evidence_clip.purpose` gains `card`** (the head revision is now `0099`): the CHECK `ck_evidence_clip_purpose_valid` is rebuilt in batch mode as `purpose IN ('preview', 'shot', 'card')`; the downgrade deletes the `card` rows first. (2) **A card clip is an `evidence_clip` with `purpose='card'`**: `item_id` the piece, `scene_id` set, `shot_id` the first shot the card covers, `shot_plan_id` the plan it was placed from; `inputs` as for a shot plus `card_id` (`{claim_id}.{piece}`), `box` (`[x, y, width, height]` of the card on the frame) and `frame` (`[width, height]` of the output); `width`, `height` and `frames` are the card's own. The file is a transparent ProRes 4444 `.mov`. Its `render_evidence_clip` job has `input` `{"evidence_clip_id": 5, "card_clip_ref": "scene_2/c3.1"}`. **Which cards exist, and where, is worked out on read** from the newest plan and the words of the scene's take (`shot_plans.SceneEntry.cards`), and so are the source lines; nothing is stored for them. (3) **`evidence_clip.inputs` of a shot clip may have `layout: "split"`, `panel: [x, y, width, height]` and `callouts: [...]`** when a callout lands in the shot (EVD-016); a clip with no `layout` is a full-frame clip. They are compared as part of the clip's look: a clip is out of date when its shot is split now and the clip is not, or the other way round. (4) **The frozen render timeline** (`story_render.inputs`, `scene_render.inputs`) gets the optional keys `evidence_cards` (`id`, `scene_id`, `claim_id`, `item_key`, `start_ms`, `end_ms`, `start_frame`, `frames`, `clip_id`, `path`, `clip_frames`, `x`, `y`, `width`, `height`) and `source_lines` (`scene_id`, `claim_id`, `item_key`, `start_ms`, `end_ms`, `text`), and an evidence shot's `evidence` entry may have `layout: "split"`; a render of a project without evidence has none of them. The timeline version is unchanged. (5) Render warnings gain the codes `card_without_clip` and `evidence_split_empty`.
 
 **Update (EVD-009 evidence shots in the cut plan and the render, 2026-11-17):** no migration, no new column, no new table, no new job type. **Accepted, shown evidence becomes `evidence` shots of the cut plan, drawn at their exact length.** (1) **`shot_plan.content.shots[]`** of a continuous explainer with evidence on may have `type: "evidence"` (also in the `ShotType` of every shot API). Such a shot has no take and no definition, like a `graphic` shot; it has an `evidence` key `{"claim_id": "c3", "item_key": "<item_key>", "piece": 1}` (code writes it from the model's `evidence_claim` and the owner's order of pieces). A project without evidence has no such type and no such key. (2) **`shot_plan.content.evidence`** (a list, written only when the scene had claims with evidence) is what became of each claim whose first word is in the scene: `{"claim_id", "text", "pieces", "shown", "left_out", "reason"}`; `left_out` is `null` or one of `scene_too_short`, `too_close_to_other_evidence`, `opening_or_closing_shot`, `not_in_take`, and `reason` is the sentence that goes with it. (3) **`shot_plan.inputs.evidence_sha256`** (written only when the scene had claims with evidence) is the fingerprint of those claims and their pieces; the plan reads out of date when it changes. (4) **A shot clip is an `evidence_clip` with `purpose='shot'`**: `item_id` the piece, `scene_id`, `shot_id` and `shot_plan_id` set, `attempt` counted per shot, and `inputs` as for a preview plus `item_key`, `claim_id` and `piece` (its `length_s` and `frames` are the shot's, one spare frame included, as for a graphic). Its `render_evidence_clip` job has `input` `{"evidence_clip_id": 5, "shot_clip_ref": "scene_2/shot_4"}` (the dedupe key). **Which clip a shot plays is worked out on read**: the newest clip of the shot that is ready, made for the piece the shot names, with the look and length of now. Nothing else is stored. (5) The pipeline gains the step `evidence_clips` (after `shot_plans`, in the "Graphics" group; the music placement, the scene render and the full render need it). The frozen render timeline (`story_render.inputs.shots[]`, `scene_render.inputs.shots[]`) gets, for an evidence shot, `evidence: {"clip_id": 5}` in place of `take_id`/`graphic` (no take, no sound of its own); a render of a project without evidence has no such key.
@@ -3942,7 +3944,7 @@ CREATE INDEX idx_scene_render_project_scene ON scene_render (project_id, scene_i
 
 ### 4.80 `thumbnail_concepts`
 
-*Added with the thumbnail flow (migration `0086`).* One version of the four thumbnail concepts of a project. It follows Section 2.1: every run or edit is a new row with the next `version`, and a stored row is never changed. `source` is `ai` (the `write_thumbnail_concepts` job, a call to the Story-role text model; Section 5) or `manual` (the owner edited the concepts and saved). `inputs` is `{"artifacts": [{"kind": "story_bible", "id", "version"}], "script_sha256", "feedback"?, "edited_from"?}` (YTF-006; an older version may also list a `story_render` artifact, which is ignored, and may have no `script_sha256`). A version is **out of date** when the newest Story Bible is not the recorded one, or the project's script no longer has the recorded hash (worked out on read in `services/thumbnail_concepts.py`; nothing is stored); a render has no part in it. `content` is `{"hooks": {viewer, promise, hooks: [{id, hook, strategy, emotion, visual, delivered_by}]}, "concepts": [4 items]}`; each concept is `{label, strategy (one of the click playbook, four different in the four concepts), hook_id (a hook of `hooks`), click_reason, headline (may be empty), text_area, people: [{id, look}] (at most 1), environment (a place id or null), people_reason, image_prompt}`. A version made before the click hooks has no `hooks`; its concepts are `{label, idea, composition, background, mood, headline, text_area, people: [{id, look, expression, pose}], environment (missing in a still older version), people_reason}` with no `image_prompt`, and it is drawn from those fields but cannot be saved as an edit.
+*Added with the thumbnail flow (migration `0086`). Since migration `0111` nothing writes it: every version was converted into `thumbnail_hooks`, `thumbnail_ideas` and `thumbnail_prompts` rows (Sections 4.109 to 4.111), and it is kept as the record of what was converted.* One version of the four thumbnail concepts of a project. It follows Section 2.1: every run or edit is a new row with the next `version`, and a stored row is never changed. `source` is `ai` (the `write_thumbnail_concepts` job, a call to the Story-role text model; Section 5) or `manual` (the owner edited the concepts and saved). `inputs` is `{"artifacts": [{"kind": "story_bible", "id", "version"}], "script_sha256", "feedback"?, "edited_from"?}` (YTF-006; an older version may also list a `story_render` artifact, which is ignored, and may have no `script_sha256`). A version is **out of date** when the newest Story Bible is not the recorded one, or the project's script no longer has the recorded hash (worked out on read in `services/thumbnail_concepts.py`; nothing is stored); a render has no part in it. `content` is `{"hooks": {viewer, promise, hooks: [{id, hook, strategy, emotion, visual, delivered_by}]}, "concepts": [4 items]}`; each concept is `{label, strategy (one of the click playbook, four different in the four concepts), hook_id (a hook of `hooks`), click_reason, headline (may be empty), text_area, people: [{id, look}] (at most 1), environment (a place id or null), people_reason, image_prompt}`. A version made before the click hooks has no `hooks`; its concepts are `{label, idea, composition, background, mood, headline, text_area, people: [{id, look, expression, pose}], environment (missing in a still older version), people_reason}` with no `image_prompt`, and it is drawn from those fields but cannot be saved as an edit.
 
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|
@@ -3973,14 +3975,14 @@ CREATE INDEX idx_thumbnail_concepts_project ON thumbnail_concepts (project_id);
 
 ### 4.81 `thumbnails`
 
-*Added with the thumbnail flow (migration `0086`).* One thumbnail picture made from one concept of one concept version. The owner's "Make images" press adds one row per ticked concept and starts one Image lab run for each (`lab_run_id`): text to image when the concept has no people, the edit endpoint with the people's look pictures when it has. When the picture is stored, `services/thumbnails.on_thumbnail_image_stored` sets `background_image_id` and draws the headline on it (`services/thumbnail_compose.py`), storing the finished PNG under `media/{project_id}/` (`path`, no `asset` row). `headline` and `text_area` start as the concept's; changing the headline draws the picture again with no GPU work. At most one thumbnail of a project is `chosen`. A thumbnail is out of date when its concept version is (worked out on read). The model's own picture stays in `media/lab/` like every other pipeline picture.
+*Added with the thumbnail flow (migration `0086`); `idea_id` and `prompt_id` added, and `concept_version` and `concept_index` made nullable, in migration `0111`.* One thumbnail picture drawn from one image prompt (`prompt_id`) of one idea (`idea_id`). Draw (`services/thumbnails.start_picture`) adds one row and starts one Image lab run (`lab_run_id`): text to image when the idea has no person and no place, the edit endpoint with the person's look picture (and the place's picture) when it has. `concept_version` and `concept_index` are set only on a picture made before migration `0111`. When the picture is stored, `services/thumbnails.on_thumbnail_image_stored` sets `background_image_id` and draws the headline on it (`services/thumbnail_compose.py`), storing the finished PNG under `media/{project_id}/` (`path`, no `asset` row). `headline` and `text_area` start as the idea's; changing the headline draws the picture again with no GPU work. At most one thumbnail of a project is `chosen`. A thumbnail is out of date when its idea is (worked out on read). The model's own picture stays in `media/lab/` like every other pipeline picture.
 
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|
 | `id` | INTEGER | NOT NULL | auto | Primary key |
 | `project_id` | INTEGER, FK → `project.id` | NOT NULL | — | `ON DELETE CASCADE` |
-| `concept_version` | INTEGER | NOT NULL | — | The `thumbnail_concepts.version` it was made from (not a foreign key) |
-| `concept_index` | INTEGER | NOT NULL | — | The concept's place in that version, from 0 |
+| `concept_version` | INTEGER | NULL | — | The `thumbnail_concepts.version` it was made from (not a foreign key); NULL from migration `0111` on |
+| `concept_index` | INTEGER | NULL | — | The concept's place in that version, from 0; NULL from migration `0111` on |
 | `lab_run_id` | INTEGER, FK → `lab_run.id` | NULL | — | The run that makes the picture. `ON DELETE SET NULL` |
 | `background_image_id` | INTEGER, FK → `lab_image.id` | NULL | — | The picture the run made; NULL until it is stored. `ON DELETE SET NULL` |
 | `path` | TEXT | NULL | — | The finished PNG; NULL until it is drawn |
@@ -3989,13 +3991,15 @@ CREATE INDEX idx_thumbnail_concepts_project ON thumbnail_concepts (project_id);
 | `text_area` | TEXT | NOT NULL | — | Where the headline goes: `left`, `right`, `top`, `bottom`, `top_left`, `top_right`, `bottom_left` or `bottom_right` |
 | `chosen` | BOOLEAN | NOT NULL | `0` | The project's chosen thumbnail |
 | `created_at` | DATETIME | NOT NULL | now | |
+| `idea_id` | INTEGER, FK → `thumbnail_ideas.id` | NULL | — | The idea it was drawn from. `ON DELETE SET NULL` |
+| `prompt_id` | INTEGER, FK → `thumbnail_prompts.id` | NULL | — | The prompt version it was drawn from. `ON DELETE SET NULL` |
 
 ```sql
 CREATE TABLE thumbnails (
     id                  INTEGER PRIMARY KEY,
     project_id          INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
-    concept_version     INTEGER NOT NULL,
-    concept_index       INTEGER NOT NULL,
+    concept_version     INTEGER,
+    concept_index       INTEGER,
     lab_run_id          INTEGER REFERENCES lab_run(id) ON DELETE SET NULL,
     background_image_id INTEGER REFERENCES lab_image(id) ON DELETE SET NULL,
     path                TEXT,
@@ -4004,10 +4008,13 @@ CREATE TABLE thumbnails (
     headline            TEXT NOT NULL,
     text_area           TEXT NOT NULL,
     chosen              BOOLEAN NOT NULL DEFAULT 0,
-    created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    idea_id             INTEGER REFERENCES thumbnail_ideas(id) ON DELETE SET NULL,
+    prompt_id           INTEGER REFERENCES thumbnail_prompts(id) ON DELETE SET NULL
 );
 CREATE INDEX idx_thumbnails_project ON thumbnails (project_id);
 CREATE INDEX idx_thumbnails_lab_run ON thumbnails (lab_run_id);
+CREATE INDEX idx_thumbnails_idea ON thumbnails (idea_id);
 ```
 
 ### 4.82 `callout_look`
@@ -5167,6 +5174,125 @@ CREATE TABLE review_mark (
     CONSTRAINT uq_review_mark_project_id UNIQUE (project_id, kind, scene_id, item_id)
 );
 CREATE INDEX idx_review_mark_project ON review_mark (project_id);
+```
+
+### 4.109 `thumbnail_hooks`
+
+*Added with the thumbnail idea → prompt → picture flow (migration `0111`).* One version of what the model found clickable in a project's video: who the viewer is, what the video promises and 5 to 8 hooks. Every `write_thumbnail_ideas` job that looks for hooks adds a row with the next `version`; a run for one idea reuses the newest row while it is current. A stored row is never changed. `inputs` is `{"artifacts": [{"kind": "story_bible", "id", "version"}], "script_sha256"}`; the hooks are **out of date** when the newest Story Bible is not the recorded one or the script no longer has the recorded hash (worked out on read). `content` is `{viewer, promise, hooks: [{id, hook, strategy, emotion, visual, delivered_by}]}`.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | INTEGER | NOT NULL | auto | Primary key |
+| `project_id` | INTEGER, FK → `project.id` | NOT NULL | — | `ON DELETE CASCADE`. `UNIQUE (project_id, version)` |
+| `version` | INTEGER | NOT NULL | — | 1, 2, 3 ... (the highest plus 1) |
+| `job_id` | INTEGER, FK → `job.id` | NULL | — | The job that found it. `ON DELETE SET NULL` |
+| `inputs` | JSON | NOT NULL | — | What it was found from |
+| `content` | JSON | NOT NULL | — | The viewer, the promise and the hooks |
+| `created_at` | DATETIME | NOT NULL | now | |
+
+```sql
+CREATE TABLE thumbnail_hooks (
+    id          INTEGER NOT NULL,
+    project_id  INTEGER NOT NULL,
+    version     INTEGER NOT NULL,
+    job_id      INTEGER,
+    inputs      JSON NOT NULL,
+    content     JSON NOT NULL,
+    created_at  DATETIME DEFAULT (CURRENT_TIMESTAMP) NOT NULL,
+    CONSTRAINT pk_thumbnail_hooks PRIMARY KEY (id),
+    CONSTRAINT fk_thumbnail_hooks_project_id_project
+        FOREIGN KEY (project_id) REFERENCES project (id) ON DELETE CASCADE,
+    CONSTRAINT fk_thumbnail_hooks_job_id_job FOREIGN KEY (job_id) REFERENCES job (id) ON DELETE SET NULL,
+    CONSTRAINT uq_thumbnail_hooks_project_id UNIQUE (project_id, version)
+);
+CREATE INDEX idx_thumbnail_hooks_project ON thumbnail_hooks (project_id);
+```
+
+### 4.110 `thumbnail_ideas`
+
+*Added with the thumbnail idea → prompt → picture flow (migration `0111`).* One thumbnail idea of a project: what the picture shows and why it makes a person press play, not the image model's prompt (that is `thumbnail_prompts`). `source` is `ai` (a `write_thumbnail_ideas` job) or `manual` (the owner's edit of an idea: a new row with `edited_from_id`, and the edited row is hidden; when what the picture shows did not change, the edited idea's newest prompt is copied onto it). `number` counts the project's ideas from 1 and is what the panel shows ("Idea 7"). `request` is what the owner asked for, `{hint: "..." | null, presenter: "with" | "without" | "auto", count: 1 | 4}`, NULL for an owner's edit and for a converted idea. `inputs` is the `thumbnail_hooks.inputs` shape plus, for a converted idea, its version's `feedback` and `edited_from`; the idea is **out of date** by the same rule (worked out on read). `hidden` is the only column that changes (the owner hides an idea, or it was edited; its pictures stay). `content` is `{label, strategy (a click playbook strategy; NULL only in an idea converted from before the hooks), hook_id (a hook of its `hooks_id` row, or NULL likewise), click_reason (or NULL likewise), scene (what the picture shows, at most 400 characters), headline (may be empty), text_area, people: [{id, look}] (at most 1), environment (a place id or NULL), people_reason}`.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | INTEGER | NOT NULL | auto | Primary key |
+| `project_id` | INTEGER, FK → `project.id` | NOT NULL | — | `ON DELETE CASCADE`. `UNIQUE (project_id, number)` |
+| `number` | INTEGER | NOT NULL | — | 1, 2, 3 ... in the project (the highest plus 1) |
+| `hooks_id` | INTEGER, FK → `thumbnail_hooks.id` | NULL | — | The hooks it was built on. `ON DELETE SET NULL` |
+| `source` | TEXT | NOT NULL | — | `ai` or `manual` (`CHECK`) |
+| `job_id` | INTEGER, FK → `job.id` | NULL | — | The job that wrote it; NULL for an owner's edit. `ON DELETE SET NULL` |
+| `edited_from_id` | INTEGER, FK → `thumbnail_ideas.id` | NULL | — | The idea this one is the owner's edit of. `ON DELETE SET NULL` |
+| `request` | JSON | NULL | — | What the owner asked for |
+| `inputs` | JSON | NOT NULL | — | What it was written from |
+| `content` | JSON | NOT NULL | — | The idea |
+| `hidden` | BOOLEAN | NOT NULL | `0` | Left out of the list |
+| `created_at` | DATETIME | NOT NULL | now | |
+
+```sql
+CREATE TABLE thumbnail_ideas (
+    id              INTEGER NOT NULL,
+    project_id      INTEGER NOT NULL,
+    number          INTEGER NOT NULL,
+    hooks_id        INTEGER,
+    source          TEXT NOT NULL,
+    job_id          INTEGER,
+    edited_from_id  INTEGER,
+    request         JSON,
+    inputs          JSON NOT NULL,
+    content         JSON NOT NULL,
+    hidden          BOOLEAN DEFAULT 0 NOT NULL,
+    created_at      DATETIME DEFAULT (CURRENT_TIMESTAMP) NOT NULL,
+    CONSTRAINT pk_thumbnail_ideas PRIMARY KEY (id),
+    CONSTRAINT ck_thumbnail_ideas_source_valid CHECK (source IN ('ai', 'manual')),
+    CONSTRAINT fk_thumbnail_ideas_project_id_project
+        FOREIGN KEY (project_id) REFERENCES project (id) ON DELETE CASCADE,
+    CONSTRAINT fk_thumbnail_ideas_hooks_id_thumbnail_hooks
+        FOREIGN KEY (hooks_id) REFERENCES thumbnail_hooks (id) ON DELETE SET NULL,
+    CONSTRAINT fk_thumbnail_ideas_job_id_job FOREIGN KEY (job_id) REFERENCES job (id) ON DELETE SET NULL,
+    CONSTRAINT fk_thumbnail_ideas_edited_from_id_thumbnail_ideas
+        FOREIGN KEY (edited_from_id) REFERENCES thumbnail_ideas (id) ON DELETE SET NULL,
+    CONSTRAINT uq_thumbnail_ideas_project_id UNIQUE (project_id, number)
+);
+CREATE INDEX idx_thumbnail_ideas_project ON thumbnail_ideas (project_id);
+```
+
+### 4.111 `thumbnail_prompts`
+
+*Added with the thumbnail idea → prompt → picture flow (migration `0111`).* One version of the image prompt of one idea: the paragraph the image model draws from, before code wraps it with what each reference picture is and the closing rules (`services/thumbnails.image_prompt`). `source` is `ai` (a `write_thumbnail_prompt` job) or `manual` (the owner wrote it). A stored row is never changed. `inputs` is `{}`, or `{"feedback": {text, base_version}}` for a version written with the owner's note, `{"edited_from": prompt_id}` for the owner's version, `{"copied_from": prompt_id}` for one copied onto an edited idea, or `{"converted_from": {thumbnail_concepts_id, index}}` for one converted by the migration.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | INTEGER | NOT NULL | auto | Primary key |
+| `project_id` | INTEGER, FK → `project.id` | NOT NULL | — | `ON DELETE CASCADE` |
+| `idea_id` | INTEGER, FK → `thumbnail_ideas.id` | NOT NULL | — | `ON DELETE CASCADE`. `UNIQUE (idea_id, version)` |
+| `version` | INTEGER | NOT NULL | — | 1, 2, 3 ... in the idea |
+| `source` | TEXT | NOT NULL | — | `ai` or `manual` (`CHECK`) |
+| `job_id` | INTEGER, FK → `job.id` | NULL | — | The job that wrote it. `ON DELETE SET NULL` |
+| `inputs` | JSON | NOT NULL | — | The note or the version it came from |
+| `prompt` | TEXT | NOT NULL | — | The prompt, on one line |
+| `created_at` | DATETIME | NOT NULL | now | |
+
+```sql
+CREATE TABLE thumbnail_prompts (
+    id          INTEGER NOT NULL,
+    project_id  INTEGER NOT NULL,
+    idea_id     INTEGER NOT NULL,
+    version     INTEGER NOT NULL,
+    source      TEXT NOT NULL,
+    job_id      INTEGER,
+    inputs      JSON NOT NULL,
+    prompt      TEXT NOT NULL,
+    created_at  DATETIME DEFAULT (CURRENT_TIMESTAMP) NOT NULL,
+    CONSTRAINT pk_thumbnail_prompts PRIMARY KEY (id),
+    CONSTRAINT ck_thumbnail_prompts_source_valid CHECK (source IN ('ai', 'manual')),
+    CONSTRAINT fk_thumbnail_prompts_project_id_project
+        FOREIGN KEY (project_id) REFERENCES project (id) ON DELETE CASCADE,
+    CONSTRAINT fk_thumbnail_prompts_idea_id_thumbnail_ideas
+        FOREIGN KEY (idea_id) REFERENCES thumbnail_ideas (id) ON DELETE CASCADE,
+    CONSTRAINT fk_thumbnail_prompts_job_id_job FOREIGN KEY (job_id) REFERENCES job (id) ON DELETE SET NULL,
+    CONSTRAINT uq_thumbnail_prompts_idea_id UNIQUE (idea_id, version)
+);
+CREATE INDEX idx_thumbnail_prompts_project ON thumbnail_prompts (project_id);
+CREATE INDEX idx_thumbnail_prompts_idea ON thumbnail_prompts (idea_id);
 ```
 
 ---
@@ -6592,7 +6718,11 @@ A provisional placement has one more optional key in the timeline: `music.provis
 
 `write_youtube_draft` (YT-003). `job.input`: `{"render_id": 14 (or "render_job_id": 31 for a draft started with its render, YTF-004: then `context.duration_s`, the shape and `is_short` come from that job's frozen timeline), "context": {"video": {title, subject_and_format, tone, visual_style, how_the_presenter_speaks}, "kind": "story", "orientation": "landscape", "duration_s": 90, "is_short": false, "people": ["Asha"], "scenes": ["..."], "script": "the whole script"}, "sources" (EVD-017, optional, read as [] when missing): [{"claim": "the words of the script", "pieces": [{"publisher", "title", "published", "page", "pdf", "relation", "url", "archive_url"}]}], "saved_inputs": {the `youtube_draft.inputs` the version will carry}, "feedback"?: {...}}`, plus `server_url`, `endpoint` and `calls_sent.draft` (`{instructions_sha256, request}`) written by the handler. `job.output`: `{"calls": {"draft": {...the attempts...}}, "usage": {...}, "youtube_draft_id": 21, "version": 2, "seconds": 41.0}`. The model is the Story role; one call, at most 2 attempts.
 
-`write_thumbnail_concepts` (YTF-006). `job.input`: `{"context": {"video": {title, subject_and_format, tone, visual_style, how_the_presenter_speaks}, "orientation": "portrait", "youtube_title": "the newest draft's title" | null (absent before the click hooks), "scenes": ["..."], "people": [{id, name, looks: [{slug, description}]}], "places": [{id, name}], "script": "the whole script"}, "looks_of": {"presenter": ["default", "navy-blazer"]}, "place_ids": ["kitchen"], "saved_inputs": {the `thumbnail_concepts.inputs` the version will carry}, "feedback"?: {...}, "then_picture"?: {"chosen_before": 4 | null}}`, plus `server_url`, `endpoint` and `calls_sent.hooks` and `calls_sent.concepts` (each `{instructions_sha256, request}`; the requests hold text only, the second is written once the first has answered) written by the handler. `job.output`: `{"calls": {"hooks": {...the attempts...}, "concepts": {...the attempts...}}, "usage": {...the sum of both calls...}, "thumbnail_concepts_id": 7, "version": 3, "seconds": 90.0}`. The model is the Story role; two calls, each with at most 2 attempts. A job made before the click hooks has only `calls.concepts`. A job made before YTF-006 has `render_id` and no `place_ids`; it is read as having no places.
+`write_thumbnail_ideas` (THB, migration `0111`). `job.input`: `{"context": {the same shape as `write_thumbnail_concepts`' below}, "looks_of": {...}, "place_ids": [...], "saved_inputs": {the `thumbnail_ideas.inputs` each idea will carry}, "count": 1 | 4, "presenter": "with" | "without" | "auto", "hint": "..." | null, "existing": [{label, strategy, hook_id, scene, has_person}] (the shown ideas, newest first, at most 12), "then": "prompt" | "picture", "hooks"?: {"id": 3, "content": {...}} (the newest current hooks, reused; only for one idea), "choose_when_ready"?: {"chosen_before": 4 | null}}`, plus `server_url`, `endpoint` and `calls_sent.hooks` (absent when the hooks were reused) and `calls_sent.ideas` written by the handler. `job.output`: `{"calls": {"hooks"?: {...}, "ideas": {...}}, "usage": {...}, "hooks_id": 3, "idea_ids": [41, 42, 43, 44], "seconds": 70.0}`. The model is the Story role; one or two calls, each with at most 2 attempts. Once the ideas are stored, the job queues one `write_thumbnail_prompt` per new idea with `then: "picture"` when its own `then` is `picture` (and its `choose_when_ready`), as best effort.
+
+`write_thumbnail_prompt` (THB, migration `0111`). `job.input`: `{"idea_id": 41 (one active job per idea), "context": {"video": {...}, "shape": "16:9", "idea": {label, scene, strategy, how_the_strategy_shows, click_reason, text_area}, "person": {"name", "look"} | null, "place": "name" | null}, "person_name": "..." | null, "saved_inputs": {the `thumbnail_prompts.inputs` the version will carry}, "then": "picture" | null, "feedback"?: {"text", "base_version", "previous": the earlier prompt}, "choose_when_ready"?: {"chosen_before": 4 | null}}`, plus `server_url`, `endpoint`, `instructions_sha256` and `request` written by the handler. `job.output`: `{"call": {...the attempts...}, "usage": {...}, "prompt_id": 57, "version": 2, "seconds": 12.0}`. The model is the image-prompt role; one call, at most 2 attempts. With `then: "picture"` the stored prompt is drawn (`services/thumbnails.start_picture`, its `lab_image` job carrying `choose_when_ready`), as best effort.
+
+`write_thumbnail_concepts` (YTF-006; nothing makes it since migration `0111`). `job.input`: `{"context": {"video": {title, subject_and_format, tone, visual_style, how_the_presenter_speaks}, "orientation": "portrait", "youtube_title": "the newest draft's title" | null (absent before the click hooks), "scenes": ["..."], "people": [{id, name, looks: [{slug, description}]}], "places": [{id, name}], "script": "the whole script"}, "looks_of": {"presenter": ["default", "navy-blazer"]}, "place_ids": ["kitchen"], "saved_inputs": {the `thumbnail_concepts.inputs` the version will carry}, "feedback"?: {...}, "then_picture"?: {"chosen_before": 4 | null}}`, plus `server_url`, `endpoint` and `calls_sent.hooks` and `calls_sent.concepts` (each `{instructions_sha256, request}`; the requests hold text only, the second is written once the first has answered) written by the handler. `job.output`: `{"calls": {"hooks": {...the attempts...}, "concepts": {...the attempts...}}, "usage": {...the sum of both calls...}, "thumbnail_concepts_id": 7, "version": 3, "seconds": 90.0}`. The model is the Story role; two calls, each with at most 2 attempts. A job made before the click hooks has only `calls.concepts`. A job made before YTF-006 has `render_id` and no `place_ids`; it is read as having no places.
 
 The thumbnail follow-up markers (YT-003). `write_thumbnail_concepts.input.then_picture`: `{"chosen_before": 4 | null}`, present when the Publish panel asked for the concepts; once the concepts are stored the job starts the pictures of every idea that has none (YTF-003; only the first idea before that). `lab_image.input.choose_when_ready`: `{"chosen_before": 4 | null}`, present on each of those pictures' jobs (up to four, with the same value); the first picture to finish becomes the chosen thumbnail, and the others do not, since a thumbnail is chosen then; a picture becomes the chosen thumbnail only if the chosen thumbnail is still `chosen_before` (a choice the owner made meanwhile is kept). `chosen_before` is the id of the chosen `thumbnails` row when Publish was pressed.
 

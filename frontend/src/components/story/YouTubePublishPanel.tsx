@@ -23,7 +23,7 @@ import { Link } from "react-router";
 
 import { describeError } from "../../api/errors";
 import { isJobActive } from "../../api/polling";
-import { useThumbnails } from "../../api/thumbnails";
+import { isThumbnailWorkActive, useThumbnails } from "../../api/thumbnails";
 import {
   useDraftForYouTube,
   useRetryYouTubeUpload,
@@ -182,15 +182,11 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
   const channelTitle =
     connected.find((channel) => String(channel.id) === channelValue)?.title ??
     null;
-  // The pictures of the newest thumbnail ideas that are still being made. The server checks the
-  // same thing when Upload is pressed.
-  const newestIdeas = thumbnails.data?.ideas.latest?.version ?? null;
+  // Thumbnail ideas, prompts or pictures that are still being made. The server checks the
+  // pictures being made, and those a running ideas or prompt job will make, when Upload is
+  // pressed.
   const picturesMaking =
-    newestIdeas !== null &&
-    (thumbnails.data?.thumbnails ?? []).some(
-      (picture) =>
-        picture.concept_version === newestIdeas && isJobActive(picture.job),
-    );
+    thumbnails.data !== undefined && isThumbnailWorkActive(thumbnails.data);
   const uploadBlockers = data
     ? whyNotUpload({
         data,

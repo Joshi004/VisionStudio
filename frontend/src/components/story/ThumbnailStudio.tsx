@@ -1,0 +1,256 @@
+import { useState } from "react";
+import {
+  Alert,
+  Button,
+  Group,
+  Loader,
+  Menu,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Text,
+  Textarea,
+  Title,
+} from "@mantine/core";
+
+import { describeError } from "../../api/errors";
+import { isJobActive } from "../../api/polling";
+import {
+  useRunThumbnailIdeas,
+  useThumbnails,
+  type RunIdeasInput,
+  type Thumbnail,
+  type ThumbnailPresenter,
+} from "../../api/thumbnails";
+import { JobStatusBadge } from "../jobs/JobStatusBadge";
+import { ThumbnailCard } from "./ThumbnailCard";
+import { ThumbnailIdeaCard } from "./ThumbnailIdeaCard";
+
+/** The longest hint the backend accepts. */
+const MAX_HINT_CHARS = 1000;
+
+type ThumbnailStudioProps = {
+  projectId: number;
+};
+
+/**
+ * The thumbnail ideas of a project, used by the Publish panel and the Thumbnails step. A
+ * thumbnail is made in three steps: an idea (what the picture shows), the idea's image prompt
+ * (written by the image-prompt model), and the picture. The owner asks for one new idea from a
+ * hint, with or without the presenter, and either stops once its prompt is written (Generate
+ * idea) or has it drawn too (Generate idea & draw). Four ideas at once are also possible. Each
+ * idea's card has its prompts, a note for a new one, Draw and its pictures.
+ */
+export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
+  const { data, isLoading, isError, error } = useThumbnails(projectId);
+  const run = useRunThumbnailIdeas(projectId);
+  const [hint, setHint] = useState("");
+  const [presenter, setPresenter] = useState<ThumbnailPresenter>("auto");
+  const [showHidden, setShowHidden] = useState(false);
+
+  if (isLoading) {
+    return <Loader size="sm" />;
+  }
+  if (isError || !data) {
+    return (
+      <Alert color="red" title="Could not load the thumbnails">
+        {describeError(error)}
+      </Alert>
+    );
+  }
+
+  const job = data.job;
+  const writing = isJobActive(job);
+  const blocked = data.blocked_reason;
+  const cast = data.cast;
+  const withLabel =
+    cast.length === 1 ? `With ${cast[0].name}` : "With a person";
+  // "With" needs someone who can appear.
+  const chosenPresenter =
+    presenter === "with" && cast.length === 0 ? "auto" : presenter;
+
+  const visible = data.ideas.filter((idea) => !idea.hidden);
+  const hidden = data.ideas.filter((idea) => idea.hidden);
+  const picturesOf = (ideaId: number): Thumbnail[] =>
+    data.thumbnails.filter((picture) => picture.idea_id === ideaId);
+  // The chosen picture is always in view: in its idea's card, or here when that idea is hidden.
+  const visibleIds = new Set(visible.map((idea) => idea.id));
+  const chosenElsewhere = data.thumbnails.find(
+    (picture) =>
+      picture.chosen &&
+      (picture.idea_id === null || !visibleIds.has(picture.idea_id)),
+  );
+  const loose = data.thumbnails.filter(
+    (picture) => picture.idea_id === null && !picture.chosen,
+  );
+
+  const start = (input: Omit<RunIdeasInput, "hint" | "presenter">) => {
+    const trimmed = hint.trim();
+    run.mutate(
+      {
+        ...input,
+        hint: trimmed === "" ? null : trimmed,
+        presenter: chosenPresenter,
+      },
+      { onSuccess: () => setHint("") },
+    );
+  };
+  const disabled = blocked !== null || writing || run.isPending;
+
+  return (
+    <Stack gap="sm">
+      {blocked !== null ? (
+        <Text size="sm" c="dimmed">
+          {blocked}
+        </Text>
+      ) : (
+        <Stack gap="xs">
+          <Textarea
+            label="Hint for a new idea (optional)"
+            description="What the picture could be about or look like. The model follows it as far as the click rules allow."
+            placeholder="For example: the presenter holding the broken lock, shocked"
+            autosize
+            minRows={1}
+            maxRows={4}
+            maxLength={MAX_HINT_CHARS}
+            value={hint}
+            onChange={(event) => setHint(event.currentTarget.value)}
+          />
+          <Group gap="xs" align="center">
+            <SegmentedControl
+              size="xs"
+              value={chosenPresenter}
+              onChange={(value) => setPresenter(value as ThumbnailPresenter)}
+              data={[
+                {
+                  value: "with",
+                  label: withLabel,
+                  disabled: cast.length === 0,
+                },
+                { value: "without", label: "Without people" },
+                { value: "auto", label: "Model decides" },
+              ]}
+            />
+          </Group>
+          <Group gap="xs">
+            <Button
+              variant="default"
+              disabled={disabled}
+              loading={run.isPending && run.variables?.then === "prompt"}
+              onClick={() => start({ count: 1, then: "prompt" })}
+            >
+              Generate idea
+            </Button>
+            <Button
+              disabled={disabled}
+              loading={run.isPending && run.variables?.then === "picture"}
+              onClick={() => start({ count: 1, then: "picture" })}
+            >
+              Generate idea & draw
+            </Button>
+            <Menu position="bottom-start" withinPortal>
+              <Menu.Target>
+                <Button variant="subtle" disabled={disabled}>
+                  4 new ideas ▾
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item onClick={() => start({ count: 4, then: "prompt" })}>
+                  4 ideas with their prompts
+                </Menu.Item>
+                <Menu.Item onClick={() => start({ count: 4, then: "picture" })}>
+                  4 ideas, prompts and pictures
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          </Group>
+          <Text size="xs" c="dimmed">
+            Generate idea stops once the idea's prompt is written, so you can
+            read it before drawing. Generate idea & draw goes on to the picture.
+          </Text>
+          {run.isError && (
+            <Alert color="red" title="Could not start the thumbnail ideas">
+              {describeError(run.error)}
+            </Alert>
+          )}
+        </Stack>
+      )}
+
+      {job && job.status !== "succeeded" && job.status !== "failed" && (
+        <JobStatusBadge job={job} />
+      )}
+      {job?.status === "failed" && !writing && (
+        <Alert color="red" title="The last ideas could not be written">
+          {job.error ?? "The job failed."}
+        </Alert>
+      )}
+
+      {chosenElsewhere && (
+        <Stack gap="xs">
+          <Title order={6}>Chosen thumbnail</Title>
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+            <ThumbnailCard projectId={projectId} thumbnail={chosenElsewhere} />
+          </SimpleGrid>
+        </Stack>
+      )}
+
+      {visible.length === 0 && !writing && blocked === null && (
+        <Text size="sm" c="dimmed">
+          There are no thumbnail ideas yet. Generate one, or ask for four.
+        </Text>
+      )}
+      {visible.map((idea) => (
+        <ThumbnailIdeaCard
+          key={idea.id}
+          projectId={projectId}
+          idea={idea}
+          pictures={picturesOf(idea.id)}
+          cast={cast}
+          places={data.places}
+        />
+      ))}
+
+      {hidden.length > 0 && (
+        <Stack gap="xs">
+          <Group>
+            <Button
+              variant="subtle"
+              size="compact-sm"
+              onClick={() => setShowHidden((open) => !open)}
+            >
+              {showHidden
+                ? "Hide the hidden ideas"
+                : `Hidden ideas (${hidden.length})`}
+            </Button>
+          </Group>
+          {showHidden &&
+            hidden.map((idea) => (
+              <ThumbnailIdeaCard
+                key={idea.id}
+                projectId={projectId}
+                idea={idea}
+                pictures={picturesOf(idea.id)}
+                cast={cast}
+                places={data.places}
+              />
+            ))}
+        </Stack>
+      )}
+
+      {loose.length > 0 && (
+        <Stack gap="xs">
+          <Title order={6}>Other pictures</Title>
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+            {loose.map((picture) => (
+              <ThumbnailCard
+                key={picture.id}
+                projectId={projectId}
+                thumbnail={picture}
+              />
+            ))}
+          </SimpleGrid>
+        </Stack>
+      )}
+    </Stack>
+  );
+}

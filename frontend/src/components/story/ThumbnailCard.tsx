@@ -17,7 +17,7 @@ import { describeError } from "../../api/errors";
 import { isJobActive } from "../../api/polling";
 import {
   useChooseThumbnail,
-  useMakeThumbnails,
+  useDrawThumbnail,
   useSetThumbnailHeadline,
   type Thumbnail,
 } from "../../api/thumbnails";
@@ -26,16 +26,23 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 type ThumbnailCardProps = {
   projectId: number;
   thumbnail: Thumbnail;
+  /** What the card is called; "Thumbnail" when not given. */
+  label?: string;
 };
 
 /**
- * One picture with its headline, a way to change the headline, choose it, make it again and
- * download it. Used by the Thumbnails panel and by the Publish panel.
+ * One picture with its headline, a way to change the headline, choose it, draw it again from the
+ * same prompt and download it. Used in each idea's card and for the chosen thumbnail.
  */
-export function ThumbnailCard({ projectId, thumbnail }: ThumbnailCardProps) {
+export function ThumbnailCard({
+  projectId,
+  thumbnail,
+  label = "Thumbnail",
+}: ThumbnailCardProps) {
   const setHeadline = useSetThumbnailHeadline(projectId);
   const choose = useChooseThumbnail(projectId);
-  const makeAgain = useMakeThumbnails(projectId);
+  const makeAgain = useDrawThumbnail(projectId);
+  const ideaId = thumbnail.idea_id;
   const [headline, setHeadlineText] = useState(thumbnail.headline);
   const active = isJobActive(thumbnail.job);
   const headlineChanged = headline.trim() !== thumbnail.headline;
@@ -49,8 +56,7 @@ export function ThumbnailCard({ projectId, thumbnail }: ThumbnailCardProps) {
       <Stack gap="xs">
         <Group justify="space-between">
           <Text size="sm" fw={500}>
-            Idea {thumbnail.concept_index + 1}, version{" "}
-            {thumbnail.concept_version}
+            {label}
           </Text>
           <Group gap={4}>
             {thumbnail.chosen && <Badge color="green">Chosen</Badge>}
@@ -141,14 +147,11 @@ export function ThumbnailCard({ projectId, thumbnail }: ThumbnailCardProps) {
               {thumbnail.chosen ? "Not chosen" : "Choose"}
             </Button>
           )}
-          {!active && (
+          {!active && ideaId !== null && (
             <Button
               variant="default"
               onClick={() =>
-                makeAgain.mutate({
-                  conceptVersion: thumbnail.concept_version,
-                  indexes: [thumbnail.concept_index],
-                })
+                makeAgain.mutate({ ideaId, promptId: thumbnail.prompt_id })
               }
               loading={makeAgain.isPending}
             >

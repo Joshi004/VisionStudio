@@ -1,22 +1,22 @@
-"""The thumbnails of a project: making one picture from each concept the owner approves, drawing
-the headline on it, and choosing one.
+"""The thumbnails of a project: drawing one image prompt of one idea, drawing the headline on it,
+and choosing one.
 
-The concepts are `services/thumbnail_concepts.py`. This module takes one concept of one version
-and:
+The ideas and their prompts are `services/thumbnail_ideas.py`. This module takes one prompt of
+one idea and:
 
-1. builds the picture's prompt in code (`image_prompt`) around the prompt the model wrote for the
-   concept, so what the model decided (who appears, where the headline goes) is what the picture
+1. builds the picture's prompt in code (`image_prompt`) around the prompt that was written for
+   the idea, so what the idea decided (who appears, where the headline goes) is what the picture
    is asked for;
-2. starts one Image lab run per concept: text to image when nobody and no place is used,
-   Qwen-Image-2.1's edit endpoint otherwise, with the person's look picture as the first
-   reference ("image 1" in the prompt) and the place's picture after it (YTF-006);
+2. starts one Image lab run: text to image when nobody and no place is used, Qwen-Image-2.1's
+   edit endpoint otherwise, with the person's look picture as the first reference ("image 1" in
+   the prompt) and the place's picture after it (YTF-006);
 3. when the picture is stored (`on_thumbnail_image_stored`, called by `jobs/generate_lab_image`),
    draws the headline on it (`services/thumbnail_compose.py`) and stores the finished PNG under
    the project's media folder.
 
 Changing the headline later draws the same picture again with no GPU work. At most one thumbnail
-of a project is chosen. Whether a thumbnail is out of date is worked out on read from its
-concept version; nothing is stored and nothing is deleted.
+of a project is chosen. Whether a thumbnail is out of date is worked out on read from its idea;
+nothing is stored and nothing is deleted.
 """
 
 from __future__ import annotations
@@ -29,7 +29,15 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import settings as settings_service
-from app.db.models import Job, LabImage, LabRun, Project, Thumbnail
+from app.db.models import (
+    Job,
+    LabImage,
+    LabRun,
+    Project,
+    Thumbnail,
+    ThumbnailIdea,
+    ThumbnailPrompt,
+)
 from app.db.session import SessionLocal
 from app.db.state_memo import memoized_state
 from app.jobs.store import ACTIVE_STATUSES
@@ -37,31 +45,19 @@ from app.services import (
     graphic_theme,
     image_lab,
     image_models,
-    story_bible,
     thumbnail_compose,
-    thumbnail_concepts,
+    thumbnail_ideas,
 )
-from app.services import thumbnail_concept_writer as writer
+from app.services import thumbnail_idea_writer as writer
 from app.services.image_lab import LabInputError, QwenEditForm, QwenLabForm, Ref
 from app.services.image_models import IMAGE_MODE_KEY
 from app.services.storage import StorageError, get_storage
+from app.services.thumbnail_prompt_writer import AREA_WORDS
 
 _logger = logging.getLogger(__name__)
 
-# How a text area is said to the image model.
-_AREA_WORDS: Final[dict[str, str]] = {
-    "left": "left half",
-    "right": "right half",
-    "top": "top third",
-    "bottom": "bottom third",
-    "top_left": "top left corner area",
-    "top_right": "top right corner area",
-    "bottom_left": "bottom left corner area",
-    "bottom_right": "bottom right corner area",
-}
-
-NO_VERSION_MESSAGE: Final = "There is no such version of the thumbnail ideas."
-NO_CONCEPT_MESSAGE: Final = "Choose at least one idea to make a picture of."
+NO_PROMPT_MESSAGE: Final = "This idea has no prompt yet. Write its prompt first."
+NO_SUCH_PROMPT_MESSAGE: Final = "There is no such prompt of this idea."
 NO_THUMBNAIL_MESSAGE: Final = "There is no such thumbnail."
 NOT_READY_MESSAGE: Final = "This thumbnail has no picture yet."
 
@@ -84,35 +80,27 @@ def _sentence(text: str) -> str:
 
 
 def image_prompt(
-    concept: dict[str, Any],
-    people: list[tuple[str, dict[str, str]]],
+    written: str,
+    text_area: str,
+    people: list[str],
     shape: str,
     place_name: str | None = None,
 ) -> str:
-    """The prompt of one concept's picture. `people` is each person who appears, as
-    `(name, {expression, pose, ...})`, in the order of the references (the first person is
-    image 1). `place_name` is the place that is the setting, when there is one: its picture is
-    the reference after the people's. With no people and no place the prompt is for text to
-    image. `shape` is the picture's shape, for example `16:9`.
-
-    A concept with an `image_prompt` (the model wrote the picture's whole description) gets, in
-    this order: the shape, what each reference picture is, that prompt, and the closing rules
-    (the empty area for the headline, no text). A concept made before that has no
-    `image_prompt`, and its prompt is put together from its older fields (`idea`, `composition`,
-    `background`, `mood` and the person's `expression` and `pose`).
+    """The prompt the image model gets for one picture: the shape, what each reference picture
+    is, the prompt written for the idea (`written`), and the closing rules (the empty area for
+    the headline, no text). `people` is the name of each person who appears, in the order of the
+    references (the first person is image 1). `place_name` is the place that is the setting,
+    when there is one: its picture is the reference after the people's. With no people and no
+    place the prompt is for text to image. `shape` is the picture's shape, for example `16:9`.
     """
-    area = _AREA_WORDS.get(str(concept["text_area"]), "one side")
-    written = concept.get("image_prompt")
+    area = AREA_WORDS.get(text_area, "one side")
     parts = [f"A bold, eye-catching video thumbnail picture, {shape} shape."]
-    for number, (name, look) in enumerate(people, start=1):
+    for number, name in enumerate(people, start=1):
         parts.append(
             f"Image {number} shows {name}. Draw {name} in the new picture with exactly the face, "
             f"hair, skin and clothes of image {number}, and do not copy the plain backdrop of "
             f"image {number}."
         )
-        if not written:
-            parts.append(_sentence(f"{name} has this expression: {look['expression']}"))
-            parts.append(_sentence(f"{name} is posed like this: {look['pose']}"))
     if place_name is not None:
         number = len(people) + 1
         parts.append(
@@ -120,13 +108,7 @@ def image_prompt(
             f"picture, with its look, materials and colours, and do not copy any person that is "
             f"in image {number}."
         )
-    if written:
-        parts.append(_sentence(str(written)))
-    else:
-        parts.append(_sentence(f"The idea: {concept['idea']}"))
-        parts.append(_sentence(f"Composition: {concept['composition']}"))
-        parts.append(_sentence(f"Background: {concept['background']}"))
-        parts.append(_sentence(f"Mood and colours: {concept['mood']}"))
+    parts.append(_sentence(written))
     parts.append(
         f"Keep the {area} of the picture empty, plain and calm, with nothing important in it, "
         "because a headline is added there later. Sharp focus, strong contrast, clear and easy "
@@ -136,58 +118,66 @@ def image_prompt(
     return " ".join(parts)
 
 
-# --- Making the pictures -------------------------------------------------------------------
+# --- Making a picture ----------------------------------------------------------------------
 
 
-def _concept_at(concepts_row: Any, index: int) -> dict[str, Any]:
-    concepts = concepts_row.content["concepts"]
-    return dict(concepts[index])
+async def _prompt_of(
+    session: AsyncSession, idea: ThumbnailIdea, prompt_id: int | None
+) -> ThumbnailPrompt:
+    if prompt_id is None:
+        prompt = await thumbnail_ideas.newest_prompt(session, idea.id)
+        if prompt is None:
+            raise ThumbnailError(NO_PROMPT_MESSAGE)
+        return prompt
+    prompt = await session.get(ThumbnailPrompt, prompt_id)
+    if prompt is None or prompt.idea_id != idea.id:
+        raise ThumbnailError(NO_SUCH_PROMPT_MESSAGE)
+    return prompt
 
 
-async def _start_one(
+async def start_picture(
     session: AsyncSession,
     project: Project,
-    version: int,
-    index: int,
-    concept: dict[str, Any],
-    options: dict[str, thumbnail_concepts.CastOption],
-    places: dict[str, thumbnail_concepts.PlaceOption],
-    mode: image_models.ImageMode,
+    idea: ThumbnailIdea,
+    prompt_id: int | None = None,
+    *,
     choose_when_ready: dict[str, Any] | None = None,
+    commit: bool = True,
 ) -> Thumbnail:
-    """Starts the Image lab run of one concept and adds its `thumbnails` row. Flushes only.
-    `choose_when_ready` is written on the picture's job (see `on_thumbnail_image_stored`).
+    """Starts the Image lab run that draws one prompt of an idea (the newest when `prompt_id` is
+    None) and adds its `thumbnails` row, and commits (with `commit=False` it only flushes).
+    `choose_when_ready` is written on the picture's job (see `on_thumbnail_image_stored`). The
+    caller nudges the dispatcher. Raises ThumbnailError.
     """
-    shape = image_models.pick_aspect_ratio(*thumbnail_compose.size_for(project.orientation))
-    people: list[tuple[str, dict[str, str]]] = []
+    prompt = await _prompt_of(session, idea, prompt_id)
+    try:
+        subjects = await thumbnail_ideas.subjects_of(session, project, idea)
+    except thumbnail_ideas.ThumbnailIdeasError as exc:
+        raise ThumbnailError(str(exc)) from exc
+    content = idea.content if isinstance(idea.content, dict) else {}
     references: list[Ref] = []
-    for person in concept["people"]:
-        option = options.get(person["id"])
-        look = option.look(person["look"]) if option is not None else None
-        if option is None or look is None:
-            raise ThumbnailError(
-                f"Idea {index + 1}: {person['id']} with the look '{person['look']}' has no "
-                "picture any more. Change the idea first."
-            )
-        people.append((option.name, person))
-        references.append(Ref(source="lab", id=look.image_id))
-    place: thumbnail_concepts.PlaceOption | None = None
-    place_id = concept.get("environment")
-    if place_id:
-        place = places.get(place_id)
-        if place is None:
-            raise ThumbnailError(
-                f"Idea {index + 1}: the place '{place_id}' has no picture any more. "
-                "Change the idea first."
-            )
-        references.append(Ref(source="lab", id=place.image_id))
-    prompt = image_prompt(concept, people, shape, place.name if place is not None else None)
+    people: list[str] = []
+    if subjects.person is not None and subjects.look is not None:
+        people.append(subjects.person.name)
+        references.append(Ref(source="lab", id=subjects.look.image_id))
+    if subjects.place is not None:
+        references.append(Ref(source="lab", id=subjects.place.image_id))
+    shape = thumbnail_ideas.picture_shape(project)
+    text_area = str(content.get("text_area") or "left")
+    full_prompt = image_prompt(
+        prompt.prompt,
+        text_area,
+        people,
+        shape,
+        subjects.place.name if subjects.place is not None else None,
+    )
+    mode = image_models.resolve_mode(await settings_service.get_str(session, IMAGE_MODE_KEY))
     try:
         if references:
             run, job = await image_lab.create_qwen_edit_run(
                 session,
                 QwenEditForm(
-                    prompt=prompt,
+                    prompt=full_prompt,
                     mode=mode,
                     aspect_ratio=shape,
                     seed=None,
@@ -199,11 +189,14 @@ async def _start_one(
         else:
             run, job = await image_lab.create_qwen_run(
                 session,
-                QwenLabForm(prompt=prompt, mode=mode, aspect_ratio=shape, seed=None, steps=None),
+                QwenLabForm(
+                    prompt=full_prompt, mode=mode, aspect_ratio=shape, seed=None, steps=None
+                ),
                 commit=False,
             )
     except LabInputError as exc:
-        raise ThumbnailError(f"Idea {index + 1}: {exc}") from exc
+        await session.rollback()
+        raise ThumbnailError(f"Idea {idea.number}: {exc}") from exc
     if choose_when_ready is not None:
         # The job has not run yet, and nothing rewrites its input afterwards.
         job.input = {
@@ -212,70 +205,23 @@ async def _start_one(
         }
     row = Thumbnail(
         project_id=project.id,
-        concept_version=version,
-        concept_index=index,
+        idea_id=idea.id,
+        prompt_id=prompt.id,
         lab_run_id=run.id,
-        headline=str(concept["headline"]),
-        text_area=str(concept["text_area"]),
+        headline=str(content.get("headline") or ""),
+        text_area=text_area,
     )
     session.add(row)
     await session.flush()
-    return row
-
-
-async def start_images(
-    session: AsyncSession,
-    project: Project,
-    concept_version: int,
-    indexes: list[int],
-    *,
-    choose_when_ready: dict[str, Any] | None = None,
-) -> list[Thumbnail]:
-    """Starts one picture for each chosen concept of a version, and commits. Everything is
-    checked before any run is made, and a failure undoes all of them. The caller nudges the
-    dispatcher. `choose_when_ready` is written on each picture's job. Raises ThumbnailError.
-    """
-    chosen = sorted(set(indexes))
-    if not chosen:
-        raise ThumbnailError(NO_CONCEPT_MESSAGE)
-    row = await thumbnail_concepts.get_version(session, project.id, concept_version)
-    if row is None:
-        raise ThumbnailError(NO_VERSION_MESSAGE)
-    count = len(row.content["concepts"])
-    if chosen[0] < 0 or chosen[-1] >= count:
-        raise ThumbnailError(f"The ideas are numbered from 1 to {count}.")
-    options = {
-        option.id: option for option in await thumbnail_concepts.cast_options(session, project)
-    }
-    places = {place.id: place for place in await thumbnail_concepts.place_options(session, project)}
-    mode = image_models.resolve_mode(await settings_service.get_str(session, IMAGE_MODE_KEY))
-    started: list[Thumbnail] = []
-    try:
-        for index in chosen:
-            started.append(
-                await _start_one(
-                    session,
-                    project,
-                    concept_version,
-                    index,
-                    _concept_at(row, index),
-                    options,
-                    places,
-                    mode,
-                    choose_when_ready,
-                )
-            )
-    except ThumbnailError:
-        await session.rollback()
-        raise
-    await session.commit()
+    if commit:
+        await session.commit()
     _logger.info(
-        "project %d: %d thumbnail pictures started from ideas version %d",
+        "project %d: thumbnail picture started from idea %d, prompt version %d",
         project.id,
-        len(started),
-        concept_version,
+        idea.number,
+        prompt.version,
     )
-    return started
+    return row
 
 
 async def chosen_id(session: AsyncSession, project_id: int) -> int | None:
@@ -288,24 +234,21 @@ async def chosen_id(session: AsyncSession, project_id: int) -> int | None:
     return (await session.execute(statement)).scalars().first()
 
 
-async def indexes_without_picture(
-    session: AsyncSession, project_id: int, concepts_row: Any
-) -> list[int]:
-    """The numbers (from 0) of the ideas of a version that have no picture: none stored and none
-    being made. An idea whose picture failed has none, so it is made again.
+async def _covered_ideas(session: AsyncSession, project_id: int) -> set[int]:
+    """The ids of the ideas that have a picture: one stored, or one being made. An idea whose
+    picture failed has none.
     """
     rows = list(
         (
             await session.execute(
                 select(Thumbnail).where(
-                    Thumbnail.project_id == project_id,
-                    Thumbnail.concept_version == concepts_row.version,
+                    Thumbnail.project_id == project_id, Thumbnail.idea_id.is_not(None)
                 )
             )
         ).scalars()
     )
-    runs: list[LabRun] = []
     run_ids = [row.lab_run_id for row in rows if row.lab_run_id is not None]
+    runs: list[LabRun] = []
     if run_ids:
         runs = list((await session.execute(select(LabRun).where(LabRun.id.in_(run_ids)))).scalars())
     jobs = await image_lab.jobs_for_runs(session, runs)
@@ -314,48 +257,24 @@ async def indexes_without_picture(
     for row in rows:
         run = run_by_id.get(row.lab_run_id) if row.lab_run_id is not None else None
         job = jobs.get(run.id) if run is not None else None
-        if row.background_image_id is not None or (
-            job is not None and job.status in ACTIVE_STATUSES
+        if row.idea_id is not None and (
+            row.background_image_id is not None
+            or (job is not None and job.status in ACTIVE_STATUSES)
         ):
-            covered.add(row.concept_index)
-    return [index for index in range(len(concepts_row.content["concepts"])) if index not in covered]
+            covered.add(row.idea_id)
+    return covered
 
 
-async def start_follow_up_picture(
-    project_id: int, concept_version: int, then_picture: dict[str, Any]
-) -> bool:
-    """Called (best effort) by the job that wrote thumbnail concepts for a YouTube draft, once
-    the concepts are stored: starts the pictures of every idea that has none (YTF-003), the
-    first one finished to be chosen. Does nothing (False) when the chosen thumbnail is no longer
-    the one that was chosen when the draft was asked for, because the owner has chosen one
-    since, or when there is nothing to start. The caller nudges the dispatcher when this
-    returns True.
+async def ideas_without_picture(session: AsyncSession, project: Project) -> list[ThumbnailIdea]:
+    """The shown ideas that have a prompt but no picture (none stored and none being made),
+    newest first.
     """
-    before = then_picture.get("chosen_before")
-    async with SessionLocal() as session:
-        project = await session.get(Project, project_id)
-        if project is None or await chosen_id(session, project_id) != before:
-            await session.commit()
-            return False
-        row = await thumbnail_concepts.get_version(session, project_id, concept_version)
-        missing = await indexes_without_picture(session, project_id, row) if row else []
-        if not missing:
-            await session.commit()
-            return False
-        try:
-            await start_images(
-                session,
-                project,
-                concept_version,
-                missing,
-                choose_when_ready={"chosen_before": before},
-            )
-        except ThumbnailError as exc:
-            _logger.warning(
-                "project %d: the thumbnail picture was not started: %s", project_id, exc
-            )
-            return False
-    return True
+    ideas = [
+        idea for idea in await thumbnail_ideas.list_ideas(session, project.id) if not idea.hidden
+    ]
+    prompts = await thumbnail_ideas.prompts_of(session, [idea.id for idea in ideas])
+    covered = await _covered_ideas(session, project.id)
+    return [idea for idea in ideas if idea.id in prompts and idea.id not in covered]
 
 
 # --- Drawing the headline ------------------------------------------------------------------
@@ -534,15 +453,17 @@ class ThumbnailEntry:
     job: Job | None
     # The run's error when the picture failed.
     error: str | None
-    # Why the ideas this thumbnail was made from are out of date. Empty when they are current.
+    # Why the idea this thumbnail was made from is out of date. Empty when it is current.
     reasons: list[str]
+    # The version of the idea's prompt it was drawn from, or None when it is gone.
+    prompt_version: int | None
 
 
 @dataclass(frozen=True)
 class ThumbnailsState:
-    """What the board panel shows."""
+    """What the thumbnail panels show."""
 
-    concepts: thumbnail_concepts.ConceptsState
+    ideas: thumbnail_ideas.IdeasState
     thumbnails: list[ThumbnailEntry]
     # The size of a finished thumbnail of this project.
     width: int
@@ -551,10 +472,10 @@ class ThumbnailsState:
 
 @memoized_state
 async def state(session: AsyncSession, project: Project) -> ThumbnailsState:
-    """The concepts and every thumbnail with where it stands, newest first. Worked out on every
+    """The ideas and every thumbnail with where it stands, newest first. Worked out on every
     read; nothing here is stored.
     """
-    concepts = await thumbnail_concepts.state(session, project)
+    ideas = await thumbnail_ideas.state(session, project)
     rows = list(
         (
             await session.execute(
@@ -571,14 +492,8 @@ async def state(session: AsyncSession, project: Project) -> ThumbnailsState:
         runs = list((await session.execute(select(LabRun).where(LabRun.id.in_(run_ids)))).scalars())
     jobs = await image_lab.jobs_for_runs(session, runs)
     run_by_id = {run.id: run for run in runs}
-
-    bible = await story_bible.latest(session, project.id)
-    script_text = project.script_text or ""
-    reasons_of: dict[int, list[str]] = {}
-    for version in concepts.versions:
-        reasons_of[version.version] = thumbnail_concepts.out_of_date_reasons(
-            version, bible, script_text
-        )
+    reasons_of = {entry.row.id: entry.reasons for entry in ideas.ideas}
+    version_of = {prompt.id: prompt.version for entry in ideas.ideas for prompt in entry.prompts}
 
     entries: list[ThumbnailEntry] = []
     for row in rows:
@@ -588,8 +503,9 @@ async def state(session: AsyncSession, project: Project) -> ThumbnailsState:
                 row=row,
                 job=jobs.get(run.id) if run is not None else None,
                 error=run.error if run is not None else None,
-                reasons=reasons_of.get(row.concept_version, []),
+                reasons=reasons_of.get(row.idea_id, []) if row.idea_id is not None else [],
+                prompt_version=version_of.get(row.prompt_id) if row.prompt_id is not None else None,
             )
         )
     width, height = thumbnail_compose.size_for(project.orientation)
-    return ThumbnailsState(concepts=concepts, thumbnails=entries, width=width, height=height)
+    return ThumbnailsState(ideas=ideas, thumbnails=entries, width=width, height=height)

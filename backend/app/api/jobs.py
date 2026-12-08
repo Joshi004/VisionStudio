@@ -114,6 +114,8 @@ JobType = Literal[
     "render_footage_clip",
     "suggest_graphic_suggestions",
     "format_reading_text",
+    "write_thumbnail_ideas",
+    "write_thumbnail_prompt",
 ]
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 JobProvider = Literal["gpu", "llm", "image", "local"]

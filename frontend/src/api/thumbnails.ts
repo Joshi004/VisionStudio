@@ -14,16 +14,18 @@ import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
 
 export type ThumbnailsState = components["schemas"]["ThumbnailsState"];
-export type ThumbnailIdeas = components["schemas"]["IdeasState"];
-export type ThumbnailConcept = components["schemas"]["ConceptOut"];
-export type ThumbnailConceptInput = components["schemas"]["ConceptIn"];
-export type ThumbnailPerson = components["schemas"]["PersonOut"];
+export type ThumbnailIdea = components["schemas"]["IdeaOut"];
+export type ThumbnailIdeaContent = components["schemas"]["IdeaContentOut"];
+export type ThumbnailIdeaInput = components["schemas"]["IdeaIn"];
+export type ThumbnailPrompt = components["schemas"]["PromptOut"];
 export type ThumbnailHooks = components["schemas"]["HooksOut"];
 export type ThumbnailHook = components["schemas"]["HookOut"];
 export type ThumbnailCastOption = components["schemas"]["CastOptionOut"];
 export type ThumbnailPlaceOption = components["schemas"]["PlaceOptionOut"];
 export type Thumbnail = components["schemas"]["ThumbnailOut"];
-export type ThumbnailTextArea = ThumbnailConcept["text_area"];
+export type ThumbnailTextArea = ThumbnailIdeaContent["text_area"];
+export type ThumbnailPresenter =
+  components["schemas"]["IdeasRunIn"]["presenter"];
 
 /** Every thumbnail query of a project starts with this key, so refreshing the project refreshes it. */
 export function thumbnailsKey(projectId: number) {
@@ -59,14 +61,26 @@ async function fetchThumbnails(projectId: number) {
   return data;
 }
 
-/** Extra loads after the last busy one: the pictures start a moment after their ideas are stored. */
+/** Whether an ideas job, a prompt job or a picture of the project is waiting or running. */
+export function isThumbnailWorkActive(state: ThumbnailsState): boolean {
+  return (
+    isJobActive(state.job) ||
+    state.ideas.some((idea) => isJobActive(idea.prompt_job)) ||
+    state.thumbnails.some((thumbnail) => isJobActive(thumbnail.job))
+  );
+}
+
+/**
+ * Extra loads after the last busy one: a prompt starts a moment after its idea is stored, and a
+ * picture a moment after its prompt.
+ */
 const GRACE_POLLS = 2;
 
 /**
- * The thumbnail ideas, the pictures made from them and why either is out of date. It is loaded
- * again every few seconds while the ideas are being written or a picture is being made, and
- * twice more after that, because the pictures of new ideas are started just after the ideas are
- * stored and nothing is "busy" in between.
+ * The thumbnail ideas with their prompts, the pictures drawn from them and why any is out of
+ * date. It is loaded again every few seconds while ideas, a prompt or a picture are being made,
+ * and twice more after that, because the next step starts just after the last one is stored and
+ * nothing is "busy" in between.
  */
 export function useThumbnails(projectId: number) {
   const gracePolls = useRef(0);
@@ -76,10 +90,7 @@ export function useThumbnails(projectId: number) {
     enabled: isValidProjectId(projectId),
     refetchInterval: (query) => {
       const state = query.state.data;
-      const busy =
-        isJobActive(state?.ideas.job) ||
-        (state?.thumbnails.some((thumbnail) => isJobActive(thumbnail.job)) ??
-          false);
+      const busy = state !== undefined && isThumbnailWorkActive(state);
       if (busy) {
         gracePolls.current = GRACE_POLLS;
         return ACTIVE_POLL_MS;
@@ -109,55 +120,68 @@ function showState(
   ]);
 }
 
-/** Starts the job that writes four ideas. `feedback` is a note for the model, or null. */
+/** What every mutation does when it fails: an error with the server's sentence. */
+function failure(error: unknown, status: number, what: string): ApiError {
+  return new ApiError(
+    detailMessage(error, `Could not ${what} (HTTP ${status}).`),
+    status,
+  );
+}
+
+/** Refreshes everything a started job changes: the thumbnails, the Publish panel and the jobs. */
+function refreshAfterStart(queryClient: QueryClient, projectId: number) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: thumbnailsKey(projectId) }),
+    queryClient.invalidateQueries({ queryKey: youtubePanelKey(projectId) }),
+    invalidateAfterJobAction(queryClient),
+  ]);
+}
+
+export type RunIdeasInput = {
+  /** One idea, or a set of four with four different strategies. */
+  count: 1 | 4;
+  /** What the owner would like, or null. */
+  hint: string | null;
+  presenter: ThumbnailPresenter;
+  /** `prompt`: stop once each idea's prompt is written. `picture`: also draw it. */
+  then: "prompt" | "picture";
+};
+
+/** Starts the job that writes one idea or four, and goes on to the prompt or the picture. */
 export function useRunThumbnailIdeas(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { feedback: string | null }) => {
+    mutationFn: async (input: RunIdeasInput) => {
       const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/thumbnail-concepts/run",
-        {
-          params: { path: { project_id: projectId } },
-          body: { feedback: input.feedback },
-        },
+        "/api/projects/{project_id}/thumbnail-ideas/run",
+        { params: { path: { project_id: projectId } }, body: input },
       );
       if (!data) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not start the thumbnail ideas (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
+        throw failure(error, response.status, "start the thumbnail ideas");
       }
       return data;
     },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: thumbnailsKey(projectId) }),
-        queryClient.invalidateQueries({ queryKey: youtubePanelKey(projectId) }),
-        invalidateAfterJobAction(queryClient),
-      ]),
+    onSuccess: () => refreshAfterStart(queryClient, projectId),
   });
 }
 
-/** Saves the edited ideas as the next version, written by the owner. */
-export function useSaveThumbnailIdeas(projectId: number) {
+/** Saves the owner's edit of one idea as a new idea; the edited one is hidden. */
+export function useSaveThumbnailIdea(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (concepts: ThumbnailConceptInput[]) => {
+    mutationFn: async (input: {
+      ideaId: number;
+      content: ThumbnailIdeaInput;
+    }) => {
       const { data, error, response } = await api.PUT(
-        "/api/projects/{project_id}/thumbnail-concepts",
-        { params: { path: { project_id: projectId } }, body: { concepts } },
+        "/api/projects/{project_id}/thumbnail-ideas/{idea_id}",
+        {
+          params: { path: { project_id: projectId, idea_id: input.ideaId } },
+          body: input.content,
+        },
       );
       if (!data) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not save the ideas (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
+        throw failure(error, response.status, "save the idea");
       }
       return data;
     },
@@ -165,32 +189,87 @@ export function useSaveThumbnailIdeas(projectId: number) {
   });
 }
 
-/** Makes one picture for each of the chosen ideas of one version. */
-export function useMakeThumbnails(projectId: number) {
+/** Hides an idea from the list, or shows it again. */
+export function useHideThumbnailIdea(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: {
-      conceptVersion: number;
-      indexes: number[];
-    }) => {
+    mutationFn: async (input: { ideaId: number; hidden: boolean }) => {
       const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/thumbnails",
+        "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/hidden",
         {
-          params: { path: { project_id: projectId } },
-          body: {
-            concept_version: input.conceptVersion,
-            indexes: input.indexes,
-          },
+          params: { path: { project_id: projectId, idea_id: input.ideaId } },
+          body: { hidden: input.hidden },
         },
       );
       if (!data) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not start the pictures (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
+        throw failure(error, response.status, "hide the idea");
+      }
+      return data;
+    },
+    onSuccess: (state) => showState(queryClient, projectId, state),
+  });
+}
+
+/** Starts the job that writes an idea's next prompt, with an optional note, and maybe draws it. */
+export function useRunThumbnailPrompt(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      ideaId: number;
+      note: string | null;
+      draw: boolean;
+    }) => {
+      const { data, error, response } = await api.POST(
+        "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/prompts/run",
+        {
+          params: { path: { project_id: projectId, idea_id: input.ideaId } },
+          body: { note: input.note, then: input.draw ? "picture" : null },
+        },
+      );
+      if (!data) {
+        throw failure(error, response.status, "start the prompt");
+      }
+      return data;
+    },
+    onSuccess: (state) => showState(queryClient, projectId, state),
+  });
+}
+
+/** Saves a prompt the owner wrote as the idea's next version. */
+export function useSaveThumbnailPrompt(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { ideaId: number; prompt: string }) => {
+      const { data, error, response } = await api.PUT(
+        "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/prompt",
+        {
+          params: { path: { project_id: projectId, idea_id: input.ideaId } },
+          body: { prompt: input.prompt },
+        },
+      );
+      if (!data) {
+        throw failure(error, response.status, "save the prompt");
+      }
+      return data;
+    },
+    onSuccess: (state) => showState(queryClient, projectId, state),
+  });
+}
+
+/** Draws one prompt of an idea (its newest when `promptId` is null). */
+export function useDrawThumbnail(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { ideaId: number; promptId: number | null }) => {
+      const { data, error, response } = await api.POST(
+        "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/pictures",
+        {
+          params: { path: { project_id: projectId, idea_id: input.ideaId } },
+          body: { prompt_id: input.promptId },
+        },
+      );
+      if (!data) {
+        throw failure(error, response.status, "start the picture");
       }
       return data;
     },

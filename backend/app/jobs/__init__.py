@@ -38,7 +38,8 @@
   (`render_lab_graphic.py`), and the transcription and the split of a full recording of a
   recorded explainer (`time_voice_recording.py`, `split_voice_recording.py`), and the splice of
   the patches recorded for one (`splice_voice_recording.py`), and the layout of a scene's text
-  for reading it aloud (`format_reading_text.py`).
+  for reading it aloud (`format_reading_text.py`), and the thumbnail ideas and the image prompt
+  of one idea (`write_thumbnail_ideas.py`, `write_thumbnail_prompt.py`).
 - the steps the three discovery jobs share: `discovery_job.py`.
 - the shared steps of the remote (GPU server) jobs: `gpu_job.py` (the constants and the
   retry rules), `remote_video.py` (the video jobs), `remote_image.py` (the Qwen image jobs)
@@ -140,7 +141,8 @@ def register_handlers() -> None:
     from app.jobs.write_shot_graphic_scene import WriteShotGraphicSceneHandler
     from app.jobs.write_sound_effect import WriteSoundEffectHandler
     from app.jobs.write_story_bible import WriteStoryBibleHandler
-    from app.jobs.write_thumbnail_concepts import WriteThumbnailConceptsHandler
+    from app.jobs.write_thumbnail_ideas import WriteThumbnailIdeasHandler
+    from app.jobs.write_thumbnail_prompt import WriteThumbnailPromptHandler
     from app.jobs.write_youtube_draft import WriteYouTubeDraftHandler
 
     handlers.register(GenerateLabVideoHandler())
@@ -219,7 +221,8 @@ def register_handlers() -> None:
     handlers.register(ImportFootageHandler())
     handlers.register(RenderEvidenceClipHandler())
     handlers.register(RenderFootageClipHandler())
-    handlers.register(WriteThumbnailConceptsHandler())
+    handlers.register(WriteThumbnailIdeasHandler())
+    handlers.register(WriteThumbnailPromptHandler())
     handlers.register(WriteYouTubeDraftHandler())
     handlers.register(PublishYouTubeHandler())
     handlers.register(TimeVoiceRecordingHandler())
