@@ -24,12 +24,27 @@ import {
   type GraphicShotBrief,
 } from "../../api/graphicBriefs";
 import { isJobActive } from "../../api/polling";
+import { useShotGraphics } from "../../api/shotGraphics";
 import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
 import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
 import { KIND_LABELS, OP_LABELS } from "../graphicsLab/graphicsLabView";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { FeedbackBadge } from "./FeedbackBadge";
 import { FeedbackModal } from "./FeedbackModal";
+import { ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
+import {
+  LAPSED_LABEL,
+  NOT_REVIEWED,
+  firstToReview,
+  graphicLabel,
+  reviewCardId,
+  reviewKey,
+  reviewStates,
+  splitForReview,
+  type ReviewFilter,
+  type ReviewItem,
+  type ReviewState,
+} from "./reviewMarks";
 
 type GraphicBriefsPanelProps = {
   projectId: number;
@@ -54,6 +69,34 @@ function briefSearchText(scene: GraphicBriefScene, shot: GraphicShot, overlay: b
   );
 }
 
+/** One card: a graphic shot, or an overlay (`overlay` is then the same graphic, with its fields). */
+type BriefCard = { shot: GraphicShot; overlay: GraphicOverlay | null };
+
+/**
+ * A scene's cards in the plan's order (its shots, then its overlays), with the reviewed marks of
+ * their graphics (REV-003), which the Graphics step sets.
+ */
+function sceneItems(
+  scene: GraphicBriefScene,
+  words: string[],
+  marks: Map<string, ReviewState>,
+): ReviewItem<BriefCard>[] {
+  const item = (shot: GraphicShot, overlay: GraphicOverlay | null) => {
+    const key = reviewKey(scene.id, overlay !== null, shot.id);
+    return {
+      key,
+      item: { shot, overlay },
+      isOverlay: overlay !== null,
+      review: marks.get(key) ?? NOT_REVIEWED,
+      matches: matchesQuery(words, briefSearchText(scene, shot, overlay !== null)),
+    };
+  };
+  return [
+    ...scene.shots.map((shot) => item(shot, null)),
+    ...scene.overlays.map((overlay) => item(overlay, overlay)),
+  ];
+}
+
 /** The note being written: which shot, or which overlay, it is on. */
 type Noting = { sceneId: string; shot: GraphicShot; overlay: boolean };
 
@@ -69,13 +112,26 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
   const [noting, setNoting] = useState<Noting | null>(null);
   const [query, setQuery] = useState("");
   const words = useMemo(() => queryWords(query), [query]);
+  // The reviewed marks are set on the Graphics step and read here from the graphics state; the
+  // briefs fold the same way, read-only (REV-003).
+  const graphics = useShotGraphics(projectId);
+  const marks = useMemo(() => reviewStates(graphics.data?.scenes), [graphics.data]);
+  const [filter, setFilter] = useState<ReviewFilter>("all");
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const setFolded = (key: string, folded: boolean) =>
+    setUnfolded((now) => {
+      const next = new Set(now);
+      if (folded) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
-  const cardTexts = (data?.scenes ?? []).flatMap((scene) => [
-    ...scene.shots.map((shot) => briefSearchText(scene, shot, false)),
-    ...scene.overlays.map((overlay) => briefSearchText(scene, overlay, true)),
-  ]);
-  const total = cardTexts.length;
-  const matched = cardTexts.filter((text) => matchesQuery(words, text)).length;
+  const items = (data?.scenes ?? []).flatMap((scene) => sceneItems(scene, words, marks));
+  const reviewedCount = items.filter((entry) => entry.review.reviewed).length;
+  // The search counts the cards the switch lists.
+  const listed = items.filter((entry) => filter === "all" || !entry.review.reviewed);
+  const total = listed.length;
+  const matched = listed.filter((entry) => entry.matches).length;
 
   const startRun = (sceneId: string, shot: GraphicShot, overlay: boolean, feedback?: string) =>
     overlay
@@ -115,7 +171,16 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
               shots of a scene are planned.
             </Text>
           )}
-          {total > 0 && (
+          {items.length > 0 && (
+            <ReviewSummary
+              reviewed={reviewedCount}
+              total={items.length}
+              filter={filter}
+              onFilter={setFilter}
+              nextKey={firstToReview(items)}
+            />
+          )}
+          {items.length > 0 && (
             <SpokenSearch value={query} onChange={setQuery} matched={matched} total={total} />
           )}
         </Stack>
@@ -126,6 +191,10 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
           key={scene.id}
           scene={scene}
           words={words}
+          marks={marks}
+          filter={filter}
+          unfolded={unfolded}
+          onFolded={setFolded}
           starting={run.isPending || runOverlay.isPending}
           onRun={(shot, overlay) => startRun(scene.id, shot, overlay)}
           onNote={(shot, overlay) => setNoting({ sceneId: scene.id, shot, overlay })}
@@ -155,81 +224,146 @@ type SceneBriefsProps = {
   scene: GraphicBriefScene;
   /** The search's words: cards that do not match are hidden, and the matches marked. */
   words: string[];
+  /** The reviewed marks of the graphics, by `reviewKey`. */
+  marks: Map<string, ReviewState>;
+  /** "To review" leaves the reviewed cards out. */
+  filter: ReviewFilter;
+  /** The reviewed cards opened for this visit, by `reviewKey`. */
+  unfolded: ReadonlySet<string>;
+  onFolded: (key: string, folded: boolean) => void;
   starting: boolean;
   /** `overlay` is true for a graphic over suggested words, false for a graphic shot. */
   onRun: (shot: GraphicShot, overlay: boolean) => void;
   onNote: (shot: GraphicShot, overlay: boolean) => void;
 };
 
-function SceneBriefs({ scene, words, starting, onRun, onNote }: SceneBriefsProps) {
-  const shotShown = scene.shots.map((shot) =>
-    matchesQuery(words, briefSearchText(scene, shot, false)),
+function SceneBriefs({
+  scene,
+  words,
+  marks,
+  filter,
+  unfolded,
+  onFolded,
+  starting,
+  onRun,
+  onNote,
+}: SceneBriefsProps) {
+  // The briefs to review keep the plan's order and come first; the reviewed ones follow, folded.
+  const { open, reviewed } = splitForReview(sceneItems(scene, words, marks), filter);
+  const anyShown = [...open, ...reviewed].some((entry) => entry.matches);
+  const card = (entry: ReviewItem<BriefCard>) => (
+    <SearchHit key={entry.key} visible={entry.matches}>
+      <ShotBrief
+        cardKey={entry.key}
+        shot={entry.item.shot}
+        overlay={entry.item.overlay ?? undefined}
+        review={entry.review}
+        words={words}
+        starting={starting}
+        onFold={entry.review.reviewed ? () => onFolded(entry.key, true) : undefined}
+        onRun={(item) => onRun(item, entry.isOverlay)}
+        onNote={(item) => onNote(item, entry.isOverlay)}
+      />
+    </SearchHit>
   );
-  const overlayShown = scene.overlays.map((overlay) =>
-    matchesQuery(words, briefSearchText(scene, overlay, true)),
-  );
-  const anyShown = [...shotShown, ...overlayShown].some(Boolean);
   return (
     <SearchHit visible={anyShown}>
       <Stack gap="xs">
         <Text fw={600}>
           {scene.index !== null ? `Scene ${scene.index}: ${scene.title}` : scene.title}
         </Text>
-        {scene.shots.map((shot, index) => (
-          <SearchHit key={shot.id} visible={shotShown[index]}>
-            <ShotBrief
-              shot={shot}
-              words={words}
-              starting={starting}
-              onRun={(item) => onRun(item, false)}
-              onNote={(item) => onNote(item, false)}
-            />
+        {open.map(card)}
+        {reviewed.length > 0 && (
+          <SearchHit visible={reviewed.some((entry) => entry.matches)}>
+            <ReviewedDivider count={reviewed.length} />
           </SearchHit>
-        ))}
-        {scene.overlays.map((overlay, index) => (
-          <SearchHit key={`overlay-${overlay.id}`} visible={overlayShown[index]}>
-            <ShotBrief
-              shot={overlay}
-              overlay={overlay}
-              words={words}
-              starting={starting}
-              onRun={(item) => onRun(item, true)}
-              onNote={(item) => onNote(item, true)}
-            />
-          </SearchHit>
-        ))}
+        )}
+        {reviewed.map((entry) =>
+          unfolded.has(entry.key) ? (
+            card(entry)
+          ) : (
+            <SearchHit key={entry.key} visible={entry.matches}>
+              <ReviewedLine
+                cardKey={entry.key}
+                label={graphicLabel(entry.item.shot.id, entry.isOverlay)}
+                text={entry.item.shot.spoken_text}
+                words={words}
+                detail={
+                  entry.item.shot.brief !== null
+                    ? `Brief v${entry.item.shot.brief.version}`
+                    : "No brief"
+                }
+                onUnfold={() => onFolded(entry.key, false)}
+              />
+            </SearchHit>
+          ),
+        )}
       </Stack>
     </SearchHit>
   );
 }
 
 type ShotBriefProps = {
+  /** The card's `reviewKey`, which **Next to review** scrolls to. */
+  cardKey: string;
   shot: GraphicShot;
   /** Set for a graphic overlay: it has a heading of its own and no planner's description. */
   overlay?: GraphicOverlay;
+  /** The reviewed mark of its graphic, shown here read-only (it is set on the Graphics step). */
+  review: ReviewState;
   words: string[];
   starting: boolean;
+  /** Folds a reviewed card again; only for a reviewed card opened for this visit. */
+  onFold?: () => void;
   onRun: (shot: GraphicShot) => void;
   onNote: (shot: GraphicShot) => void;
 };
 
-function ShotBrief({ shot, overlay, words, starting, onRun, onNote }: ShotBriefProps) {
+function ShotBrief({
+  cardKey,
+  shot,
+  overlay,
+  review,
+  words,
+  starting,
+  onFold,
+  onRun,
+  onNote,
+}: ShotBriefProps) {
   const active = isJobActive(shot.job);
   const badge = STATUS_BADGE[shot.status];
   const hasBrief = shot.brief !== null;
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md" radius="md" id={reviewCardId(cardKey)}>
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={4}>
             <Group gap="xs">
               <Text size="sm" fw={600}>
-                {overlay ? "Graphic over:" : shot.id.replace("shot_", "Shot ")}
+                {graphicLabel(shot.id, overlay !== undefined)}
               </Text>
               <Badge color={badge.color} variant="light">
                 {badge.label}
               </Badge>
+              {review.reviewed && (
+                <Badge
+                  color="green"
+                  variant="light"
+                  title="Its graphic is marked as reviewed on the Graphics step."
+                >
+                  ✓ Reviewed
+                </Badge>
+              )}
+              {review.lapsed && (
+                <Badge
+                  color="orange"
+                  variant="light"
+                  title="Its graphic was marked as reviewed, and the video it uses has changed since."
+                >
+                  {LAPSED_LABEL}
+                </Badge>
+              )}
               {shot.brief && <FeedbackBadge text={shot.brief.feedback} />}
               <Text size="xs" c="dimmed">
                 {shot.start_s.toFixed(1)} to {shot.end_s.toFixed(1)} s
@@ -243,6 +377,16 @@ function ShotBrief({ shot, overlay, words, starting, onRun, onNote }: ShotBriefP
             )}
           </Stack>
           <Group gap="xs">
+            {onFold && (
+              <Button
+                size="compact-sm"
+                variant="subtle"
+                onClick={onFold}
+                title="Folds this card to one line again."
+              >
+                Fold
+              </Button>
+            )}
             {hasBrief && (
               <Button
                 size="compact-sm"

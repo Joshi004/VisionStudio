@@ -339,7 +339,7 @@ async def _read_step(
     except Exception:
         _logger.exception("pipeline board: step '%s' could not be read", step.key)
         return None
-    return count_targets(view.targets), tuple(view.warnings)
+    return count_targets(view.targets), (*view.warnings, *view.board_notes)
 
 
 async def build(session: AsyncSession, project: Project) -> Board:

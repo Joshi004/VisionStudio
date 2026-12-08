@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
 import { invalidateAfterJobAction } from "./jobs";
+import { pipelineBoardKey } from "./pipelineBoard";
 import { ACTIVE_POLL_MS } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
@@ -278,6 +279,77 @@ export function useSetOverlayGraphicChoice(projectId: number) {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
         invalidateAfterJobAction(queryClient),
+      ]),
+  });
+}
+
+/**
+ * Marks a graphic shot as reviewed, or removes the mark (REV-003). The server records the video
+ * used now; the mark lapses when it changes. The board's "n of m graphics reviewed" is refreshed.
+ */
+export function useSetGraphicReviewed(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { sceneId: string; shotId: string; reviewed: boolean }) => {
+      const { data, error, response } = await api.PUT(
+        "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/reviewed",
+        {
+          params: {
+            path: {
+              project_id: projectId,
+              scene_id: input.sceneId,
+              shot_id: input.shotId,
+            },
+          },
+          body: { reviewed: input.reviewed },
+        },
+      );
+      if (!data) {
+        throw new ApiError(
+          detailMessage(error, `Could not change the reviewed mark (HTTP ${response.status}).`),
+          response.status,
+        );
+      }
+      return data;
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
+        queryClient.invalidateQueries({ queryKey: pipelineBoardKey(projectId) }),
+      ]),
+  });
+}
+
+/** Marks a graphic overlay as reviewed, or removes the mark. `overlayId` is its `{first}-{last}`. */
+export function useSetOverlayGraphicReviewed(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { sceneId: string; overlayId: string; reviewed: boolean }) => {
+      const { data, error, response } = await api.PUT(
+        "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/reviewed",
+        {
+          params: {
+            path: {
+              project_id: projectId,
+              scene_id: input.sceneId,
+              overlay_id: input.overlayId,
+            },
+          },
+          body: { reviewed: input.reviewed },
+        },
+      );
+      if (!data) {
+        throw new ApiError(
+          detailMessage(error, `Could not change the reviewed mark (HTTP ${response.status}).`),
+          response.status,
+        );
+      }
+      return data;
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
+        queryClient.invalidateQueries({ queryKey: pipelineBoardKey(projectId) }),
       ]),
   });
 }

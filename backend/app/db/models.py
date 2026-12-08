@@ -1737,6 +1737,34 @@ class ShotGraphicChoice(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
 
 
+class ReviewMark(Base):
+    """The owner's mark that a graphic is reviewed (REV-003, revision 0110).
+
+    One row per graphic. `fingerprint` is what was reviewed: the id of the attempt whose video is
+    used, and for an overlay with a full-screen drawing also that drawing's attempt id
+    (`"<used>/<full>"`). The mark holds while the fingerprint worked out now is the same; when it
+    differs, the mark has lapsed and the row stays until the owner marks or unmarks again.
+
+    `kind` is `graphic_shot` or `graphic_overlay`; `item_id` is the shot id, or the overlay's
+    `{first}-{last}`.
+    """
+
+    __tablename__ = "review_mark"
+    __table_args__ = (
+        CheckConstraint("kind IN ('graphic_shot', 'graphic_overlay')", name="kind_valid"),
+        UniqueConstraint("project_id", "kind", "scene_id", "item_id"),
+        Index("idx_review_mark_project", "project_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    kind: Mapped[str]
+    scene_id: Mapped[str]
+    item_id: Mapped[str]
+    fingerprint: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
 class CalloutLook(Base):
     """One version of the look every motion callout of a project shares (CMO-002, revision 0089).
 

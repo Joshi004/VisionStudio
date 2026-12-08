@@ -5713,6 +5713,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/reviewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Shot Graphic Reviewed
+         * @description Marks a graphic shot as reviewed, or removes the mark (REV-003). The mark records the
+         *     video used now, worked out here; it lapses when that video changes. A shot with no video used
+         *     cannot be marked. Nothing in the pipeline reads the mark.
+         */
+        put: operations["set_shot_graphic_reviewed_api_projects__project_id__graphics__scene_id___shot_id__reviewed_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/run": {
         parameters: {
             query?: never;
@@ -5766,6 +5788,27 @@ export interface paths {
          * @description Chooses the version the video uses for an overlay, or `null` for the rule.
          */
         put: operations["set_overlay_graphic_choice_api_projects__project_id__graphics__scene_id__overlays__overlay_id__choice_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/reviewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Overlay Graphic Reviewed
+         * @description Marks a graphic overlay as reviewed, or removes the mark, like
+         *     `set_shot_graphic_reviewed`. An overlay's mark also covers its full-screen drawing (TRN-005).
+         */
+        put: operations["set_overlay_graphic_reviewed_api_projects__project_id__graphics__scene_id__overlays__overlay_id__reviewed_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -18194,6 +18237,10 @@ export interface components {
             used: components["schemas"]["ShotGraphicUsedOut"] | null;
             /** Engines */
             engines: components["schemas"]["ShotGraphicEngineOut"][];
+            /** Reviewed */
+            reviewed: boolean;
+            /** Review Lapsed */
+            review_lapsed: boolean;
             /** Suggestion Id */
             suggestion_id: string;
             /** Shot Ids */
@@ -18202,6 +18249,18 @@ export interface components {
             split: boolean;
             /** Full Screen Note */
             full_screen_note: string | null;
+        };
+        /** ShotGraphicReviewedIn */
+        ShotGraphicReviewedIn: {
+            /** Reviewed */
+            reviewed: boolean;
+        };
+        /** ShotGraphicReviewedOut */
+        ShotGraphicReviewedOut: {
+            /** Reviewed */
+            reviewed: boolean;
+            /** Review Lapsed */
+            review_lapsed: boolean;
         };
         /** ShotGraphicSceneOut */
         ShotGraphicSceneOut: {
@@ -18259,6 +18318,10 @@ export interface components {
             used: components["schemas"]["ShotGraphicUsedOut"] | null;
             /** Engines */
             engines: components["schemas"]["ShotGraphicEngineOut"][];
+            /** Reviewed */
+            reviewed: boolean;
+            /** Review Lapsed */
+            review_lapsed: boolean;
         };
         /**
          * ShotGraphicUsedOut
@@ -35098,6 +35161,52 @@ export interface operations {
             };
         };
     };
+    set_shot_graphic_reviewed_api_projects__project_id__graphics__scene_id___shot_id__reviewed_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                shot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotGraphicReviewedIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotGraphicReviewedOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a continuous explainer with graphics on, the shot is not a graphic shot, the theme or the brief is missing or out of date, or a version is already being made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     run_overlay_graphics_api_projects__project_id__graphics__scene_id__overlays__overlay_id__run_post: {
         parameters: {
             query?: never;
@@ -35207,6 +35316,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShotGraphicChoiceOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a continuous explainer with graphics on, the shot is not a graphic shot, the theme or the brief is missing or out of date, or a version is already being made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_overlay_graphic_reviewed_api_projects__project_id__graphics__scene_id__overlays__overlay_id__reviewed_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                overlay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotGraphicReviewedIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotGraphicReviewedOut"];
                 };
             };
             /** @description No such project. */

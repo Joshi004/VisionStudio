@@ -12,6 +12,7 @@ import {
   Stack,
   Text,
   Title,
+  Tooltip,
 } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
@@ -22,11 +23,14 @@ import {
   useMakeOverlayGraphics,
   useMakeShotGraphics,
   useSetGraphicChoice,
+  useSetGraphicReviewed,
   useSetOverlayGraphicChoice,
+  useSetOverlayGraphicReviewed,
   useShotGraphics,
   type ShotGraphic,
   type ShotGraphicAttempt,
   type ShotGraphicEngine,
+  type ShotGraphicOverlay,
   type ShotGraphicScene,
 } from "../../api/shotGraphics";
 import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
@@ -37,6 +41,18 @@ import { GraphicsPlaybackBar } from "../graphicsLab/GraphicsPlaybackBar";
 import { GraphicsRenderMetrics } from "../graphicsLab/GraphicsRenderMetrics";
 import { GraphicsVideoFrame } from "../graphicsLab/GraphicsVideoFrame";
 import { useSyncedVideos, type SyncedVideos } from "../graphicsLab/useSyncedVideos";
+import { ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
+import {
+  LAPSED_LABEL,
+  firstToReview,
+  graphicLabel,
+  reviewCardId,
+  reviewKey,
+  splitForReview,
+  usedLine,
+  type ReviewFilter,
+  type ReviewItem,
+} from "./reviewMarks";
 
 type GraphicsPanelProps = {
   projectId: number;
@@ -67,6 +83,24 @@ function graphicSearchText(scene: ShotGraphicScene, shot: ShotGraphic, overlay: 
   return searchText(shot.spoken_text, overlay ? null : shot.id, scene.title);
 }
 
+/** One card: a graphic shot, or an overlay (`overlay` is then the same graphic, with its fields). */
+type GraphicCard = { shot: ShotGraphic; overlay: ShotGraphicOverlay | null };
+
+/** A scene's cards in the plan's order (its shots, then its overlays), with their marks. */
+function sceneItems(scene: ShotGraphicScene, words: string[]): ReviewItem<GraphicCard>[] {
+  const item = (shot: ShotGraphic, overlay: ShotGraphicOverlay | null) => ({
+    key: reviewKey(scene.id, overlay !== null, shot.id),
+    item: { shot, overlay },
+    isOverlay: overlay !== null,
+    review: { reviewed: shot.reviewed, lapsed: shot.review_lapsed },
+    matches: matchesQuery(words, graphicSearchText(scene, shot, overlay !== null)),
+  });
+  return [
+    ...scene.shots.map((shot) => item(shot, null)),
+    ...scene.overlays.map((overlay) => item(overlay, overlay)),
+  ];
+}
+
 /**
  * The graphics stage of a continuous explainer: for each graphic shot, both versions side by
  * side (the generated component and the building blocks), each drawn to an exact silent clip
@@ -83,14 +117,26 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
   const askOverlayAgain = useAskOverlayGraphicAgain(projectId);
   const writeOverlayBrief = useRunOverlayBrief(projectId);
   const setOverlayChoice = useSetOverlayGraphicChoice(projectId);
+  const setReviewed = useSetGraphicReviewed(projectId);
+  const setOverlayReviewed = useSetOverlayGraphicReviewed(projectId);
   const [query, setQuery] = useState("");
   const words = useMemo(() => queryWords(query), [query]);
-  const cardTexts = (data?.scenes ?? []).flatMap((scene) => [
-    ...scene.shots.map((shot) => graphicSearchText(scene, shot, false)),
-    ...scene.overlays.map((overlay) => graphicSearchText(scene, overlay, true)),
-  ]);
-  const total = cardTexts.length;
-  const matched = cardTexts.filter((text) => matchesQuery(words, text)).length;
+  // Reviewed marks (REV-003): the switch, and the reviewed cards opened for this visit.
+  const [filter, setFilter] = useState<ReviewFilter>("all");
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const setFolded = (key: string, folded: boolean) =>
+    setUnfolded((now) => {
+      const next = new Set(now);
+      if (folded) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const items = (data?.scenes ?? []).flatMap((scene) => sceneItems(scene, words));
+  const reviewedCount = items.filter((entry) => entry.review.reviewed).length;
+  // The search counts the cards the switch lists.
+  const listed = items.filter((entry) => filter === "all" || !entry.review.reviewed);
+  const total = listed.length;
+  const matched = listed.filter((entry) => entry.matches).length;
   // The mutations of graphic shots and of overlays share their alerts.
   const makeError = make.isError ? make.error : makeOverlay.isError ? makeOverlay.error : null;
   const askError = askAgain.isError
@@ -108,6 +154,12 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
     : setOverlayChoice.isError
       ? setOverlayChoice.error
       : null;
+  const reviewedError = setReviewed.isError
+    ? setReviewed.error
+    : setOverlayReviewed.isError
+      ? setOverlayReviewed.error
+      : null;
+  const reviewBusy = setReviewed.isPending || setOverlayReviewed.isPending;
   const busy =
     make.isPending ||
     askAgain.isPending ||
@@ -156,6 +208,11 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
               {describeError(choiceError)}
             </Alert>
           )}
+          {reviewedError !== null && (
+            <Alert color="red" title="Could not change the reviewed mark">
+              {describeError(reviewedError)}
+            </Alert>
+          )}
           {data?.blocked_reason && (
             <Text size="sm" c="dimmed">
               {data.blocked_reason}
@@ -167,7 +224,16 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
               shots of a scene are planned.
             </Text>
           )}
-          {total > 0 && (
+          {items.length > 0 && (
+            <ReviewSummary
+              reviewed={reviewedCount}
+              total={items.length}
+              filter={filter}
+              onFilter={setFilter}
+              nextKey={firstToReview(items)}
+            />
+          )}
+          {items.length > 0 && (
             <SpokenSearch value={query} onChange={setQuery} matched={matched} total={total} />
           )}
         </Stack>
@@ -179,6 +245,10 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
           scene={scene}
           words={words}
           busy={busy}
+          filter={filter}
+          unfolded={unfolded}
+          onFolded={setFolded}
+          reviewBusy={reviewBusy}
           shotHandlers={{
             onMake: (shot) => make.mutate({ sceneId: scene.id, shotId: shot.id }),
             onAskAgain: (shot, engine) =>
@@ -186,6 +256,10 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
             onWriteBrief: (shot) => writeBrief.mutate({ sceneId: scene.id, shotId: shot.id }),
             onChoose: (shot, engine) =>
               setChoice.mutate({ sceneId: scene.id, shotId: shot.id, engine }),
+            onReviewed: (shot, reviewed) => {
+              setFolded(reviewKey(scene.id, false, shot.id), true);
+              setReviewed.mutate({ sceneId: scene.id, shotId: shot.id, reviewed });
+            },
           }}
           overlayHandlers={{
             onMake: (shot) => makeOverlay.mutate({ sceneId: scene.id, overlayId: shot.id }),
@@ -206,6 +280,10 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
                 overlayId: shot.id,
                 engine,
               }),
+            onReviewed: (shot, reviewed) => {
+              setFolded(reviewKey(scene.id, true, shot.id), true);
+              setOverlayReviewed.mutate({ sceneId: scene.id, overlayId: shot.id, reviewed });
+            },
           }}
         />
       ))}
@@ -219,6 +297,8 @@ type GraphicHandlers = {
   onAskAgain: (shot: ShotGraphic, engine: ShotGraphicEngine["key"]) => void;
   onWriteBrief: (shot: ShotGraphic) => void;
   onChoose: (shot: ShotGraphic, engine: ShotGraphicEngine["key"] | null) => void;
+  /** Marks the graphic as reviewed, or removes the mark (REV-003). */
+  onReviewed: (shot: ShotGraphic, reviewed: boolean) => void;
 };
 
 type SceneGraphicsProps = {
@@ -226,6 +306,13 @@ type SceneGraphicsProps = {
   /** The search's words: cards that do not match are hidden, and the matches marked. */
   words: string[];
   busy: boolean;
+  /** "To review" leaves the reviewed cards out. */
+  filter: ReviewFilter;
+  /** The reviewed cards opened for this visit, by `reviewKey`. */
+  unfolded: ReadonlySet<string>;
+  onFolded: (key: string, folded: boolean) => void;
+  /** A reviewed mark is being changed. */
+  reviewBusy: boolean;
   shotHandlers: GraphicHandlers;
   overlayHandlers: GraphicHandlers;
 };
@@ -234,47 +321,61 @@ function SceneGraphics({
   scene,
   words,
   busy,
+  filter,
+  unfolded,
+  onFolded,
+  reviewBusy,
   shotHandlers,
   overlayHandlers,
 }: SceneGraphicsProps) {
-  const shotShown = scene.shots.map((shot) =>
-    matchesQuery(words, graphicSearchText(scene, shot, false)),
+  // The cards to review keep the plan's order and come first; the reviewed ones follow, folded.
+  const { open, reviewed } = splitForReview(sceneItems(scene, words), filter);
+  const anyShown = [...open, ...reviewed].some((entry) => entry.matches);
+  const card = (entry: ReviewItem<GraphicCard>) => (
+    <SearchHit key={entry.key} visible={entry.matches}>
+      <ShotGraphics
+        cardKey={entry.key}
+        shot={entry.item.shot}
+        isOverlay={entry.isOverlay}
+        split={entry.item.overlay?.split ?? false}
+        fullScreenNote={entry.item.overlay?.full_screen_note ?? null}
+        words={words}
+        hidden={!entry.matches}
+        busy={busy}
+        reviewBusy={reviewBusy}
+        onFold={entry.review.reviewed ? () => onFolded(entry.key, true) : undefined}
+        {...(entry.isOverlay ? overlayHandlers : shotHandlers)}
+      />
+    </SearchHit>
   );
-  const overlayShown = scene.overlays.map((overlay) =>
-    matchesQuery(words, graphicSearchText(scene, overlay, true)),
-  );
-  const anyShown = [...shotShown, ...overlayShown].some(Boolean);
   return (
     <SearchHit visible={anyShown}>
       <Stack gap="xs">
         <Text fw={600}>
           {scene.index !== null ? `Scene ${scene.index}: ${scene.title}` : scene.title}
         </Text>
-        {scene.shots.map((shot, index) => (
-          <SearchHit key={shot.id} visible={shotShown[index]}>
-            <ShotGraphics
-              shot={shot}
-              words={words}
-              hidden={!shotShown[index]}
-              busy={busy}
-              {...shotHandlers}
-            />
+        {open.map(card)}
+        {reviewed.length > 0 && (
+          <SearchHit visible={reviewed.some((entry) => entry.matches)}>
+            <ReviewedDivider count={reviewed.length} />
           </SearchHit>
-        ))}
-        {scene.overlays.map((overlay, index) => (
-          <SearchHit key={`overlay-${overlay.id}`} visible={overlayShown[index]}>
-            <ShotGraphics
-              shot={overlay}
-              isOverlay
-              split={overlay.split}
-              fullScreenNote={overlay.full_screen_note}
-              words={words}
-              hidden={!overlayShown[index]}
-              busy={busy}
-              {...overlayHandlers}
-            />
-          </SearchHit>
-        ))}
+        )}
+        {reviewed.map((entry) =>
+          unfolded.has(entry.key) ? (
+            card(entry)
+          ) : (
+            <SearchHit key={entry.key} visible={entry.matches}>
+              <ReviewedLine
+                cardKey={entry.key}
+                label={graphicLabel(entry.item.shot.id, entry.isOverlay)}
+                text={entry.item.shot.spoken_text}
+                words={words}
+                detail={usedLine(entry.item.shot)}
+                onUnfold={() => onFolded(entry.key, false)}
+              />
+            </SearchHit>
+          ),
+        )}
       </Stack>
     </SearchHit>
   );
@@ -309,6 +410,8 @@ function shownAttempt(
 }
 
 type ShotGraphicsProps = {
+  /** The card's `reviewKey`, which **Next to review** scrolls to. */
+  cardKey: string;
   shot: ShotGraphic;
   /** The graphic is an overlay: it has its own heading and no planner's description. */
   isOverlay?: boolean;
@@ -324,13 +427,14 @@ type ShotGraphicsProps = {
   /** The search hides the card: its player is paused. */
   hidden: boolean;
   busy: boolean;
-  onMake: (shot: ShotGraphic) => void;
-  onAskAgain: (shot: ShotGraphic, engine: ShotGraphicEngine["key"]) => void;
-  onWriteBrief: (shot: ShotGraphic) => void;
-  onChoose: (shot: ShotGraphic, engine: ShotGraphicEngine["key"] | null) => void;
-};
+  /** A reviewed mark is being changed. */
+  reviewBusy: boolean;
+  /** Folds a reviewed card again; only for a reviewed card opened for this visit. */
+  onFold?: () => void;
+} & GraphicHandlers;
 
 function ShotGraphics({
+  cardKey,
   shot,
   isOverlay = false,
   split = false,
@@ -338,10 +442,13 @@ function ShotGraphics({
   words,
   hidden,
   busy,
+  reviewBusy,
+  onFold,
   onMake,
   onAskAgain,
   onWriteBrief,
   onChoose,
+  onReviewed,
 }: ShotGraphicsProps) {
   const [chosen, setChosen] = useState<Partial<Record<ShotGraphicEngine["key"], number>>>({});
   const [showSafeArea, setShowSafeArea] = useState(false);
@@ -373,17 +480,31 @@ function ShotGraphics({
   }, [hidden, playing, pause]);
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md" radius="md" id={reviewCardId(cardKey)}>
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={4}>
             <Group gap="xs">
               <Text size="sm" fw={600}>
-                {isOverlay ? "Graphic over:" : shot.id.replace("shot_", "Shot ")}
+                {graphicLabel(shot.id, isOverlay)}
               </Text>
               <Badge color={badge.color} variant="light">
                 {badge.label}
               </Badge>
+              {shot.reviewed && (
+                <Badge color="green" variant="light">
+                  ✓ Reviewed
+                </Badge>
+              )}
+              {shot.review_lapsed && (
+                <Badge
+                  color="orange"
+                  variant="light"
+                  title="You marked this graphic as reviewed, and the video it uses has changed since."
+                >
+                  {LAPSED_LABEL}
+                </Badge>
+              )}
               {working && <Loader size="xs" />}
               <Text size="xs" c="dimmed">
                 {shot.start_s.toFixed(1)} to {shot.end_s.toFixed(1)} s
@@ -412,6 +533,12 @@ function ShotGraphics({
             )}
           </Stack>
           <Group gap="xs">
+            <ReviewButtons
+              shot={shot}
+              reviewBusy={reviewBusy}
+              onReviewed={(reviewed) => onReviewed(shot, reviewed)}
+              onFold={onFold}
+            />
             <Button
               size="compact-sm"
               variant="default"
@@ -525,6 +652,67 @@ function ShotGraphics({
         </SimpleGrid>
       </Stack>
     </Paper>
+  );
+}
+
+type ReviewButtonsProps = {
+  shot: ShotGraphic;
+  reviewBusy: boolean;
+  onReviewed: (reviewed: boolean) => void;
+  onFold?: () => void;
+};
+
+/**
+ * The reviewed mark of a card (REV-003): **Mark as reviewed** (again, once it has lapsed), or on a
+ * reviewed card opened for this visit **Fold** and **Unmark**. A graphic with no video used cannot
+ * be marked.
+ */
+function ReviewButtons({ shot, reviewBusy, onReviewed, onFold }: ReviewButtonsProps) {
+  if (shot.reviewed) {
+    return (
+      <>
+        {onFold && (
+          <Button
+            size="compact-sm"
+            variant="subtle"
+            onClick={onFold}
+            title="Folds this card to one line again."
+          >
+            Fold
+          </Button>
+        )}
+        <Button
+          size="compact-sm"
+          variant="default"
+          disabled={reviewBusy}
+          onClick={() => onReviewed(false)}
+          title="Removes the mark: the card stays open on later visits."
+        >
+          Unmark
+        </Button>
+      </>
+    );
+  }
+  const nothingUsed = shot.used === null;
+  return (
+    <Tooltip label="Nothing is used in the video yet" disabled={!nothingUsed}>
+      <span>
+        <Button
+          size="compact-sm"
+          variant="light"
+          color="green"
+          disabled={nothingUsed || reviewBusy}
+          onClick={() => onReviewed(true)}
+          title={
+            nothingUsed
+              ? undefined
+              : "Folds this card to one line on every visit, until the video it uses changes. It changes nothing in the video."
+          }
+        >
+          {shot.review_lapsed ? "Mark as reviewed again" : "Mark as reviewed"}
+        </Button>
+      </span>
+    </Tooltip>
   );
 }
 

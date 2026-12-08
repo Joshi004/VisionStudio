@@ -14,8 +14,11 @@ explainer, both versions of each shot (EXG-005).
   same brief and a new model call.
 - `PUT .../{scene_id}/{shot_id}/choice` sets the version the video uses for one shot, or `null`
   for Automatic (EXG-007). Each shot of the `GET` says which version is `used` and why.
+- `PUT .../{scene_id}/{shot_id}/reviewed` marks a graphic as reviewed, or unmarks it (REV-003).
+  The server records what the video uses now; each shot of the `GET` says whether it is
+  `reviewed`, or whether the mark has lapsed because the video used changed (`review_lapsed`).
 - Each scene also lists its graphic **overlays** (OVL-004), read the same way. They have the same
-  three endpoints under `.../{scene_id}/overlays/{overlay_id}/...`.
+  endpoints under `.../{scene_id}/overlays/{overlay_id}/...`.
 
 The rows and the jobs are made by `app/services/shot_graphics.py`. The answers never return ORM
 objects.
@@ -156,6 +159,10 @@ class ShotGraphicShotOut(BaseModel):
     used: ShotGraphicUsedOut | None
     # The generated component first, then the building blocks.
     engines: list[ShotGraphicEngineOut]
+    # The owner marked it as reviewed and the video used is still the one reviewed (REV-003).
+    reviewed: bool
+    # The owner marked it, but the video used changed since: it is to review again.
+    review_lapsed: bool
 
 
 class ShotGraphicOverlayOut(ShotGraphicShotOut):
@@ -209,6 +216,16 @@ class ShotGraphicChoiceIn(BaseModel):
 
 class ShotGraphicChoiceOut(BaseModel):
     engine: EngineKey | None
+
+
+class ShotGraphicReviewedIn(BaseModel):
+    # True marks the graphic as reviewed, false removes the mark.
+    reviewed: bool
+
+
+class ShotGraphicReviewedOut(BaseModel):
+    reviewed: bool
+    review_lapsed: bool
 
 
 # --- Mapping ---------------------------------------------------------------------------------
@@ -304,6 +321,8 @@ def _shot_out(entry: shot_graphics.ShotEntry, project: Project) -> ShotGraphicSh
             else None
         ),
         engines=[_engine_out(engine, project) for engine in entry.engines],
+        reviewed=entry.reviewed,
+        review_lapsed=entry.review_lapsed,
     )
 
 
@@ -422,6 +441,32 @@ async def set_shot_graphic_choice(
     return ShotGraphicChoiceOut(engine=cast(EngineKey | None, engine))
 
 
+@router.put(
+    "/projects/{project_id}/graphics/{scene_id}/{shot_id}/reviewed",
+    response_model=ShotGraphicReviewedOut,
+    responses={**_NOT_FOUND, **_INVALID},
+)
+async def set_shot_graphic_reviewed(
+    project_id: int,
+    scene_id: DiscoveryId,
+    shot_id: DiscoveryId,
+    body: ShotGraphicReviewedIn,
+    session: SessionDep,
+) -> ShotGraphicReviewedOut:
+    """Marks a graphic shot as reviewed, or removes the mark (REV-003). The mark records the
+    video used now, worked out here; it lapses when that video changes. A shot with no video used
+    cannot be marked. Nothing in the pipeline reads the mark.
+    """
+    project = await load_project(session, project_id)
+    try:
+        reviewed, lapsed = await shot_graphics.set_reviewed(
+            session, project, scene_id, shot_id, body.reviewed
+        )
+    except shot_graphics.ShotGraphicsError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    return ShotGraphicReviewedOut(reviewed=reviewed, review_lapsed=lapsed)
+
+
 @router.post(
     "/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/run",
     response_model=ShotGraphicsRun,
@@ -497,3 +542,32 @@ async def set_overlay_graphic_choice(
     except shot_graphics.ShotGraphicsError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     return ShotGraphicChoiceOut(engine=cast(EngineKey | None, engine))
+
+
+@router.put(
+    "/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/reviewed",
+    response_model=ShotGraphicReviewedOut,
+    responses={**_NOT_FOUND, **_INVALID},
+)
+async def set_overlay_graphic_reviewed(
+    project_id: int,
+    scene_id: DiscoveryId,
+    overlay_id: OverlayId,
+    body: ShotGraphicReviewedIn,
+    session: SessionDep,
+) -> ShotGraphicReviewedOut:
+    """Marks a graphic overlay as reviewed, or removes the mark, like
+    `set_shot_graphic_reviewed`. An overlay's mark also covers its full-screen drawing (TRN-005)."""
+    project = await load_project(session, project_id)
+    try:
+        reviewed, lapsed = await shot_graphics.set_reviewed(
+            session,
+            project,
+            scene_id,
+            overlay_id,
+            body.reviewed,
+            target=shot_graphic_briefs.TARGET_OVERLAY,
+        )
+    except shot_graphics.ShotGraphicsError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    return ShotGraphicReviewedOut(reviewed=reviewed, review_lapsed=lapsed)

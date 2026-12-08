@@ -2366,7 +2366,14 @@ async def _evaluate_graphics(
                     group=scene_id,
                 )
             )
-    return StepView(targets, warnings=warnings)
+    # The owner's reviewed marks (REV-003): a note on the board only; they never block anything.
+    graphics = [entry for scene in state.entries for entry in (*scene.shots, *scene.overlays)]
+    board_notes = (
+        [f"{sum(1 for entry in graphics if entry.reviewed)} of {len(graphics)} graphics reviewed"]
+        if graphics
+        else []
+    )
+    return StepView(targets, warnings=warnings, board_notes=board_notes)
 
 
 async def _start_graphics(

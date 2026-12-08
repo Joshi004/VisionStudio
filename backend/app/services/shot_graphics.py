@@ -77,6 +77,7 @@ from app.services import (
     graphics_lab,
     graphics_render,
     graphics_resolve,
+    review_marks,
     scene_timeline,
     shot_graphic_briefs,
     shot_plans,
@@ -354,6 +355,11 @@ class ShotEntry:
     full_resolved: dict[str, Any] | None = None
     full_resolved_sha256: str | None = None
     full: EngineEntry | None = None
+    # The owner's reviewed mark (REV-003): what a mark would record now (None when nothing is
+    # used), whether the stored mark equals it, and whether a stored mark differs from it.
+    review_fingerprint: str | None = None
+    reviewed: bool = False
+    review_lapsed: bool = False
 
     @property
     def wants_full(self) -> bool:
@@ -777,6 +783,7 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
     choices = await _choices(session, project.id)
     overlay_grouped = await _rows_by_shot(session, project.id, shot_graphic_briefs.TARGET_OVERLAY)
     overlay_choices = await _choices(session, project.id, shot_graphic_briefs.TARGET_OVERLAY)
+    marks = await review_marks.marks(session, project.id)
     jobs = await _jobs_of(
         session,
         [row for rows in (*grouped.values(), *overlay_grouped.values()) for row in rows],
@@ -825,6 +832,7 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
                     engines,
                     theme,
                     choice,
+                    mark=marks.get((review_marks.KIND_GRAPHIC_SHOT, scene_id, shot["id"])),
                 )
             )
         overlays: list[ShotEntry] = []
@@ -886,6 +894,9 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
                     overlay=overlay,
                     stretch=stretch,
                     full=full,
+                    mark=marks.get(
+                        (review_marks.KIND_GRAPHIC_OVERLAY, scene_id, overlay.overlay_id)
+                    ),
                 )
             )
         scenes.append(
@@ -966,6 +977,7 @@ def _shot_entry(
     overlay: graphic_overlays.Overlay | None = None,
     stretch: split_stretches.Stretch | None = None,
     full: EngineEntry | None = None,
+    mark: str | None = None,
 ) -> ShotEntry:
     target = (
         shot_graphic_briefs.TARGET_OVERLAY
@@ -1009,6 +1021,12 @@ def _shot_entry(
             status = "none"
     being_made = OVERLAY_BEING_MADE_MESSAGE if overlay is not None else BEING_MADE_MESSAGE
     blocked = refusal if refusal is not None else (being_made if working else None)
+    full_video = full.best if full is not None else None
+    fingerprint = review_marks.graphic_fingerprint(
+        used.attempt.row.id if used is not None else None,
+        full_video.row.id if full_video is not None else None,
+    )
+    reviewed, review_lapsed = review_marks.review_state(mark, fingerprint)
     return ShotEntry(
         shot=shot,
         status=status,
@@ -1035,6 +1053,9 @@ def _shot_entry(
         full_resolved=prepared.full_resolved if prepared is not None else None,
         full_resolved_sha256=prepared.full_sha256 if prepared is not None else None,
         full=full,
+        review_fingerprint=fingerprint,
+        reviewed=reviewed,
+        review_lapsed=review_lapsed,
     )
 
 
@@ -1597,3 +1618,37 @@ async def set_choice(
         existing.engine = engine
     await session.commit()
     return engine
+
+
+async def set_reviewed(
+    session: AsyncSession,
+    project: Project,
+    scene_id: str,
+    shot_id: str,
+    reviewed: bool,
+    target: str = shot_graphic_briefs.TARGET_SHOT,
+) -> tuple[bool, bool]:
+    """The owner's reviewed mark on a graphic (REV-003). Marking records what the video uses now
+    (`ShotEntry.review_fingerprint`), worked out here and never sent; unmarking deletes the mark.
+    A graphic with no video used cannot be marked. Commits. Returns `(reviewed, review_lapsed)`
+    after the change. Raises ShotGraphicsError when it cannot be set. `target` `overlay` marks an
+    overlay, whose `shot_id` is its `{first}-{last}`.
+    """
+    shot = _find(await _build(session, project), scene_id, shot_id, target)
+    kind = (
+        review_marks.KIND_GRAPHIC_OVERLAY
+        if target == shot_graphic_briefs.TARGET_OVERLAY
+        else review_marks.KIND_GRAPHIC_SHOT
+    )
+    if reviewed and shot.review_fingerprint is None:
+        raise ShotGraphicsError(review_marks.NOTHING_USED_MESSAGE)
+    await review_marks.set_mark(
+        session,
+        project.id,
+        kind,
+        scene_id,
+        shot_id,
+        shot.review_fingerprint if reviewed else None,
+    )
+    await session.commit()
+    return reviewed, False

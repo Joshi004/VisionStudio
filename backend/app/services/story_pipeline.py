@@ -619,6 +619,9 @@ class StepView:
     targets: list[Target]
     # Things to tell the user that are not problems.
     warnings: list[str] = field(default_factory=list)
+    # Notes for the board only, never added to a run's report (such as how many graphics the
+    # owner reviewed, REV-003).
+    board_notes: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

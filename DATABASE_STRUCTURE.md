@@ -269,6 +269,8 @@ Status: Derived from `ANALYSIS.md` (originally Revision 3, now updated for Revis
 
 **Update (REV-001 explainer checks warn, never block, 2026-12-08):** no migration (head revision stays `0109`), and no new table, column, job type or setting. Only JSON that already exists gains keys, and only when a check of an **explainer's** take is stored from now on. On an explainer the words-heard problems (`dialogue_mismatch`, `no_speech`, `extra_speech`, `speech_in_silent_shot`) and the frame problems (`wrong_frame_count`, `too_short`) pass with a warning instead of failing; the list is `take_warnings.WARN_ONLY_ON_EXPLAINER`. (1) **`shot_take.validation`** of such a clip is `passed: true`, `kind: null`, `problems: []` with the frame problems in a new key **`warnings`** (same shape as `problems`); a clip with any other problem fails as before, its frame problems still in `problems`. (2) **`shot_take.dialogue_check`** of such a take is `passed: true`, `kind: null`, **`warn_only: true`**, its `problems`, `outcome` and `similarity` kept. Both are passes, so the take is selected by the usual rule and no retry is queued. **Score dialogue again** applies the rule to an explainer's failed checks (`now_passing_by_rule` counts them under `warning`); a take whose clip failed on its frames before REV-001 stays failed until the owner uses it anyway or regenerates. (3) **The frozen timeline** (`story_render.inputs`, `scene_render.inputs`; `version` stays 6): a shot entry may have **`hold_short: true`**, written only on an explainer for a take whose clip has fewer source frames than the shot needs. The render then holds the clip's last frame for the frames it lacks (it no longer refuses it), and the plan warns with the new code `clip_short` when more than one frame is held. Stories are unchanged, and a timeline frozen before has no key. (4) `check_take_dialogue`'s `output.check` gains `warn_only`, and its `passed` is the stored one. See Section 5, "The shot take".
 
+**Update (REV-003 reviewed graphics fold, 2026-12-08):** migration `0110` (head revision is now `0110`). (1) **One new table, `review_mark`** (Section 4.108): the owner's mark that a graphic (a graphic shot or a graphic overlay) is reviewed, with the fingerprint of what was reviewed, the id of the attempt whose video is used (`"<used>"`, or `"<used>/<full>"` for an overlay with a full-screen drawing). `shot_graphics.state` compares it with the fingerprint worked out now: equal, the graphic is reviewed; different, the mark has lapsed (the row is kept until the owner marks or unmarks again). Nothing in the pipeline reads it. (2) A project copy leaves the marks out (`_DROPPED_TABLES`): they name attempt ids, which a copy renumbers. The downgrade drops the table.
+
 **Update (EVD-011 evidence cards, EVD-012 source lines, EVD-016 split evidence shots, 2026-11-17):** migration `0099`. (1) **`evidence_clip.purpose` gains `card`** (the head revision is now `0099`): the CHECK `ck_evidence_clip_purpose_valid` is rebuilt in batch mode as `purpose IN ('preview', 'shot', 'card')`; the downgrade deletes the `card` rows first. (2) **A card clip is an `evidence_clip` with `purpose='card'`**: `item_id` the piece, `scene_id` set, `shot_id` the first shot the card covers, `shot_plan_id` the plan it was placed from; `inputs` as for a shot plus `card_id` (`{claim_id}.{piece}`), `box` (`[x, y, width, height]` of the card on the frame) and `frame` (`[width, height]` of the output); `width`, `height` and `frames` are the card's own. The file is a transparent ProRes 4444 `.mov`. Its `render_evidence_clip` job has `input` `{"evidence_clip_id": 5, "card_clip_ref": "scene_2/c3.1"}`. **Which cards exist, and where, is worked out on read** from the newest plan and the words of the scene's take (`shot_plans.SceneEntry.cards`), and so are the source lines; nothing is stored for them. (3) **`evidence_clip.inputs` of a shot clip may have `layout: "split"`, `panel: [x, y, width, height]` and `callouts: [...]`** when a callout lands in the shot (EVD-016); a clip with no `layout` is a full-frame clip. They are compared as part of the clip's look: a clip is out of date when its shot is split now and the clip is not, or the other way round. (4) **The frozen render timeline** (`story_render.inputs`, `scene_render.inputs`) gets the optional keys `evidence_cards` (`id`, `scene_id`, `claim_id`, `item_key`, `start_ms`, `end_ms`, `start_frame`, `frames`, `clip_id`, `path`, `clip_frames`, `x`, `y`, `width`, `height`) and `source_lines` (`scene_id`, `claim_id`, `item_key`, `start_ms`, `end_ms`, `text`), and an evidence shot's `evidence` entry may have `layout: "split"`; a render of a project without evidence has none of them. The timeline version is unchanged. (5) Render warnings gain the codes `card_without_clip` and `evidence_split_empty`.
 
 **Update (EVD-009 evidence shots in the cut plan and the render, 2026-11-17):** no migration, no new column, no new table, no new job type. **Accepted, shown evidence becomes `evidence` shots of the cut plan, drawn at their exact length.** (1) **`shot_plan.content.shots[]`** of a continuous explainer with evidence on may have `type: "evidence"` (also in the `ShotType` of every shot API). Such a shot has no take and no definition, like a `graphic` shot; it has an `evidence` key `{"claim_id": "c3", "item_key": "<item_key>", "piece": 1}` (code writes it from the model's `evidence_claim` and the owner's order of pieces). A project without evidence has no such type and no such key. (2) **`shot_plan.content.evidence`** (a list, written only when the scene had claims with evidence) is what became of each claim whose first word is in the scene: `{"claim_id", "text", "pieces", "shown", "left_out", "reason"}`; `left_out` is `null` or one of `scene_too_short`, `too_close_to_other_evidence`, `opening_or_closing_shot`, `not_in_take`, and `reason` is the sentence that goes with it. (3) **`shot_plan.inputs.evidence_sha256`** (written only when the scene had claims with evidence) is the fingerprint of those claims and their pieces; the plan reads out of date when it changes. (4) **A shot clip is an `evidence_clip` with `purpose='shot'`**: `item_id` the piece, `scene_id`, `shot_id` and `shot_plan_id` set, `attempt` counted per shot, and `inputs` as for a preview plus `item_key`, `claim_id` and `piece` (its `length_s` and `frames` are the shot's, one spare frame included, as for a graphic). Its `render_evidence_clip` job has `input` `{"evidence_clip_id": 5, "shot_clip_ref": "scene_2/shot_4"}` (the dedupe key). **Which clip a shot plays is worked out on read**: the newest clip of the shot that is ready, made for the piece the shot names, with the look and length of now. Nothing else is stored. (5) The pipeline gains the step `evidence_clips` (after `shot_plans`, in the "Graphics" group; the music placement, the scene render and the full render need it). The frozen render timeline (`story_render.inputs.shots[]`, `scene_render.inputs.shots[]`) gets, for an evidence shot, `evidence: {"clip_id": 5}` in place of `take_id`/`graphic` (no take, no sound of its own); a render of a project without evidence has no such key.
@@ -619,6 +621,7 @@ erDiagram
 | `shot_graphic` | `render_job_id` | `job.id` | Yes (the `render_shot_graphic` job; `SET NULL`). EXG-001 |
 | `shot_graphic_choice` | `project_id` | `project.id` | No (`CASCADE`). EXG-001 |
 | `shot_graphic_choice` | `brief_id` | `shot_graphic_brief.id` | No (`CASCADE`). EXG-001 |
+| `review_mark` | `project_id` | `project.id` | No (`CASCADE`). REV-003 |
 | `callout_look` | `project_id` | `project.id` | No (`CASCADE`). CMO-002 |
 | `callout_look` | `job_id` | `job.id` | Yes (the `write_callout_look` job; `SET NULL`). CMO-002 |
 | `callout_graphic` | `project_id` | `project.id` | No (`CASCADE`). CMO-002 |
@@ -5132,6 +5135,38 @@ CREATE TABLE evidence_strip (
     CONSTRAINT uq_evidence_strip_item_id UNIQUE (item_id, partner_item_id)
 );
 CREATE INDEX idx_evidence_strip_import ON evidence_strip (import_id);
+```
+
+### 4.108 `review_mark`
+
+*Added in REV-003 (migration `0110`, `Review_usability_implementation_phases.md` §4.3).* The owner's mark that a graphic is reviewed (RV-2). One row per marked graphic. `fingerprint` is what was reviewed, worked out by the server (`review_marks.graphic_fingerprint`) and never sent by the browser: the id of the `shot_graphic` attempt whose video the graphic uses, and for an overlay with a full-screen drawing (TRN-005) also that drawing's attempt id, as `"<used>"` or `"<used>/<full>"`. **Reviewed is computed on read** (`shot_graphics.state`): the graphic is `reviewed` while the fingerprint worked out now equals the row's, and `review_lapsed` when a row exists and differs (or nothing is used any more). A lapsed row is kept until the owner marks or unmarks again. `PUT /api/projects/{id}/graphics/{scene_id}/{shot_id}/reviewed` (and `.../overlays/{overlay_id}/reviewed`) writes or replaces the row, or deletes it; a graphic with no video used cannot be marked. Nothing in the pipeline reads it; the board's Graphics step notes "n of m graphics reviewed". A project copy leaves it out.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | INTEGER | NOT NULL | auto | Primary key |
+| `project_id` | INTEGER, FK → `project.id` | NOT NULL | — | `ON DELETE CASCADE`. `UNIQUE (project_id, kind, scene_id, item_id)` |
+| `kind` | TEXT | NOT NULL | — | `graphic_shot` or `graphic_overlay` (`CHECK`); room for more kinds later |
+| `scene_id` | TEXT | NOT NULL | — | The scene's slug id |
+| `item_id` | TEXT | NOT NULL | — | The shot id, or the overlay's `{first}-{last}` |
+| `fingerprint` | TEXT | NOT NULL | — | What was reviewed (above) |
+| `created_at` | DATETIME | NOT NULL | now | |
+
+```sql
+CREATE TABLE review_mark (
+    id          INTEGER NOT NULL,
+    project_id  INTEGER NOT NULL,
+    kind        TEXT NOT NULL,
+    scene_id    TEXT NOT NULL,
+    item_id     TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_at  DATETIME DEFAULT (CURRENT_TIMESTAMP) NOT NULL,
+    CONSTRAINT pk_review_mark PRIMARY KEY (id),
+    CONSTRAINT ck_review_mark_kind_valid CHECK (kind IN ('graphic_shot', 'graphic_overlay')),
+    CONSTRAINT fk_review_mark_project_id_project
+        FOREIGN KEY (project_id) REFERENCES project (id) ON DELETE CASCADE,
+    CONSTRAINT uq_review_mark_project_id UNIQUE (project_id, kind, scene_id, item_id)
+);
+CREATE INDEX idx_review_mark_project ON review_mark (project_id);
 ```
 
 ---

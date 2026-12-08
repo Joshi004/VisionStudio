@@ -134,6 +134,8 @@ _ALSO_COPIED_JOB_TYPES: Final = frozenset(
 # Tables of the source that are deliberately not copied, with the reason shown in the report.
 _DROPPED_TABLES: Final[dict[str, str]] = {
     "footage_clip": "rendered for the old frame shape; the app renders them again",
+    "review_mark": "they name the attempts reviewed, whose ids a copy renumbers; every graphic is "
+    "to review again",
 }
 
 # Project columns that a copy sets itself.
