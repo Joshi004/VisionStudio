@@ -27,7 +27,7 @@ from app.api.environment_links import DiscoveryId
 from app.api.errors import ErrorResponse
 from app.api.jobs import JobStatus
 from app.api.projects import load_project
-from app.db.models import Project
+from app.db.models import Project, ShotGraphicBrief
 from app.db.session import SessionDep
 from app.jobs import dispatcher
 from app.services import shot_graphic_briefs, user_feedback
@@ -176,16 +176,11 @@ class GraphicBriefRunIn(BaseModel):
 # --- Mapping ---------------------------------------------------------------------------------
 
 
-def _brief_out(
-    entry: shot_graphic_briefs.ShotEntry | shot_graphic_briefs.OverlayEntry,
-) -> BriefOut | None:
-    row = entry.row
-    if row is None:
-        return None
+def brief_out(row: ShotGraphicBrief, beat_times: dict[str, float]) -> BriefOut:
+    """One version of a brief, with the second each beat starts (`beat_times`, by beat id). The
+    Graphics step maps the briefs its attempts were drawn from with it too (REV-004)."""
     content: dict[str, Any] = dict(row.content)
-    beats = [
-        {**beat, "at_s": entry.beat_times.get(beat["id"])} for beat in content.get("beats", [])
-    ]
+    beats = [{**beat, "at_s": beat_times.get(beat["id"])} for beat in content.get("beats", [])]
     return BriefOut(
         id=row.id,
         version=row.version,
@@ -195,6 +190,12 @@ def _brief_out(
         feedback=user_feedback.text_of(row.inputs),
         content=BriefContent.model_validate({**content, "beats": beats}),
     )
+
+
+def _brief_out(
+    entry: shot_graphic_briefs.ShotEntry | shot_graphic_briefs.OverlayEntry,
+) -> BriefOut | None:
+    return brief_out(entry.row, entry.beat_times) if entry.row is not None else None
 
 
 def _shot_out(entry: shot_graphic_briefs.ShotEntry) -> GraphicShotOut:

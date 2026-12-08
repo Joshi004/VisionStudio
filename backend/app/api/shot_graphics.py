@@ -11,12 +11,16 @@ explainer, both versions of each shot (EXG-005).
   no video, and a new render of the input it already has for a video that is out of date (a new
   theme), which asks no model.
 - `POST .../{scene_id}/{shot_id}/{engine}/ask-again` makes a new attempt of one version, with the
-  same brief and a new model call.
+  same brief and a new model call (**New try** on the card).
 - `PUT .../{scene_id}/{shot_id}/choice` sets the version the video uses for one shot, or `null`
   for Automatic (EXG-007). Each shot of the `GET` says which version is `used` and why.
 - `PUT .../{scene_id}/{shot_id}/reviewed` marks a graphic as reviewed, or unmarks it (REV-003).
   The server records what the video uses now; each shot of the `GET` says whether it is
   `reviewed`, or whether the mark has lapsed because the video used changed (`review_lapsed`).
+- Each attempt names the brief it was drawn from (`brief`: id, version, who wrote it and the
+  owner's note it was written with), and each shot lists those briefs once, in full (`briefs`),
+  for the hover card of an attempt (REV-004). `missing` says whether **Make the graphics** would
+  make anything now.
 - Each scene also lists its graphic **overlays** (OVL-004), read the same way. They have the same
   endpoints under `.../{scene_id}/overlays/{overlay_id}/...`.
 
@@ -35,15 +39,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.environment_links import DiscoveryId
 from app.api.errors import ErrorResponse
-from app.api.graphic_briefs import OverlayId
+from app.api.graphic_briefs import BriefOut, OverlayId, brief_out
 from app.api.graphics_lab import GraphicCallOut, GraphicResolvedOut
 from app.api.jobs import JobSummary, job_summary
 from app.api.projects import load_project
-from app.db.models import Job, Project
+from app.db.models import Job, Project, ShotGraphicBrief
 from app.db.session import SessionDep
 from app.jobs import dispatcher, store
 from app.jobs.store import JobRow
-from app.services import graphics_lab, shot_graphic_briefs, shot_graphics
+from app.services import graphics_lab, shot_graphic_briefs, shot_graphics, user_feedback
 from app.services.storage import media_url
 
 router = APIRouter()
@@ -64,13 +68,25 @@ ShotStatus = Literal["none", "working", "ready", "out_of_date", "failed"]
 BriefStatus = Literal["none", "writing", "ready", "failed", "out_of_date"]
 
 
+class ShotGraphicAttemptBriefOut(BaseModel):
+    """The brief an attempt was drawn from (REV-004). Its content is in the shot's `briefs`."""
+
+    id: int
+    version: int
+    # `ai`: written by the model. `manual`: edited by the owner.
+    source: Literal["ai", "manual"]
+    # The owner's note the brief was written with, or None.
+    note: str | None
+
+
 class ShotGraphicAttemptOut(BaseModel):
     """One attempt of one version: what it draws from, the jobs, the video and the checks."""
 
     id: int
     created_at: datetime
-    # The attempts of one version of a shot are numbered from 1.
+    # The attempts of one brief's version of a shot are numbered from 1.
     attempt: int
+    brief: ShotGraphicAttemptBriefOut
     # The video is drawn from what is current now (the theme, the timing and the size).
     current: bool
     # `writing` or `rendering` while a job of the attempt is waiting or running.
@@ -149,6 +165,11 @@ class ShotGraphicShotOut(BaseModel):
     brief_id: int | None
     brief_version: int | None
     brief_status: BriefStatus
+    # The briefs the attempts were drawn from, and the newest brief, each once (REV-004).
+    briefs: list[BriefOut]
+    # **Make the graphics** would make something now: a version has no current video and is not
+    # being made, or an overlay's full-screen drawing is missing. It does not look at `can_run`.
+    missing: bool
     # What code worked out from the brief, the theme, the take and the timeline. None when it
     # cannot be worked out now.
     resolved: GraphicResolvedOut | None
@@ -237,7 +258,20 @@ def _job_out(job: Job | None, project: Project) -> JobSummary | None:
     return job_summary(JobRow(job=job, project_name=store.owner_name(job, project.name)))
 
 
-def _attempt_out(entry: shot_graphics.AttemptEntry, project: Project) -> ShotGraphicAttemptOut:
+def _attempt_brief_out(brief: ShotGraphicBrief) -> ShotGraphicAttemptBriefOut:
+    return ShotGraphicAttemptBriefOut(
+        id=brief.id,
+        version=brief.version,
+        source=cast(Literal["ai", "manual"], brief.source),
+        note=user_feedback.text_of(brief.inputs),
+    )
+
+
+def _attempt_out(
+    entry: shot_graphics.AttemptEntry,
+    project: Project,
+    briefs: dict[int, ShotGraphicAttemptBriefOut],
+) -> ShotGraphicAttemptOut:
     row = entry.row
     call = graphics_lab.input_call_of(entry.input_job)
     rerender = row.inputs.get("rerender_of") if isinstance(row.inputs, dict) else None
@@ -245,6 +279,7 @@ def _attempt_out(entry: shot_graphics.AttemptEntry, project: Project) -> ShotGra
         id=row.id,
         created_at=row.created_at,
         attempt=row.attempt,
+        brief=briefs[row.brief_id],
         current=entry.current,
         stage=cast(Literal["writing", "rendering"] | None, entry.stage),
         input=row.input,
@@ -271,20 +306,28 @@ def _attempt_out(entry: shot_graphics.AttemptEntry, project: Project) -> ShotGra
     )
 
 
-def _engine_out(entry: shot_graphics.EngineEntry, project: Project) -> ShotGraphicEngineOut:
+def _engine_out(
+    entry: shot_graphics.EngineEntry,
+    project: Project,
+    briefs: dict[int, ShotGraphicAttemptBriefOut],
+) -> ShotGraphicEngineOut:
     return ShotGraphicEngineOut(
         key=cast(EngineKey, entry.key),
         label=entry.label,
         status=cast(Status, entry.status),
         failed_outright=entry.failed_outright,
         last_error=entry.last_error,
-        attempts=[_attempt_out(attempt, project) for attempt in entry.attempts],
+        attempts=[_attempt_out(attempt, project, briefs) for attempt in entry.attempts],
     )
 
 
 def _shot_out(entry: shot_graphics.ShotEntry, project: Project) -> ShotGraphicShotOut:
     shot = entry.shot
     voice_url = shot_graphics.voice_url(entry)
+    # Read once per shot. Every attempt listed is of the newest brief until REV-006 lists the
+    # attempts of earlier briefs too.
+    rows = [entry.brief] if entry.brief is not None else []
+    briefs = {row.id: _attempt_brief_out(row) for row in rows}
     return ShotGraphicShotOut(
         id=shot["id"],
         description=shot["description"],
@@ -299,6 +342,8 @@ def _shot_out(entry: shot_graphics.ShotEntry, project: Project) -> ShotGraphicSh
         brief_id=entry.brief.id if entry.brief is not None else None,
         brief_version=entry.brief.version if entry.brief is not None else None,
         brief_status=cast(BriefStatus, entry.brief_status),
+        briefs=[brief_out(row, shot_graphic_briefs.beat_times(row)) for row in rows],
+        missing=entry.missing,
         resolved=(
             GraphicResolvedOut.model_validate(entry.resolved)
             if entry.resolved is not None
@@ -320,7 +365,7 @@ def _shot_out(entry: shot_graphics.ShotEntry, project: Project) -> ShotGraphicSh
             if entry.used is not None
             else None
         ),
-        engines=[_engine_out(engine, project) for engine in entry.engines],
+        engines=[_engine_out(engine, project, briefs) for engine in entry.engines],
         reviewed=entry.reviewed,
         review_lapsed=entry.review_lapsed,
     )
@@ -407,7 +452,8 @@ async def ask_shot_graphic_again(
     engine: EngineKey,
     session: SessionDep,
 ) -> ShotGraphicAskRun:
-    """A paid model call: makes one version again as a new attempt, from the same brief."""
+    """A paid model call: makes one version again as a new attempt, from the same brief (**New
+    try** on the card)."""
     project = await load_project(session, project_id)
     try:
         job = await shot_graphics.ask_again(session, project, scene_id, shot_id, engine)

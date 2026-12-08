@@ -744,7 +744,7 @@ def _overlay_out_of_date_reasons(
     return reasons
 
 
-def _beat_times(row: ShotGraphicBrief | None) -> dict[str, float]:
+def beat_times(row: ShotGraphicBrief | None) -> dict[str, float]:
     """The second each beat of a brief starts, from the start of its shot, from the words it was
     written on. Empty when there is no brief or its words cannot be read.
     """
@@ -843,7 +843,7 @@ def _overlay_entries(
                 reasons=reasons,
                 context=material.context if material is not None else None,
                 row=row,
-                beat_times=_beat_times(row),
+                beat_times=beat_times(row),
                 job=job,
                 last_error=failure,
                 can_run=blocked is None,
@@ -906,7 +906,7 @@ async def _build(
                     reasons=reasons,
                     context=material.context if material is not None else None,
                     row=row,
-                    beat_times=_beat_times(row),
+                    beat_times=beat_times(row),
                     job=job,
                     last_error=failure,
                     can_run=blocked is None,

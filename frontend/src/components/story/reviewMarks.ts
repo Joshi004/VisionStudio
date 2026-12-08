@@ -61,8 +61,13 @@ export function reviewStates(
 export function usedLine(shot: ShotGraphic): string {
   const used = shot.used;
   if (used === null) return "Nothing is used in the video";
-  const name = shot.engines.find((engine) => engine.key === used.engine)?.label ?? used.engine;
-  const brief = shot.brief_version !== null ? `brief v${shot.brief_version} · ` : "";
+  const engine = shot.engines.find((item) => item.key === used.engine);
+  const name = engine?.label ?? used.engine;
+  // The used attempt's own brief (REV-004), which is not the newest once REV-006 is in.
+  const version =
+    engine?.attempts.find((attempt) => attempt.id === used.attempt_id)?.brief.version ??
+    shot.brief_version;
+  const brief = version !== null ? `brief v${version} · ` : "";
   return `Used: ${name}, ${brief}attempt ${used.attempt}`;
 }
 

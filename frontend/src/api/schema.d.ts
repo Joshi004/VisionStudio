@@ -5759,7 +5759,8 @@ export interface paths {
         put?: never;
         /**
          * Ask Shot Graphic Again
-         * @description A paid model call: makes one version again as a new attempt, from the same brief.
+         * @description A paid model call: makes one version again as a new attempt, from the same brief (**New
+         *     try** on the card).
          */
         post: operations["ask_shot_graphic_again_api_projects__project_id__graphics__scene_id___shot_id___engine__ask_again_post"];
         delete?: never;
@@ -18238,6 +18239,23 @@ export interface components {
             job_id: number;
         };
         /**
+         * ShotGraphicAttemptBriefOut
+         * @description The brief an attempt was drawn from (REV-004). Its content is in the shot's `briefs`.
+         */
+        ShotGraphicAttemptBriefOut: {
+            /** Id */
+            id: number;
+            /** Version */
+            version: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ai" | "manual";
+            /** Note */
+            note: string | null;
+        };
+        /**
          * ShotGraphicAttemptOut
          * @description One attempt of one version: what it draws from, the jobs, the video and the checks.
          */
@@ -18251,6 +18269,7 @@ export interface components {
             created_at: string;
             /** Attempt */
             attempt: number;
+            brief: components["schemas"]["ShotGraphicAttemptBriefOut"];
             /** Current */
             current: boolean;
             /** Stage */
@@ -18344,6 +18363,10 @@ export interface components {
              * @enum {string}
              */
             brief_status: "none" | "writing" | "ready" | "failed" | "out_of_date";
+            /** Briefs */
+            briefs: components["schemas"]["BriefOut"][];
+            /** Missing */
+            missing: boolean;
             resolved: components["schemas"]["GraphicResolvedOut"] | null;
             voice: components["schemas"]["ShotVoiceOut"] | null;
             /** Choice */
@@ -18425,6 +18448,10 @@ export interface components {
              * @enum {string}
              */
             brief_status: "none" | "writing" | "ready" | "failed" | "out_of_date";
+            /** Briefs */
+            briefs: components["schemas"]["BriefOut"][];
+            /** Missing */
+            missing: boolean;
             resolved: components["schemas"]["GraphicResolvedOut"] | null;
             voice: components["schemas"]["ShotVoiceOut"] | null;
             /** Choice */

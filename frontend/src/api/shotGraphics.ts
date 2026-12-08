@@ -119,7 +119,7 @@ export function useAskGraphicAgain(projectId: number) {
       );
       if (!data) {
         throw new ApiError(
-          detailMessage(error, `Could not ask again (HTTP ${response.status}).`),
+          detailMessage(error, `Could not start a new try (HTTP ${response.status}).`),
           response.status,
         );
       }
@@ -231,7 +231,7 @@ export function useAskOverlayGraphicAgain(projectId: number) {
       );
       if (!data) {
         throw new ApiError(
-          detailMessage(error, `Could not ask again (HTTP ${response.status}).`),
+          detailMessage(error, `Could not start a new try (HTTP ${response.status}).`),
           response.status,
         );
       }

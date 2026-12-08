@@ -28,7 +28,7 @@ a component failed outright; a new attempt with the input it already has when it
 date; the render again when its input has no video; otherwise a new model call.
 
 **Repairs of a component** (EXG-006, §3.7). A **chain** starts at an attempt that is not a repair
-(`repair_of` empty), made by one press of Make, one **Ask again** or one new theme, and a chain
+(`repair_of` empty), made by one press of Make, one **New try** or one new theme, and a chain
 may spend at most the setting `graphics_component_repairs` repair asks to the model. The asks a
 job made are in its attempt's `input.checks.repairs`; `repairs_used` adds them up along
 `repair_of`. A failed check is repaired inside the job that wrote the component. A failed render
@@ -374,6 +374,13 @@ class ShotEntry:
     def panel_only(self) -> bool:
         """The full-screen drawing failed for good: the render shows the panel centred."""
         return self.full is not None and self.full.failed_outright
+
+    @property
+    def missing(self) -> bool:
+        """A start (`start_shot`, **Make the graphics**) would make something now: a version that
+        has no current video, is not being made and has not failed outright, or the full-screen
+        drawing of an overlay (REV-004). It does not look at `can_run`."""
+        return any(_engine_wants_work(engine) for engine in self.engines) or _full_wants_work(self)
 
 
 def panel_only_note(entry: ShotEntry) -> str | None:
@@ -1426,10 +1433,31 @@ async def queue_repair(
     )
 
 
+def _engine_wants_work(engine: EngineEntry) -> bool:
+    """A start makes something for this version: it is not being made, has no current video and
+    has not failed outright."""
+    return engine.status not in ("writing", "rendering", "ready") and not engine.failed_outright
+
+
+def _full_wants_work(shot: ShotEntry) -> bool:
+    """A start makes something for the full-screen drawing of an overlay that is also alone in its
+    stretch (TRN-005): the attempt it uses has a current video, and the drawing is not being made,
+    is not current and has not failed for good."""
+    if shot.used is None or shot.full is None or shot.full_resolved is None:
+        return False
+    used = next(engine for engine in shot.engines if engine.key == shot.used.engine)
+    full = shot.full
+    return (
+        used.status == "ready"
+        and full.status not in ("writing", "rendering", "ready")
+        and not full.failed_outright
+    )
+
+
 async def _start_engine(
     session: AsyncSession, project: Project, scene_id: str, shot: ShotEntry, engine: EngineEntry
 ) -> Job | None:
-    if engine.status in ("writing", "rendering", "ready") or engine.failed_outright:
+    if not _engine_wants_work(engine):
         return None
     source = next((a for a in engine.attempts if a.row.input is not None), None)
     if source is None:
@@ -1451,16 +1479,10 @@ async def _start_full(
     video; else a copy of the panel's input when that was written and checked for the full size
     too; else a second-shape write (a model call) or, for a block scene, a region map.
     """
-    if shot.used is None or shot.full is None or shot.full_resolved is None:
+    if not _full_wants_work(shot):
         return None
-    used = next(engine for engine in shot.engines if engine.key == shot.used.engine)
+    assert shot.used is not None and shot.full is not None and shot.full_resolved is not None
     full = shot.full
-    if (
-        used.status != "ready"
-        or full.status in ("writing", "rendering", "ready")
-        or full.failed_outright
-    ):
-        return None
     panel = shot.used.attempt.row
     source = next((a for a in full.attempts if a.row.input is not None), None)
     if source is not None:

@@ -41,6 +41,8 @@ import { GraphicsPlaybackBar } from "../graphicsLab/GraphicsPlaybackBar";
 import { GraphicsRenderMetrics } from "../graphicsLab/GraphicsRenderMetrics";
 import { GraphicsVideoFrame } from "../graphicsLab/GraphicsVideoFrame";
 import { useSyncedVideos, type SyncedVideos } from "../graphicsLab/useSyncedVideos";
+import { BriefHoverCard } from "./BriefHoverCard";
+import { attemptLabel } from "./briefText";
 import { ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
 import {
   LAPSED_LABEL,
@@ -194,7 +196,7 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
             </Alert>
           )}
           {askError !== null && (
-            <Alert color="red" title="Could not ask again">
+            <Alert color="red" title="Could not start a new try">
               {describeError(askError)}
             </Alert>
           )}
@@ -397,6 +399,11 @@ function usedText(shot: ShotGraphic): string {
   return `Used in the video: ${name}`;
 }
 
+/** The brief an attempt was drawn from, from the shot's briefs (REV-004). */
+function briefOf(shot: ShotGraphic, attempt: ShotGraphicAttempt) {
+  return shot.briefs.find((brief) => brief.id === attempt.brief.id);
+}
+
 /** The attempt a version shows: the one chosen, else the newest that has a video, else the newest. */
 function shownAttempt(
   engine: ShotGraphicEngine,
@@ -510,9 +517,11 @@ function ShotGraphics({
                 {shot.start_s.toFixed(1)} to {shot.end_s.toFixed(1)} s
               </Text>
               {shot.brief_version !== null && (
-                <Text size="xs" c="dimmed">
-                  Brief version {shot.brief_version}
-                </Text>
+                <BriefHoverCard brief={shot.briefs.find((brief) => brief.id === shot.brief_id)}>
+                  <Text size="xs" c="dimmed" style={{ cursor: "help" }}>
+                    Brief v{shot.brief_version}
+                  </Text>
+                </BriefHoverCard>
               )}
             </Group>
             <Text size="sm" fw={600} style={{ wordBreak: "break-word" }}>
@@ -544,18 +553,22 @@ function ShotGraphics({
               variant="default"
               disabled={busy || shot.brief_status === "writing"}
               onClick={() => onWriteBrief(shot)}
-              title="Writes the brief of this shot again (one model call). The graphics are not made again until you press Make the graphics."
+              title="One paid model call: writes a new version of this brief from the shot's words. The graphics are not made again until you press Make the graphics."
             >
-              Write the brief again
+              Rewrite the brief
             </Button>
-            <Button
-              size="compact-sm"
-              loading={working || busy}
-              disabled={!shot.can_run}
-              onClick={() => onMake(shot)}
-            >
-              Make the graphics
-            </Button>
+            {/* Only when something is missing: a version with no current video, not being made. */}
+            {shot.missing && (
+              <Button
+                size="compact-sm"
+                loading={working || busy}
+                disabled={!shot.can_run}
+                onClick={() => onMake(shot)}
+                title="Makes only what is missing for the newest brief. Nothing is asked again when a video is current."
+              >
+                Make the graphics
+              </Button>
+            )}
           </Group>
         </Group>
 
@@ -611,22 +624,32 @@ function ShotGraphics({
           <Text size="sm" fw={600}>
             {usedText(shot)}
           </Text>
-          <SegmentedControl
-            size="xs"
-            value={shot.choice ?? AUTOMATIC}
-            disabled={busy}
-            onChange={(value) =>
-              onChoose(shot, value === AUTOMATIC ? null : (value as ShotGraphicEngine["key"]))
-            }
-            data={[
-              { value: AUTOMATIC, label: "Automatic" },
-              ...shot.engines.map((engine) => ({
-                value: engine.key,
-                label: engine.label,
-                disabled: engine.status !== "ready" && shot.choice !== engine.key,
-              })),
-            ]}
-          />
+          <Tooltip
+            label="Automatic uses the generated component, and the building blocks only when the component failed for good."
+            multiline
+            w={320}
+            withArrow
+            openDelay={250}
+          >
+            <span>
+              <SegmentedControl
+                size="xs"
+                value={shot.choice ?? AUTOMATIC}
+                disabled={busy}
+                onChange={(value) =>
+                  onChoose(shot, value === AUTOMATIC ? null : (value as ShotGraphicEngine["key"]))
+                }
+                data={[
+                  { value: AUTOMATIC, label: "Automatic" },
+                  ...shot.engines.map((engine) => ({
+                    value: engine.key,
+                    label: engine.label,
+                    disabled: engine.status !== "ready" && shot.choice !== engine.key,
+                  })),
+                ]}
+              />
+            </span>
+          </Tooltip>
         </Group>
 
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
@@ -777,8 +800,8 @@ function VersionCard({
 
         {engine.failed_outright && (
           <Alert color="red" p="xs" title="The generated component failed">
-            Its repairs are used up and nothing more will be tried for it. Ask again to try a new
-            one.
+            Its repairs are used up and nothing more will be tried for it. Press New try to try a
+            new one.
           </Alert>
         )}
 
@@ -802,14 +825,16 @@ function VersionCard({
 
         {attempt !== undefined && (
           <>
-            <Text size="xs" c="dimmed">
-              Attempt {attempt.attempt}
-              {engine.attempts.length > 1 ? ` of ${engine.attempts.length}` : ""}
-              {attempt.url !== null && !attempt.current ? ", drawn for an earlier look" : ""}
-              {repairedAttempt !== undefined
-                ? `, a repair of attempt ${repairedAttempt.attempt}`
-                : ""}
-            </Text>
+            <BriefHoverCard brief={briefOf(shot, attempt)} block>
+              <Text size="xs" c="dimmed" style={{ cursor: "help" }}>
+                Brief v{attempt.brief.version} · attempt {attempt.attempt}
+                {engine.attempts.length > 1 ? ` of ${engine.attempts.length}` : ""}
+                {attempt.url !== null && !attempt.current ? ", drawn for an earlier look" : ""}
+                {repairedAttempt !== undefined
+                  ? `, a repair of attempt ${attemptLabel(repairedAttempt.brief.version, repairedAttempt.attempt)}`
+                  : ""}
+              </Text>
+            </BriefHoverCard>
             {engine.key === "remotion_blocks" && <GraphicsBlockScene render={attempt} />}
             {engine.key === "generated_component" && <GraphicsComponentCode render={attempt} />}
             <GraphicsRenderMetrics
@@ -838,24 +863,25 @@ function VersionCard({
           variant="default"
           onClick={onAskAgain}
           disabled={askingDisabled}
-          title="A paid model call: makes this version again as a new attempt, from the same brief."
+          title="One paid model call: the model writes this version again from the same brief. The earlier tries stay."
           style={{ alignSelf: "flex-start" }}
         >
-          Ask again
+          New try
         </Button>
 
         {engine.attempts.length > 1 && (
           <Group gap={4}>
             {engine.attempts.map((item) => (
-              <Button
-                key={item.id}
-                size="compact-xs"
-                variant={item.id === attempt?.id ? "filled" : "default"}
-                color={item.url === null ? "gray" : undefined}
-                onClick={() => onShow(item.id)}
-              >
-                {item.attempt}
-              </Button>
+              <BriefHoverCard key={item.id} brief={briefOf(shot, item)}>
+                <Button
+                  size="compact-xs"
+                  variant={item.id === attempt?.id ? "filled" : "default"}
+                  color={item.url === null ? "gray" : undefined}
+                  onClick={() => onShow(item.id)}
+                >
+                  {attemptLabel(item.brief.version, item.attempt)}
+                </Button>
+              </BriefHoverCard>
             ))}
           </Group>
         )}

@@ -31,6 +31,7 @@ import { KIND_LABELS, OP_LABELS } from "../graphicsLab/graphicsLabView";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { FeedbackBadge } from "./FeedbackBadge";
 import { FeedbackModal } from "./FeedbackModal";
+import { briefSourceText, factText } from "./briefText";
 import { ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
 import {
   LAPSED_LABEL,
@@ -393,8 +394,9 @@ function ShotBrief({
                 variant="default"
                 disabled={!shot.can_run || active || starting}
                 onClick={() => onNote(shot)}
+                title="One paid model call: writes a new version of this brief from the shot's words. The graphics are not made again until you press Make the graphics on the Graphics step. You write what should be different."
               >
-                Write again with a note
+                Rewrite with a note…
               </Button>
             )}
             <Button
@@ -402,8 +404,13 @@ function ShotBrief({
               loading={active || starting}
               disabled={!shot.can_run}
               onClick={() => onRun(shot)}
+              title={
+                hasBrief
+                  ? "One paid model call: writes a new version of this brief from the shot's words. The graphics are not made again until you press Make the graphics on the Graphics step."
+                  : "One paid model call: writes the brief of this graphic from the shot's words."
+              }
             >
-              {hasBrief ? "Write again" : "Write the brief"}
+              {hasBrief ? "Rewrite the brief" : "Write the brief"}
             </Button>
           </Group>
         </Group>
@@ -423,8 +430,8 @@ function ShotBrief({
           <Alert color="yellow" title="Out of date">
             <Stack gap={4}>
               <Text size="sm">
-                Something this brief was written from has changed. Press Write again to make a new
-                one.
+                Something this brief was written from has changed. Press Rewrite the brief to make a
+                new one.
               </Text>
               {shot.reasons.length > 0 && (
                 <List size="sm">
@@ -465,12 +472,6 @@ function ShotWords({ shot, words }: { shot: GraphicShot; words: string[] }) {
   );
 }
 
-function factText(fact: GraphicShotBrief["content"]["facts"][number]): string {
-  const scale = fact.scale === "none" ? "" : ` ${fact.scale}`;
-  const unit = fact.unit === "none" ? "" : ` ${fact.unit}`;
-  return `${fact.value}${scale}${unit}`;
-}
-
 function BriefDetails({ brief }: { brief: GraphicShotBrief }) {
   const { content } = brief;
   return (
@@ -478,7 +479,7 @@ function BriefDetails({ brief }: { brief: GraphicShotBrief }) {
       <Group gap="xs">
         <Badge variant="light">{KIND_LABELS[content.kind]}</Badge>
         <Text size="xs" c="dimmed">
-          Version {brief.version}, written by the model.
+          Version {brief.version}, {briefSourceText(brief.source)}.
         </Text>
       </Group>
 

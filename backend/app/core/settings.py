@@ -1207,7 +1207,7 @@ REGISTRY: tuple[SettingSpec, ...] = (
             "How many times the language model is asked to repair a generated component of an "
             "explainer's graphic shot when its check in the browser or its render fails. Each "
             "repair is a paid call that sends the code and the error. The repairs are counted over "
-            "one chain of attempts, started by one press of Make the graphics or Ask again. When "
+            "one chain of attempts, started by one press of Make the graphics or New try. When "
             "they are used up, the component has failed outright and the video uses the building "
             "blocks instead. 0 means no repair. A motion service that cannot be reached spends no "
             "repair. It applies to the next job that starts; running jobs are not changed."
