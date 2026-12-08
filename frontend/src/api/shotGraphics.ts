@@ -51,8 +51,16 @@ export function isShotGraphicWorking(shot: ShotGraphic): boolean {
 }
 
 /**
+ * A graphic whose card changes by itself soon: a version is being made, or its brief is being
+ * written (after which **Redo…** starts the versions, REV-008).
+ */
+function isShotGraphicPolled(shot: ShotGraphic): boolean {
+  return isShotGraphicWorking(shot) || shot.brief_status === "writing";
+}
+
+/**
  * The graphic shots of every scene with both versions of each. It is loaded again every few
- * seconds while any version of any shot is being written or drawn.
+ * seconds while any version of any shot is being written or drawn, or its brief is being written.
  */
 export function useShotGraphics(projectId: number) {
   return useQuery({
@@ -62,7 +70,7 @@ export function useShotGraphics(projectId: number) {
     refetchInterval: (query) =>
       query.state.data?.scenes.some(
         (scene) =>
-          scene.shots.some(isShotGraphicWorking) || scene.overlays.some(isShotGraphicWorking),
+          scene.shots.some(isShotGraphicPolled) || scene.overlays.some(isShotGraphicPolled),
       )
         ? ACTIVE_POLL_MS
         : false,

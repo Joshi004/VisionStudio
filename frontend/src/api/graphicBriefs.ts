@@ -6,6 +6,7 @@ import { invalidateAfterJobAction } from "./jobs";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
 import { PROJECTS_KEY, isValidProjectId, refreshProject } from "./projects";
 import type { components } from "./schema";
+import { shotGraphicsKey } from "./shotGraphics";
 
 export type GraphicBriefsState = components["schemas"]["GraphicBriefsState"];
 export type GraphicBriefScene = components["schemas"]["GraphicBriefSceneOut"];
@@ -62,13 +63,42 @@ export function useGraphicBriefs(projectId: number) {
 }
 
 /**
+ * What a brief run sends: the owner's note on the newest brief, and the versions the job makes
+ * once the brief is saved (**Redo…**, REV-008), each with the same note.
+ */
+function runBody(input: { feedback?: string; thenMake?: GraphicEngine[] }) {
+  return {
+    feedback: input.feedback ?? null,
+    then_make: input.thenMake && input.thenMake.length > 0 ? input.thenMake : null,
+  };
+}
+
+/**
+ * After a brief run: the briefs, the graphics (whose cards show the brief being written) and the
+ * jobs.
+ */
+function afterRun(queryClient: ReturnType<typeof useQueryClient>, projectId: number) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: graphicBriefsKey(projectId) }),
+    queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
+    invalidateAfterJobAction(queryClient),
+  ]);
+}
+
+/**
  * Starts the job that writes the brief of one graphic shot. `feedback` is the owner's note on the
- * newest brief of the shot; leave it out for a plain run.
+ * newest brief of the shot; leave it out for a plain run. `thenMake` names the versions the job
+ * makes once the brief is saved (REV-008).
  */
 export function useRunGraphicBrief(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { sceneId: string; shotId: string; feedback?: string }) => {
+    mutationFn: async (input: {
+      sceneId: string;
+      shotId: string;
+      feedback?: string;
+      thenMake?: GraphicEngine[];
+    }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/graphic-briefs/{scene_id}/{shot_id}/run",
         {
@@ -79,7 +109,7 @@ export function useRunGraphicBrief(projectId: number) {
               shot_id: input.shotId,
             },
           },
-          body: { feedback: input.feedback ?? null },
+          body: runBody(input),
         },
       );
       if (!data) {
@@ -90,24 +120,24 @@ export function useRunGraphicBrief(projectId: number) {
       }
       return data;
     },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: graphicBriefsKey(projectId),
-        }),
-        invalidateAfterJobAction(queryClient),
-      ]),
+    onSuccess: () => afterRun(queryClient, projectId),
   });
 }
 
 /**
  * Starts the job that writes the brief of one graphic overlay. `overlayId` is the overlay's
- * `{first}-{last}` in its scene. `feedback` is the owner's note on its newest brief.
+ * `{first}-{last}` in its scene. `feedback` is the owner's note on its newest brief, and
+ * `thenMake` the versions made after it (REV-008).
  */
 export function useRunOverlayBrief(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { sceneId: string; overlayId: string; feedback?: string }) => {
+    mutationFn: async (input: {
+      sceneId: string;
+      overlayId: string;
+      feedback?: string;
+      thenMake?: GraphicEngine[];
+    }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/graphic-briefs/{scene_id}/overlays/{overlay_id}/run",
         {
@@ -118,7 +148,7 @@ export function useRunOverlayBrief(projectId: number) {
               overlay_id: input.overlayId,
             },
           },
-          body: { feedback: input.feedback ?? null },
+          body: runBody(input),
         },
       );
       if (!data) {
@@ -129,13 +159,7 @@ export function useRunOverlayBrief(projectId: number) {
       }
       return data;
     },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: graphicBriefsKey(projectId),
-        }),
-        invalidateAfterJobAction(queryClient),
-      ]),
+    onSuccess: () => afterRun(queryClient, projectId),
   });
 }
 

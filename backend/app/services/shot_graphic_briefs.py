@@ -28,10 +28,16 @@ Nothing here is stored but the versions.
 prompt. The edit is a new version, `source` `manual` and no job, checked by the same
 `check_answer` as the model's answer against the material rebuilt now, and recorded from the same
 `inputs`, so it goes out of date exactly like a model version.
+
+**Then the graphics (REV-008).** A run may name versions to make once its brief is saved
+(`then_make`, **Redo…** on the Graphics card). They are stored on the job's input as
+`then_make: {engines, note}`, and the job starts one new attempt of each from the saved brief
+(`shot_graphics.start_versions`), with the owner's note.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -393,6 +399,31 @@ def _feedback_on(text: str, newest: ShotGraphicBrief | None) -> user_feedback.Fe
     )
 
 
+def _start_notes(
+    text: str, newest: ShotGraphicBrief | None, then_make: Sequence[str] | None
+) -> tuple[user_feedback.Feedback | None, str]:
+    """The owner's note for the brief writer, and the same note, cleaned, for the versions made
+    after the brief (REV-008). A note needs a brief to talk about, except when versions are made
+    after it: then the brief is written without it and the note goes to the versions only.
+    Raises ShotGraphicBriefError when the note is not usable.
+    """
+    if newest is None and then_make:
+        try:
+            return None, user_feedback.clean(text)
+        except ValueError as exc:
+            raise ShotGraphicBriefError(str(exc)) from exc
+    feedback = _feedback_on(text, newest)
+    return feedback, feedback.text
+
+
+def _then_make_of(engines: Sequence[str] | None, note: str | None) -> dict[str, Any] | None:
+    """What a brief job makes once its brief is saved (REV-008), as its input records it: the
+    versions, each once, and the owner's note for them. None when it makes nothing after."""
+    if not engines:
+        return None
+    return {"engines": list(dict.fromkeys(engines)), "note": note}
+
+
 def _saved_inputs(
     loaded: _Loaded,
     scene_id: str,
@@ -458,6 +489,7 @@ async def _queue(
     scene_id: str,
     shot_id: str,
     feedback: user_feedback.Feedback | None = None,
+    then_make: dict[str, Any] | None = None,
 ) -> tuple[Job, bool]:
     """Queues the job for this shot and returns `(job, created)`; the job already waiting or
     running is returned, with `created` False. Raises ShotGraphicBriefError.
@@ -480,6 +512,8 @@ async def _queue(
     }
     if feedback is not None:
         job_input["feedback"] = feedback.for_job()
+    if then_make is not None:
+        job_input["then_make"] = then_make
     return await store.create_job(
         session,
         project_id=loaded.project.id,
@@ -497,20 +531,29 @@ async def start_shot(
     shot_id: str,
     *,
     feedback: str | None = None,
+    then_make: Sequence[str] | None = None,
 ) -> Job:
     """Queues the job that writes the brief of one graphic shot, from a copy of what it is made
     from, and commits. If that shot already has a job waiting or running, that job is returned and
-    no new one is made; a note is never dropped silently, so it is refused in that case.
+    no new one is made; a note or `then_make` is never dropped silently, so either is refused in
+    that case.
 
     `feedback` is the owner's note on the newest brief: the model writes the brief again with the
-    note and that brief in its request. Raises ShotGraphicBriefError when it cannot be written.
+    note and that brief in its request. `then_make` names the versions the job starts once the
+    brief is saved (REV-008), each written with the same note. Raises ShotGraphicBriefError when it
+    cannot be written.
     """
     loaded = await _load(session, project)
-    note = None
+    note: user_feedback.Feedback | None = None
+    versions_note: str | None = None
     if feedback is not None:
-        note = _feedback_on(feedback, await newest_row(session, project.id, scene_id, shot_id))
-    job, created = await _queue(session, loaded, scene_id, shot_id, note)
-    if note is not None and not created:
+        note, versions_note = _start_notes(
+            feedback, await newest_row(session, project.id, scene_id, shot_id), then_make
+        )
+    job, created = await _queue(
+        session, loaded, scene_id, shot_id, note, _then_make_of(then_make, versions_note)
+    )
+    if (feedback is not None or then_make) and not created:
         raise ShotGraphicBriefError(BEING_WRITTEN_MESSAGE)
     return job
 
@@ -577,6 +620,7 @@ async def _queue_overlay(
     scene_id: str,
     overlay_id: str,
     feedback: user_feedback.Feedback | None = None,
+    then_make: dict[str, Any] | None = None,
 ) -> tuple[Job, bool]:
     """Queues the brief job of this overlay and returns `(job, created)`, like `_queue`. Raises
     ShotGraphicBriefError."""
@@ -598,6 +642,8 @@ async def _queue_overlay(
     }
     if feedback is not None:
         job_input["feedback"] = feedback.for_job()
+    if then_make is not None:
+        job_input["then_make"] = then_make
     return await store.create_job(
         session,
         project_id=loaded.project.id,
@@ -615,20 +661,26 @@ async def start_overlay(
     overlay_id: str,
     *,
     feedback: str | None = None,
+    then_make: Sequence[str] | None = None,
 ) -> Job:
     """Queues the job that writes the brief of one overlay, from a copy of what it is made from,
     and commits. The same rules as `start_shot`: a job already waiting or running is returned,
-    and a note is refused in that case. Raises ShotGraphicBriefError when it cannot be written.
+    and a note or `then_make` is refused in that case. Raises ShotGraphicBriefError when it cannot
+    be written.
     """
     loaded = await _load(session, project)
-    note = None
+    note: user_feedback.Feedback | None = None
+    versions_note: str | None = None
     if feedback is not None:
-        note = _feedback_on(
+        note, versions_note = _start_notes(
             feedback,
             await newest_row(session, project.id, scene_id, overlay_id, TARGET_OVERLAY),
+            then_make,
         )
-    job, created = await _queue_overlay(session, loaded, scene_id, overlay_id, note)
-    if note is not None and not created:
+    job, created = await _queue_overlay(
+        session, loaded, scene_id, overlay_id, note, _then_make_of(then_make, versions_note)
+    )
+    if (feedback is not None or then_make) and not created:
         raise ShotGraphicBriefError(BEING_WRITTEN_MESSAGE)
     return job
 

@@ -48,6 +48,8 @@ import type { BriefEditOption, BriefEditTarget } from "./briefDraft";
 import { attemptLabel } from "./briefText";
 import { FeedbackModal } from "./FeedbackModal";
 import { ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
+import { RedoModal } from "./RedoModal";
+import { REDO_HOVER, type RedoRequest } from "./redo";
 import {
   LAPSED_LABEL,
   firstToReview,
@@ -266,7 +268,25 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
             onMake: (shot) => make.mutate({ sceneId: scene.id, shotId: shot.id }),
             onAskAgain: (shot, engine, note, fromAttempt) =>
               askAgain.mutate({ sceneId: scene.id, shotId: shot.id, engine, note, fromAttempt }),
-            onWriteBrief: (shot) => writeBrief.mutate({ sceneId: scene.id, shotId: shot.id }),
+            onRedo: (shot, request, fromAttempts) =>
+              request.newBrief
+                ? writeBrief
+                    .mutateAsync({
+                      sceneId: scene.id,
+                      shotId: shot.id,
+                      feedback: request.note,
+                      thenMake: request.engines,
+                    })
+                    .then(() => undefined)
+                : newTries(shot, request, (engine) =>
+                    askAgain.mutateAsync({
+                      sceneId: scene.id,
+                      shotId: shot.id,
+                      engine,
+                      note: request.note,
+                      fromAttempt: request.note !== undefined ? fromAttempts[engine] : undefined,
+                    }),
+                  ),
             onChoose: (shot, engine) =>
               setChoice.mutate({ sceneId: scene.id, shotId: shot.id, engine }),
             onPick: (shot, attemptId) =>
@@ -286,11 +306,25 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
                 note,
                 fromAttempt,
               }),
-            onWriteBrief: (shot) =>
-              writeOverlayBrief.mutate({
-                sceneId: scene.id,
-                overlayId: shot.id,
-              }),
+            onRedo: (shot, request, fromAttempts) =>
+              request.newBrief
+                ? writeOverlayBrief
+                    .mutateAsync({
+                      sceneId: scene.id,
+                      overlayId: shot.id,
+                      feedback: request.note,
+                      thenMake: request.engines,
+                    })
+                    .then(() => undefined)
+                : newTries(shot, request, (engine) =>
+                    askOverlayAgain.mutateAsync({
+                      sceneId: scene.id,
+                      overlayId: shot.id,
+                      engine,
+                      note: request.note,
+                      fromAttempt: request.note !== undefined ? fromAttempts[engine] : undefined,
+                    }),
+                  ),
             onChoose: (shot, engine) =>
               setOverlayChoice.mutate({
                 sceneId: scene.id,
@@ -314,6 +348,30 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
   );
 }
 
+/**
+ * **Redo…** with new graphics from this brief (REV-008): one **New try** per named version, each
+ * asked on its own so one that cannot start does not stop the other. Rejects with every version
+ * that was not started.
+ */
+async function newTries(
+  shot: ShotGraphic,
+  request: RedoRequest,
+  ask: (engine: ShotGraphicEngine["key"]) => Promise<unknown>,
+): Promise<void> {
+  const problems: string[] = [];
+  for (const engine of request.engines) {
+    try {
+      await ask(engine);
+    } catch (error) {
+      const label = shot.engines.find((entry) => entry.key === engine)?.label ?? engine;
+      problems.push(`${label}: ${describeError(error)}`);
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(`Some graphics were not started. ${problems.join(" ")}`);
+  }
+}
+
 /** What the buttons of one graphic do. A graphic shot and an overlay each have their own. */
 type GraphicHandlers = {
   onMake: (shot: ShotGraphic) => void;
@@ -324,7 +382,15 @@ type GraphicHandlers = {
     note?: string,
     fromAttempt?: number,
   ) => void;
-  onWriteBrief: (shot: ShotGraphic) => void;
+  /**
+   * **Redo…** (REV-008): a new brief then the named versions, or a new try of each from this
+   * brief, with the note about the try each version shows (`fromAttempts`).
+   */
+  onRedo: (
+    shot: ShotGraphic,
+    request: RedoRequest,
+    fromAttempts: Partial<Record<ShotGraphicEngine["key"], number>>,
+  ) => Promise<void>;
   onChoose: (shot: ShotGraphic, engine: ShotGraphicEngine["key"] | null) => void;
   /** **Use this one**: the video uses this try, of any brief, while it fits (REV-006). */
   onPick: (shot: ShotGraphic, attemptId: number) => void;
@@ -506,7 +572,7 @@ function ShotGraphics({
   onEditBrief,
   onMake,
   onAskAgain,
-  onWriteBrief,
+  onRedo,
   onChoose,
   onPick,
   onReviewed,
@@ -514,6 +580,7 @@ function ShotGraphics({
   const [chosen, setChosen] = useState<Partial<Record<ShotGraphicEngine["key"], number>>>({});
   const [showSafeArea, setShowSafeArea] = useState(false);
   const [showCaptionArea, setShowCaptionArea] = useState(false);
+  const [redoing, setRedoing] = useState(false);
 
   const { resolved } = shot;
   const fps = resolved?.fps ?? FALLBACK_FPS;
@@ -608,10 +675,10 @@ function ShotGraphics({
               size="compact-sm"
               variant="default"
               disabled={busy || shot.brief_status === "writing"}
-              onClick={() => onWriteBrief(shot)}
-              title="One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; make the graphics from the new brief with Make the graphics."
+              onClick={() => setRedoing(true)}
+              title={REDO_HOVER}
             >
-              Rewrite the brief
+              Redo…
             </Button>
             {(edit === undefined || edit.target !== null) && (
               <Button
@@ -646,11 +713,29 @@ function ShotGraphics({
           </Group>
         </Group>
 
-        {!shot.can_run && !working && shot.blocked_reason !== null && (
-          <Text size="xs" c="dimmed">
-            {shot.blocked_reason}
+        {shot.brief_status === "writing" && (
+          <Group gap="xs">
+            <Loader size="xs" />
+            <Text size="sm" c="dimmed">
+              {shot.brief_then_make
+                ? "Rewriting the brief, then making the graphics"
+                : "Rewriting the brief"}
+            </Text>
+          </Group>
+        )}
+        {shot.then_make_error !== null && (
+          <Text size="sm" c="orange.8" style={{ wordBreak: "break-word" }}>
+            The new brief was saved, but some graphics were not started: {shot.then_make_error}
           </Text>
         )}
+        {!shot.can_run &&
+          !working &&
+          shot.brief_status !== "writing" &&
+          shot.blocked_reason !== null && (
+            <Text size="xs" c="dimmed">
+              {shot.blocked_reason}
+            </Text>
+          )}
         {shot.last_error && (
           <Text size="sm" c="red" style={{ wordBreak: "break-word" }}>
             {shot.last_error}
@@ -757,6 +842,24 @@ function ShotGraphics({
           ))}
         </SimpleGrid>
       </Stack>
+      {redoing && (
+        <RedoModal
+          shot={shot}
+          label={isOverlay ? "this graphic" : graphicLabel(shot.id, false).toLowerCase()}
+          onClose={() => setRedoing(false)}
+          onRedo={(request) =>
+            onRedo(
+              shot,
+              request,
+              Object.fromEntries(
+                shown.flatMap(({ engine, attempt }) =>
+                  attempt !== undefined ? [[engine.key, attempt.id]] : [],
+                ),
+              ),
+            )
+          }
+        />
+      )}
     </Paper>
   );
 }

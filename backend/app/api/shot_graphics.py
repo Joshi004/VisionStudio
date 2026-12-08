@@ -195,6 +195,11 @@ class ShotGraphicShotOut(BaseModel):
     brief_id: int | None
     brief_version: int | None
     brief_status: BriefStatus
+    # The brief is being written and its job then makes the graphics (**Redo…**, REV-008).
+    brief_then_make: bool
+    # Why a version **Redo…** named was not started after the new brief, while something is
+    # still missing, or None.
+    then_make_error: str | None
     # The briefs the attempts were drawn from, and the newest brief, each once (REV-004).
     briefs: list[BriefOut]
     # **Make the graphics** would make something now: a version has no current video and is not
@@ -409,6 +414,8 @@ def _shot_out(entry: shot_graphics.ShotEntry, project: Project) -> ShotGraphicSh
         brief_id=entry.brief.id if entry.brief is not None else None,
         brief_version=entry.brief.version if entry.brief is not None else None,
         brief_status=cast(BriefStatus, entry.brief_status),
+        brief_then_make=entry.brief_then_make,
+        then_make_error=entry.then_make_error,
         briefs=[brief_out(row, shot_graphic_briefs.beat_times(row)) for row in rows],
         missing=entry.missing,
         resolved=(

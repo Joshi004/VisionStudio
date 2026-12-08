@@ -1411,7 +1411,9 @@ export interface paths {
         /**
          * Run Graphic Brief
          * @description Starts the job that writes the brief of one graphic shot. If the shot already has a job
-         *     waiting or running, its id is returned and no second job is made.
+         *     waiting or running, its id is returned and no second job is made; with a note or `then_make`
+         *     that is refused (422) instead. `then_make` names the versions the job starts once the brief is
+         *     saved, each with the note (REV-008).
          */
         post: operations["run_graphic_brief_api_projects__project_id__graphic_briefs__scene_id___shot_id__run_post"];
         delete?: never;
@@ -11220,6 +11222,8 @@ export interface components {
         GraphicBriefRunIn: {
             /** Feedback */
             feedback?: string | null;
+            /** Then Make */
+            then_make?: ("generated_component" | "remotion_blocks")[] | null;
         };
         /** GraphicBriefSceneOut */
         GraphicBriefSceneOut: {
@@ -18454,6 +18458,10 @@ export interface components {
              * @enum {string}
              */
             brief_status: "none" | "writing" | "ready" | "failed" | "out_of_date";
+            /** Brief Then Make */
+            brief_then_make: boolean;
+            /** Then Make Error */
+            then_make_error: string | null;
             /** Briefs */
             briefs: components["schemas"]["BriefOut"][];
             /** Missing */
@@ -18561,6 +18569,10 @@ export interface components {
              * @enum {string}
              */
             brief_status: "none" | "writing" | "ready" | "failed" | "out_of_date";
+            /** Brief Then Make */
+            brief_then_make: boolean;
+            /** Then Make Error */
+            then_make_error: string | null;
             /** Briefs */
             briefs: components["schemas"]["BriefOut"][];
             /** Missing */

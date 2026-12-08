@@ -408,7 +408,7 @@ function ShotBrief({
                 variant="default"
                 disabled={!shot.can_run || active || starting}
                 onClick={() => onNote(shot)}
-                title="One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; make the graphics again from the Graphics step. You write what should be different."
+                title="One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; make the graphics again from the Graphics step or with Redo. You write what should be different."
               >
                 Rewrite with a note…
               </Button>
@@ -431,7 +431,7 @@ function ShotBrief({
               onClick={() => onRun(shot)}
               title={
                 hasBrief
-                  ? "One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; make the graphics again from the Graphics step."
+                  ? "One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; make the graphics again from the Graphics step or with Redo."
                   : "One paid model call: writes the brief of this graphic from the shot's words."
               }
             >

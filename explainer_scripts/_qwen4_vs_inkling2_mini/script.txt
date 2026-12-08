@@ -1,0 +1,59 @@
+One YouTuber gave 2 AI models the same 19 tests, on the same laptop. Qwen4 built a working Tetris game, with its own autopilot. Inkling 2 Mini thought for 50 minutes, and never finished it.
+
+And Inkling still won the scoreboard. 10 to 9.
+
+That one game is this whole fight in miniature. I tracked down 17 videos that put these 2 models head to head, plus every independent scoreboard that has tested both. And they split almost exactly like that Tetris game.
+
+By the end of this video, you'll know why they split, which one fits your machine, and the one result that would change which model I put in front of a client. It has nothing to do with intelligence.
+
+I'm Naresh Joshi, CEO of Techsergy. We help companies choose AI models, and fine-tune their own. So for me, this isn't a leaderboard question. It's a Monday morning question.
+
+Quick introductions. Qwen4-35B-A3B comes from Alibaba, released on December 4th. Inkling 2 Mini comes from Thinking Machines Lab, released on November 20th. Both are free to download. And yes, Mini is the small one. Its much bigger sibling is called, confusingly, Inkling 2 Small.
+
+Round 1. The referee.
+
+Artificial Analysis runs the same tests on every model, itself. Qwen4 scores 25. Inkling scores 20. A clear win. Or so it looks.
+
+Most of that gap comes from 1 test: agent tasks in a computer terminal. Qwen4, 21.2%. Inkling, 5.6%. On the coding test, it's almost a tie, 16.1% to 15.1%. And on the hardest reasoning tests, Inkling wins. On a tough version of Humanity's Last Exam, it's 15.2% to 11.1%.
+
+Here's the interesting part. Alibaba put Inkling on its own launch chart, and showed Qwen4 ahead on 11 tests, and tied on 1. Those hard reasoning tests? They're not on the chart.
+
+What about price? Here, it's a wash. An average task cost 55 cents with Qwen4, and 59 cents with Inkling. Qwen4 is cheaper per token, but it writes more of them. Out of 16 models in its class, Qwen4 is the most talkative. Inkling comes 15th.
+
+But on one thing, the referee is clear. Qwen4 makes things up a lot less. On the hallucination test, it avoided inventing an answer 79.6% of the time. Inkling, 63.4%. Hold on to that.
+
+Round 2. The real world.
+
+Here's the pattern across those 17 videos. When the job is to finish something, a game, a website, a multi-step agent task, Qwen4 usually wins. On a 12GB graphics card, the channel AI Receipts had Qwen4 pass 5 of 6 builds, against 3 for Inkling. And Qwen4 finished 2.5 times faster, even though Inkling wrote more tokens per second. Inkling simply wrote far more of them.
+
+But when the job is careful accuracy, Inkling often edges ahead. The Dark Factory ran 136 real jobs. Inkling got 113 right, Qwen4 106. On Unbiased Bob's 86 coding jobs, Inkling scored 94.0%, Qwen4 89.1%.
+
+And my favourite. A channel called BizFlowAI gave both models 12 business jobs. Inkling finished in 9.5 minutes. Qwen4 took 43.4, partly because it stopped to build its own tests. But Qwen4 scored 100. Inkling scored 97.5, because it marked an order as done when it should have handed it to a person. Remember that hallucination score? The creator ended with one question: "Would you rather have it right, or done?"
+
+So why can't 17 videos agree? Because almost none of them ran the 2 models the same way.
+
+In that business test, Qwen4 was thinking at high, and Inkling at low. The main scoreboard only tested Qwen4 at its highest setting. And speed depends on the engine, the software that actually runs the model. On the same workstation card, with the same engine, one company measured both at exactly 154 tokens a second. On a Mac mini, Qwen4 was faster. On an RTX 5090, with a different engine for each, Inkling was faster.
+
+So when someone tells you one of these is faster, ask: on what engine, and at what setting?
+
+What really decides it is your machine. Inkling is the smaller download, 17.6GB at 4-bit, against about 35GB for Qwen4. Thinking Machines recommends 32GB of memory or more. But Qwen4 has a trick. It keeps a big lookup table on your SSD, and streams the rest from your normal RAM. So people are running it on 8 and 12GB graphics cards, at 40 to more than 100 tokens a second, as long as they have plenty of system RAM.
+
+Now, that result I promised. The one that has nothing to do with intelligence.
+
+Qwen4 sometimes slips Chinese characters into answers in other languages. One Japanese tester found it in 9.1% of Qwen4's replies. For Inkling, 0.3%, and those were proper names. A company serving German customers saw the same problem, and wrote: "Qwen4 is currently not reliable for German answers." So Inkling stays their main model.
+
+No benchmark score shows you that. If your users don't work in English or Chinese, test this before anything else.
+
+And for my work, there's one more difference. Fine-tuning. Inkling can be fine-tuned on a single 24GB graphics card. People are even doing it on free Kaggle GPUs. Qwen4's documented recipes load the full-size model, about 114GB, and NVIDIA's version uses 4 H100s. That said, one developer reports a $12 fine-tune that took Qwen4 from 59.8% to 74.4% on SWE-bench Verified, a well-known coding test. If that holds up, it's remarkable.
+
+So here's my verdict, as of December 9th, 2026.
+
+Choose Qwen4 if you want agents and tools that finish the job, if you need fewer made-up answers, or if you have a small graphics card and lots of RAM.
+
+Choose Inkling 2 Mini if your users work outside English and Chinese, if you want the smaller download, or if you plan to fine-tune on one card. It's also worth testing on careful, single-answer work.
+
+And whichever you pick, set the thinking level yourself, and test it on your own jobs.
+
+In my earlier videos, I gave you 7 questions to ask about any AI comparison. Who ran the test? Which version, and when? Which harness? What does a finished job cost? Is it the model, or the service? What setting was it running at? And where do the parameters live? This video adds an 8th. In what language?
+
+So here's my question for you. Which language do you run your local models in, and has one ever slipped into another? Tell me in the comments. I read them all.

@@ -6,7 +6,8 @@ explainer (EXG-004).
   why it is out of date), the newest job and the brief itself. "Out of date" is worked out on
   every read.
 - `POST .../{scene_id}/{shot_id}/run` starts the `write_shot_graphic_brief` job of one shot: one
-  model call writes the brief. The body may hold `feedback`, the owner's note on the newest brief.
+  model call writes the brief. The body may hold `feedback`, the owner's note on the newest brief,
+  and `then_make`, the versions the job makes once the brief is saved (**Redo…**, REV-008).
 - Each scene also lists its graphic **overlays** (OVL-004): the words the owner suggested a graphic
   for. `POST .../{scene_id}/overlays/{overlay_id}/run` writes the brief of one, the same way.
 - `POST .../{scene_id}/{shot_id}/manual` (and `.../overlays/{overlay_id}/manual`) saves the
@@ -190,6 +191,9 @@ class GraphicBriefRunIn(BaseModel):
 
     # The owner's note on the newest brief. `user_feedback.clean` checks it again.
     feedback: str | None = Field(default=None, max_length=user_feedback.MAX_CHARS)
+    # The versions the job makes once the brief is saved, one new attempt each with the note
+    # (**Redo…**, REV-008; a paid call each).
+    then_make: list[Engine] | None = Field(default=None, max_length=2)
 
 
 class GraphicBriefManualIn(BaseModel):
@@ -339,7 +343,9 @@ async def run_graphic_brief(
     body: GraphicBriefRunIn | None = None,
 ) -> GraphicBriefRun:
     """Starts the job that writes the brief of one graphic shot. If the shot already has a job
-    waiting or running, its id is returned and no second job is made.
+    waiting or running, its id is returned and no second job is made; with a note or `then_make`
+    that is refused (422) instead. `then_make` names the versions the job starts once the brief is
+    saved, each with the note (REV-008).
     """
     project = await load_project(session, project_id)
     try:
@@ -349,6 +355,7 @@ async def run_graphic_brief(
             scene_id,
             shot_id,
             feedback=body.feedback if body is not None else None,
+            then_make=body.then_make if body is not None else None,
         )
     except shot_graphic_briefs.ShotGraphicBriefError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
@@ -380,6 +387,7 @@ async def run_overlay_brief(
             scene_id,
             overlay_id,
             feedback=body.feedback if body is not None else None,
+            then_make=body.then_make if body is not None else None,
         )
     except shot_graphic_briefs.ShotGraphicBriefError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc

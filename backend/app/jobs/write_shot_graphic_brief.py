@@ -7,13 +7,21 @@ taken when the button was pressed: the shot's words, the words before and after 
 description, the shot's length, the orientation, the Story Bible's title and tone, the upstream
 rows the version is built from, and the owner's note with the earlier brief when there is one
 (`input.shot_words`, `before`, `after`, `description`, `shot_seconds`, `orientation`, `bible`,
-`saved_inputs`, `feedback`).
+`saved_inputs`, `feedback`), and the versions to make once the brief is saved (`then_make`).
 
 There is one call. Its request is built in `services/shot_graphic_brief_writer.py`, and its answer
 is checked there: a fact must be said in the shot's words or the sentences around them, a beat on
 the shot's own words. An answer that breaks a check is unusable, and the corrected retry of
 `jobs/llm_call.py` tells the model what was wrong. The result is saved as the shot's next version,
 in the same transaction that marks the job succeeded.
+
+**Then the graphics (REV-008).** When the input names versions (`then_make: {engines, note}`,
+**Redo…** on the Graphics card), the job starts one new attempt of each from the brief it saved,
+with the owner's note and no earlier result (`shot_graphics.start_versions`), after the brief is
+committed, as the Graphics lab's brief job starts its engines. It is best effort: a version that
+cannot be started never fails the job or undoes the brief, and is written on the job's output as
+`then_make_error` (the jobs started are `then_make_jobs`). A cancelled job saves and starts
+nothing.
 
 The model is the **story role** (`llm_target.STORY_MODEL_KEY`). A paid job, so the rules in
 `jobs/llm_call.py` hold: at most 2 attempts, a refusal never retried, every answer saved the
@@ -32,11 +40,12 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from app.core.urls import docker_mapped
+from app.db.models import Project
 from app.db.session import SessionLocal
-from app.jobs import llm_call, phase_writer, phases, store
+from app.jobs import dispatcher, llm_call, phase_writer, phases, store
 from app.jobs.handlers import JobHandler
 from app.providers import llm
-from app.services import llm_target, shot_graphic_briefs, user_feedback
+from app.services import llm_target, shot_graphic_briefs, shot_graphics, user_feedback
 from app.services import shot_graphic_brief_writer as writer
 from app.services.llm_target import STORY_MODEL_KEY
 
@@ -70,6 +79,9 @@ class _Task:
     bible: dict[str, Any]
     saved_inputs: dict[str, Any]
     feedback: user_feedback.Feedback | None
+    # The versions to make once the brief is saved, and the owner's note for them (REV-008).
+    then_make_engines: tuple[str, ...]
+    then_make_note: str | None
 
     @property
     def context_text(self) -> str:
@@ -88,6 +100,23 @@ def _plan_id_fits(target: str, plan_id: Any) -> bool:
     if target == shot_graphic_briefs.TARGET_OVERLAY:
         return plan_id is None
     return isinstance(plan_id, int) and not isinstance(plan_id, bool)
+
+
+def _read_then_make(value: Any) -> tuple[bool, tuple[str, ...], str | None]:
+    """`input.then_make` as `(ok, engines, note)`. A job queued without it makes nothing after."""
+    if value is None:
+        return True, (), None
+    if not isinstance(value, dict):
+        return False, (), None
+    engines = value.get("engines")
+    note = value.get("note")
+    if (
+        not isinstance(engines, list)
+        or not all(engine in shot_graphics.ENGINES for engine in engines)
+        or not (note is None or isinstance(note, str))
+    ):
+        return False, (), None
+    return True, tuple(dict.fromkeys(engines)), note
 
 
 def _read_task(job_input: dict[str, Any]) -> _Task | None:
@@ -124,6 +153,9 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
     ok, feedback = user_feedback.read(job_input.get("feedback"))
     if not ok:
         return None
+    ok, then_make_engines, then_make_note = _read_then_make(job_input.get("then_make"))
+    if not ok:
+        return None
     return _Task(
         scene_id=scene_id,
         shot_id=shot_id,
@@ -138,6 +170,8 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
         bible=bible,
         saved_inputs=saved_inputs,
         feedback=feedback,
+        then_make_engines=then_make_engines,
+        then_make_note=then_make_note,
     )
 
 
@@ -250,6 +284,50 @@ class WriteShotGraphicBriefHandler(JobHandler):
             len(content["facts"]),
             len(content["beats"]),
             outcome.usage,
+        )
+        if task.then_make_engines:
+            await self._then_make(job_id, project_id, task)
+
+    # --- Then the graphics (REV-008) ----------------------------------------------------
+
+    @staticmethod
+    async def _then_make(job_id: int, project_id: int, task: _Task) -> None:
+        """Starts the versions the job names from the brief it saved, and writes what was started
+        and what was not on the job's output. Never fails the job: the brief is already kept."""
+        jobs: list[int] = []
+        error: str | None = None
+        try:
+            async with SessionLocal() as session:
+                project = await session.get(Project, project_id)
+                if project is None:
+                    error = "The graphics were not started: the project was deleted."
+                else:
+                    started, problems = await shot_graphics.start_versions(
+                        session,
+                        project,
+                        task.scene_id,
+                        task.shot_id,
+                        task.then_make_engines,
+                        note=task.then_make_note,
+                        target=task.target,
+                    )
+                    jobs = [job.id for job in started]
+                    error = " ".join(problems) or None
+                await session.commit()
+        except Exception as exc:
+            _logger.exception("job %d: the graphics after the brief could not be started", job_id)
+            error = f"The graphics were not started: {exc}"
+        if jobs:
+            dispatcher.nudge()
+        async with SessionLocal() as session:
+            await store.merge_output(
+                session, job_id, {"then_make_jobs": jobs, "then_make_error": error}
+            )
+        _logger.info(
+            "job %d: %d graphic writes started after the brief%s",
+            job_id,
+            len(jobs),
+            "; some were not" if error else "",
         )
 
     # --- Small helpers ------------------------------------------------------------------

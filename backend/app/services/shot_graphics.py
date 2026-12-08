@@ -411,6 +411,8 @@ class ShotEntry:
     # now: the full-screen drawing of an overlay is made from them (`_for_used_brief`).
     used_brief: ShotGraphicBrief | None = None
     used_prepared: _Prepared | None = None
+    # The newest job that writes the brief (REV-008 reads its `then_make`), or None.
+    brief_job: Job | None = None
 
     @property
     def wants_full(self) -> bool:
@@ -432,6 +434,33 @@ class ShotEntry:
         has no current video, is not being made and has not failed outright, or the full-screen
         drawing of an overlay (REV-004). It does not look at `can_run`."""
         return any(_engine_wants_work(engine) for engine in self.engines) or _full_wants_work(self)
+
+    @property
+    def brief_then_make(self) -> bool:
+        """The brief is being written, and its job then makes the graphics (**Redo…**, REV-008)."""
+        job = self.brief_job
+        return (
+            job is not None
+            and job.status in store.ACTIVE_STATUSES
+            and isinstance(job.input, dict)
+            and bool((job.input.get("then_make") or {}).get("engines"))
+        )
+
+    @property
+    def then_make_error(self) -> str | None:
+        """Why a version named by **Redo…** was not started after the newest brief (REV-008),
+        while the newest brief is that job's and something is still missing; else None."""
+        job = self.brief_job
+        if (
+            job is None
+            or self.brief is None
+            or self.brief.job_id != job.id
+            or not isinstance(job.output, dict)
+            or not self.missing
+        ):
+            return None
+        error = job.output.get("then_make_error")
+        return error if isinstance(error, str) and error else None
 
 
 def panel_only_note(entry: ShotEntry) -> str | None:
@@ -1031,6 +1060,7 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
                     pick=pick,
                     pick_problem=pick_problem,
                     earlier=earlier,
+                    brief_job=brief_shot.job,
                 )
             )
         overlays: list[ShotEntry] = []
@@ -1124,6 +1154,7 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
                     pick=pick,
                     pick_problem=pick_problem,
                     earlier=earlier,
+                    brief_job=brief_overlay.job,
                 )
             )
         scenes.append(
@@ -1257,6 +1288,7 @@ def _shot_entry(
     pick: AttemptEntry | None = None,
     pick_problem: str | None = None,
     earlier: list[_BriefView] | None = None,
+    brief_job: Job | None = None,
 ) -> ShotEntry:
     earlier = earlier or []
     target = (
@@ -1345,6 +1377,7 @@ def _shot_entry(
         pick_problem=pick_problem,
         used_brief=used_brief,
         used_prepared=used_prepared if used_brief is not None else None,
+        brief_job=brief_job,
     )
 
 
