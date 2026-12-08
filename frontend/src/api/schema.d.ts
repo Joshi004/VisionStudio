@@ -5484,29 +5484,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/speech-audio/{scene_id}/reading-text": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Get Reading Text
-         * @description The scene's take text laid out as Markdown, for reading it aloud while recording. It starts
-         *     the paid job when the scene's current text has none yet, so it can be called again and again:
-         *     a saved answer or a running job is returned as it is. A job that failed is only started again
-         *     with `retry=true`.
-         */
-        post: operations["get_reading_text_api_projects__project_id__speech_audio__scene_id__reading_text_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/projects/{project_id}/voice-recordings/full/{recording_id}/boundaries": {
         parameters: {
             query?: never;
@@ -5626,6 +5603,29 @@ export interface paths {
          * @description Queues the transcription of a patch again, when it failed.
          */
         post: operations["retry_patch_api_projects__project_id__voice_recordings_full__recording_id__patches__patch_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/speech-audio/{scene_id}/reading-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get Reading Text
+         * @description The scene's take text laid out as Markdown, for reading it aloud while recording. It starts
+         *     the paid job when the scene's current text has none yet, so it can be called again and again:
+         *     a saved answer or a running job is returned as it is. A job that failed is only started again
+         *     with `retry=true`.
+         */
+        post: operations["get_reading_text_api_projects__project_id__speech_audio__scene_id__reading_text_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9154,6 +9154,11 @@ export interface components {
             active: number;
             /** Todo */
             todo: number;
+            /**
+             * Lost
+             * @default 0
+             */
+            lost: number;
             /** Manual Shot Ids */
             manual_shot_ids: string[];
         };
@@ -15957,6 +15962,22 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** ReadingTextOut */
+        ReadingTextOut: {
+            /** Scene Id */
+            scene_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "working" | "failed";
+            /** Markdown */
+            markdown: string | null;
+            /** Error */
+            error: string | null;
+            /** Job Id */
+            job_id: number | null;
+        };
         /** ReferenceCandidateOut */
         ReferenceCandidateOut: {
             /** Id */
@@ -16239,7 +16260,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "take_out_of_date" | "take_without_sound" | "caption_timing_estimated" | "callout_at_unit_start" | "callout_dropped" | "callout_fallback" | "shot_placeholder" | "dialogue_not_heard" | "scene_start_unknown" | "card_without_clip" | "evidence_split_empty" | "soundbite_captions_dropped" | "soundbite_music_drops" | "overlay_without_video" | "overlay_over_evidence" | "split_without_video" | "split_small_text" | "footage_without_clip";
+            code: "take_out_of_date" | "take_without_sound" | "caption_timing_estimated" | "callout_at_unit_start" | "callout_dropped" | "callout_fallback" | "shot_placeholder" | "dialogue_not_heard" | "scene_start_unknown" | "card_without_clip" | "evidence_split_empty" | "soundbite_captions_dropped" | "soundbite_music_drops" | "overlay_without_video" | "overlay_over_evidence" | "split_without_video" | "split_small_text" | "footage_without_clip" | "clip_short";
             /** Scene Id */
             scene_id?: string | null;
             /** Shot Id */
@@ -16420,25 +16441,6 @@ export interface components {
             shot_id: string;
             /** Take Number */
             take_number: number;
-        };
-        /** ReadingTextOut */
-        ReadingTextOut: {
-            /** Scene Id */
-            scene_id: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ready" | "working" | "failed";
-            /**
-             * Markdown
-             * @description The scene's take text laid out as Markdown for reading aloud. It holds exactly the words of the take text.
-             */
-            markdown: string | null;
-            /** Error */
-            error: string | null;
-            /** Job Id */
-            job_id: number | null;
         };
         /** Restraint */
         Restraint: {
@@ -20467,6 +20469,11 @@ export interface components {
              * @default false
              */
             report_only: boolean;
+            /**
+             * Warn Only
+             * @default false
+             */
+            warn_only: boolean;
         };
         /** TakeIn */
         TakeIn: {
@@ -20661,6 +20668,13 @@ export interface components {
             checked_at: string | null;
             /** Accepted */
             accepted: boolean;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: components["schemas"]["TakeProblemOut"][];
+            /** Expected Frames */
+            expected_frames?: number | null;
         };
         /** TakesOut */
         TakesOut: {
@@ -34563,49 +34577,6 @@ export interface operations {
             };
         };
     };
-    get_reading_text_api_projects__project_id__speech_audio__scene_id__reading_text_post: {
-        parameters: {
-            query?: {
-                retry?: boolean;
-            };
-            header?: never;
-            path: {
-                project_id: number;
-                scene_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReadingTextOut"];
-                };
-            };
-            /** @description No such project. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The project is not recorded, or the scene has no speech to read. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     decide_boundary_api_projects__project_id__voice_recordings_full__recording_id__boundaries_put: {
         parameters: {
             query?: never;
@@ -34903,6 +34874,49 @@ export interface operations {
                 };
             };
             /** @description Nothing failed for this part. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_reading_text_api_projects__project_id__speech_audio__scene_id__reading_text_post: {
+        parameters: {
+            query?: {
+                retry?: boolean;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingTextOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project is not recorded, or the scene has no speech to read. */
             422: {
                 headers: {
                     [name: string]: unknown;

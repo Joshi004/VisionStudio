@@ -73,6 +73,7 @@ WarningCode = Literal[
     "split_without_video",
     "split_small_text",
     "footage_without_clip",
+    "clip_short",
 ]
 
 

@@ -51,6 +51,7 @@ from app.services import (
     speech_synthesis,
     story_render_plan,
     story_renders,
+    take_warnings,
 )
 
 _logger = logging.getLogger(__name__)
@@ -231,6 +232,7 @@ def _plan_scene(context: _Context, scene: story_render_plan.SceneSource) -> _Sce
             captions_burned=story_renders.captions_burned(project),
             callouts=callouts,
             sound_effects=context.sound_effects,
+            hold_short_clips=take_warnings.warns_only(project),
         )
 
     source = context.music.source

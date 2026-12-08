@@ -84,6 +84,7 @@ from app.services import (
     story_renders,
     story_voices,
     take_timings,
+    take_warnings,
     word_timings,
 )
 from app.services.projects import SPEECH_NO_DIALOGUE, SPEECH_NO_NARRATION
@@ -3015,6 +3016,30 @@ def _hidden_notes(definitions: shot_definitions.ShotDefinitionsState) -> list[st
     ]
 
 
+def _warned_clips_note(scenes: list[shot_takes.SceneEntry]) -> list[str]:
+    """REV-001: one note naming the shots whose selected take is used with a warning (an
+    explainer's clip whose words heard or frames are off). The step is still done. Pure.
+    """
+    labels = [
+        _shot_label(scene.item, shot.shot)
+        for scene in scenes
+        for shot in scene.shots
+        if (selected := shot.selected) is not None
+        and take_warnings.take_warnings_of(selected.validation, selected.dialogue_result)
+    ]
+    if not labels:
+        return []
+    shown = labels[:_WARNED_CLIPS_SHOWN]
+    more = len(labels) - len(shown)
+    named = "; ".join(shown) + (f"; and {more} more" if more else "")
+    count = "1 clip is" if len(labels) == 1 else f"{len(labels)} clips are"
+    return [f"{count} used with a warning ({named}). Regenerate one from its shot to try again."]
+
+
+# How many shots the note on clips used with a warning names before "and n more".
+_WARNED_CLIPS_SHOWN: Final = 8
+
+
 async def _evaluate_shot_generation(
     session: AsyncSession, project: Project, options: RunOptions
 ) -> StepView:
@@ -3063,7 +3088,8 @@ async def _evaluate_shot_generation(
             )
             targets.append(target)
             previous = target
-    return StepView(targets, warnings=_hidden_notes(await shot_definitions.state(session, project)))
+    notes = _hidden_notes(await shot_definitions.state(session, project))
+    return StepView(targets, warnings=notes + _warned_clips_note(state.entries))
 
 
 async def _start_shot_generation(

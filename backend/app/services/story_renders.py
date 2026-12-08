@@ -72,6 +72,7 @@ from app.services import (
     split_stretches,
     story_render_plan,
     take_timings,
+    take_warnings,
     word_timings,
 )
 from app.services.project_kinds import KIND_EXPLAINER
@@ -1086,6 +1087,8 @@ def _plan_of(
             captions_burned=captions_burned(project),
             callouts=callouts,
             sound_effects=sound_effects,
+            # REV-001: an explainer's short clip is held on its last frame, never refused.
+            hold_short_clips=take_warnings.warns_only(project),
         )
     except story_render_plan.RenderPlanError as exc:
         return None, str(exc)

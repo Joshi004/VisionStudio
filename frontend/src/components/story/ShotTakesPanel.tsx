@@ -77,7 +77,41 @@ const RULE_LABEL: Record<string, string> = {
   homophones: "words that sound alike",
   short_line: "one close word on a short line",
   not_verifiable: "nothing heard on a very short line",
+  warning: "with a warning, as an explainer's clip",
 };
+
+type TakeProblem = { code: string; message: string };
+
+/**
+ * REV-001: what an explainer's take is used with although it is off: its frame count, then its
+ * words heard. Empty for any other take.
+ */
+function takeWarnings(take: ShotTake): TakeProblem[] {
+  const frames = take.validation?.passed
+    ? (take.validation.warnings ?? [])
+    : [];
+  const words =
+    take.dialogue_check?.passed && take.dialogue_check.warn_only
+      ? take.dialogue_check.problems
+      : [];
+  return [...frames, ...words];
+}
+
+/** The hover text of a warning badge: the problems, and what the owner can do. */
+function warningTitle(problems: TakeProblem[]): string {
+  return [
+    ...problems.map((problem) => problem.message),
+    "On an explainer this only warns: the take is used and nothing is retried by itself. Regenerate the shot to try again.",
+  ].join(" ");
+}
+
+/** The colour of what was heard: dimmed for a pass, orange for a warning, red for a failure. */
+function heardColor(check: NonNullable<ShotTake["dialogue_check"]>): string {
+  if (check.passed) {
+    return check.warn_only ? "orange" : "dimmed";
+  }
+  return "red";
+}
 
 /** The technical check of a take, as a badge. */
 function CheckBadge({ take }: { take: ShotTake }) {
@@ -87,6 +121,26 @@ function CheckBadge({ take }: { take: ShotTake }) {
         Not checked
       </Badge>
     ) : null;
+  }
+  if (take.validation.passed && (take.validation.warnings ?? []).length > 0) {
+    const expected = take.validation.expected_frames ?? null;
+    const off =
+      expected !== null && take.frame_count !== null
+        ? expected - take.frame_count
+        : null;
+    return (
+      <Badge
+        variant="light"
+        color="orange"
+        title={warningTitle(take.validation.warnings ?? [])}
+      >
+        {off === null || off === 0
+          ? "Frame count off"
+          : off > 0
+            ? `${off} ${off === 1 ? "frame" : "frames"} short`
+            : `${-off} ${off === -1 ? "frame" : "frames"} over`}
+      </Badge>
+    );
   }
   if (take.validation.passed) {
     return (
@@ -132,6 +186,21 @@ function DialogueBadge({ take }: { take: ShotTake }) {
     ) : (
       <Badge variant="light" color="orange">
         Dialogue not checked
+      </Badge>
+    );
+  }
+  if (check.passed && check.warn_only) {
+    return (
+      <Badge
+        variant="light"
+        color="orange"
+        title={warningTitle(check.problems)}
+      >
+        {check.outcome === "no_speech"
+          ? "No words heard"
+          : check.outcome === "extra_speech"
+            ? "Extra speech"
+            : `Words heard ${check.similarity}% (${check.threshold}% wanted)`}
       </Badge>
     );
   }
@@ -199,6 +268,17 @@ function SilentBadge({
 }: {
   check: NonNullable<ShotTake["dialogue_check"]>;
 }) {
+  if (check.passed && check.warn_only) {
+    return (
+      <Badge
+        variant="light"
+        color="orange"
+        title={warningTitle(check.problems)}
+      >
+        Speech in a silent shot
+      </Badge>
+    );
+  }
   if (check.passed) {
     return (
       <Badge variant="light" color="green">
@@ -354,7 +434,7 @@ function TakeRow({ take, busy, onSelect }: TakeRowProps) {
           ))}
           <Text
             size="xs"
-            c={take.dialogue_check.passed ? "dimmed" : "red"}
+            c={heardColor(take.dialogue_check)}
             style={{ wordBreak: "break-word" }}
           >
             Heard:{" "}
@@ -366,7 +446,7 @@ function TakeRow({ take, busy, onSelect }: TakeRowProps) {
           {take.dialogue_check.extra_text !== "" && (
             <Text
               size="xs"
-              c={take.dialogue_check.passed ? "dimmed" : "red"}
+              c={heardColor(take.dialogue_check)}
               style={{ wordBreak: "break-word" }}
             >
               Outside the lines: &ldquo;{take.dialogue_check.extra_text}&rdquo;
@@ -379,7 +459,7 @@ function TakeRow({ take, busy, onSelect }: TakeRowProps) {
         take.dialogue_check.mode === "silent" && (
           <Text
             size="xs"
-            c={take.dialogue_check.passed ? "dimmed" : "red"}
+            c={heardColor(take.dialogue_check)}
             ml={8}
             style={{ wordBreak: "break-word" }}
           >
@@ -415,6 +495,12 @@ function TakeRow({ take, busy, onSelect }: TakeRowProps) {
         take.validation.problems.map((problem) => (
           <Text key={problem.code} size="xs" c="red">
             {problem.message}
+          </Text>
+        ))}
+      {take.validation?.passed &&
+        (take.validation.warnings ?? []).map((problem) => (
+          <Text key={problem.code} size="xs" c="orange">
+            {problem.message} Used with a warning.
           </Text>
         ))}
       {take.state === "failed" && take.job?.error && (
@@ -655,6 +741,15 @@ function ShotRow({
               {line.text}
             </Text>
           ))}
+          {selected !== null && takeWarnings(selected).length > 0 && (
+            <Text
+              size="xs"
+              c="orange"
+              title={warningTitle(takeWarnings(selected))}
+            >
+              Used with a warning. Regenerate to try again.
+            </Text>
+          )}
           {retrying && (
             <Text size="xs" c="blue">
               The last clip failed a check. Generating it again automatically

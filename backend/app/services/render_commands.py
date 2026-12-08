@@ -392,15 +392,19 @@ def trim_args(
     height: int,
     audio: ClipAudio | None,
     overlays: Sequence[Overlay] = (),
+    hold_frames: int = 1,
 ) -> list[str]:
     """Stage 1: one clip, trimmed to `frames` frames, at the output size, as a MOV.
 
     `audio` is None for silence (a muted scene, a clip with no sound, or a clip sound volume
     of 0). `overlays` are the motion callouts laid over the picture (CMO-005); without any, the
-    arguments are exactly what they were.
+    arguments are exactly what they were. `hold_frames` is how many copies of the last frame
+    may follow the clip: 1 (D-9) unless an explainer's clip is shorter than its shot (REV-001).
     """
     if frames < 1:
         raise ValueError("A clip needs at least one frame.")
+    if hold_frames < 1:
+        raise ValueError("A clip holds its last frame at least once.")
     samples = sample_count(frames, fps)
 
     # `scale ... increase` covers the output size and `crop` takes the centre, so a 1088 wide
@@ -408,8 +412,9 @@ def trim_args(
     # `tpad` repeats the last frame once, in case the clip is one frame short of its shot: a shot's
     # length is stored on H3's own length, so a project at another frame rate can need one frame
     # more than the clip has after the rates are converted (D-9). A longer clip is cut as before.
+    # An explainer's clip that is shorter still has its last frame held longer (REV-001).
     picture = (
-        f"[0:v:0]fps={fps},tpad=stop_mode=clone:stop=1,trim=end_frame={frames},"
+        f"[0:v:0]fps={fps},tpad=stop_mode=clone:stop={hold_frames},trim=end_frame={frames},"
         "setpts=PTS-STARTPTS,"
         f"scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,"
         f"crop={width}:{height},setsar=1"

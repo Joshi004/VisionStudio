@@ -32,6 +32,7 @@ from app.services import (
     render_music,
     story_render_plan,
     story_renders,
+    take_warnings,
 )
 
 JOB_TYPE: Final = "preview_music_mix"
@@ -246,6 +247,7 @@ async def build(session: AsyncSession, project: Project, target: Target) -> Prev
             height=project.out_height,
             mix=mix,
             music=source,
+            hold_short_clips=take_warnings.warns_only(project),
         )
     except (music_placement.MusicPlacementError, story_render_plan.RenderPlanError) as exc:
         raise MusicPreviewError(str(exc)) from exc

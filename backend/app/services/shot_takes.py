@@ -73,6 +73,7 @@ from app.services import (
     shot_prompts,
     shot_voice_sources,
     take_validation,
+    take_warnings,
     video_lab,
     video_models,
 )
@@ -1268,6 +1269,10 @@ def _any_job_active(
     return False
 
 
+# REV-001: the key of `RescoreReport.now_passing_by_rule` for checks that pass with a warning.
+WARNING_RULE: Final = "warning"
+
+
 @dataclass(frozen=True)
 class RescoreReport:
     """What "Score dialogue again" did (SCN-001)."""
@@ -1291,7 +1296,10 @@ async def rescore_dialogue(session: AsyncSession, project: Project) -> RescoreRe
     - A shot that has no selected take, and no clip being made or checked, gets its newest take
       that passes now as its selected take. A shot that has a selected take keeps it.
     - It does not start the shot that continues a selected take: the owner does that.
+    - On an explainer a check whose problems only warn passes with them (REV-001); those are
+      counted under the rule `warning`.
     """
+    warn_only = take_warnings.warns_only(project)
     threshold = await settings_service.get_int(
         session, settings_service.DIALOGUE_MATCH_THRESHOLD_KEY
     )
@@ -1332,11 +1340,13 @@ async def rescore_dialogue(session: AsyncSession, project: Project) -> RescoreRe
             stored["kind"] = None
         if old.get("accepted_at") is not None:
             stored["accepted_at"] = old["accepted_at"]
+        if warn_only:
+            stored = take_warnings.soften_dialogue(stored)
         row.dialogue_check = stored
         rescored += 1
-        if result.passed:
+        if stored["passed"] is True:
             now_passing.add(row.id)
-            rule = result.rule or "exact"
+            rule = WARNING_RULE if stored.get("warn_only") else (result.rule or "exact")
             by_rule[rule] = by_rule.get(rule, 0) + 1
         else:
             still_failing += 1
@@ -1469,7 +1479,8 @@ async def judge_take(
 ) -> dict[str, Any]:
     """The value for `shot_take.validation` of a take whose clip was measured. `request_body` is
     the body that was sent to the server when it is still known (the job's input), else None and
-    the take's generation request says what was asked.
+    the take's generation request says what was asked. On an explainer a clip that only has the
+    wrong number of frames passes with them as warnings (REV-001, `take_warnings`).
     """
     request_row = (
         await session.get(GenerationRequest, take.generation_request_id)
@@ -1501,7 +1512,10 @@ async def judge_take(
             "expected": None,
         }
     verdict = take_validation.validate(measured, expected, await _policy_now(session))
-    return verdict.to_json(measured, expected, checked_at=checked_at)
+    stored = verdict.to_json(measured, expected, checked_at=checked_at)
+    if take_warnings.warns_only(await session.get(Project, take.project_id)):
+        stored = take_warnings.soften_validation(stored)
+    return stored
 
 
 # --- Retrying a failed clip ---------------------------------------------------------------

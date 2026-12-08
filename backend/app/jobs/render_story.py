@@ -190,6 +190,8 @@ class Shot:
     evidence_clip_id: int | None = None
     # A sound bite shot with its clip (SB-009): no take either, and the clip has sound.
     soundbite: BiteShot | None = None
+    # REV-001: an explainer's take whose clip is shorter than the shot; its last frame is held.
+    hold_short: bool = False
 
     @property
     def is_drawn(self) -> bool:
@@ -1314,6 +1316,7 @@ def parse_timeline(recorded: object) -> Timeline:
                 fade_out,
                 evidence_clip_id=evidence_id,
                 soundbite=bite,
+                hold_short=entry.get("hold_short") is True and not drawn,
             )
         )
     if sum(shot.frames for shot in shots) != total:
@@ -1663,6 +1666,8 @@ class RenderStoryHandler(JobHandler):
                         height=timeline.height,
                         audio=audio,
                         overlays=shot_overlays[number - 1],
+                        # REV-001: enough copies of the last frame to fill the shot.
+                        hold_frames=shot.frames if shot.hold_short else 1,
                     ),
                     TRIM_TIMEOUT_S,
                     f"trimming the clip of shot {shot.label}",
@@ -2044,7 +2049,8 @@ async def probe_shot(storage: Storage, shot: Shot) -> Source:
             f"The sound bite clip of shot {shot.label} has {probe.frame_count} frames; the shot "
             f"needs {shot.source_frames}. Make the evidence clips again."
         )
-    if not shot.is_drawn and short_by > 0:
+    # REV-001: an explainer's short take is used, its last frame held (the plan said so).
+    if not shot.is_drawn and short_by > 0 and not shot.hold_short:
         raise RenderFailed(
             f"The clip of shot {shot.label} has {probe.frame_count} frames; the shot "
             f"needs {shot.source_frames}. Regenerate it, or use another take."

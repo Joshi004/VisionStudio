@@ -280,6 +280,9 @@ SOUNDBITE_MUSIC_DROPS: Final = "soundbite_music_drops"
 SOUND_EFFECT_MISSING: Final = "sound_effect_missing"
 DIALOGUE_NOT_HEARD: Final = "dialogue_not_heard"
 SCENE_START_UNKNOWN: Final = "scene_start_unknown"
+# REV-001: on an explainer, a clip shorter than its shot by more than one frame is used, and its
+# last frame is held for the frames it lacks.
+CLIP_SHORT: Final = "clip_short"
 
 # Why a shot is a placeholder in a scene render.
 # A presenter, B-roll or graphic shot that footage and graphic overlays cover completely is not made
@@ -1777,6 +1780,7 @@ def build_plan(
     callouts: callout_render.CalloutSource | None = None,
     measure: callout_render.Measure | None = None,
     sound_effects: SoundEffectSource | None = None,
+    hold_short_clips: bool = False,
 ) -> RenderPlan:
     """The frozen timeline of a render and its warnings. Raises RenderPlanError with the reason
     when the story cannot be rendered now. `sound_effects` is None for a render without them
@@ -1784,6 +1788,8 @@ def build_plan(
     `captions` is None for a render without a caption track (a story), `captions_burned` says
     whether the render draws the track on the picture (CAP-001), and `callouts` is None for a
     render without callouts. `measure` measures a callout's text (the bundled font's by default).
+    With `hold_short_clips` (an explainer, REV-001) a selected clip shorter than its shot is used,
+    its last frame held, with a `CLIP_SHORT` warning, instead of refusing the plan.
     """
     return _build(
         scenes,
@@ -1799,6 +1805,7 @@ def build_plan(
         placeholders=False,
         first_frame=0,
         sound_effects=sound_effects,
+        hold_short_clips=hold_short_clips,
     )
 
 
@@ -2347,11 +2354,14 @@ def _build(
     first_frame: int,
     short_clips_as_placeholders: bool = False,
     sound_effects: SoundEffectSource | None = None,
+    hold_short_clips: bool = False,
 ) -> RenderPlan:
     """What `build_plan` and `build_scene_plan` share. With `placeholders` (a scene render), a shot
     without a clip or graphic gets a placeholder instead of refusing the plan, and a line of
     dialogue whose shots are all placeholders is played from its own speech file. The first shot
     starts on frame `first_frame` (0 for a whole story, the scene's first frame for a scene).
+    With `hold_short_clips` (an explainer, REV-001) a take's clip that is shorter than its shot
+    is used with its last frame held (`hold_short` on the shot), never refused.
     """
     mix = mix or MixSettings()
     if fps < 1 or width < 2 or height < 2:
@@ -2502,8 +2512,18 @@ def _build(
             else:
                 assert take is not None  # `_check_takes` made sure
                 source_frame_count = take.frame_count
+            # REV-001: on an explainer a take's clip may be any number of frames short: the
+            # render holds its last frame. A count that could not be read is still refused.
+            held = (
+                needed - source_frame_count
+                if hold_short_clips
+                and not shot.is_drawn
+                and source_frame_count is not None
+                and source_frame_count < needed
+                else 0
+            )
             # One source frame short is allowed: the render repeats the last frame (D-9).
-            if source_frame_count is None or source_frame_count < needed - 1:
+            if not held and (source_frame_count is None or source_frame_count < needed - 1):
                 have = (
                     "an unreadable number of" if source_frame_count is None else source_frame_count
                 )
@@ -2662,6 +2682,17 @@ def _build(
                         f"out of date: {' '.join(take.reasons)}",
                     }
                 )
+            if held > 1:
+                warnings.append(
+                    {
+                        "code": CLIP_SHORT,
+                        "scene_id": scene.scene_id,
+                        "shot_id": shot.shot_id,
+                        "message": f"The clip of the shot {label} (take {take.take_number}) is "
+                        f"{held} frames short; its last frame is held for "
+                        f"{held / frame_counts.H3_FPS:.1f} s.",
+                    }
+                )
             if not take.has_audio and voice_of_shot != VOICE_TAKE:
                 warnings.append(
                     {
@@ -2690,6 +2721,8 @@ def _build(
                     "voice_window": None,  # filled in below, for a shot on its clip's voice
                     "duck": [],  # filled in below, once every narration span is known
                     "bed_duck": [],  # and every bed
+                    # REV-001: the render holds the clip's last frame for the frames it lacks.
+                    **({"hold_short": True} if held else {}),
                 }
             )
         for unit in scene.units:
@@ -3267,12 +3300,14 @@ def build_scene_plan(
     callouts: callout_render.CalloutSource | None = None,
     measure: callout_render.Measure | None = None,
     sound_effects: SoundEffectSource | None = None,
+    hold_short_clips: bool = False,
 ) -> RenderPlan:
     """The frozen timeline of one scene's render, on the same timeline builder as the whole story
     (S-5): every shot, line, caption and callout is placed exactly as in the full render and the
     timeline is then moved so the scene's first frame is frame 0. A shot with no clip or graphic
     is a placeholder of its planned length. `music` is cut to the scene's window. Raises
-    RenderPlanError with the reason when the scene cannot be rendered now.
+    RenderPlanError with the reason when the scene cannot be rendered now. `hold_short_clips`
+    is as for `build_plan` (REV-001).
     """
     if fps < 1 or width < 2 or height < 2:
         raise RenderPlanError("The project's output size or frame rate is not usable.")
@@ -3317,6 +3352,7 @@ def build_scene_plan(
         placeholders=True,
         first_frame=first_frame,
         sound_effects=sound_effects,
+        hold_short_clips=hold_short_clips,
     )
     _shift_timeline(plan.timeline, first_frame, fps)
     plan.warnings.extend(extra)

@@ -64,7 +64,7 @@ from app.api.scene_filter import (
 from app.db.models import Asset, Job
 from app.db.session import SessionDep
 from app.jobs import dispatcher, store
-from app.services import gpu_priority, shot_takes, shot_voice_sources, storage
+from app.services import gpu_priority, shot_takes, shot_voice_sources, storage, take_warnings
 from app.services.shot_takes import SceneEntry, ShotEntry, TakeEntry
 
 _logger = logging.getLogger(__name__)
@@ -141,6 +141,10 @@ class TakeValidationOut(BaseModel):
     checked_at: datetime | None
     # True when the check failed and the user selected the take anyway.
     accepted: bool
+    # REV-001: on an explainer, the frame problems of a clip that passed anyway (it is used, and
+    # its last frame is held when it is short), and the frames that were asked for.
+    warnings: list[TakeProblemOut] = []
+    expected_frames: int | None = None
 
 
 class DialogueLineOut(BaseModel):
@@ -179,6 +183,9 @@ class TakeDialogueOut(BaseModel):
     mode: DialogueMode = "dialogue"
     extra_text: str = ""
     report_only: bool = False
+    # REV-001: on an explainer, a check whose words heard are off passes with its problems as
+    # warnings: the take is used, and nothing is retried by itself.
+    warn_only: bool = False
 
 
 AnchorUse = Literal["first_frame", "reference"]
@@ -409,7 +416,18 @@ def _validation_out(validation: dict[str, Any] | None) -> TakeValidationOut | No
         ],
         checked_at=datetime.fromisoformat(checked_at) if isinstance(checked_at, str) else None,
         accepted=validation.get("accepted_at") is not None,
+        warnings=[
+            TakeProblemOut(code=problem["code"], message=problem["message"])
+            for problem in take_warnings.validation_warnings(validation)
+        ],
+        expected_frames=_expected_frames(validation),
     )
+
+
+def _expected_frames(validation: dict[str, Any]) -> int | None:
+    expected = validation.get("expected")
+    frames = expected.get("num_frames") if isinstance(expected, dict) else None
+    return frames if isinstance(frames, int) and not isinstance(frames, bool) else None
 
 
 def _dialogue_outcome(result: dict[str, Any], problems: list[Any]) -> DialogueOutcome:
@@ -449,6 +467,7 @@ def _dialogue_check_out(result: dict[str, Any] | None) -> TakeDialogueOut | None
         mode="silent" if result.get("mode") == "silent" else "dialogue",
         extra_text=str(result.get("extra_text", "")),
         report_only=result.get("report_only") is True,
+        warn_only=bool(take_warnings.dialogue_warnings(result)),
     )
 
 
