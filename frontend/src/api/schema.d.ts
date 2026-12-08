@@ -5760,7 +5760,8 @@ export interface paths {
         /**
          * Ask Shot Graphic Again
          * @description A paid model call: makes one version again as a new attempt, from the same brief (**New
-         *     try** on the card).
+         *     try** on the card). With a `note`, the model is given it with the code or the scene of
+         *     `from_attempt` (REV-005); an empty or unusable note is refused with 422.
          */
         post: operations["ask_shot_graphic_again_api_projects__project_id__graphics__scene_id___shot_id___engine__ask_again_post"];
         delete?: never;
@@ -5844,7 +5845,8 @@ export interface paths {
         put?: never;
         /**
          * Ask Overlay Graphic Again
-         * @description A paid model call: makes one version of an overlay again as a new attempt.
+         * @description A paid model call: makes one version of an overlay again as a new attempt, with the
+         *     owner's note when the body has one (REV-005).
          */
         post: operations["ask_overlay_graphic_again_api_projects__project_id__graphics__scene_id__overlays__overlay_id___engine__ask_again_post"];
         delete?: never;
@@ -18233,6 +18235,16 @@ export interface components {
             /** Piece */
             piece: number;
         };
+        /**
+         * ShotGraphicAskIn
+         * @description **New try with a note…** (REV-005). No body, or no note, is a plain **New try**.
+         */
+        ShotGraphicAskIn: {
+            /** Note */
+            note?: string | null;
+            /** From Attempt */
+            from_attempt?: number | null;
+        };
         /** ShotGraphicAskRun */
         ShotGraphicAskRun: {
             /** Job Id */
@@ -18293,6 +18305,8 @@ export interface components {
             rerender_of: number | null;
             /** Repair Of */
             repair_of: number | null;
+            /** Note */
+            note: string | null;
         };
         /** ShotGraphicChoiceIn */
         ShotGraphicChoiceIn: {
@@ -35368,7 +35382,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ShotGraphicAskIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -35545,7 +35563,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ShotGraphicAskIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {

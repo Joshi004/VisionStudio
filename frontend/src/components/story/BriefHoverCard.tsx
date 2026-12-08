@@ -10,6 +10,8 @@ const WRAP = { whiteSpace: "pre-wrap", wordBreak: "break-word" } as const;
 type BriefHoverCardProps = {
   /** The brief to show. Undefined when it is not in the shot's `briefs`. */
   brief: GraphicShotBrief | undefined;
+  /** The owner's note the attempt itself was written with (REV-005), or null. */
+  note?: string | null;
   /** True when what the pointer rests on fills its row, not just its own width. */
   block?: boolean;
   /** What the pointer rests on. */
@@ -19,9 +21,15 @@ type BriefHoverCardProps = {
 /**
  * Hover over an attempt of a graphic, or over its brief's version, to read the brief it was drawn
  * from (REV-004): the kind, the intent, the visual brief, the numbers, the beats, who wrote it and
- * the note it was written with. Nothing is loaded: the graphics state carries the briefs.
+ * the note it was written with. With `note`, also the note the attempt itself was written with
+ * (**New try with a note…**, REV-005). Nothing is loaded: the graphics state carries the briefs.
  */
-export function BriefHoverCard({ brief, block = false, children }: BriefHoverCardProps) {
+export function BriefHoverCard({
+  brief,
+  note = null,
+  block = false,
+  children,
+}: BriefHoverCardProps) {
   return (
     <HoverCard
       width={440}
@@ -35,13 +43,25 @@ export function BriefHoverCard({ brief, block = false, children }: BriefHoverCar
         <span style={{ display: block ? "block" : "inline-flex" }}>{children}</span>
       </HoverCard.Target>
       <HoverCard.Dropdown>
-        {brief === undefined ? (
-          <Text size="sm" c="dimmed">
-            This brief is no longer stored.
-          </Text>
-        ) : (
-          <BriefSummary brief={brief} />
-        )}
+        <Stack gap="xs">
+          {brief === undefined ? (
+            <Text size="sm" c="dimmed">
+              This brief is no longer stored.
+            </Text>
+          ) : (
+            <BriefSummary brief={brief} />
+          )}
+          {note !== null && (
+            <Stack gap={2}>
+              <Text size="xs" c="dimmed">
+                This try was made with your note
+              </Text>
+              <Text size="xs" style={WRAP}>
+                {note}
+              </Text>
+            </Stack>
+          )}
+        </Stack>
       </HoverCard.Dropdown>
     </HoverCard>
   );

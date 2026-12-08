@@ -12,6 +12,10 @@ layout has problems, `layout_retry_request` asks once more with the scene and th
 The model never writes a number: it refers to facts and derived values by id, and the text that
 shows them is written by code (G-7). It never writes a time either: it names the beat at which
 each part appears (G-9).
+
+**New try with a note** (REV-005). The owner's note on an earlier attempt goes in the user message
+as data, after that attempt's scene (`PREVIOUS SCENE`), as PHASE-038's notes do
+(`services/user_feedback.py`); its fixed paragraph is in the instructions of every scene request.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from __future__ import annotations
 import json
 from typing import Any, Final
 
-from app.services import graphics_blocks
+from app.services import graphics_blocks, user_feedback
 from app.services.graphics_template_spec_writer import brief_for_model
 from app.services.music_bible_writer import parse_answer as parse_answer
 from app.services.text_limits import length_rule
@@ -160,6 +164,8 @@ def _instructions(resolved: dict[str, Any]) -> str:
         _with_grid(_RULES.replace("{max_elements}", str(graphics_blocks.MAX_ELEMENTS)), resolved)
         .replace("{blocks}", _BLOCKS)
         .replace("{length_rule}", length_rule(graphics_blocks.LIMIT_NAMES))
+        + "\n\n"
+        + user_feedback.INSTRUCTION
         + "\n\nAnswer with one JSON object only, in exactly this form: "
         + _SHAPE
     )
@@ -173,14 +179,19 @@ def build_request(
     *,
     model: str,
     mood: str | None = None,
+    feedback: user_feedback.Feedback | None = None,
 ) -> dict[str, Any]:
     """The exact request body of the first call. It is stored on the job. `mood` is the video's
-    mood for a graphic shot (EXG-005); the lab's brief carries its own.
+    mood for a graphic shot (EXG-005); the lab's brief carries its own. `feedback` is the owner's
+    note on an earlier attempt (REV-005), with that attempt's elements as `previous`: both go in
+    the user message, and the layout retry built on this body keeps them.
     """
     user = (
         f"LINE:\n{line}\n\nORIENTATION: {orientation}\n\nBRIEF:\n"
         f"{json.dumps(brief_for_model(brief, resolved, mood=mood), ensure_ascii=False, indent=1)}"
     )
+    if feedback is not None:
+        user += "\n\n" + "\n\n".join(user_feedback.blocks(feedback, "PREVIOUS SCENE"))
     return {
         "model": model,
         "messages": [

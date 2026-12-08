@@ -17,6 +17,10 @@ The model never types a number: the props give it every fact and derived value w
 shows it (G-7). It never types a time either: the props give it the frame of every beat (G-9).
 The answer is code, not JSON, so the request asks for one fenced block and the reader takes the
 code out of it.
+
+**New try with a note** (REV-005). The owner's note on an earlier attempt goes in the user message
+as data, after that attempt's code (`PREVIOUS COMPONENT`), as PHASE-038's notes do
+(`services/user_feedback.py`); its fixed paragraph is in the instructions of every request.
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
 
-from app.services import graphics_code_checks
+from app.services import graphics_code_checks, user_feedback
 from app.services.graphics_template_spec_writer import brief_for_model
 
 # A component is long, and GLM-5.3 can think for tens of thousands of tokens before writing it.
@@ -182,7 +186,17 @@ USEFUL. `@remotion/shapes` has `Circle`, `Rect`, `Triangle`, `Pie`, `Star`, `Pol
 `Ellipse` (SVG components). `@remotion/paths` has `evolvePath`, `getLength` and \
 `getPointAtLength`, to draw a line that grows. `AbsoluteFill` is a full-size positioned box."""
 
-_PARTS: Final = (_TASK, _PROPS, _THIS_GRAPHIC, _HARD_RULES, _LOOK, _TOOLS)
+# The owner's note on an earlier attempt (REV-005) is data in the user message; the paragraph that
+# says how to read it is in every request, with or without a note.
+_PARTS: Final = (
+    _TASK,
+    _PROPS,
+    _THIS_GRAPHIC,
+    _HARD_RULES,
+    _LOOK,
+    _TOOLS,
+    user_feedback.INSTRUCTION,
+)
 
 _EXAMPLES_INTRO: Final = """\
 EXAMPLES. These components show the quality to reach, not a layout to copy. Each was written for \
@@ -274,15 +288,20 @@ def build_request(
     model: str,
     mood: str | None = None,
     full_resolved: dict[str, Any] | None = None,
+    feedback: user_feedback.Feedback | None = None,
 ) -> dict[str, Any]:
     """The exact request body of the first call. It is stored on the job. `mood` is the video's
     mood for a graphic shot (EXG-005); the lab's brief carries its own. `full_resolved` asks for
-    a component that is also drawn full screen (TRN-005).
+    a component that is also drawn full screen (TRN-005). `feedback` is the owner's note on an
+    earlier attempt (REV-005), with that attempt's code as `previous`: both go in the user
+    message, and the repairs built on this body keep them.
     """
     user = (
         f"LINE:\n{line}\n\nORIENTATION: {orientation}\n\nBRIEF:\n"
         f"{json.dumps(brief_for_model(brief, resolved, mood=mood), ensure_ascii=False, indent=1)}"
     )
+    if feedback is not None:
+        user += "\n\n" + "\n\n".join(_feedback_blocks(feedback))
     return {
         "model": model,
         "messages": [
@@ -295,6 +314,18 @@ def build_request(
         "stream_options": {"include_usage": True},
         "reasoning_effort": REASONING_EFFORT,
     }
+
+
+def _feedback_blocks(feedback: user_feedback.Feedback) -> list[str]:
+    """The data blocks of a note: the earlier component as code (not as JSON, which would escape
+    it into one string), when there is one, and the note. Stored code has passed the static
+    checks, so it is at most `MAX_CODE_CHARS`; longer code is left out and the note goes alone.
+    """
+    blocks: list[str] = []
+    code = feedback.previous.strip("\n") if isinstance(feedback.previous, str) else ""
+    if code.strip() and len(code) <= graphics_code_checks.MAX_CODE_CHARS:
+        blocks.append(f"PREVIOUS COMPONENT (TSX):\n```tsx\n{code}\n```")
+    return [*blocks, *user_feedback.blocks(feedback, "PREVIOUS COMPONENT", with_previous=False)]
 
 
 def parse_code(content: str) -> str:

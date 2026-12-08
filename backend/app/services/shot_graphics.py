@@ -36,6 +36,14 @@ is repaired by a **new attempt** (`queue_repair`): a row with `repair_of` set an
 repair mode that is given the code and the render error. A shot that has moved on (a new brief,
 theme or size) is not repaired: the next Make starts from what is current.
 
+**New try with a note** (REV-005, `Review_usability_implementation_phases.md` §4.5). **New try**
+may carry the owner's note (`ask_again`'s `note`). It goes to the write job as `input.feedback`,
+with the input of the attempt the owner was looking at (`from_attempt`, else the version's newest
+attempt that has an input) as the earlier result, and on the new attempt as `inputs.feedback`
+(`{text, base_version, from_attempt}`, `base_version` being that attempt's number, 0 when there
+is none). A repair after a failed render carries the same note. It is not part of the resolved
+brief, so a note never makes a video out of date.
+
 **The video of a shot** (EXG-007, §3.8) is, in this order: the newest current video of the version
 the owner chose (`shot_graphic_choice`, which counts only while it names the shot's current
 brief), else the newest component attempt with a current video, else the newest block attempt
@@ -83,6 +91,7 @@ from app.services import (
     shot_plans,
     split_stretches,
     take_timings,
+    user_feedback,
 )
 from app.services.projects import LANDSCAPE, PORTRAIT
 from app.services.storage import media_url
@@ -1094,10 +1103,15 @@ def _write_key(scene_id: str, shot: ShotEntry) -> str:
 
 
 def _attempt_inputs(
-    shot: ShotEntry, rerender_of: int | None = None, full_of: ShotGraphic | None = None
+    shot: ShotEntry,
+    rerender_of: int | None = None,
+    full_of: ShotGraphic | None = None,
+    feedback: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The `inputs` of a new attempt. With `full_of`, the attempt is the full-screen drawing of an
-    overlay (TRN-005) drawn from the input of that attempt of its panel drawing."""
+    overlay (TRN-005) drawn from the input of that attempt of its panel drawing. `feedback` is the
+    owner's note it is written with (REV-005), as the job has it: the earlier result is left out
+    here."""
     assert shot.resolved is not None and shot.brief is not None and shot.theme is not None
     inputs: dict[str, Any] = {
         "resolved": shot.resolved,
@@ -1114,6 +1128,8 @@ def _attempt_inputs(
         )
     if rerender_of is not None:
         inputs["rerender_of"] = rerender_of
+    if feedback is not None:
+        inputs["feedback"] = {key: value for key, value in feedback.items() if key != "previous"}
     return inputs
 
 
@@ -1165,6 +1181,7 @@ async def _new_row(
     rerender_of: int | None = None,
     repair_of: int | None = None,
     full_of: ShotGraphic | None = None,
+    feedback: dict[str, Any] | None = None,
 ) -> ShotGraphic:
     assert shot.brief is not None
     row = ShotGraphic(
@@ -1177,7 +1194,7 @@ async def _new_row(
         attempt=await _next_attempt(session, shot.brief.id, engine),
         repair_of=repair_of,
         input=input,
-        inputs=_attempt_inputs(shot, rerender_of, full_of),
+        inputs=_attempt_inputs(shot, rerender_of, full_of, feedback),
     )
     session.add(row)
     await session.flush()
@@ -1194,10 +1211,13 @@ async def _write(
     repair_of: int | None = None,
     repair: dict[str, Any] | None = None,
     full_of: ShotGraphic | None = None,
+    feedback: dict[str, Any] | None = None,
 ) -> Job | None:
     """A new attempt that asks the model for the code or the scene. None when a job of this kind
     is already waiting or running for the shot. `repair_of` and `repair` make it the repair of a
-    component whose render failed (see `queue_repair`).
+    component whose render failed (see `queue_repair`). `feedback` is the owner's note with the
+    earlier result (REV-005, `_feedback_for`), written on the job's input and, without the earlier
+    result, on the attempt; it is never given with `full_of`.
 
     An overlay that is also alone in its stretch is written for both sizes (TRN-005): the job is
     given the full-screen resolved brief too. With `full_of`, the attempt is the full-screen
@@ -1205,8 +1225,16 @@ async def _write(
     second-shape write of a component, or a region map for a block scene.
     """
     assert shot.material is not None and shot.brief is not None and shot.resolved is not None
+    assert feedback is None or full_of is None
     row = await _new_row(
-        session, project, scene_id, shot, engine, repair_of=repair_of, full_of=full_of
+        session,
+        project,
+        scene_id,
+        shot,
+        engine,
+        repair_of=repair_of,
+        full_of=full_of,
+        feedback=feedback,
     )
     job_input: dict[str, Any] = {
         WRITE_DEDUPE_KEY: _write_key(scene_id, shot),
@@ -1226,6 +1254,8 @@ async def _write(
     }
     if repair is not None:
         job_input["repair"] = repair
+    if feedback is not None:
+        job_input["feedback"] = feedback
     if shot.full_resolved is not None:
         job_input["full_resolved"] = shot.full_resolved
     if full_of is not None:
@@ -1429,8 +1459,30 @@ async def queue_repair(
         "repairs_before": repairs_before,
     }
     return await _write(
-        session, project, row.scene_id, shot, COMPONENT, repair_of=row.id, repair=repair
+        session,
+        project,
+        row.scene_id,
+        shot,
+        COMPONENT,
+        repair_of=row.id,
+        repair=repair,
+        feedback=await _feedback_of(session, row),
     )
+
+
+async def _feedback_of(session: AsyncSession, row: ShotGraphic) -> dict[str, Any] | None:
+    """The owner's note `row` was written with (REV-005), as its write job had it (with the
+    earlier result), so that its repair keeps it. Falls back to the note recorded on the attempt
+    when the job is gone; None when it was written without one.
+    """
+    job = await session.get(Job, row.input_job_id) if row.input_job_id is not None else None
+    stored = job.input.get("feedback") if job is not None and isinstance(job.input, dict) else None
+    if stored is None and isinstance(row.inputs, dict):
+        stored = row.inputs.get("feedback")
+    ok, note = user_feedback.read(stored)
+    if not ok or note is None or not isinstance(stored, dict):
+        return None
+    return {**note.for_job(), "from_attempt": stored.get("from_attempt")}
 
 
 def _engine_wants_work(engine: EngineEntry) -> bool:
@@ -1567,23 +1619,64 @@ async def ask_again(
     shot_id: str,
     engine: str,
     target: str = shot_graphic_briefs.TARGET_SHOT,
+    *,
+    note: str | None = None,
+    from_attempt: int | None = None,
 ) -> Job:
     """A paid model call for one version, as a new attempt with the same brief. Commits. Raises
     ShotGraphicsError when it cannot be asked now. `target` `overlay` asks for an overlay, whose
-    `shot_id` is its `{first}-{last}`.
+    `shot_id` is its `{first}-{last}`. `note` is the owner's note (REV-005), about the attempt
+    `from_attempt` (else the version's newest attempt that has an input); without a note,
+    `from_attempt` is ignored.
     """
     if engine not in ENGINES:
         raise ShotGraphicsError(f"'{engine}' is not one of the versions of a graphic.")
     shot = _find(await _build(session, project), scene_id, shot_id, target)
     if shot.refusal is not None:
         raise ShotGraphicsError(shot.refusal)
-    if next(e for e in shot.engines if e.key == engine).status in ("writing", "rendering"):
+    entry = next(e for e in shot.engines if e.key == engine)
+    if entry.status in ("writing", "rendering"):
         raise ShotGraphicsError(ENGINE_BUSY_MESSAGE)
-    job = await _write(session, project, scene_id, shot, engine)
+    feedback = _feedback_for(entry, note, from_attempt) if note is not None else None
+    job = await _write(session, project, scene_id, shot, engine, feedback=feedback)
     if job is None:
         raise ShotGraphicsError(ENGINE_BUSY_MESSAGE)
     await session.commit()
     return job
+
+
+def _feedback_for(engine: EngineEntry, note: str, from_attempt: int | None) -> dict[str, Any]:
+    """The owner's note for a new attempt of `engine` (REV-005), as the write job is given it:
+    the note, the earlier result it is about (the code of a component, the elements of a block
+    scene) and which attempt that was. The earlier result is the input of `from_attempt`, else of
+    the newest attempt that has one; None when there is none. Raises ShotGraphicsError when the
+    note cannot be used or `from_attempt` is not an attempt of this version.
+    """
+    try:
+        text = user_feedback.clean(note)
+    except ValueError as exc:
+        raise ShotGraphicsError(str(exc)) from exc
+    if from_attempt is not None:
+        source = next((a.row for a in engine.attempts if a.row.id == from_attempt), None)
+        if source is None:
+            raise ShotGraphicsError("That try is not one of this version's.")
+    else:
+        source = next((a.row for a in engine.attempts if a.row.input is not None), None)
+    previous: Any = None
+    if source is not None and engine.key == COMPONENT:
+        previous = graphics_render.code_of(source.input)
+    elif source is not None and isinstance(source.input, dict):
+        elements = source.input.get("elements")
+        previous = {"elements": elements} if isinstance(elements, list) else None
+    feedback = user_feedback.Feedback(
+        text=text,
+        previous=previous,
+        base_version=source.attempt if source is not None and previous is not None else 0,
+    )
+    return {
+        **feedback.for_job(),
+        "from_attempt": source.id if source is not None and previous is not None else None,
+    }
 
 
 async def set_choice(

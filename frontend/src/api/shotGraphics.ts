@@ -95,7 +95,20 @@ export function useMakeShotGraphics(projectId: number) {
   });
 }
 
-/** A paid model call: makes one version of one shot again as a new attempt, from the same brief. */
+/**
+ * The body of **New try with a note…** (REV-005): the note, and the attempt the owner was looking
+ * at. Undefined (no body) for a plain **New try**.
+ */
+function askBody(input: { note?: string; fromAttempt?: number }) {
+  return input.note === undefined
+    ? undefined
+    : { note: input.note, from_attempt: input.fromAttempt ?? null };
+}
+
+/**
+ * A paid model call: makes one version of one shot again as a new attempt, from the same brief.
+ * With `note`, the model is given the owner's note on the attempt `fromAttempt` (REV-005).
+ */
 export function useAskGraphicAgain(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -103,6 +116,8 @@ export function useAskGraphicAgain(projectId: number) {
       sceneId: string;
       shotId: string;
       engine: ShotGraphicEngineKey;
+      note?: string;
+      fromAttempt?: number;
     }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/{engine}/ask-again",
@@ -115,6 +130,7 @@ export function useAskGraphicAgain(projectId: number) {
               engine: input.engine,
             },
           },
+          body: askBody(input),
         },
       );
       if (!data) {
@@ -207,7 +223,10 @@ export function useMakeOverlayGraphics(projectId: number) {
   });
 }
 
-/** A paid model call: makes one version of one overlay again as a new attempt. */
+/**
+ * A paid model call: makes one version of one overlay again as a new attempt, with the owner's
+ * note when there is one (REV-005).
+ */
 export function useAskOverlayGraphicAgain(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -215,6 +234,8 @@ export function useAskOverlayGraphicAgain(projectId: number) {
       sceneId: string;
       overlayId: string;
       engine: ShotGraphicEngineKey;
+      note?: string;
+      fromAttempt?: number;
     }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/{engine}/ask-again",
@@ -227,6 +248,7 @@ export function useAskOverlayGraphicAgain(projectId: number) {
               engine: input.engine,
             },
           },
+          body: askBody(input),
         },
       );
       if (!data) {

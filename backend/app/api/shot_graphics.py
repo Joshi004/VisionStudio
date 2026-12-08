@@ -11,7 +11,9 @@ explainer, both versions of each shot (EXG-005).
   no video, and a new render of the input it already has for a video that is out of date (a new
   theme), which asks no model.
 - `POST .../{scene_id}/{shot_id}/{engine}/ask-again` makes a new attempt of one version, with the
-  same brief and a new model call (**New try** on the card).
+  same brief and a new model call (**New try** on the card). An optional body `{note,
+  from_attempt}` gives the model the owner's note on that attempt (**New try with a note…**,
+  REV-005); each attempt returns the note it was written with (`note`).
 - `PUT .../{scene_id}/{shot_id}/choice` sets the version the video uses for one shot, or `null`
   for Automatic (EXG-007). Each shot of the `GET` says which version is `used` and why.
 - `PUT .../{scene_id}/{shot_id}/reviewed` marks a graphic as reviewed, or unmarks it (REV-003).
@@ -34,7 +36,7 @@ from datetime import datetime
 from typing import Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.environment_links import DiscoveryId
@@ -110,6 +112,8 @@ class ShotGraphicAttemptOut(BaseModel):
     rerender_of: int | None
     # The attempt of a component whose render failed, which this one repairs, or None.
     repair_of: int | None
+    # The owner's note this attempt was written with (**New try with a note…**, REV-005), or None.
+    note: str | None
 
 
 class ShotGraphicEngineOut(BaseModel):
@@ -230,6 +234,18 @@ class ShotGraphicAskRun(BaseModel):
     job_id: int
 
 
+class ShotGraphicAskIn(BaseModel):
+    """**New try with a note…** (REV-005). No body, or no note, is a plain **New try**."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # The owner's note for the model. `user_feedback.clean` checks it again.
+    note: str | None = Field(default=None, max_length=user_feedback.MAX_CHARS)
+    # The attempt the owner was looking at: its code or scene is what the note is about. None is
+    # the version's newest attempt that has one. Ignored without a note.
+    from_attempt: int | None = None
+
+
 class ShotGraphicChoiceIn(BaseModel):
     # None is Automatic: the rule picks the version.
     engine: EngineKey | None
@@ -303,6 +319,7 @@ def _attempt_out(
         failed_outright=row.failed_outright,
         rerender_of=rerender if isinstance(rerender, int) else None,
         repair_of=row.repair_of,
+        note=user_feedback.text_of(row.inputs),
     )
 
 
@@ -451,12 +468,23 @@ async def ask_shot_graphic_again(
     shot_id: DiscoveryId,
     engine: EngineKey,
     session: SessionDep,
+    body: ShotGraphicAskIn | None = None,
 ) -> ShotGraphicAskRun:
     """A paid model call: makes one version again as a new attempt, from the same brief (**New
-    try** on the card)."""
+    try** on the card). With a `note`, the model is given it with the code or the scene of
+    `from_attempt` (REV-005); an empty or unusable note is refused with 422."""
     project = await load_project(session, project_id)
+    ask = body or ShotGraphicAskIn()
     try:
-        job = await shot_graphics.ask_again(session, project, scene_id, shot_id, engine)
+        job = await shot_graphics.ask_again(
+            session,
+            project,
+            scene_id,
+            shot_id,
+            engine,
+            note=ask.note,
+            from_attempt=ask.from_attempt,
+        )
     except shot_graphics.ShotGraphicsError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     dispatcher.nudge()
@@ -544,9 +572,12 @@ async def ask_overlay_graphic_again(
     overlay_id: OverlayId,
     engine: EngineKey,
     session: SessionDep,
+    body: ShotGraphicAskIn | None = None,
 ) -> ShotGraphicAskRun:
-    """A paid model call: makes one version of an overlay again as a new attempt."""
+    """A paid model call: makes one version of an overlay again as a new attempt, with the
+    owner's note when the body has one (REV-005)."""
     project = await load_project(session, project_id)
+    ask = body or ShotGraphicAskIn()
     try:
         job = await shot_graphics.ask_again(
             session,
@@ -555,6 +586,8 @@ async def ask_overlay_graphic_again(
             overlay_id,
             engine,
             target=shot_graphic_briefs.TARGET_OVERLAY,
+            note=ask.note,
+            from_attempt=ask.from_attempt,
         )
     except shot_graphics.ShotGraphicsError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc

@@ -43,6 +43,7 @@ import { GraphicsVideoFrame } from "../graphicsLab/GraphicsVideoFrame";
 import { useSyncedVideos, type SyncedVideos } from "../graphicsLab/useSyncedVideos";
 import { BriefHoverCard } from "./BriefHoverCard";
 import { attemptLabel } from "./briefText";
+import { FeedbackModal } from "./FeedbackModal";
 import { ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
 import {
   LAPSED_LABEL,
@@ -253,8 +254,8 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
           reviewBusy={reviewBusy}
           shotHandlers={{
             onMake: (shot) => make.mutate({ sceneId: scene.id, shotId: shot.id }),
-            onAskAgain: (shot, engine) =>
-              askAgain.mutate({ sceneId: scene.id, shotId: shot.id, engine }),
+            onAskAgain: (shot, engine, note, fromAttempt) =>
+              askAgain.mutate({ sceneId: scene.id, shotId: shot.id, engine, note, fromAttempt }),
             onWriteBrief: (shot) => writeBrief.mutate({ sceneId: scene.id, shotId: shot.id }),
             onChoose: (shot, engine) =>
               setChoice.mutate({ sceneId: scene.id, shotId: shot.id, engine }),
@@ -265,11 +266,13 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
           }}
           overlayHandlers={{
             onMake: (shot) => makeOverlay.mutate({ sceneId: scene.id, overlayId: shot.id }),
-            onAskAgain: (shot, engine) =>
+            onAskAgain: (shot, engine, note, fromAttempt) =>
               askOverlayAgain.mutate({
                 sceneId: scene.id,
                 overlayId: shot.id,
                 engine,
+                note,
+                fromAttempt,
               }),
             onWriteBrief: (shot) =>
               writeOverlayBrief.mutate({
@@ -296,7 +299,13 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
 /** What the buttons of one graphic do. A graphic shot and an overlay each have their own. */
 type GraphicHandlers = {
   onMake: (shot: ShotGraphic) => void;
-  onAskAgain: (shot: ShotGraphic, engine: ShotGraphicEngine["key"]) => void;
+  /** A new try of one version; with `note`, the owner's note on the attempt `fromAttempt`. */
+  onAskAgain: (
+    shot: ShotGraphic,
+    engine: ShotGraphicEngine["key"],
+    note?: string,
+    fromAttempt?: number,
+  ) => void;
   onWriteBrief: (shot: ShotGraphic) => void;
   onChoose: (shot: ShotGraphic, engine: ShotGraphicEngine["key"] | null) => void;
   /** Marks the graphic as reviewed, or removes the mark (REV-003). */
@@ -669,7 +678,7 @@ function ShotGraphics({
                 engine.status === "writing" ||
                 engine.status === "rendering"
               }
-              onAskAgain={() => onAskAgain(shot, engine.key)}
+              onAskAgain={(note, fromAttempt) => onAskAgain(shot, engine.key, note, fromAttempt)}
             />
           ))}
         </SimpleGrid>
@@ -760,7 +769,8 @@ type VersionCardProps = {
   /** The shared player; the card joins it with its video. */
   sync: SyncedVideos;
   askingDisabled: boolean;
-  onAskAgain: () => void;
+  /** A new try; with `note`, the owner's note on the attempt `fromAttempt` (REV-005). */
+  onAskAgain: (note?: string, fromAttempt?: number) => void;
 };
 
 function VersionCard({
@@ -782,6 +792,9 @@ function VersionCard({
     attempt?.repair_of != null
       ? engine.attempts.find((item) => item.id === attempt.repair_of)
       : undefined;
+  // New try with a note… (REV-005): the dialog starts from the version's newest note.
+  const [noting, setNoting] = useState(false);
+  const lastNote = engine.attempts.find((item) => item.note !== null)?.note ?? "";
 
   return (
     <Paper withBorder p="sm" radius="md" data-engine={engine.key}>
@@ -825,7 +838,7 @@ function VersionCard({
 
         {attempt !== undefined && (
           <>
-            <BriefHoverCard brief={briefOf(shot, attempt)} block>
+            <BriefHoverCard brief={briefOf(shot, attempt)} note={attempt.note} block>
               <Text size="xs" c="dimmed" style={{ cursor: "help" }}>
                 Brief v{attempt.brief.version} · attempt {attempt.attempt}
                 {engine.attempts.length > 1 ? ` of ${engine.attempts.length}` : ""}
@@ -858,21 +871,44 @@ function VersionCard({
           </Text>
         )}
 
-        <Button
-          size="compact-xs"
-          variant="default"
-          onClick={onAskAgain}
-          disabled={askingDisabled}
-          title="One paid model call: the model writes this version again from the same brief. The earlier tries stay."
-          style={{ alignSelf: "flex-start" }}
-        >
-          New try
-        </Button>
+        <Group gap={6}>
+          <Button
+            size="compact-xs"
+            variant="default"
+            onClick={() => onAskAgain()}
+            disabled={askingDisabled}
+            title="One paid model call: the model writes this version again from the same brief. The earlier tries stay."
+          >
+            New try
+          </Button>
+          <Button
+            size="compact-xs"
+            variant="default"
+            onClick={() => setNoting(true)}
+            disabled={askingDisabled}
+            title="One paid model call: the model writes this version again from the same brief, reading your note with the try you see. The earlier tries stay."
+          >
+            New try with a note…
+          </Button>
+        </Group>
+        <FeedbackModal
+          opened={noting}
+          title={`New try of the ${engine.label.toLowerCase()}, with a note`}
+          what="this version of the graphic"
+          initialText={lastNote}
+          writtenByUser={false}
+          submitLabel="New try"
+          onCancel={() => setNoting(false)}
+          onSubmit={(text) => {
+            onAskAgain(text, attempt?.id);
+            setNoting(false);
+          }}
+        />
 
         {engine.attempts.length > 1 && (
           <Group gap={4}>
             {engine.attempts.map((item) => (
-              <BriefHoverCard key={item.id} brief={briefOf(shot, item)}>
+              <BriefHoverCard key={item.id} brief={briefOf(shot, item)} note={item.note}>
                 <Button
                   size="compact-xs"
                   variant={item.id === attempt?.id ? "filled" : "default"}

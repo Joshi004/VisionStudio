@@ -44,6 +44,11 @@ The code is checked again first (no model call) for the words it shows, the mode
 for both sizes, and the panel must keep those words. Success makes a new panel attempt with the
 new code beside the full-screen one; a failure leaves the panel as it is.
 
+**A note** (REV-005). With `feedback` in its input (**New try with a note…**), the component call
+is given the owner's note and the code of the attempt it was about. The repairs are built on that
+request, so they keep the note; so does a repair queued after a failed render, whose input carries
+the same `feedback`. A second-shape write is never given one.
+
 In the transaction that marks the job succeeded, the component becomes the attempt's `input`,
 `{code, checks, warnings, stage}`, and its render job is queued. `stage` is the version of the
 moving background the component is drawn on (GRX-002); it is checked on it too. The warnings are
@@ -74,6 +79,7 @@ from app.services import (
     graphics_component_writer,
     llm_target,
     shot_graphics,
+    user_feedback,
 )
 from app.services.llm_target import STORY_MODEL_KEY
 
@@ -120,6 +126,8 @@ class _Task:
     # The full-screen resolved brief of an overlay that is also alone in its stretch (TRN-005).
     full_resolved: dict[str, Any] | None = None
     second_shape: _SecondShape | None = None
+    # The owner's note on an earlier attempt, and that attempt's code (REV-005).
+    feedback: user_feedback.Feedback | None = None
 
 
 def _read_second_shape(value: Any) -> _SecondShape | None:
@@ -187,6 +195,9 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
         or not isinstance(resolved, dict)
     ):
         return None
+    feedback_ok, feedback = user_feedback.read(job_input.get("feedback"))
+    if not feedback_ok:
+        return None
     return _Task(
         row_id,
         line,
@@ -198,6 +209,7 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
         repair,
         full_resolved if isinstance(full_resolved, dict) else None,
         second_shape,
+        feedback,
     )
 
 
@@ -254,6 +266,7 @@ class WriteShotGraphicComponentHandler(JobHandler):
             model=target.model,
             mood=task.mood,
             full_resolved=task.full_resolved,
+            feedback=task.feedback,
         )
         stage = graphics_component_writer.STAGE_VERSION
         # A second-shape write (TRN-005) starts from the code the panel draws now, and the panel

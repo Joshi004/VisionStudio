@@ -24,6 +24,10 @@ The job makes one to three calls to the model, in this order:
 A scene is never lost to the layout check: when the motion service cannot be reached, the scene
 is saved as "layout not checked" and the render then reports the service's message.
 
+**A note** (REV-005). With `feedback` in its input (**New try with a note…**), the scene call is
+given the owner's note and the elements of the attempt it was about. The layout retry is built on
+that request, so it keeps the note. The region map is not given it: it only places the scene.
+
 In the transaction that marks the job succeeded, the scene becomes the attempt's `input` and its
 render job is queued. A failure puts its message on the attempt.
 
@@ -62,6 +66,7 @@ from app.services import (
     graphics_blocks,
     llm_target,
     shot_graphics,
+    user_feedback,
 )
 from app.services.llm_target import STORY_MODEL_KEY
 
@@ -89,6 +94,8 @@ class _Task:
     full_resolved: dict[str, Any] | None = None
     # The scene to place at the full size, without a scene call (TRN-005).
     region_map: dict[str, Any] | None = None
+    # The owner's note on an earlier attempt, and that attempt's elements (REV-005).
+    feedback: user_feedback.Feedback | None = None
 
 
 def _read_region_map(value: object) -> dict[str, Any] | None:
@@ -128,8 +135,20 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
         or not isinstance(resolved, dict)
     ):
         return None
+    feedback_ok, feedback = user_feedback.read(job_input.get("feedback"))
+    if not feedback_ok:
+        return None
     return _Task(
-        row_id, line, context, mood, orientation, brief, resolved, full_resolved, region_map
+        row_id,
+        line,
+        context,
+        mood,
+        orientation,
+        brief,
+        resolved,
+        full_resolved,
+        region_map,
+        feedback,
     )
 
 
@@ -209,6 +228,7 @@ class WriteShotGraphicSceneHandler(JobHandler):
             task.resolved,
             model=target.model,
             mood=task.mood,
+            feedback=task.feedback,
         )
         job_input.update(
             server_url=docker_mapped(target.base_url),
