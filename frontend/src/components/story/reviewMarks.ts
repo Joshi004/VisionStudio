@@ -57,18 +57,16 @@ export function reviewStates(
   return states;
 }
 
-/** "Used: Generated component, brief v3 · attempt 2", for a folded graphic. */
+/**
+ * "Used: Generated component, brief v3 · attempt 2", for a folded graphic. The brief is the used
+ * attempt's own, which may be an earlier one (REV-006); "(your pick)" when the owner picked it.
+ */
 export function usedLine(shot: ShotGraphic): string {
   const used = shot.used;
   if (used === null) return "Nothing is used in the video";
-  const engine = shot.engines.find((item) => item.key === used.engine);
-  const name = engine?.label ?? used.engine;
-  // The used attempt's own brief (REV-004), which is not the newest once REV-006 is in.
-  const version =
-    engine?.attempts.find((attempt) => attempt.id === used.attempt_id)?.brief.version ??
-    shot.brief_version;
-  const brief = version !== null ? `brief v${version} · ` : "";
-  return `Used: ${name}, ${brief}attempt ${used.attempt}`;
+  const name = shot.engines.find((item) => item.key === used.engine)?.label ?? used.engine;
+  const pick = used.because === "picked" ? " (your pick)" : "";
+  return `Used: ${name}, brief v${used.brief_version} · attempt ${used.attempt}${pick}`;
 }
 
 /** The heading of a card: "Shot 4", or "Graphic over:" for an overlay. */

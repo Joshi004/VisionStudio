@@ -1821,6 +1821,11 @@ class ShotGraphicChoice(Base):
 
     `target` (OVL-001, revision 0102) is `shot` or `overlay`; for an overlay, `shot_id` is
     `{first}-{last}`.
+
+    `attempt_id` (REV-006, revision 0112) makes the row a **pick**: the owner pinned that attempt,
+    of any brief of the shot, as the video it uses. `brief_id` and `engine` are then the attempt's,
+    and the row holds while the attempt still fits, across new briefs. NULL is the version choice
+    above.
     """
 
     __tablename__ = "shot_graphic_choice"
@@ -1840,6 +1845,9 @@ class ShotGraphicChoice(Base):
     target: Mapped[str] = mapped_column(default="shot", server_default=text("'shot'"))
     brief_id: Mapped[int] = mapped_column(ForeignKey("shot_graphic_brief.id", ondelete="CASCADE"))
     engine: Mapped[str]
+    attempt_id: Mapped[int | None] = mapped_column(
+        ForeignKey("shot_graphic.id", ondelete="CASCADE"), default=None
+    )
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
 
 

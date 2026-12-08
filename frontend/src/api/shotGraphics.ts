@@ -17,6 +17,13 @@ export type ShotGraphicEngine = components["schemas"]["ShotGraphicEngineOut"];
 export type ShotGraphicAttempt = components["schemas"]["ShotGraphicAttemptOut"];
 export type ShotGraphicEngineKey = ShotGraphicEngine["key"];
 
+/** The body of a choice: one try (REV-006), else a version or `null` for Automatic. */
+function choiceBody(input: { engine?: ShotGraphicEngineKey | null; attemptId?: number }) {
+  return input.attemptId !== undefined
+    ? { attempt_id: input.attemptId }
+    : { engine: input.engine ?? null };
+}
+
 /**
  * Every graphics query of a project starts with this key. It also starts with the project's own
  * key, so saving the project's settings (which refreshes the project) refreshes the panel.
@@ -150,8 +157,10 @@ export function useAskGraphicAgain(projectId: number) {
 }
 
 /**
- * Chooses the version the video uses for one shot. `null` is Automatic: the generated component,
- * and the building blocks only when it failed outright. A new brief puts the shot back on it.
+ * What the video uses for one shot: a version (`engine`), or one try of any brief (`attemptId`,
+ * **Use this one**, REV-006), which holds across new briefs while it fits. `engine: null` with no
+ * try is Automatic: the generated component, and the building blocks only when it failed
+ * outright. A new brief puts a version choice back on it.
  */
 export function useSetGraphicChoice(projectId: number) {
   const queryClient = useQueryClient();
@@ -159,7 +168,8 @@ export function useSetGraphicChoice(projectId: number) {
     mutationFn: async (input: {
       sceneId: string;
       shotId: string;
-      engine: ShotGraphicEngineKey | null;
+      engine?: ShotGraphicEngineKey | null;
+      attemptId?: number;
     }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/choice",
@@ -171,12 +181,12 @@ export function useSetGraphicChoice(projectId: number) {
               shot_id: input.shotId,
             },
           },
-          body: { engine: input.engine },
+          body: choiceBody(input),
         },
       );
       if (!data) {
         throw new ApiError(
-          detailMessage(error, `Could not choose the version (HTTP ${response.status}).`),
+          detailMessage(error, `Could not choose what the video uses (HTTP ${response.status}).`),
           response.status,
         );
       }
@@ -267,14 +277,15 @@ export function useAskOverlayGraphicAgain(projectId: number) {
   });
 }
 
-/** Chooses the version the video uses for one overlay. `null` is Automatic. */
+/** `useSetGraphicChoice` for one overlay: a version, one try, or Automatic. */
 export function useSetOverlayGraphicChoice(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: {
       sceneId: string;
       overlayId: string;
-      engine: ShotGraphicEngineKey | null;
+      engine?: ShotGraphicEngineKey | null;
+      attemptId?: number;
     }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/choice",
@@ -286,12 +297,12 @@ export function useSetOverlayGraphicChoice(projectId: number) {
               overlay_id: input.overlayId,
             },
           },
-          body: { engine: input.engine },
+          body: choiceBody(input),
         },
       );
       if (!data) {
         throw new ApiError(
-          detailMessage(error, `Could not choose the version (HTTP ${response.status}).`),
+          detailMessage(error, `Could not choose what the video uses (HTTP ${response.status}).`),
           response.status,
         );
       }

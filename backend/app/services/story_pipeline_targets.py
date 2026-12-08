@@ -2326,11 +2326,15 @@ async def _evaluate_graphics(
     # An overlay whose full-screen drawing failed for good is done, shown at its panel's size
     # while it is alone (TRN-005); the step says so.
     warnings: list[str] = []
+    # Graphics that use an attempt of an earlier brief, and picks that no longer fit (REV-006).
+    from_earlier: list[str] = []
+    misfit_picks: list[str] = []
     for scene in state.entries:
         scene_id = scene.item["id"]
         for shot in scene.shots:
             shot_id = shot.shot["id"]
             active = shot.status == "working"
+            _note_pick(_shot_label(scene.item, shot.shot), shot, from_earlier, misfit_picks)
             targets.append(
                 Target(
                     _shot_key(scene_id, shot_id),
@@ -2348,6 +2352,7 @@ async def _evaluate_graphics(
             overlay_id = overlay.shot["id"]
             active = overlay.status == "working"
             label = _overlay_label(scene.item, str(overlay.shot["spoken_text"]))
+            _note_pick(label, overlay, from_earlier, misfit_picks)
             if overlay.panel_only:
                 warnings.append(
                     f"{label}: drawn at the size of its panel only, and shown centred while it is "
@@ -2373,7 +2378,34 @@ async def _evaluate_graphics(
         if graphics
         else []
     )
+    if from_earlier:
+        board_notes.append(f"Uses a graphic from an earlier brief: {_first_few(from_earlier)}")
+    if misfit_picks:
+        count = len(misfit_picks)
+        verb = "pick no longer fits" if count == 1 else "picks no longer fit"
+        board_notes.append(f"{count} {verb}, back on the rule: {_first_few(misfit_picks)}")
     return StepView(targets, warnings=warnings, board_notes=board_notes)
+
+
+def _note_pick(
+    label: str,
+    entry: shot_graphics.ShotEntry,
+    from_earlier: list[str],
+    misfit_picks: list[str],
+) -> None:
+    """Adds a graphic to the board's notes of REV-006: it uses an attempt of an earlier brief, or
+    the owner's pick of it no longer fits."""
+    if entry.used_brief is not None:
+        from_earlier.append(f"{label} (v{entry.used_brief.version})")
+    if entry.pick_problem is not None:
+        misfit_picks.append(label)
+
+
+def _first_few(labels: list[str], shown: int = 3) -> str:
+    """The first few labels, and how many more."""
+    text = "; ".join(labels[:shown])
+    more = len(labels) - shown
+    return f"{text} and {more} more" if more > 0 else text
 
 
 async def _start_graphics(
@@ -2389,7 +2421,8 @@ async def _start_graphics(
             if target.ref[-1] == OVERLAY_REF
             else shot_graphics.start_shot
         )
-        jobs = await start(session, project, target.ref[0], target.ref[1])
+        # A graphic that uses the owner's pick gets only what the pick needs (REV-006).
+        jobs = await start(session, project, target.ref[0], target.ref[1], keep_pick=True)
         return tuple(job.id for job in jobs)
 
     return await _start_each(session, targets, deadline, make)

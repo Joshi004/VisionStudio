@@ -12,6 +12,8 @@ type BriefHoverCardProps = {
   brief: GraphicShotBrief | undefined;
   /** The owner's note the attempt itself was written with (REV-005), or null. */
   note?: string | null;
+  /** Why the attempt cannot be used now (REV-006), or null. */
+  misfit?: string | null;
   /** True when what the pointer rests on fills its row, not just its own width. */
   block?: boolean;
   /** What the pointer rests on. */
@@ -22,11 +24,13 @@ type BriefHoverCardProps = {
  * Hover over an attempt of a graphic, or over its brief's version, to read the brief it was drawn
  * from (REV-004): the kind, the intent, the visual brief, the numbers, the beats, who wrote it and
  * the note it was written with. With `note`, also the note the attempt itself was written with
- * (**New try with a note…**, REV-005). Nothing is loaded: the graphics state carries the briefs.
+ * (**New try with a note…**, REV-005), and with `misfit` why the attempt cannot be used now
+ * (REV-006). Nothing is loaded: the graphics state carries the briefs.
  */
 export function BriefHoverCard({
   brief,
   note = null,
+  misfit = null,
   block = false,
   children,
 }: BriefHoverCardProps) {
@@ -60,6 +64,11 @@ export function BriefHoverCard({
                 {note}
               </Text>
             </Stack>
+          )}
+          {misfit !== null && (
+            <Text size="xs" c="orange.8" style={WRAP}>
+              Cannot be used now: {misfit}
+            </Text>
           )}
         </Stack>
       </HoverCard.Dropdown>
@@ -117,7 +126,8 @@ function BriefSummary({ brief }: { brief: GraphicShotBrief }) {
           </Text>
           {content.beats.map((beat) => (
             <Text key={beat.id} size="xs" style={WRAP}>
-              {beat.at_s !== null ? `At ${beat.at_s.toFixed(1)} s, ` : ""}&ldquo;{beat.phrase}
+              {beat.at_s !== null ? `At ${beat.at_s.toFixed(1)} s, ` : ""}
+              &ldquo;{beat.phrase}
               &rdquo;: {beat.shows}
               {beat.refs.length > 0 ? ` (${beat.refs.join(", ")})` : ""}
             </Text>

@@ -5780,9 +5780,11 @@ export interface paths {
         get?: never;
         /**
          * Set Shot Graphic Choice
-         * @description Chooses the version the video uses for a shot, or `null` for the rule (the generated
-         *     component, and the blocks only when it failed outright). A version needs a current video.
-         *     A new brief puts the shot back on the rule.
+         * @description Chooses the version the video uses for a shot (`engine`), or pins one attempt of any of
+         *     its briefs (`attempt_id`, REV-006), or neither for the rule (the generated component, and the
+         *     blocks only when it failed outright). A version needs a current video, and a new brief puts
+         *     the shot back on the rule. A pinned attempt must fit, and holds across new briefs while it
+         *     fits.
          */
         put: operations["set_shot_graphic_choice_api_projects__project_id__graphics__scene_id___shot_id__choice_put"];
         post?: never;
@@ -5865,7 +5867,8 @@ export interface paths {
         get?: never;
         /**
          * Set Overlay Graphic Choice
-         * @description Chooses the version the video uses for an overlay, or `null` for the rule.
+         * @description Chooses the version the video uses for an overlay, pins one of its attempts
+         *     (`attempt_id`, REV-006), or neither for the rule.
          */
         put: operations["set_overlay_graphic_choice_api_projects__project_id__graphics__scene_id__overlays__overlay_id__choice_put"];
         post?: never;
@@ -18307,16 +18310,29 @@ export interface components {
             repair_of: number | null;
             /** Note */
             note: string | null;
+            /** Earlier */
+            earlier: boolean;
+            /** Fits */
+            fits: boolean;
+            /** Misfit */
+            misfit: string | null;
         };
-        /** ShotGraphicChoiceIn */
+        /**
+         * ShotGraphicChoiceIn
+         * @description A version (`engine`), one attempt (`attempt_id`, REV-006), or neither for Automatic.
+         */
         ShotGraphicChoiceIn: {
             /** Engine */
-            engine: ("generated_component" | "remotion_blocks") | null;
+            engine?: ("generated_component" | "remotion_blocks") | null;
+            /** Attempt Id */
+            attempt_id?: number | null;
         };
         /** ShotGraphicChoiceOut */
         ShotGraphicChoiceOut: {
             /** Engine */
             engine: ("generated_component" | "remotion_blocks") | null;
+            /** Attempt Id */
+            attempt_id: number | null;
         };
         /** ShotGraphicEngineOut */
         ShotGraphicEngineOut: {
@@ -18385,6 +18401,9 @@ export interface components {
             voice: components["schemas"]["ShotVoiceOut"] | null;
             /** Choice */
             choice: ("generated_component" | "remotion_blocks") | null;
+            pick: components["schemas"]["ShotGraphicPickOut"] | null;
+            /** Pick Problem */
+            pick_problem: string | null;
             used: components["schemas"]["ShotGraphicUsedOut"] | null;
             /** Engines */
             engines: components["schemas"]["ShotGraphicEngineOut"][];
@@ -18400,6 +18419,25 @@ export interface components {
             split: boolean;
             /** Full Screen Note */
             full_screen_note: string | null;
+        };
+        /**
+         * ShotGraphicPickOut
+         * @description The attempt the owner picked (REV-006), whether it still fits or not.
+         */
+        ShotGraphicPickOut: {
+            /** Attempt Id */
+            attempt_id: number;
+            /**
+             * Engine
+             * @enum {string}
+             */
+            engine: "generated_component" | "remotion_blocks";
+            /** Attempt */
+            attempt: number;
+            /** Brief Version */
+            brief_version: number;
+            /** Fits */
+            fits: boolean;
         };
         /** ShotGraphicReviewedIn */
         ShotGraphicReviewedIn: {
@@ -18470,6 +18508,9 @@ export interface components {
             voice: components["schemas"]["ShotVoiceOut"] | null;
             /** Choice */
             choice: ("generated_component" | "remotion_blocks") | null;
+            pick: components["schemas"]["ShotGraphicPickOut"] | null;
+            /** Pick Problem */
+            pick_problem: string | null;
             used: components["schemas"]["ShotGraphicUsedOut"] | null;
             /** Engines */
             engines: components["schemas"]["ShotGraphicEngineOut"][];
@@ -18492,11 +18533,13 @@ export interface components {
             attempt_id: number;
             /** Attempt */
             attempt: number;
+            /** Brief Version */
+            brief_version: number;
             /**
              * Because
              * @enum {string}
              */
-            because: "chosen" | "default" | "component_failed";
+            because: "chosen" | "default" | "component_failed" | "picked";
         };
         /** ShotGraphicsRun */
         ShotGraphicsRun: {

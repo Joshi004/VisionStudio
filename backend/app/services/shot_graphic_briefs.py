@@ -621,6 +621,9 @@ class ShotEntry:
     # Whether the Write button may be pressed, and the reason when it may not.
     can_run: bool
     blocked_reason: str | None
+    # What the shot is made of now, or None when the take cannot be read now. Any brief of the
+    # shot is out of date against it (`reasons_of`, REV-006).
+    material: _Material | None = None
 
 
 @dataclass(frozen=True)
@@ -640,6 +643,8 @@ class OverlayEntry:
     last_error: str | None
     can_run: bool
     blocked_reason: str | None
+    # What the overlay is made of now, or None when it cannot be read now (`reasons_of`).
+    material: _OverlayMaterial | None = None
 
 
 @dataclass(frozen=True)
@@ -742,6 +747,17 @@ def _overlay_out_of_date_reasons(
         )
     )
     return reasons
+
+
+def reasons_of(entry: ShotEntry | OverlayEntry, row: ShotGraphicBrief) -> list[str]:
+    """Why `row`, any brief of the entry's shot or overlay (not only the newest), is out of date
+    against what the shot or overlay is made of now, one sentence each (REV-006: an attempt of an
+    earlier brief can be used only while that brief is not out of date). Empty when the take cannot
+    be read now, as for the newest brief.
+    """
+    if isinstance(entry, OverlayEntry):
+        return _overlay_out_of_date_reasons(row, entry.material)
+    return _out_of_date_reasons(row, entry.material)
 
 
 def beat_times(row: ShotGraphicBrief | None) -> dict[str, float]:
@@ -848,6 +864,7 @@ def _overlay_entries(
                 last_error=failure,
                 can_run=blocked is None,
                 blocked_reason=blocked,
+                material=material,
             )
         )
     return entries
@@ -911,6 +928,7 @@ async def _build(
                     last_error=failure,
                     can_run=blocked is None,
                     blocked_reason=blocked,
+                    material=material,
                 )
             )
         overlays = _overlay_entries(loaded, plan, clock, jobs, overlay_rows)

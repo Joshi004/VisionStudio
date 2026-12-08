@@ -259,6 +259,8 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
             onWriteBrief: (shot) => writeBrief.mutate({ sceneId: scene.id, shotId: shot.id }),
             onChoose: (shot, engine) =>
               setChoice.mutate({ sceneId: scene.id, shotId: shot.id, engine }),
+            onPick: (shot, attemptId) =>
+              setChoice.mutate({ sceneId: scene.id, shotId: shot.id, attemptId }),
             onReviewed: (shot, reviewed) => {
               setFolded(reviewKey(scene.id, false, shot.id), true);
               setReviewed.mutate({ sceneId: scene.id, shotId: shot.id, reviewed });
@@ -285,6 +287,8 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
                 overlayId: shot.id,
                 engine,
               }),
+            onPick: (shot, attemptId) =>
+              setOverlayChoice.mutate({ sceneId: scene.id, overlayId: shot.id, attemptId }),
             onReviewed: (shot, reviewed) => {
               setFolded(reviewKey(scene.id, true, shot.id), true);
               setOverlayReviewed.mutate({ sceneId: scene.id, overlayId: shot.id, reviewed });
@@ -308,6 +312,8 @@ type GraphicHandlers = {
   ) => void;
   onWriteBrief: (shot: ShotGraphic) => void;
   onChoose: (shot: ShotGraphic, engine: ShotGraphicEngine["key"] | null) => void;
+  /** **Use this one**: the video uses this try, of any brief, while it fits (REV-006). */
+  onPick: (shot: ShotGraphic, attemptId: number) => void;
   /** Marks the graphic as reviewed, or removes the mark (REV-003). */
   onReviewed: (shot: ShotGraphic, reviewed: boolean) => void;
 };
@@ -393,6 +399,10 @@ function SceneGraphics({
 }
 
 const AUTOMATIC = "automatic";
+// The version switch's segment for a try the owner picked (REV-006). It cannot be chosen there.
+const PICKED = "picked";
+// More tries of earlier briefs than this sit behind "Earlier briefs (n)" (REV-006).
+const EARLIER_SHOWN = 3;
 
 /** Which version the video uses for a shot, and why, in one sentence. */
 function usedText(shot: ShotGraphic): string {
@@ -401,6 +411,9 @@ function usedText(shot: ShotGraphic): string {
     return "No version is used yet: the video needs a current generated component, or the blocks once the component has failed.";
   }
   const name = shot.engines.find((engine) => engine.key === used.engine)?.label ?? used.engine;
+  if (used.because === "picked") {
+    return `Used in the video: ${name}, brief v${used.brief_version} · attempt ${used.attempt} (your pick)`;
+  }
   if (used.because === "chosen") return `Used in the video: ${name} (your choice)`;
   if (used.because === "component_failed") {
     return `Used in the video: ${name} (the generated component failed)`;
@@ -413,13 +426,18 @@ function briefOf(shot: ShotGraphic, attempt: ShotGraphicAttempt) {
   return shot.briefs.find((brief) => brief.id === attempt.brief.id);
 }
 
-/** The attempt a version shows: the one chosen, else the newest that has a video, else the newest. */
+/**
+ * The attempt a version shows: the one clicked, else the one the video uses (REV-006), else the
+ * newest that has a video (an earlier brief's when the newest brief has none yet), else the newest.
+ */
 function shownAttempt(
   engine: ShotGraphicEngine,
   chosenId: number | undefined,
+  usedId: number | undefined,
 ): ShotGraphicAttempt | undefined {
   return (
     engine.attempts.find((attempt) => attempt.id === chosenId) ??
+    engine.attempts.find((attempt) => attempt.id === usedId) ??
     engine.attempts.find((attempt) => attempt.url !== null) ??
     engine.attempts[0]
   );
@@ -464,6 +482,7 @@ function ShotGraphics({
   onAskAgain,
   onWriteBrief,
   onChoose,
+  onPick,
   onReviewed,
 }: ShotGraphicsProps) {
   const [chosen, setChosen] = useState<Partial<Record<ShotGraphicEngine["key"], number>>>({});
@@ -475,10 +494,12 @@ function ShotGraphics({
   const frames = resolved?.frames ?? 1;
   const working = shot.status === "working";
   const badge = SHOT_BADGE[shot.status];
+  // The video uses the try the owner picked (REV-006).
+  const picked = shot.used?.because === "picked";
 
   const shown = shot.engines.map((engine) => ({
     engine,
-    attempt: shownAttempt(engine, chosen[engine.key]),
+    attempt: shownAttempt(engine, chosen[engine.key], shot.used?.attempt_id),
   }));
   // Only the versions that have a video are played; the first is the leader of the player.
   const withVideo = shown.filter(({ attempt }) => attempt?.url != null);
@@ -562,7 +583,7 @@ function ShotGraphics({
               variant="default"
               disabled={busy || shot.brief_status === "writing"}
               onClick={() => onWriteBrief(shot)}
-              title="One paid model call: writes a new version of this brief from the shot's words. The graphics are not made again until you press Make the graphics."
+              title="One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; make the graphics from the new brief with Make the graphics."
             >
               Rewrite the brief
             </Button>
@@ -634,7 +655,7 @@ function ShotGraphics({
             {usedText(shot)}
           </Text>
           <Tooltip
-            label="Automatic uses the generated component, and the building blocks only when the component failed for good."
+            label="Automatic uses the generated component, and the building blocks only when the component failed for good. Use this one, on a try, pins that try across new briefs; Automatic or a version clears it."
             multiline
             w={320}
             withArrow
@@ -643,11 +664,12 @@ function ShotGraphics({
             <span>
               <SegmentedControl
                 size="xs"
-                value={shot.choice ?? AUTOMATIC}
+                value={shot.choice ?? (picked ? PICKED : AUTOMATIC)}
                 disabled={busy}
-                onChange={(value) =>
-                  onChoose(shot, value === AUTOMATIC ? null : (value as ShotGraphicEngine["key"]))
-                }
+                onChange={(value) => {
+                  if (value === PICKED) return;
+                  onChoose(shot, value === AUTOMATIC ? null : (value as ShotGraphicEngine["key"]));
+                }}
                 data={[
                   { value: AUTOMATIC, label: "Automatic" },
                   ...shot.engines.map((engine) => ({
@@ -655,11 +677,17 @@ function ShotGraphics({
                     label: engine.label,
                     disabled: engine.status !== "ready" && shot.choice !== engine.key,
                   })),
+                  ...(picked ? [{ value: PICKED, label: "Your pick", disabled: true }] : []),
                 ]}
               />
             </span>
           </Tooltip>
         </Group>
+        {shot.pick_problem !== null && (
+          <Text size="sm" c="orange.8" style={{ wordBreak: "break-word" }}>
+            {shot.pick_problem}
+          </Text>
+        )}
 
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
           {shown.map(({ engine, attempt }) => (
@@ -679,6 +707,8 @@ function ShotGraphics({
                 engine.status === "rendering"
               }
               onAskAgain={(note, fromAttempt) => onAskAgain(shot, engine.key, note, fromAttempt)}
+              pickDisabled={busy}
+              onPick={(attemptId) => onPick(shot, attemptId)}
             />
           ))}
         </SimpleGrid>
@@ -748,6 +778,40 @@ function ReviewButtons({ shot, reviewBusy, onReviewed, onFold }: ReviewButtonsPr
   );
 }
 
+/**
+ * One try's button, "v3·2". A try of an earlier brief has a dashed outline (REV-006); one that
+ * cannot be used now is faded, and its hover says why.
+ */
+function AttemptButton({
+  shot,
+  item,
+  shown,
+  onShow,
+}: {
+  shot: ShotGraphic;
+  item: ShotGraphicAttempt;
+  shown: boolean;
+  onShow: (attemptId: number) => void;
+}) {
+  const unusable = item.url !== null && !item.fits;
+  return (
+    <BriefHoverCard brief={briefOf(shot, item)} note={item.note} misfit={item.misfit}>
+      <Button
+        size="compact-xs"
+        variant={shown ? "filled" : "default"}
+        color={item.url === null || unusable ? "gray" : undefined}
+        style={{
+          ...(item.earlier ? { borderStyle: "dashed" } : {}),
+          ...(unusable && !shown ? { opacity: 0.55 } : {}),
+        }}
+        onClick={() => onShow(item.id)}
+      >
+        {attemptLabel(item.brief.version, item.attempt)}
+      </Button>
+    </BriefHoverCard>
+  );
+}
+
 /** The scene's voice take, which the playback bar plays with the silent clips. It has no controls. */
 function VoiceAudio({
   url,
@@ -771,6 +835,9 @@ type VersionCardProps = {
   askingDisabled: boolean;
   /** A new try; with `note`, the owner's note on the attempt `fromAttempt` (REV-005). */
   onAskAgain: (note?: string, fromAttempt?: number) => void;
+  pickDisabled: boolean;
+  /** **Use this one** on a try that fits (REV-006). */
+  onPick: (attemptId: number) => void;
 };
 
 function VersionCard({
@@ -783,6 +850,8 @@ function VersionCard({
   sync,
   askingDisabled,
   onAskAgain,
+  pickDisabled,
+  onPick,
 }: VersionCardProps) {
   const badge = ENGINE_BADGE[engine.status];
   const busy = engine.status === "writing" || engine.status === "rendering";
@@ -795,6 +864,24 @@ function VersionCard({
   // New try with a note… (REV-005): the dialog starts from the version's newest note.
   const [noting, setNoting] = useState(false);
   const lastNote = engine.attempts.find((item) => item.note !== null)?.note ?? "";
+  // The tries of the newest brief, then those of earlier briefs (REV-006), behind a toggle when
+  // there are many, unless the one used or shown is among them.
+  const newest = engine.attempts.filter((item) => !item.earlier);
+  const earlier = engine.attempts.filter((item) => item.earlier);
+  const [showEarlier, setShowEarlier] = useState(false);
+  const earlierOpen =
+    showEarlier ||
+    earlier.length <= EARLIER_SHOWN ||
+    earlier.some((item) => item.id === shot.used?.attempt_id || item.id === attempt?.id);
+  const isUsed = attempt !== undefined && attempt.id === shot.used?.attempt_id;
+  // **Use this one** pins a try (REV-006). The newest brief's newest try that fits is what the
+  // version switch already chooses, so it is not offered there.
+  const switchChooses = newest.find((item) => item.fits)?.id;
+  const canPick = attempt !== undefined && attempt.fits && !isUsed && attempt.id !== switchChooses;
+  const sameBrief =
+    attempt !== undefined
+      ? engine.attempts.filter((item) => item.brief.id === attempt.brief.id).length
+      : 0;
 
   return (
     <Paper withBorder p="sm" radius="md" data-engine={engine.key}>
@@ -838,16 +925,52 @@ function VersionCard({
 
         {attempt !== undefined && (
           <>
-            <BriefHoverCard brief={briefOf(shot, attempt)} note={attempt.note} block>
-              <Text size="xs" c="dimmed" style={{ cursor: "help" }}>
-                Brief v{attempt.brief.version} · attempt {attempt.attempt}
-                {engine.attempts.length > 1 ? ` of ${engine.attempts.length}` : ""}
-                {attempt.url !== null && !attempt.current ? ", drawn for an earlier look" : ""}
-                {repairedAttempt !== undefined
-                  ? `, a repair of attempt ${attemptLabel(repairedAttempt.brief.version, repairedAttempt.attempt)}`
-                  : ""}
+            <Group gap={6} wrap="wrap">
+              {attempt.earlier && (
+                <Badge size="xs" variant="outline" color="gray" style={{ borderStyle: "dashed" }}>
+                  earlier brief
+                </Badge>
+              )}
+              {isUsed && (
+                <Badge size="xs" variant="light" color="green">
+                  {shot.used?.because === "picked"
+                    ? "Used in the video · your pick"
+                    : "Used in the video"}
+                </Badge>
+              )}
+              <BriefHoverCard
+                brief={briefOf(shot, attempt)}
+                note={attempt.note}
+                misfit={attempt.misfit}
+              >
+                <Text size="xs" c="dimmed" style={{ cursor: "help" }}>
+                  Brief v{attempt.brief.version} · attempt {attempt.attempt}
+                  {sameBrief > 1 ? ` of ${sameBrief}` : ""}
+                  {!attempt.earlier && attempt.url !== null && !attempt.current
+                    ? ", drawn for an earlier look"
+                    : ""}
+                  {repairedAttempt !== undefined
+                    ? `, a repair of attempt ${attemptLabel(repairedAttempt.brief.version, repairedAttempt.attempt)}`
+                    : ""}
+                </Text>
+              </BriefHoverCard>
+              {canPick && (
+                <Button
+                  size="compact-xs"
+                  variant="light"
+                  disabled={pickDisabled}
+                  onClick={() => attempt && onPick(attempt.id)}
+                  title="The video uses this try, even after the brief is rewritten, while it still fits. Automatic or a version clears it. No model call."
+                >
+                  Use this one
+                </Button>
+              )}
+            </Group>
+            {attempt.earlier && attempt.url !== null && attempt.misfit !== null && (
+              <Text size="xs" c="orange.8" style={{ wordBreak: "break-word" }}>
+                Cannot be used now: {attempt.misfit}
               </Text>
-            </BriefHoverCard>
+            )}
             {engine.key === "remotion_blocks" && <GraphicsBlockScene render={attempt} />}
             {engine.key === "generated_component" && <GraphicsComponentCode render={attempt} />}
             <GraphicsRenderMetrics
@@ -907,18 +1030,44 @@ function VersionCard({
 
         {engine.attempts.length > 1 && (
           <Group gap={4}>
-            {engine.attempts.map((item) => (
-              <BriefHoverCard key={item.id} brief={briefOf(shot, item)} note={item.note}>
-                <Button
-                  size="compact-xs"
-                  variant={item.id === attempt?.id ? "filled" : "default"}
-                  color={item.url === null ? "gray" : undefined}
-                  onClick={() => onShow(item.id)}
-                >
-                  {attemptLabel(item.brief.version, item.attempt)}
-                </Button>
-              </BriefHoverCard>
+            {newest.map((item) => (
+              <AttemptButton
+                key={item.id}
+                shot={shot}
+                item={item}
+                shown={item.id === attempt?.id}
+                onShow={onShow}
+              />
             ))}
+            {earlier.length > 0 && (
+              <>
+                {newest.length > 0 && (
+                  <Text size="xs" c="dimmed" mx={2}>
+                    |
+                  </Text>
+                )}
+                {earlierOpen ? (
+                  earlier.map((item) => (
+                    <AttemptButton
+                      key={item.id}
+                      shot={shot}
+                      item={item}
+                      shown={item.id === attempt?.id}
+                      onShow={onShow}
+                    />
+                  ))
+                ) : (
+                  <Button
+                    size="compact-xs"
+                    variant="subtle"
+                    onClick={() => setShowEarlier(true)}
+                    title="The tries of this graphic's earlier briefs. They stay, and one that still fits can be used."
+                  >
+                    Earlier briefs ({earlier.length})
+                  </Button>
+                )}
+              </>
+            )}
           </Group>
         )}
       </Stack>

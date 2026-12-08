@@ -1423,8 +1423,21 @@ def _render_reasons(
     return reasons
 
 
-def _version_text(engine: object, attempt: object) -> str:
-    return f"{shot_graphics.ENGINE_LABELS.get(str(engine), engine)}, attempt {attempt}"
+def _version_text(engine: object, attempt: object, brief_version: object = None) -> str:
+    label = shot_graphics.ENGINE_LABELS.get(str(engine), engine)
+    if isinstance(brief_version, int):
+        # The attempt numbers start again with each brief, so the brief is named (REV-006).
+        return f"{label}, brief v{brief_version} · attempt {attempt}"
+    return f"{label}, attempt {attempt}"
+
+
+def _used_text(used: shot_graphics.UsedVideo) -> str:
+    """The version and attempt a graphic uses now, with the brief it was drawn from."""
+    row = used.attempt.row
+    inputs = row.inputs if isinstance(row.inputs, dict) else {}
+    brief = inputs.get("brief")
+    version = brief.get("version") if isinstance(brief, dict) else None
+    return _version_text(used.engine, row.attempt, version)
 
 
 def caption_reasons(recorded: dict[str, Any], project: Project) -> list[str]:
@@ -1458,7 +1471,7 @@ def graphic_reasons(
         return []
     return [
         f"{label} changed since this video was made (now "
-        f"{_version_text(used.engine, used.attempt.row.attempt)}; this video used "
+        f"{_used_text(used)}; this video used "
         f"{_version_text(then.get('engine'), then.get('attempt'))})."
     ]
 
@@ -1492,7 +1505,7 @@ def overlay_reasons(
         elif now.used.attempt.row.id != entry.get("graphic_id"):
             reasons.append(
                 f"{label} changed since this video was made (now "
-                f"{_version_text(now.used.engine, now.used.attempt.row.attempt)}; this video used "
+                f"{_used_text(now.used)}; this video used "
                 f"{_version_text(entry.get('engine'), entry.get('attempt'))})."
             )
         else:
