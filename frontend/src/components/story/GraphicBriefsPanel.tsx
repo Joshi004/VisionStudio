@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Alert,
   Badge,
@@ -24,6 +24,8 @@ import {
   type GraphicShotBrief,
 } from "../../api/graphicBriefs";
 import { isJobActive } from "../../api/polling";
+import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
+import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
 import { KIND_LABELS, OP_LABELS } from "../graphicsLab/graphicsLabView";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { FeedbackBadge } from "./FeedbackBadge";
@@ -41,6 +43,17 @@ const STATUS_BADGE: Record<GraphicShot["status"], { label: string; color: string
   out_of_date: { label: "Out of date", color: "yellow" },
 };
 
+/** What the search looks in for one card: its words, the words around them, its id and scene. */
+function briefSearchText(scene: GraphicBriefScene, shot: GraphicShot, overlay: boolean): string {
+  return searchText(
+    shot.spoken_text,
+    shot.words_before,
+    shot.words_after,
+    overlay ? null : shot.id,
+    scene.title,
+  );
+}
+
 /** The note being written: which shot, or which overlay, it is on. */
 type Noting = { sceneId: string; shot: GraphicShot; overlay: boolean };
 
@@ -54,6 +67,15 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
   const run = useRunGraphicBrief(projectId);
   const runOverlay = useRunOverlayBrief(projectId);
   const [noting, setNoting] = useState<Noting | null>(null);
+  const [query, setQuery] = useState("");
+  const words = useMemo(() => queryWords(query), [query]);
+
+  const cardTexts = (data?.scenes ?? []).flatMap((scene) => [
+    ...scene.shots.map((shot) => briefSearchText(scene, shot, false)),
+    ...scene.overlays.map((overlay) => briefSearchText(scene, overlay, true)),
+  ]);
+  const total = cardTexts.length;
+  const matched = cardTexts.filter((text) => matchesQuery(words, text)).length;
 
   const startRun = (sceneId: string, shot: GraphicShot, overlay: boolean, feedback?: string) =>
     overlay
@@ -93,6 +115,9 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
               shots of a scene are planned.
             </Text>
           )}
+          {total > 0 && (
+            <SpokenSearch value={query} onChange={setQuery} matched={matched} total={total} />
+          )}
         </Stack>
       </Paper>
 
@@ -100,6 +125,7 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
         <SceneBriefs
           key={scene.id}
           scene={scene}
+          words={words}
           starting={run.isPending || runOverlay.isPending}
           onRun={(shot, overlay) => startRun(scene.id, shot, overlay)}
           onNote={(shot, overlay) => setNoting({ sceneId: scene.id, shot, overlay })}
@@ -127,38 +153,53 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
 
 type SceneBriefsProps = {
   scene: GraphicBriefScene;
+  /** The search's words: cards that do not match are hidden, and the matches marked. */
+  words: string[];
   starting: boolean;
   /** `overlay` is true for a graphic over suggested words, false for a graphic shot. */
   onRun: (shot: GraphicShot, overlay: boolean) => void;
   onNote: (shot: GraphicShot, overlay: boolean) => void;
 };
 
-function SceneBriefs({ scene, starting, onRun, onNote }: SceneBriefsProps) {
+function SceneBriefs({ scene, words, starting, onRun, onNote }: SceneBriefsProps) {
+  const shotShown = scene.shots.map((shot) =>
+    matchesQuery(words, briefSearchText(scene, shot, false)),
+  );
+  const overlayShown = scene.overlays.map((overlay) =>
+    matchesQuery(words, briefSearchText(scene, overlay, true)),
+  );
+  const anyShown = [...shotShown, ...overlayShown].some(Boolean);
   return (
-    <Stack gap="xs">
-      <Text fw={600}>
-        {scene.index !== null ? `Scene ${scene.index}: ${scene.title}` : scene.title}
-      </Text>
-      {scene.shots.map((shot) => (
-        <ShotBrief
-          key={shot.id}
-          shot={shot}
-          starting={starting}
-          onRun={(item) => onRun(item, false)}
-          onNote={(item) => onNote(item, false)}
-        />
-      ))}
-      {scene.overlays.map((overlay) => (
-        <ShotBrief
-          key={`overlay-${overlay.id}`}
-          shot={overlay}
-          overlay={overlay}
-          starting={starting}
-          onRun={(item) => onRun(item, true)}
-          onNote={(item) => onNote(item, true)}
-        />
-      ))}
-    </Stack>
+    <SearchHit visible={anyShown}>
+      <Stack gap="xs">
+        <Text fw={600}>
+          {scene.index !== null ? `Scene ${scene.index}: ${scene.title}` : scene.title}
+        </Text>
+        {scene.shots.map((shot, index) => (
+          <SearchHit key={shot.id} visible={shotShown[index]}>
+            <ShotBrief
+              shot={shot}
+              words={words}
+              starting={starting}
+              onRun={(item) => onRun(item, false)}
+              onNote={(item) => onNote(item, false)}
+            />
+          </SearchHit>
+        ))}
+        {scene.overlays.map((overlay, index) => (
+          <SearchHit key={`overlay-${overlay.id}`} visible={overlayShown[index]}>
+            <ShotBrief
+              shot={overlay}
+              overlay={overlay}
+              words={words}
+              starting={starting}
+              onRun={(item) => onRun(item, true)}
+              onNote={(item) => onNote(item, true)}
+            />
+          </SearchHit>
+        ))}
+      </Stack>
+    </SearchHit>
   );
 }
 
@@ -166,12 +207,13 @@ type ShotBriefProps = {
   shot: GraphicShot;
   /** Set for a graphic overlay: it has a heading of its own and no planner's description. */
   overlay?: GraphicOverlay;
+  words: string[];
   starting: boolean;
   onRun: (shot: GraphicShot) => void;
   onNote: (shot: GraphicShot) => void;
 };
 
-function ShotBrief({ shot, overlay, starting, onRun, onNote }: ShotBriefProps) {
+function ShotBrief({ shot, overlay, words, starting, onRun, onNote }: ShotBriefProps) {
   const active = isJobActive(shot.job);
   const badge = STATUS_BADGE[shot.status];
   const hasBrief = shot.brief !== null;
@@ -193,7 +235,7 @@ function ShotBrief({ shot, overlay, starting, onRun, onNote }: ShotBriefProps) {
                 {shot.start_s.toFixed(1)} to {shot.end_s.toFixed(1)} s
               </Text>
             </Group>
-            <ShotWords shot={shot} />
+            <ShotWords shot={shot} words={words} />
             {!overlay && (
               <Text size="xs" c="dimmed">
                 Planner's description: {shot.description}
@@ -258,21 +300,21 @@ function ShotBrief({ shot, overlay, starting, onRun, onNote }: ShotBriefProps) {
 }
 
 /** The shot's words, with the sentences around them dimmed: numbers may come from those too. */
-function ShotWords({ shot }: { shot: GraphicShot }) {
+function ShotWords({ shot, words }: { shot: GraphicShot; words: string[] }) {
   return (
     <Text size="sm" style={{ wordBreak: "break-word" }}>
       {shot.words_before && (
         <Text span c="dimmed">
-          {shot.words_before}{" "}
+          <Highlighted text={shot.words_before} words={words} />{" "}
         </Text>
       )}
       <Text span fw={600}>
-        {shot.spoken_text}
+        <Highlighted text={shot.spoken_text} words={words} />
       </Text>
       {shot.words_after && (
         <Text span c="dimmed">
           {" "}
-          {shot.words_after}
+          <Highlighted text={shot.words_after} words={words} />
         </Text>
       )}
     </Text>

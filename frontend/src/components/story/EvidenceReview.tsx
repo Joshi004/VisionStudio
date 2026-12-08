@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   Alert,
@@ -26,6 +26,8 @@ import {
   type EvidenceReviewItem,
   type SoundbiteDecision,
 } from "../../api/evidence";
+import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
+import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
 import { EvidencePreview, ReadabilityWarning } from "./EvidencePreview";
 import { SoundbiteClipPanel, type ClipClaim, type CutWords } from "./SoundbiteClipPanel";
 import { CLAIM_STATUS_COLOR, CLAIM_STATUS_LABEL } from "./evidenceLabels";
@@ -399,6 +401,7 @@ function ClaimCard({
   onSave,
   previewingKey,
   onPreview,
+  words,
 }: {
   projectId: number;
   claim: EvidenceReviewClaim;
@@ -407,6 +410,8 @@ function ClaimCard({
   onSave: (claimId: string, decision: EvidenceClaimDecision) => void;
   previewingKey: string | null;
   onPreview: (itemKey: string) => void;
+  /** The search's words, marked in the claim's words, sentence and note. */
+  words: string[];
 }) {
   const key = claim.status ?? claim.result_state;
   const disabled = !editable || saving;
@@ -520,14 +525,16 @@ function ClaimCard({
         </Group>
 
         <Text size="sm" fw={600}>
-          &ldquo;{claim.text}&rdquo;
+          &ldquo;
+          <Highlighted text={claim.text} words={words} />
+          &rdquo;
         </Text>
         <Text size="xs" c="dimmed">
-          {claim.sentence}
+          <Highlighted text={claim.sentence} words={words} />
         </Text>
         {claim.hint !== "" && (
           <Text size="xs" c="dimmed">
-            Your note: {claim.hint}
+            Your note: <Highlighted text={claim.hint} words={words} />
           </Text>
         )}
         {claim.summary !== "" && <Text size="sm">{claim.summary}</Text>}
@@ -637,6 +644,13 @@ export function EvidenceReview({ projectId }: EvidenceReviewProps) {
   const save = useSaveEvidenceClaimDecision(projectId);
   const finish = useFinishEvidenceReview(projectId);
   const preview = useStartEvidencePreview(projectId);
+  const [query, setQuery] = useState("");
+  const words = useMemo(() => queryWords(query), [query]);
+  const claims = data?.claims ?? [];
+  const claimShown = claims.map((claim) =>
+    matchesQuery(words, searchText(claim.text, claim.sentence, claim.hint)),
+  );
+  const matched = claimShown.filter(Boolean).length;
 
   const onSave = (claimId: string, decision: EvidenceClaimDecision) =>
     save.mutate({ claimId, decision });
@@ -667,18 +681,30 @@ export function EvidenceReview({ projectId }: EvidenceReviewProps) {
         <Alert color="gray">{data.blocked_reason}</Alert>
       )}
 
-      {data?.claims.map((claim) => (
-        <ClaimCard
-          projectId={projectId}
-          key={claim.claim_id}
-          claim={claim}
-          editable={data.editable}
-          saving={save.isPending}
-          onSave={onSave}
-          previewingKey={preview.isPending ? preview.variables : null}
-          onPreview={(itemKey) => preview.mutate(itemKey)}
+      {claims.length > 0 && (
+        <SpokenSearch
+          value={query}
+          onChange={setQuery}
+          matched={matched}
+          total={claims.length}
         />
-      ))}
+      )}
+
+      {data !== undefined &&
+        claims.map((claim, index) => (
+          <SearchHit key={claim.claim_id} visible={claimShown[index]}>
+            <ClaimCard
+              projectId={projectId}
+              claim={claim}
+              editable={data.editable}
+              saving={save.isPending}
+              onSave={onSave}
+              previewingKey={preview.isPending ? preview.variables : null}
+              onPreview={(itemKey) => preview.mutate(itemKey)}
+              words={words}
+            />
+          </SearchHit>
+        ))}
 
       {save.isError && (
         <Alert color="red" title="Could not save the decision">

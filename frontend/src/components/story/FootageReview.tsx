@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   Alert,
@@ -34,6 +34,8 @@ import {
   type FootageReviewMark,
   type FootageReviewPiece,
 } from "../../api/footageReview";
+import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
+import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
 import { HighlightedImage } from "./EvidenceReview";
 import { FootagePreview } from "./FootagePreview";
 import { safeHref } from "./safeHref";
@@ -519,6 +521,8 @@ type MarkReviewProps = {
   onRemoveShown: (piece: FootageReviewPiece) => void;
   onNoFootage: (mark: FootageReviewMark, value: boolean) => void;
   onFraming: (mark: FootageReviewMark, framing: FootageFraming | null) => void;
+  /** The search's words, marked in the mark's words and note. */
+  words: string[];
 };
 
 function MarkReview({
@@ -534,6 +538,7 @@ function MarkReview({
   onRemoveShown,
   onNoFootage,
   onFraming,
+  words,
 }: MarkReviewProps) {
   return (
     <Paper withBorder p="md" radius="md">
@@ -559,10 +564,12 @@ function MarkReview({
                 </Badge>
               )}
             </Group>
-            <Text size="sm">{mark.text}</Text>
+            <Text size="sm">
+              <Highlighted text={mark.text} words={words} />
+            </Text>
             {mark.note !== "" && (
               <Text size="xs" c="dimmed">
-                Note: {mark.note}
+                Note: <Highlighted text={mark.note} words={words} />
               </Text>
             )}
             {mark.summary !== "" && (
@@ -733,6 +740,8 @@ export function FootageReview({ projectId }: FootageReviewProps) {
   const startPreview = useStartFootageReviewPreview(projectId);
   const finish = useFinishFootageReview(projectId);
   const [confirming, setConfirming] = useState<FootageReviewPiece | null>(null);
+  const [query, setQuery] = useState("");
+  const words = useMemo(() => queryWords(query), [query]);
 
   const mutations = [
     decide,
@@ -799,6 +808,10 @@ export function FootageReview({ projectId }: FootageReviewProps) {
   }
 
   const reviewed = data.status === "reviewed";
+  // The footage marks' sentence joins the search in REV-010.
+  const markShown = data.marks.map((mark) =>
+    matchesQuery(words, searchText(mark.text, mark.note)),
+  );
   const failed = mutations.find((mutation) => mutation.isError);
 
   return (
@@ -832,36 +845,45 @@ export function FootageReview({ projectId }: FootageReviewProps) {
         </Text>
       )}
 
-      {data.marks.map((mark) => (
-        <MarkReview
-          key={mark.id}
-          mark={mark}
-          portrait={data.orientation === "portrait"}
-          disabled={busy}
-          previewStartingKey={
-            startPreview.isPending ? (startPreview.variables ?? null) : null
-          }
-          onAccept={accept}
-          onReject={reject}
-          onUse={(piece, startS, endS) => {
-            resetErrors();
-            setUse.mutate({ itemKey: piece.item_key, startS, endS });
-          }}
-          onPreview={(piece) => {
-            resetErrors();
-            startPreview.mutate(piece.item_key);
-          }}
-          onMove={move}
-          onRemoveShown={removeShown}
-          onNoFootage={(target, value) => {
-            resetErrors();
-            setNoFootage.mutate({ markId: target.id, noFootage: value });
-          }}
-          onFraming={(target, framing) => {
-            resetErrors();
-            setFraming.mutate({ markId: target.id, framing });
-          }}
-        />
+      <SpokenSearch
+        value={query}
+        onChange={setQuery}
+        matched={markShown.filter(Boolean).length}
+        total={data.marks.length}
+      />
+
+      {data.marks.map((mark, index) => (
+        <SearchHit key={mark.id} visible={markShown[index]}>
+          <MarkReview
+            mark={mark}
+            words={words}
+            portrait={data.orientation === "portrait"}
+            disabled={busy}
+            previewStartingKey={
+              startPreview.isPending ? (startPreview.variables ?? null) : null
+            }
+            onAccept={accept}
+            onReject={reject}
+            onUse={(piece, startS, endS) => {
+              resetErrors();
+              setUse.mutate({ itemKey: piece.item_key, startS, endS });
+            }}
+            onPreview={(piece) => {
+              resetErrors();
+              startPreview.mutate(piece.item_key);
+            }}
+            onMove={move}
+            onRemoveShown={removeShown}
+            onNoFootage={(target, value) => {
+              resetErrors();
+              setNoFootage.mutate({ markId: target.id, noFootage: value });
+            }}
+            onFraming={(target, framing) => {
+              resetErrors();
+              setFraming.mutate({ markId: target.id, framing });
+            }}
+          />
+        </SearchHit>
       ))}
 
       {failed?.isError === true && (

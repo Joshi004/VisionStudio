@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Badge,
@@ -29,6 +29,8 @@ import {
   type ShotGraphicEngine,
   type ShotGraphicScene,
 } from "../../api/shotGraphics";
+import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
+import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
 import { GraphicsBlockScene } from "../graphicsLab/GraphicsBlockScene";
 import { GraphicsComponentCode } from "../graphicsLab/GraphicsComponentCode";
 import { GraphicsPlaybackBar } from "../graphicsLab/GraphicsPlaybackBar";
@@ -60,6 +62,11 @@ const ENGINE_BADGE: Record<ShotGraphicEngine["status"], { label: string; color: 
 // Used when the shot cannot be worked out now (no player is shown then).
 const FALLBACK_FPS = 30;
 
+/** What the search looks in for one card: its words, its id (a graphic shot's) and its scene. */
+function graphicSearchText(scene: ShotGraphicScene, shot: ShotGraphic, overlay: boolean): string {
+  return searchText(shot.spoken_text, overlay ? null : shot.id, scene.title);
+}
+
 /**
  * The graphics stage of a continuous explainer: for each graphic shot, both versions side by
  * side (the generated component and the building blocks), each drawn to an exact silent clip
@@ -76,6 +83,14 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
   const askOverlayAgain = useAskOverlayGraphicAgain(projectId);
   const writeOverlayBrief = useRunOverlayBrief(projectId);
   const setOverlayChoice = useSetOverlayGraphicChoice(projectId);
+  const [query, setQuery] = useState("");
+  const words = useMemo(() => queryWords(query), [query]);
+  const cardTexts = (data?.scenes ?? []).flatMap((scene) => [
+    ...scene.shots.map((shot) => graphicSearchText(scene, shot, false)),
+    ...scene.overlays.map((overlay) => graphicSearchText(scene, overlay, true)),
+  ]);
+  const total = cardTexts.length;
+  const matched = cardTexts.filter((text) => matchesQuery(words, text)).length;
   // The mutations of graphic shots and of overlays share their alerts.
   const makeError = make.isError ? make.error : makeOverlay.isError ? makeOverlay.error : null;
   const askError = askAgain.isError
@@ -152,6 +167,9 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
               shots of a scene are planned.
             </Text>
           )}
+          {total > 0 && (
+            <SpokenSearch value={query} onChange={setQuery} matched={matched} total={total} />
+          )}
         </Stack>
       </Paper>
 
@@ -159,6 +177,7 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
         <SceneGraphics
           key={scene.id}
           scene={scene}
+          words={words}
           busy={busy}
           shotHandlers={{
             onMake: (shot) => make.mutate({ sceneId: scene.id, shotId: shot.id }),
@@ -204,32 +223,60 @@ type GraphicHandlers = {
 
 type SceneGraphicsProps = {
   scene: ShotGraphicScene;
+  /** The search's words: cards that do not match are hidden, and the matches marked. */
+  words: string[];
   busy: boolean;
   shotHandlers: GraphicHandlers;
   overlayHandlers: GraphicHandlers;
 };
 
-function SceneGraphics({ scene, busy, shotHandlers, overlayHandlers }: SceneGraphicsProps) {
+function SceneGraphics({
+  scene,
+  words,
+  busy,
+  shotHandlers,
+  overlayHandlers,
+}: SceneGraphicsProps) {
+  const shotShown = scene.shots.map((shot) =>
+    matchesQuery(words, graphicSearchText(scene, shot, false)),
+  );
+  const overlayShown = scene.overlays.map((overlay) =>
+    matchesQuery(words, graphicSearchText(scene, overlay, true)),
+  );
+  const anyShown = [...shotShown, ...overlayShown].some(Boolean);
   return (
-    <Stack gap="xs">
-      <Text fw={600}>
-        {scene.index !== null ? `Scene ${scene.index}: ${scene.title}` : scene.title}
-      </Text>
-      {scene.shots.map((shot) => (
-        <ShotGraphics key={shot.id} shot={shot} busy={busy} {...shotHandlers} />
-      ))}
-      {scene.overlays.map((overlay) => (
-        <ShotGraphics
-          key={`overlay-${overlay.id}`}
-          shot={overlay}
-          isOverlay
-          split={overlay.split}
-          fullScreenNote={overlay.full_screen_note}
-          busy={busy}
-          {...overlayHandlers}
-        />
-      ))}
-    </Stack>
+    <SearchHit visible={anyShown}>
+      <Stack gap="xs">
+        <Text fw={600}>
+          {scene.index !== null ? `Scene ${scene.index}: ${scene.title}` : scene.title}
+        </Text>
+        {scene.shots.map((shot, index) => (
+          <SearchHit key={shot.id} visible={shotShown[index]}>
+            <ShotGraphics
+              shot={shot}
+              words={words}
+              hidden={!shotShown[index]}
+              busy={busy}
+              {...shotHandlers}
+            />
+          </SearchHit>
+        ))}
+        {scene.overlays.map((overlay, index) => (
+          <SearchHit key={`overlay-${overlay.id}`} visible={overlayShown[index]}>
+            <ShotGraphics
+              shot={overlay}
+              isOverlay
+              split={overlay.split}
+              fullScreenNote={overlay.full_screen_note}
+              words={words}
+              hidden={!overlayShown[index]}
+              busy={busy}
+              {...overlayHandlers}
+            />
+          </SearchHit>
+        ))}
+      </Stack>
+    </SearchHit>
   );
 }
 
@@ -272,6 +319,10 @@ type ShotGraphicsProps = {
   split?: boolean;
   /** Why the overlay is shown at its panel's size while it is alone (TRN-005), or null. */
   fullScreenNote?: string | null;
+  /** The search's words, marked in the spoken text. */
+  words: string[];
+  /** The search hides the card: its player is paused. */
+  hidden: boolean;
   busy: boolean;
   onMake: (shot: ShotGraphic) => void;
   onAskAgain: (shot: ShotGraphic, engine: ShotGraphicEngine["key"]) => void;
@@ -284,6 +335,8 @@ function ShotGraphics({
   isOverlay = false,
   split = false,
   fullScreenNote = null,
+  words,
+  hidden,
   busy,
   onMake,
   onAskAgain,
@@ -312,6 +365,12 @@ function ShotGraphics({
     keys: withVideo.map(({ engine }) => engine.key),
     audioOffsetS: shot.voice?.offset_s ?? null,
   });
+  const { playing, pause } = sync;
+  useEffect(() => {
+    if (hidden && playing) {
+      pause();
+    }
+  }, [hidden, playing, pause]);
 
   return (
     <Paper withBorder p="md" radius="md">
@@ -336,7 +395,7 @@ function ShotGraphics({
               )}
             </Group>
             <Text size="sm" fw={600} style={{ wordBreak: "break-word" }}>
-              {shot.spoken_text}
+              <Highlighted text={shot.spoken_text} words={words} />
             </Text>
             {split && (
               <Text size="xs" c="dimmed">
