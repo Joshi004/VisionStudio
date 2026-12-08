@@ -12,7 +12,8 @@ whether it is out of date is worked out when it is read and never stored:
 - `shot` and `words`: the shot's first and last word, its times, and its words timed from the
   shot's start (the beats' times are worked out from them);
 - `context`: the first and last word of the context, its text and its hash;
-- `feedback`, when the owner wrote a note.
+- `feedback`, when the owner wrote a note;
+- `edited_from`: `{id, version}` of the brief a version edited by hand was edited from (REV-007).
 
 **When a brief can be written.** The project is a continuous explainer with graphics on, its Story
 Bible exists, the scene's newest shot plan is current and usable, the scene's take is ready and
@@ -21,7 +22,12 @@ timed from what was heard, and the shot is a `graphic` shot of that plan.
 **Out of date.** A brief is out of date when its shot changed in the plan (the hash), when the
 sentences around it changed (the context hash), or when the take was made or timed again. Planning
 a scene again therefore makes out of date only the brief of a graphic shot that really changed.
-Nothing here is stored but the versions; there is no manual edit.
+Nothing here is stored but the versions.
+
+**Edited by hand (REV-007).** The owner may edit the newest brief as they edit a video clip's
+prompt. The edit is a new version, `source` `manual` and no job, checked by the same
+`check_answer` as the model's answer against the material rebuilt now, and recorded from the same
+`inputs`, so it goes out of date exactly like a model version.
 """
 
 from __future__ import annotations
@@ -50,6 +56,7 @@ from app.services.take_map import NO_REPLACED, TakeMap, TakeMapError
 JOB_TYPE: Final = "write_shot_graphic_brief"
 DEDUPE_KEY: Final = "shot_key"
 SOURCE_AI: Final = "ai"
+SOURCE_MANUAL: Final = "manual"
 
 # What a stored graphic belongs to (OVL-001): a graphic shot, or an overlay. Every reader of
 # `shot_graphic_brief`, `shot_graphic` and `shot_graphic_choice` in this module and in
@@ -79,10 +86,20 @@ NO_PLAN_MESSAGE: Final = "Plan this scene's shots first: the graphic briefs are 
 NOT_GRAPHIC_MESSAGE: Final = "This shot is not a graphic shot."
 NO_BRIEF_MESSAGE: Final = "This shot has no brief yet, so there is nothing to comment on."
 BEING_WRITTEN_MESSAGE: Final = "The brief of this shot is already being written."
+NO_BRIEF_TO_EDIT_MESSAGE: Final = "This graphic has no brief yet, so there is nothing to edit."
+BRIEF_CHANGED_MESSAGE: Final = (
+    "The brief changed while you edited it (it is now v{version}). Close the editor and open it "
+    "again to edit the newest brief."
+)
+NO_CHANGE_MESSAGE: Final = "This is the same as brief v{version}, so nothing was saved."
 
 
 class ShotGraphicBriefError(ValueError):
     """A request that cannot be done. The message is meant to be shown to the user."""
+
+
+class BriefChangedError(ShotGraphicBriefError):
+    """A brief edited by hand was based on a version that is no longer the newest."""
 
 
 def is_graphic_shot(shot: dict[str, Any]) -> bool:
@@ -321,15 +338,16 @@ async def save_version(
     scene_id: str,
     shot_id: str,
     shot_plan_id: int | None,
-    job_id: int,
+    job_id: int | None,
     inputs: dict[str, Any],
     content: dict[str, Any],
     target: str = TARGET_SHOT,
+    source: str = SOURCE_AI,
 ) -> ShotGraphicBrief:
-    """Adds the next version of the shot's brief, made by the model (`source` is `ai`). An
-    overlay's brief has `target` `overlay` and no shot plan (`shot_plan_id` None). Flushes
-    but does not commit: the job commits it together with finishing itself, so a job is never
-    "succeeded" without its result.
+    """Adds the next version of the shot's brief, made by the model (`source` `ai`, with its job)
+    or edited by hand (`source` `manual`, `job_id` None). An overlay's brief has `target`
+    `overlay` and no shot plan (`shot_plan_id` None). Flushes but does not commit: the job commits
+    it together with finishing itself, so a job is never "succeeded" without its result.
     """
     statement = select(func.max(ShotGraphicBrief.version)).where(
         ShotGraphicBrief.project_id == project_id,
@@ -345,7 +363,7 @@ async def save_version(
         shot_id=shot_id,
         shot_plan_id=shot_plan_id,
         version=(highest or 0) + 1,
-        source=SOURCE_AI,
+        source=source,
         job_id=job_id,
         inputs=inputs,
         content=content,
@@ -415,16 +433,11 @@ def _saved_inputs(
     return inputs
 
 
-async def _queue(
-    session: AsyncSession,
-    loaded: _Loaded,
-    scene_id: str,
-    shot_id: str,
-    feedback: user_feedback.Feedback | None = None,
-) -> tuple[Job, bool]:
-    """Queues the job for this shot and returns `(job, created)`; the job already waiting or
-    running is returned, with `created` False. Raises ShotGraphicBriefError.
-    """
+def _ready_shot(
+    loaded: _Loaded, scene_id: str, shot_id: str
+) -> tuple[shot_plans.SceneEntry, dict[str, Any], _Material]:
+    """The plan, the shot and the material a brief of this graphic shot is written from now.
+    Raises ShotGraphicBriefError when it cannot be written now."""
     refusal = _refusal(loaded, scene_id)
     if refusal is not None:
         raise ShotGraphicBriefError(refusal)
@@ -435,6 +448,21 @@ async def _queue(
         raise ShotGraphicBriefError(
             "The words of this shot are not in the scene's take. Plan the shots again first."
         )
+    assert plan.row is not None
+    return plan, shot, material
+
+
+async def _queue(
+    session: AsyncSession,
+    loaded: _Loaded,
+    scene_id: str,
+    shot_id: str,
+    feedback: user_feedback.Feedback | None = None,
+) -> tuple[Job, bool]:
+    """Queues the job for this shot and returns `(job, created)`; the job already waiting or
+    running is returned, with `created` False. Raises ShotGraphicBriefError.
+    """
+    plan, shot, material = _ready_shot(loaded, scene_id, shot_id)
     assert plan.row is not None
     job_input: dict[str, Any] = {
         DEDUPE_KEY: shot_key(scene_id, shot_id),
@@ -525,15 +553,11 @@ def _overlay_saved_inputs(
     return inputs
 
 
-async def _queue_overlay(
-    session: AsyncSession,
-    loaded: _Loaded,
-    scene_id: str,
-    overlay_id: str,
-    feedback: user_feedback.Feedback | None = None,
-) -> tuple[Job, bool]:
-    """Queues the brief job of this overlay and returns `(job, created)`, like `_queue`. Raises
-    ShotGraphicBriefError."""
+def _ready_overlay(
+    loaded: _Loaded, scene_id: str, overlay_id: str
+) -> tuple[graphic_overlays.Overlay, _OverlayMaterial]:
+    """The overlay and the material its brief is written from now. Raises ShotGraphicBriefError
+    when it cannot be written now."""
     refusal = _overlay_refusal(loaded, scene_id)
     if refusal is not None:
         raise ShotGraphicBriefError(refusal)
@@ -544,6 +568,19 @@ async def _queue_overlay(
         raise ShotGraphicBriefError(
             "The words of this graphic are not in the scene's take. Check the suggestion."
         )
+    return overlay, material
+
+
+async def _queue_overlay(
+    session: AsyncSession,
+    loaded: _Loaded,
+    scene_id: str,
+    overlay_id: str,
+    feedback: user_feedback.Feedback | None = None,
+) -> tuple[Job, bool]:
+    """Queues the brief job of this overlay and returns `(job, created)`, like `_queue`. Raises
+    ShotGraphicBriefError."""
+    overlay, material = _ready_overlay(loaded, scene_id, overlay_id)
     job_input: dict[str, Any] = {
         DEDUPE_KEY: overlay_job_key(scene_id, overlay_id),
         "target": TARGET_OVERLAY,
@@ -594,6 +631,136 @@ async def start_overlay(
     if note is not None and not created:
         raise ShotGraphicBriefError(BEING_WRITTEN_MESSAGE)
     return job
+
+
+# --- Edited by hand (REV-007) ----------------------------------------------------------------
+
+
+async def _check_manual(
+    session: AsyncSession,
+    project_id: int,
+    scene_id: str,
+    item_id: str,
+    target: str,
+    job_key: str,
+    content: Any,
+    base_version: int,
+    material: _Material | _OverlayMaterial,
+) -> tuple[ShotGraphicBrief, dict[str, Any]]:
+    """The newest brief and the checked edit of it. Refuses while a brief job of this graphic is
+    waiting or running, when there is no brief, when the newest brief is not the one edited, when
+    the edit breaks a rule of the model's briefs, and when it changes nothing."""
+    job = (await _newest_jobs(session, project_id)).get(job_key)
+    if job is not None and job.status in store.ACTIVE_STATUSES:
+        raise ShotGraphicBriefError(BEING_WRITTEN_MESSAGE)
+    newest = await newest_row(session, project_id, scene_id, item_id, target)
+    if newest is None:
+        raise ShotGraphicBriefError(NO_BRIEF_TO_EDIT_MESSAGE)
+    if newest.version != base_version:
+        raise BriefChangedError(BRIEF_CHANGED_MESSAGE.format(version=newest.version))
+    if not isinstance(content, dict):
+        raise ShotGraphicBriefError("The brief must be an object.")
+    try:
+        checked = shot_graphic_brief_writer.check_answer(
+            content, material.context.shot, material.context.text
+        )
+    except ValueError as exc:
+        raise ShotGraphicBriefError(str(exc)) from exc
+    if checked == newest.content:
+        raise ShotGraphicBriefError(NO_CHANGE_MESSAGE.format(version=newest.version))
+    return newest, checked
+
+
+def _edited_from(newest: ShotGraphicBrief) -> dict[str, int]:
+    return {"id": newest.id, "version": newest.version}
+
+
+async def save_manual(
+    session: AsyncSession,
+    project: Project,
+    scene_id: str,
+    shot_id: str,
+    *,
+    content: Any,
+    base_version: int,
+) -> ShotGraphicBrief:
+    """Saves the owner's edit of the newest brief of a graphic shot as the next version (`source`
+    `manual`, no job) and commits. `base_version` is the version the owner edited. The edit is
+    checked by `check_answer` against the shot's words and the sentences around them as they are
+    now, and recorded from the same `inputs` as a model version plus `edited_from`. Raises
+    BriefChangedError when the newest brief is no longer `base_version`, and
+    ShotGraphicBriefError for every other refusal.
+    """
+    loaded = await _load(session, project)
+    plan, _shot, material = _ready_shot(loaded, scene_id, shot_id)
+    newest, checked = await _check_manual(
+        session,
+        project.id,
+        scene_id,
+        shot_id,
+        TARGET_SHOT,
+        shot_key(scene_id, shot_id),
+        content,
+        base_version,
+        material,
+    )
+    assert plan.row is not None
+    inputs = _saved_inputs(loaded, scene_id, plan, material, None)
+    inputs["edited_from"] = _edited_from(newest)
+    row = await save_version(
+        session,
+        project_id=project.id,
+        scene_id=scene_id,
+        shot_id=shot_id,
+        shot_plan_id=plan.row.id,
+        job_id=None,
+        inputs=inputs,
+        content=checked,
+        source=SOURCE_MANUAL,
+    )
+    await session.commit()
+    return row
+
+
+async def save_manual_overlay(
+    session: AsyncSession,
+    project: Project,
+    scene_id: str,
+    overlay_id: str,
+    *,
+    content: Any,
+    base_version: int,
+) -> ShotGraphicBrief:
+    """Saves the owner's edit of the newest brief of an overlay, like `save_manual`."""
+    loaded = await _load(session, project)
+    _overlay, material = _ready_overlay(loaded, scene_id, overlay_id)
+    newest, checked = await _check_manual(
+        session,
+        project.id,
+        scene_id,
+        overlay_id,
+        TARGET_OVERLAY,
+        overlay_job_key(scene_id, overlay_id),
+        content,
+        base_version,
+        material,
+    )
+    inputs = _overlay_saved_inputs(loaded, material, None)
+    inputs["edited_from"] = _edited_from(newest)
+    row = await save_version(
+        session,
+        project_id=project.id,
+        scene_id=scene_id,
+        shot_id=overlay_id,
+        shot_plan_id=None,
+        job_id=None,
+        inputs=inputs,
+        content=checked,
+        target=TARGET_OVERLAY,
+        source=SOURCE_MANUAL,
+    )
+    await session.commit()
+    return row
 
 
 # --- Reading the state -----------------------------------------------------------------------
@@ -816,6 +983,13 @@ def _failure(job: Job | None, row: ShotGraphicBrief | None) -> str | None:
     if job is None or job.status not in ("failed", "cancelled"):
         return None
     if row is not None and row.job_id is not None and row.job_id > job.id:
+        return None
+    if (
+        row is not None
+        and row.job_id is None
+        and row.created_at >= (job.finished_at or job.created_at)
+    ):
+        # A version edited by hand after the job failed (REV-007) is newer than the failure.
         return None
     return job.error or ("the job was cancelled" if job.status == "cancelled" else "the job failed")
 

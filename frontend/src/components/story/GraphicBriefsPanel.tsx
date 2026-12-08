@@ -29,6 +29,9 @@ import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
 import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
 import { KIND_LABELS, OP_LABELS } from "../graphicsLab/graphicsLabView";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
+import { BriefEditing } from "./BriefEditorModal";
+import { EDIT_BRIEF_HOVER, briefEditTarget } from "./briefDraft";
+import type { BriefEditTarget } from "./briefDraft";
 import { FeedbackBadge } from "./FeedbackBadge";
 import { FeedbackModal } from "./FeedbackModal";
 import { briefSourceText, factText } from "./briefText";
@@ -111,6 +114,7 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
   const run = useRunGraphicBrief(projectId);
   const runOverlay = useRunOverlayBrief(projectId);
   const [noting, setNoting] = useState<Noting | null>(null);
+  const [editing, setEditing] = useState<BriefEditTarget | null>(null);
   const [query, setQuery] = useState("");
   const words = useMemo(() => queryWords(query), [query]);
   // The reviewed marks are set on the Graphics step and read here from the graphics state; the
@@ -199,8 +203,13 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
           starting={run.isPending || runOverlay.isPending}
           onRun={(shot, overlay) => startRun(scene.id, shot, overlay)}
           onNote={(shot, overlay) => setNoting({ sceneId: scene.id, shot, overlay })}
+          onEdit={(shot, overlay) => setEditing(briefEditTarget(scene.id, shot, overlay))}
         />
       ))}
+
+      {editing !== null && (
+        <BriefEditing projectId={projectId} target={editing} onClose={() => setEditing(null)} />
+      )}
 
       <FeedbackModal
         opened={noting !== null}
@@ -236,6 +245,7 @@ type SceneBriefsProps = {
   /** `overlay` is true for a graphic over suggested words, false for a graphic shot. */
   onRun: (shot: GraphicShot, overlay: boolean) => void;
   onNote: (shot: GraphicShot, overlay: boolean) => void;
+  onEdit: (shot: GraphicShot, overlay: boolean) => void;
 };
 
 function SceneBriefs({
@@ -248,6 +258,7 @@ function SceneBriefs({
   starting,
   onRun,
   onNote,
+  onEdit,
 }: SceneBriefsProps) {
   // The briefs to review keep the plan's order and come first; the reviewed ones follow, folded.
   const { open, reviewed } = splitForReview(sceneItems(scene, words, marks), filter);
@@ -264,6 +275,7 @@ function SceneBriefs({
         onFold={entry.review.reviewed ? () => onFolded(entry.key, true) : undefined}
         onRun={(item) => onRun(item, entry.isOverlay)}
         onNote={(item) => onNote(item, entry.isOverlay)}
+        onEdit={(item) => onEdit(item, entry.isOverlay)}
       />
     </SearchHit>
   );
@@ -318,6 +330,7 @@ type ShotBriefProps = {
   onFold?: () => void;
   onRun: (shot: GraphicShot) => void;
   onNote: (shot: GraphicShot) => void;
+  onEdit: (shot: GraphicShot) => void;
 };
 
 function ShotBrief({
@@ -330,6 +343,7 @@ function ShotBrief({
   onFold,
   onRun,
   onNote,
+  onEdit,
 }: ShotBriefProps) {
   const active = isJobActive(shot.job);
   const badge = STATUS_BADGE[shot.status];
@@ -397,6 +411,17 @@ function ShotBrief({
                 title="One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; make the graphics again from the Graphics step. You write what should be different."
               >
                 Rewrite with a note…
+              </Button>
+            )}
+            {hasBrief && (
+              <Button
+                size="compact-sm"
+                variant="default"
+                disabled={!shot.can_run || active || starting}
+                onClick={() => onEdit(shot)}
+                title={EDIT_BRIEF_HOVER}
+              >
+                Edit the brief…
               </Button>
             )}
             <Button

@@ -16,7 +16,7 @@ import {
 } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
-import { useRunGraphicBrief, useRunOverlayBrief } from "../../api/graphicBriefs";
+import { useGraphicBriefs, useRunGraphicBrief, useRunOverlayBrief } from "../../api/graphicBriefs";
 import {
   useAskGraphicAgain,
   useAskOverlayGraphicAgain,
@@ -41,7 +41,10 @@ import { GraphicsPlaybackBar } from "../graphicsLab/GraphicsPlaybackBar";
 import { GraphicsRenderMetrics } from "../graphicsLab/GraphicsRenderMetrics";
 import { GraphicsVideoFrame } from "../graphicsLab/GraphicsVideoFrame";
 import { useSyncedVideos, type SyncedVideos } from "../graphicsLab/useSyncedVideos";
+import { BriefEditing } from "./BriefEditorModal";
 import { BriefHoverCard } from "./BriefHoverCard";
+import { EDIT_BRIEF_HOVER, briefEditOptions } from "./briefDraft";
+import type { BriefEditOption, BriefEditTarget } from "./briefDraft";
 import { attemptLabel } from "./briefText";
 import { FeedbackModal } from "./FeedbackModal";
 import { ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
@@ -122,6 +125,11 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
   const setOverlayChoice = useSetOverlayGraphicChoice(projectId);
   const setReviewed = useSetGraphicReviewed(projectId);
   const setOverlayReviewed = useSetOverlayGraphicReviewed(projectId);
+  // The brief editor (REV-007) reads the Graphic briefs step's state: the same newest brief, the
+  // words around the shot, and whether it can be edited now.
+  const briefs = useGraphicBriefs(projectId);
+  const editOptions = useMemo(() => briefEditOptions(briefs.data?.scenes), [briefs.data]);
+  const [editing, setEditing] = useState<BriefEditTarget | null>(null);
   const [query, setQuery] = useState("");
   const words = useMemo(() => queryWords(query), [query]);
   // Reviewed marks (REV-003): the switch, and the reviewed cards opened for this visit.
@@ -252,6 +260,8 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
           unfolded={unfolded}
           onFolded={setFolded}
           reviewBusy={reviewBusy}
+          editOptions={editOptions}
+          onEditBrief={setEditing}
           shotHandlers={{
             onMake: (shot) => make.mutate({ sceneId: scene.id, shotId: shot.id }),
             onAskAgain: (shot, engine, note, fromAttempt) =>
@@ -296,6 +306,10 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
           }}
         />
       ))}
+
+      {editing !== null && (
+        <BriefEditing projectId={projectId} target={editing} onClose={() => setEditing(null)} />
+      )}
     </Stack>
   );
 }
@@ -332,6 +346,9 @@ type SceneGraphicsProps = {
   reviewBusy: boolean;
   shotHandlers: GraphicHandlers;
   overlayHandlers: GraphicHandlers;
+  /** Whether each graphic's brief can be edited by hand now, by `reviewKey` (REV-007). */
+  editOptions: Map<string, BriefEditOption>;
+  onEditBrief: (target: BriefEditTarget) => void;
 };
 
 function SceneGraphics({
@@ -344,6 +361,8 @@ function SceneGraphics({
   reviewBusy,
   shotHandlers,
   overlayHandlers,
+  editOptions,
+  onEditBrief,
 }: SceneGraphicsProps) {
   // The cards to review keep the plan's order and come first; the reviewed ones follow, folded.
   const { open, reviewed } = splitForReview(sceneItems(scene, words), filter);
@@ -361,6 +380,8 @@ function SceneGraphics({
         busy={busy}
         reviewBusy={reviewBusy}
         onFold={entry.review.reviewed ? () => onFolded(entry.key, true) : undefined}
+        edit={editOptions.get(entry.key)}
+        onEditBrief={onEditBrief}
         {...(entry.isOverlay ? overlayHandlers : shotHandlers)}
       />
     </SearchHit>
@@ -465,6 +486,9 @@ type ShotGraphicsProps = {
   reviewBusy: boolean;
   /** Folds a reviewed card again; only for a reviewed card opened for this visit. */
   onFold?: () => void;
+  /** Whether the brief can be edited by hand now; undefined while the briefs load. */
+  edit?: BriefEditOption;
+  onEditBrief: (target: BriefEditTarget) => void;
 } & GraphicHandlers;
 
 function ShotGraphics({
@@ -478,6 +502,8 @@ function ShotGraphics({
   busy,
   reviewBusy,
   onFold,
+  edit,
+  onEditBrief,
   onMake,
   onAskAgain,
   onWriteBrief,
@@ -587,6 +613,24 @@ function ShotGraphics({
             >
               Rewrite the brief
             </Button>
+            {(edit === undefined || edit.target !== null) && (
+              <Button
+                size="compact-sm"
+                variant="default"
+                disabled={
+                  busy ||
+                  shot.brief_status === "writing" ||
+                  edit?.target == null ||
+                  edit.blocked !== null
+                }
+                onClick={() => edit?.target && onEditBrief(edit.target)}
+                title={
+                  edit?.blocked ? `${EDIT_BRIEF_HOVER} Not now: ${edit.blocked}` : EDIT_BRIEF_HOVER
+                }
+              >
+                Edit the brief…
+              </Button>
+            )}
             {/* Only when something is missing: a version with no current video, not being made. */}
             {shot.missing && (
               <Button

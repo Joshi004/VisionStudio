@@ -9,6 +9,9 @@ explainer (EXG-004).
   model call writes the brief. The body may hold `feedback`, the owner's note on the newest brief.
 - Each scene also lists its graphic **overlays** (OVL-004): the words the owner suggested a graphic
   for. `POST .../{scene_id}/overlays/{overlay_id}/run` writes the brief of one, the same way.
+- `POST .../{scene_id}/{shot_id}/manual` (and `.../overlays/{overlay_id}/manual`) saves the
+  owner's edit of the newest brief as the next version (REV-007), checked like the model's, and
+  may then start new attempts of the versions named in `then_make`.
 
 The rows and the job are made by `app/services/shot_graphic_briefs.py`. The answers never return
 ORM objects.
@@ -30,7 +33,7 @@ from app.api.projects import load_project
 from app.db.models import Project, ShotGraphicBrief
 from app.db.session import SessionDep
 from app.jobs import dispatcher
-from app.services import shot_graphic_briefs, user_feedback
+from app.services import shot_graphic_briefs, shot_graphics, user_feedback
 
 router = APIRouter()
 
@@ -53,6 +56,22 @@ Kind = Literal["kpi", "comparison", "trend", "process", "list", "statement", "co
 Unit = Literal["usd", "inr", "percent", "points", "multiple", "count", "none"]
 Scale = Literal["none", "thousand", "lakh", "million", "crore", "billion", "trillion"]
 Op = Literal["pct_change", "difference", "ratio", "sum"]
+Engine = Literal["generated_component", "remotion_blocks"]
+
+_CONFLICT = {
+    409: {
+        "model": ErrorResponse,
+        "description": "The newest brief is no longer the version that was edited.",
+    }
+}
+_INVALID_EDIT = {
+    422: {
+        "model": ErrorResponse,
+        "description": "The brief cannot be edited now (see the run's refusals, or a brief job "
+        "is waiting or running), there is no brief, the edit breaks a rule of the briefs (the "
+        "checker's sentence), or it changes nothing.",
+    }
+}
 
 
 # --- What the brief holds --------------------------------------------------------------------
@@ -171,6 +190,26 @@ class GraphicBriefRunIn(BaseModel):
 
     # The owner's note on the newest brief. `user_feedback.clean` checks it again.
     feedback: str | None = Field(default=None, max_length=user_feedback.MAX_CHARS)
+
+
+class GraphicBriefManualIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The whole brief as edited: kind, intent, visual_brief, facts, derived, beats. Kept as an
+    # object here on purpose: `check_answer` checks it and answers in sentences for the user.
+    content: dict[str, Any]
+    # The version the owner edited; refused (409) when it is no longer the newest.
+    base_version: int = Field(ge=1)
+    # The versions to make from the saved brief at once, one new attempt each (a paid call each).
+    then_make: list[Engine] | None = Field(default=None, max_length=2)
+
+
+class GraphicBriefManualOut(BaseModel):
+    brief: BriefOut
+    # The jobs started for `then_make`, and why a version could not be started (the brief is
+    # saved either way).
+    then_make_jobs: list[int]
+    then_make_error: str | None
 
 
 # --- Mapping ---------------------------------------------------------------------------------
@@ -346,3 +385,94 @@ async def run_overlay_brief(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     dispatcher.nudge()
     return GraphicBriefRun(job_id=job.id)
+
+
+async def _then_make(
+    session: AsyncSession,
+    project: Project,
+    scene_id: str,
+    item_id: str,
+    engines: list[Engine] | None,
+    target: str,
+) -> tuple[list[int], str | None]:
+    """Starts the versions named in `then_make` from the brief just saved (REV-007)."""
+    if not engines:
+        return [], None
+    jobs, problems = await shot_graphics.start_versions(
+        session, project, scene_id, item_id, engines, target=target
+    )
+    dispatcher.nudge()
+    return [job.id for job in jobs], " ".join(problems) or None
+
+
+def _edit_refused(exc: shot_graphic_briefs.ShotGraphicBriefError) -> HTTPException:
+    if isinstance(exc, shot_graphic_briefs.BriefChangedError):
+        return HTTPException(status.HTTP_409_CONFLICT, str(exc))
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc))
+
+
+@router.post(
+    "/projects/{project_id}/graphic-briefs/{scene_id}/{shot_id}/manual",
+    response_model=GraphicBriefManualOut,
+    responses={**_NOT_FOUND, **_CONFLICT, **_INVALID_EDIT},
+)
+async def save_manual_graphic_brief(
+    project_id: int,
+    scene_id: DiscoveryId,
+    shot_id: DiscoveryId,
+    body: GraphicBriefManualIn,
+    session: SessionDep,
+) -> GraphicBriefManualOut:
+    """Saves the owner's edit of the newest brief of one graphic shot as the next version
+    (`source` `manual`), then starts the versions named in `then_make`. A version that cannot be
+    started does not undo the save: it is named in `then_make_error`.
+    """
+    project = await load_project(session, project_id)
+    try:
+        row = await shot_graphic_briefs.save_manual(
+            session,
+            project,
+            scene_id,
+            shot_id,
+            content=body.content,
+            base_version=body.base_version,
+        )
+    except shot_graphic_briefs.ShotGraphicBriefError as exc:
+        raise _edit_refused(exc) from exc
+    brief = brief_out(row, shot_graphic_briefs.beat_times(row))
+    jobs, error = await _then_make(
+        session, project, scene_id, shot_id, body.then_make, shot_graphic_briefs.TARGET_SHOT
+    )
+    return GraphicBriefManualOut(brief=brief, then_make_jobs=jobs, then_make_error=error)
+
+
+@router.post(
+    "/projects/{project_id}/graphic-briefs/{scene_id}/overlays/{overlay_id}/manual",
+    response_model=GraphicBriefManualOut,
+    responses={**_NOT_FOUND, **_CONFLICT, **_INVALID_EDIT},
+)
+async def save_manual_overlay_brief(
+    project_id: int,
+    scene_id: DiscoveryId,
+    overlay_id: OverlayId,
+    body: GraphicBriefManualIn,
+    session: SessionDep,
+) -> GraphicBriefManualOut:
+    """Saves the owner's edit of the newest brief of one graphic overlay, like the shot's."""
+    project = await load_project(session, project_id)
+    try:
+        row = await shot_graphic_briefs.save_manual_overlay(
+            session,
+            project,
+            scene_id,
+            overlay_id,
+            content=body.content,
+            base_version=body.base_version,
+        )
+    except shot_graphic_briefs.ShotGraphicBriefError as exc:
+        raise _edit_refused(exc) from exc
+    brief = brief_out(row, shot_graphic_briefs.beat_times(row))
+    jobs, error = await _then_make(
+        session, project, scene_id, overlay_id, body.then_make, shot_graphic_briefs.TARGET_OVERLAY
+    )
+    return GraphicBriefManualOut(brief=brief, then_make_jobs=jobs, then_make_error=error)

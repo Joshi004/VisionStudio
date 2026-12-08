@@ -1441,6 +1441,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/graphic-briefs/{scene_id}/{shot_id}/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Manual Graphic Brief
+         * @description Saves the owner's edit of the newest brief of one graphic shot as the next version
+         *     (`source` `manual`), then starts the versions named in `then_make`. A version that cannot be
+         *     started does not undo the save: it is named in `then_make_error`.
+         */
+        post: operations["save_manual_graphic_brief_api_projects__project_id__graphic_briefs__scene_id___shot_id__manual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphic-briefs/{scene_id}/overlays/{overlay_id}/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Manual Overlay Brief
+         * @description Saves the owner's edit of the newest brief of one graphic overlay, like the shot's.
+         */
+        post: operations["save_manual_overlay_brief_api_projects__project_id__graphic_briefs__scene_id__overlays__overlay_id__manual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/thumbnails": {
         parameters: {
             query?: never;
@@ -11086,6 +11128,25 @@ export interface components {
             right: number;
             /** Bottom */
             bottom: number;
+        };
+        /** GraphicBriefManualIn */
+        GraphicBriefManualIn: {
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /** Base Version */
+            base_version: number;
+            /** Then Make */
+            then_make?: ("generated_component" | "remotion_blocks")[] | null;
+        };
+        /** GraphicBriefManualOut */
+        GraphicBriefManualOut: {
+            brief: components["schemas"]["BriefOut"];
+            /** Then Make Jobs */
+            then_make_jobs: number[];
+            /** Then Make Error */
+            then_make_error: string | null;
         };
         /**
          * GraphicBriefOut
@@ -25655,6 +25716,116 @@ export interface operations {
                 };
             };
             /** @description Not a continuous explainer with graphics on, the Story Bible is missing, the scene's shots are not planned and current, the shot is not a graphic shot, or the note cannot be used. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_manual_graphic_brief_api_projects__project_id__graphic_briefs__scene_id___shot_id__manual_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                shot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphicBriefManualIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphicBriefManualOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The newest brief is no longer the version that was edited. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The brief cannot be edited now (see the run's refusals, or a brief job is waiting or running), there is no brief, the edit breaks a rule of the briefs (the checker's sentence), or it changes nothing. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_manual_overlay_brief_api_projects__project_id__graphic_briefs__scene_id__overlays__overlay_id__manual_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                overlay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphicBriefManualIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphicBriefManualOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The newest brief is no longer the version that was edited. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The brief cannot be edited now (see the run's refusals, or a brief job is waiting or running), there is no brief, the edit breaks a rule of the briefs (the checker's sentence), or it changes nothing. */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -78,7 +78,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Any, Final
@@ -1959,6 +1959,36 @@ async def ask_again(
         raise ShotGraphicsError(ENGINE_BUSY_MESSAGE)
     await session.commit()
     return job
+
+
+async def start_versions(
+    session: AsyncSession,
+    project: Project,
+    scene_id: str,
+    shot_id: str,
+    engines: Sequence[str],
+    *,
+    note: str | None = None,
+    target: str = shot_graphic_briefs.TARGET_SHOT,
+) -> tuple[list[Job], list[str]]:
+    """One new attempt of each named version from the newest brief, as **New try** makes one (a
+    paid model call each), with the owner's note when there is one. Used right after a new brief
+    is saved (REV-007, REV-008): each version is asked on its own, so one that cannot be asked now
+    does not stop the other. Returns the jobs started and, per version that could not be asked,
+    a sentence for the user ("Building blocks: This version is already being made.").
+    """
+    jobs: list[Job] = []
+    problems: list[str] = []
+    for engine in dict.fromkeys(engines):
+        try:
+            jobs.append(
+                await ask_again(session, project, scene_id, shot_id, engine, target, note=note)
+            )
+        except ShotGraphicsError as exc:
+            # `ask_again` refuses before it writes anything, and a deduped write removes its own
+            # row, so there is nothing to roll back (a rollback would expire `project`).
+            problems.append(f"{ENGINE_LABELS.get(engine, engine)}: {exc}")
+    return jobs, problems
 
 
 def _feedback_for(engine: EngineEntry, note: str, from_attempt: int | None) -> dict[str, Any]:

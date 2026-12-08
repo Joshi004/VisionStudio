@@ -4,7 +4,7 @@ import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
 import { invalidateAfterJobAction } from "./jobs";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
-import { PROJECTS_KEY, isValidProjectId } from "./projects";
+import { PROJECTS_KEY, isValidProjectId, refreshProject } from "./projects";
 import type { components } from "./schema";
 
 export type GraphicBriefsState = components["schemas"]["GraphicBriefsState"];
@@ -13,6 +13,12 @@ export type GraphicShot = components["schemas"]["GraphicShotOut"];
 /** A graphic over words the owner suggested a graphic for (OVL-004), read like a graphic shot. */
 export type GraphicOverlay = components["schemas"]["GraphicBriefOverlayOut"];
 export type GraphicShotBrief = components["schemas"]["BriefOut"];
+/** The answer to a brief edited by hand (REV-007). */
+export type ManualBriefSaved = components["schemas"]["GraphicBriefManualOut"];
+/** A version of a graphic that can be made from a brief: the generated component or the blocks. */
+export type GraphicEngine = NonNullable<
+  components["schemas"]["GraphicBriefManualIn"]["then_make"]
+>[number];
 
 /**
  * Every graphic brief query of a project starts with this key. It also starts with the project's
@@ -129,6 +135,70 @@ export function useRunOverlayBrief(projectId: number) {
           queryKey: graphicBriefsKey(projectId),
         }),
         invalidateAfterJobAction(queryClient),
+      ]),
+  });
+}
+
+/** What the owner saves when they edit a brief by hand (REV-007). */
+export type ManualBriefInput = {
+  sceneId: string;
+  /** The shot's id, or the overlay's `{first}-{last}` when `overlay` is true. */
+  itemId: string;
+  overlay: boolean;
+  /** The whole brief: kind, intent, visual_brief, facts, derived, beats (no beat times). */
+  content: Record<string, unknown>;
+  /** The version that was edited; the server refuses (409) when it is no longer the newest. */
+  baseVersion: number;
+  /** The versions to make from the saved brief at once, one paid call each. */
+  thenMake?: GraphicEngine[];
+};
+
+async function saveManualBrief(projectId: number, input: ManualBriefInput) {
+  const body = {
+    content: input.content,
+    base_version: input.baseVersion,
+    then_make: input.thenMake && input.thenMake.length > 0 ? input.thenMake : null,
+  };
+  const { data, error, response } = input.overlay
+    ? await api.POST(
+        "/api/projects/{project_id}/graphic-briefs/{scene_id}/overlays/{overlay_id}/manual",
+        {
+          params: {
+            path: { project_id: projectId, scene_id: input.sceneId, overlay_id: input.itemId },
+          },
+          body,
+        },
+      )
+    : await api.POST("/api/projects/{project_id}/graphic-briefs/{scene_id}/{shot_id}/manual", {
+        params: {
+          path: { project_id: projectId, scene_id: input.sceneId, shot_id: input.itemId },
+        },
+        body,
+      });
+  if (!data) {
+    throw new ApiError(
+      detailMessage(error, `Could not save the brief (HTTP ${response.status}).`),
+      response.status,
+    );
+  }
+  return data;
+}
+
+/**
+ * Saves the owner's edit of the newest brief of a graphic shot or overlay as the next version
+ * (REV-007), checked like the model's, and may start the named versions from it. Refreshes the
+ * whole project: the briefs, the graphics and the board all read the newest brief.
+ */
+export function useSaveManualBrief(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ManualBriefInput) => saveManualBrief(projectId, input),
+    onSuccess: (_data, input) =>
+      Promise.all([
+        refreshProject(queryClient, projectId),
+        input.thenMake && input.thenMake.length > 0
+          ? invalidateAfterJobAction(queryClient)
+          : Promise.resolve(),
       ]),
   });
 }
