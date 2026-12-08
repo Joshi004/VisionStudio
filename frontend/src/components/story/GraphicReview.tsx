@@ -90,3 +90,12 @@ export function ReviewedLine({ cardKey, label, text, words, detail, onUnfold }: 
     </Paper>
   );
 }
+
+/** The owner's note on a suggested graphic (REV-009), which its brief writer follows. */
+export function OwnerNote({ note, words }: { note: string; words: string[] }) {
+  return (
+    <Text size="xs" c="dimmed" style={{ wordBreak: "break-word" }}>
+      Your note: <Highlighted text={note} words={words} />
+    </Text>
+  );
+}

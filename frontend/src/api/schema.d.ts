@@ -11212,6 +11212,8 @@ export interface components {
             suggestion_id: string;
             /** Shot Ids */
             shot_ids: string[];
+            /** Note */
+            note: string | null;
         };
         /** GraphicBriefRun */
         GraphicBriefRun: {
@@ -11651,7 +11653,8 @@ export interface components {
         /**
          * GraphicSuggestionIn
          * @description Words of the story the owner suggests a graphic for: `start` and `end` are character
-         *     positions in the story (`end` not included) and `text` is the story between them.
+         *     positions in the story (`end` not included) and `text` is the story between them. `note`
+         *     is what the owner wants the graphic to show (REV-009), given to its brief writer.
          */
         GraphicSuggestionIn: {
             /** Start */
@@ -11660,6 +11663,8 @@ export interface components {
             end: number;
             /** Text */
             text: string;
+            /** Note */
+            note?: string | null;
         };
         /** GraphicSuggestionOut */
         GraphicSuggestionOut: {
@@ -11671,6 +11676,8 @@ export interface components {
             end: number;
             /** Text */
             text: string;
+            /** Note */
+            note?: string | null;
         };
         /**
          * GraphicSuggestionsSet
@@ -18484,6 +18491,8 @@ export interface components {
             suggestion_id: string;
             /** Shot Ids */
             shot_ids: string[];
+            /** Note */
+            note: string | null;
             /** Split */
             split: boolean;
             /** Full Screen Note */

@@ -10,6 +10,7 @@ import {
   SegmentedControl,
   Stack,
   Text,
+  TextInput,
 } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
@@ -40,6 +41,7 @@ import { isJobActive } from "../../api/polling";
 import {
   useSetGraphicSuggestions,
   type GraphicSuggestion,
+  type GraphicSuggestionInput,
   type ProjectDetail,
 } from "../../api/projects";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
@@ -50,6 +52,7 @@ import {
   SelectionToolbar,
   type EvidenceOptions,
   type FootageOptions,
+  type GraphicOptions,
   type MarkAction,
 } from "./SelectionToolbar";
 import {
@@ -63,6 +66,15 @@ import {
 
 /** Words of the story, as the backend wants them: positions in code points and the text. */
 type Range = { start: number; end: number; text: string };
+
+/** A graphic suggestion as it is sent back, with its note when it has one (REV-009). */
+function suggestionInput(
+  { start, end, text }: Range,
+  note: string | null | undefined,
+): GraphicSuggestionInput {
+  const trimmed = (note ?? "").trim();
+  return trimmed === "" ? { start, end, text } : { start, end, text, note: trimmed };
+}
 
 /** The mark the reader has opened in the details pane. */
 type Active = { kind: "claim" | "graphic" | "footage" | "proposal"; id: string } | null;
@@ -292,6 +304,8 @@ type Entry = {
   claim: EvidenceClaim | null;
   footage: FootageMark | null;
   proposal: GraphicProposal | null;
+  /** The owner's note on a graphic suggestion (REV-009); empty for the rest. */
+  note: string;
 };
 
 function claimEntry(claim: EvidenceClaim): Entry {
@@ -304,6 +318,7 @@ function claimEntry(claim: EvidenceClaim): Entry {
     claim,
     footage: null,
     proposal: null,
+    note: "",
   };
 }
 
@@ -317,6 +332,7 @@ function footageEntry(footage: FootageMark): Entry {
     claim: null,
     footage,
     proposal: null,
+    note: "",
   };
 }
 
@@ -330,6 +346,7 @@ function proposalEntry(proposal: GraphicProposal): Entry {
     claim: null,
     footage: null,
     proposal,
+    note: "",
   };
 }
 
@@ -343,6 +360,7 @@ function graphicEntry(graphic: GraphicSuggestion): Entry {
     claim: null,
     footage: null,
     proposal: null,
+    note: graphic.note ?? "",
   };
 }
 
@@ -448,6 +466,11 @@ function EntryRow({
             {footage.note}
           </Text>
         )}
+        {entry.note !== "" && (
+          <Text size="xs" c="dimmed" lineClamp={2}>
+            {entry.note}
+          </Text>
+        )}
         {proposal && proposal.reason !== "" && (
           <Text size="xs" c="dimmed" lineClamp={2}>
             {proposal.reason}
@@ -500,6 +523,50 @@ function EntryRow({
         )}
       </Stack>
     </Paper>
+  );
+}
+
+/**
+ * The owner's note on a graphic suggestion (REV-009), saved when the field loses focus or on
+ * Enter. The brief writer of the graphic follows it, so a change makes its brief out of date.
+ */
+function GraphicNoteInput({
+  note,
+  busy,
+  onChange,
+}: {
+  note: string;
+  busy: boolean;
+  onChange: (note: string) => void;
+}) {
+  const [value, setValue] = useState(note);
+  const save = () => {
+    if (value.trim() !== note) {
+      onChange(value);
+    }
+  };
+  return (
+    <Stack gap={2}>
+      <TextInput
+        size="xs"
+        label="What should the graphic show?"
+        placeholder="Optional, for example: a before/after bar pair"
+        maxLength={300}
+        disabled={busy}
+        value={value}
+        onChange={(event) => setValue(event.currentTarget.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            save();
+          }
+        }}
+      />
+      <Text size="xs" c="dimmed">
+        The brief of this graphic follows your note. Changing it makes the brief out of date.
+      </Text>
+    </Stack>
   );
 }
 
@@ -671,7 +738,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
       ? OVERLAPS_OWN_FOOTAGE
       : null;
 
-  const currentGraphics = graphics.map(({ start, end, text }) => ({ start, end, text }));
+  const currentGraphics = graphics.map((graphic) => suggestionInput(graphic, graphic.note));
 
   function resetErrors() {
     mark.reset();
@@ -696,6 +763,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     range: Range,
     options: EvidenceOptions,
     footageOptions: FootageOptions = { note: "", kind: "any" },
+    graphicOptions: GraphicOptions = { note: "" },
   ) {
     resetErrors();
     setMarking(true);
@@ -715,7 +783,10 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
         evidenceSaved = true;
       }
       if (action !== "evidence") {
-        await saveGraphics.mutateAsync([...currentGraphics, range]);
+        await saveGraphics.mutateAsync([
+          ...currentGraphics,
+          suggestionInput(range, graphicOptions.note),
+        ]);
       }
       clear();
     } catch {
@@ -734,7 +805,17 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     saveGraphics.mutate(
       graphics
         .filter((graphic) => graphic.id !== id)
-        .map(({ start, end, text }) => ({ start, end, text })),
+        .map((graphic) => suggestionInput(graphic, graphic.note)),
+    );
+  }
+
+  /** Changes the owner's note on one graphic: the whole list is sent again (REV-009). */
+  function changeGraphicNote(id: string, note: string) {
+    resetErrors();
+    saveGraphics.mutate(
+      graphics.map((graphic) =>
+        suggestionInput(graphic, graphic.id === id ? note : graphic.note),
+      ),
     );
   }
 
@@ -928,6 +1009,8 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
         {intro}
         {(canEvidence || canGraphic) &&
           " Graphics are drawn over the shots under the words, which are not planned again."}
+        {canGraphic &&
+          " Graphic (key G) takes an optional note on what the graphic should show; press Enter to mark."}
         {canEvidence &&
           " A quote written as whole sentences in quotation marks can be made a sound bite: a clip of the person saying it."}
         {canFootage &&
@@ -1130,24 +1213,32 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                         <>
                           {graphicsHere.map((graphic) => (
                           <Paper key={graphic.id} withBorder p="sm" radius="sm">
-                            <Group justify="space-between" wrap="nowrap" align="flex-start">
-                              <Group gap="xs" wrap="nowrap" align="flex-start">
-                                <Badge color="yellow" variant="light">
-                                  Graphic
-                                </Badge>
-                                <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-                                  {graphic.text}
-                                </Text>
+                            <Stack gap="xs">
+                              <Group justify="space-between" wrap="nowrap" align="flex-start">
+                                <Group gap="xs" wrap="nowrap" align="flex-start">
+                                  <Badge color="yellow" variant="light">
+                                    Graphic
+                                  </Badge>
+                                  <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+                                    {graphic.text}
+                                  </Text>
+                                </Group>
+                                <Button
+                                  size="compact-sm"
+                                  variant="default"
+                                  disabled={busy}
+                                  onClick={() => removeGraphic(graphic.id)}
+                                >
+                                  Remove
+                                </Button>
                               </Group>
-                              <Button
-                                size="compact-sm"
-                                variant="default"
-                                disabled={busy}
-                                onClick={() => removeGraphic(graphic.id)}
-                              >
-                                Remove
-                              </Button>
-                            </Group>
+                              <GraphicNoteInput
+                                key={`${graphic.id}-${graphic.start}-${graphic.note ?? ""}`}
+                                note={graphic.note ?? ""}
+                                busy={busy}
+                                onChange={(note) => changeGraphicNote(graphic.id, note)}
+                              />
+                            </Stack>
                           </Paper>
                           ))}
                           {proposalsHere.map((proposal) => (
@@ -1376,12 +1467,13 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
           evidenceBlockedReason={evidenceBlockedReason}
           footageBlockedReason={footageBlockedReason}
           busy={busy}
-          onMark={(action, options, footageOptions) =>
+          onMark={(action, options, footageOptions, graphicOptions) =>
             void runMark(
               action,
               { start: selection.start, end: selection.end, text: selection.text },
               options,
               footageOptions,
+              graphicOptions,
             )
           }
           onCancel={clear}

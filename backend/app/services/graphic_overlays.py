@@ -85,6 +85,8 @@ class Wanted:
     last_word: int
     start_s: float
     end_s: float
+    # The owner's note on the suggestion (REV-009), None when there is none.
+    note: str | None = None
 
     @property
     def overlay_id(self) -> str:
@@ -108,6 +110,9 @@ class Overlay:
     start_s: float
     end_s: float
     shot_ids: tuple[str, ...]
+    # The owner's note on the suggestion (REV-009), given to the overlay's brief writer. None
+    # when there is none.
+    note: str | None = None
 
     @property
     def overlay_id(self) -> str:
@@ -243,6 +248,7 @@ def place_overlays(
                     and slot.start_s < end
                     and slot.end_s > start
                 ),
+                note=run.note,
             )
         )
         previous_end = end

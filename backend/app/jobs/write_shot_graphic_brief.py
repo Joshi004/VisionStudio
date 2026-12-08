@@ -7,7 +7,8 @@ taken when the button was pressed: the shot's words, the words before and after 
 description, the shot's length, the orientation, the Story Bible's title and tone, the upstream
 rows the version is built from, and the owner's note with the earlier brief when there is one
 (`input.shot_words`, `before`, `after`, `description`, `shot_seconds`, `orientation`, `bible`,
-`saved_inputs`, `feedback`), and the versions to make once the brief is saved (`then_make`).
+`saved_inputs`, `feedback`), the owner's note on a suggested graphic for an overlay
+(`owner_note`, REV-009), and the versions to make once the brief is saved (`then_make`).
 
 There is one call. Its request is built in `services/shot_graphic_brief_writer.py`, and its answer
 is checked there: a fact must be said in the shot's words or the sentences around them, a beat on
@@ -82,6 +83,8 @@ class _Task:
     # The versions to make once the brief is saved, and the owner's note for them (REV-008).
     then_make_engines: tuple[str, ...]
     then_make_note: str | None
+    # The owner's note on a suggested graphic (REV-009); None for a shot, or with no note.
+    owner_note: str | None = None
 
     @property
     def context_text(self) -> str:
@@ -134,6 +137,7 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
     seconds = job_input.get("shot_seconds")
     bible = job_input.get("bible")
     saved_inputs = job_input.get("saved_inputs")
+    owner_note = job_input.get("owner_note")
     if (
         scene_id is None
         or shot_id is None
@@ -148,6 +152,7 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
         or isinstance(seconds, bool)
         or not isinstance(bible, dict)
         or not isinstance(saved_inputs, dict)
+        or not (owner_note is None or isinstance(owner_note, str))
     ):
         return None
     ok, feedback = user_feedback.read(job_input.get("feedback"))
@@ -172,6 +177,7 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
         feedback=feedback,
         then_make_engines=then_make_engines,
         then_make_note=then_make_note,
+        owner_note=owner_note or None,
     )
 
 
@@ -225,6 +231,7 @@ class WriteShotGraphicBriefHandler(JobHandler):
             bible=task.bible,
             model=target.model,
             feedback=task.feedback,
+            owner_note=task.owner_note,
         )
         job_input.update(
             server_url=docker_mapped(target.base_url),

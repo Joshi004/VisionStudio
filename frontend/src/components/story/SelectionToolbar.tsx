@@ -26,6 +26,11 @@ export type FootageOptions = { note: string; kind: FootageKind };
 
 const NO_FOOTAGE: FootageOptions = { note: "", kind: "any" };
 
+/** The settings of a graphic suggestion: what the graphic should show (may be empty, REV-009). */
+export type GraphicOptions = { note: string };
+
+const NO_GRAPHIC_NOTE: GraphicOptions = { note: "" };
+
 const AUTOMATIC = "auto";
 const KIND_OPTIONS = [
   { value: AUTOMATIC, label: "Kind: automatic" },
@@ -55,14 +60,20 @@ type Props = {
   /** Why the selection cannot be marked as footage (it overlaps footage you already marked). */
   footageBlockedReason: string | null;
   busy: boolean;
-  onMark: (action: MarkAction, options: EvidenceOptions, footage: FootageOptions) => void;
+  onMark: (
+    action: MarkAction,
+    options: EvidenceOptions,
+    footage: FootageOptions,
+    graphic: GraphicOptions,
+  ) => void;
   onCancel: () => void;
 };
 
 /**
- * The small bar above the selected words: Evidence, Graphic, Both or Footage. Shortcuts: E, G, B,
- * F (opens the footage row, where the note and the kind are chosen), and Escape to drop the
- * selection. The rest of the page keeps the selection while a button is
+ * The small bar above the selected words: Evidence, Graphic, Both or Footage. Shortcuts: E, G
+ * (opens the graphic row, where the note on what it should show is written), B, F (opens the
+ * footage row, where the note and the kind are chosen), and Escape to drop the selection. Enter
+ * in a row marks. The rest of the page keeps the selection while a button is
  * pressed, because the bar stops the click from moving focus.
  */
 export function SelectionToolbar({
@@ -82,6 +93,8 @@ export function SelectionToolbar({
   const [showFootage, setShowFootage] = useState(false);
   const [footageNote, setFootageNote] = useState("");
   const [footageKind, setFootageKind] = useState<FootageKind>("any");
+  const [showGraphic, setShowGraphic] = useState(false);
+  const [graphicNote, setGraphicNote] = useState("");
 
   const evidenceOk = canEvidence && evidenceBlockedReason === null && !busy;
   const graphicOk = canGraphic && !busy;
@@ -90,6 +103,8 @@ export function SelectionToolbar({
 
   useEffect(() => {
     const options = evidenceOptions(hint, kind);
+    // Both carries the graphic's note when its row is open.
+    const graphicOptions = showGraphic ? { note: graphicNote } : NO_GRAPHIC_NOTE;
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target;
       if (
@@ -107,13 +122,13 @@ export function SelectionToolbar({
         onCancel();
       } else if (key === "e" && evidenceOk) {
         event.preventDefault();
-        onMark("evidence", options, NO_FOOTAGE);
+        onMark("evidence", options, NO_FOOTAGE, NO_GRAPHIC_NOTE);
       } else if (key === "g" && graphicOk) {
         event.preventDefault();
-        onMark("graphic", options, NO_FOOTAGE);
+        setShowGraphic(true);
       } else if (key === "b" && bothOk) {
         event.preventDefault();
-        onMark("both", options, NO_FOOTAGE);
+        onMark("both", options, NO_FOOTAGE, graphicOptions);
       } else if (key === "f" && footageOk) {
         event.preventDefault();
         setShowFootage(true);
@@ -121,11 +136,33 @@ export function SelectionToolbar({
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [evidenceOk, graphicOk, bothOk, footageOk, hint, kind, onMark, onCancel]);
+  }, [
+    evidenceOk,
+    graphicOk,
+    bothOk,
+    footageOk,
+    hint,
+    kind,
+    showGraphic,
+    graphicNote,
+    onMark,
+    onCancel,
+  ]);
 
   function markFootage() {
     if (footageOk) {
-      onMark("footage", evidenceOptions("", AUTOMATIC), { note: footageNote, kind: footageKind });
+      onMark(
+        "footage",
+        evidenceOptions("", AUTOMATIC),
+        { note: footageNote, kind: footageKind },
+        NO_GRAPHIC_NOTE,
+      );
+    }
+  }
+
+  function markGraphic() {
+    if (graphicOk) {
+      onMark("graphic", evidenceOptions(hint, kind), NO_FOOTAGE, { note: graphicNote });
     }
   }
 
@@ -134,7 +171,7 @@ export function SelectionToolbar({
   if (rect.top + rect.height < 0 || rect.top > window.innerHeight) {
     return null;
   }
-  const rows = (showMore ? 1 : 0) + (showFootage ? 1 : 0);
+  const rows = (showMore ? 1 : 0) + (showFootage ? 1 : 0) + (showGraphic ? 1 : 0);
   const below = rect.top < BAR_HEIGHT + rows * BAR_HEIGHT + GAP;
   const centre = Math.min(
     Math.max(rect.left + rect.width / 2, BAR_HALF_WIDTH),
@@ -175,7 +212,9 @@ export function SelectionToolbar({
                   size="compact-sm"
                   color="teal"
                   disabled={!evidenceOk}
-                  onClick={() => onMark("evidence", evidenceOptions(hint, kind), NO_FOOTAGE)}
+                  onClick={() =>
+                    onMark("evidence", evidenceOptions(hint, kind), NO_FOOTAGE, NO_GRAPHIC_NOTE)
+                  }
                   rightSection={<Kbd size="xs">E</Kbd>}
                 >
                   Evidence
@@ -187,8 +226,9 @@ export function SelectionToolbar({
             <Button
               size="compact-sm"
               color="yellow"
+              variant={showGraphic ? "filled" : "light"}
               disabled={!graphicOk}
-              onClick={() => onMark("graphic", evidenceOptions(hint, kind), NO_FOOTAGE)}
+              onClick={() => setShowGraphic((open) => !open)}
               rightSection={<Kbd size="xs">G</Kbd>}
             >
               Graphic
@@ -201,7 +241,14 @@ export function SelectionToolbar({
                   size="compact-sm"
                   variant="light"
                   disabled={!bothOk}
-                  onClick={() => onMark("both", evidenceOptions(hint, kind), NO_FOOTAGE)}
+                  onClick={() =>
+                    onMark(
+                      "both",
+                      evidenceOptions(hint, kind),
+                      NO_FOOTAGE,
+                      showGraphic ? { note: graphicNote } : NO_GRAPHIC_NOTE,
+                    )
+                  }
                   rightSection={<Kbd size="xs">B</Kbd>}
                 >
                   Both
@@ -264,6 +311,32 @@ export function SelectionToolbar({
               value={hint}
               onChange={(event) => setHint(event.currentTarget.value)}
             />
+          </Group>
+        )}
+        {canGraphic && showGraphic && (
+          <Group gap={6} mt={6} wrap="nowrap" align="flex-end">
+            <TextInput
+              size="xs"
+              w={300}
+              autoFocus
+              aria-label="What should the graphic show?"
+              placeholder="What should the graphic show? (optional)"
+              maxLength={300}
+              value={graphicNote}
+              onChange={(event) => setGraphicNote(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  markGraphic();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  onCancel();
+                }
+              }}
+            />
+            <Button size="compact-sm" color="yellow" disabled={!graphicOk} onClick={markGraphic}>
+              Mark graphic
+            </Button>
           </Group>
         )}
         {canFootage && showFootage && (

@@ -163,6 +163,8 @@ class GraphicBriefOverlayOut(GraphicShotOut):
     suggestion_id: str
     # The shots it is laid over.
     shot_ids: list[str]
+    # The owner's note on the suggested graphic (REV-009), None when there is none.
+    note: str | None
 
 
 class GraphicBriefSceneOut(BaseModel):
@@ -263,6 +265,7 @@ def _overlay_out(entry: shot_graphic_briefs.OverlayEntry) -> GraphicBriefOverlay
         end_s=overlay.end_s,
         suggestion_id=overlay.suggestion_id,
         shot_ids=list(overlay.shot_ids),
+        note=overlay.note,
         **_common_fields(entry),
     )
 

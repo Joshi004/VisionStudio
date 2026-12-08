@@ -15,6 +15,10 @@ whether it is out of date is worked out when it is read and never stored:
 - `feedback`, when the owner wrote a note;
 - `edited_from`: `{id, version}` of the brief a version edited by hand was edited from (REV-007).
 
+An overlay's version records `overlay` (its words and place) in place of the shot, and in it
+`note`, the owner's note on the suggested graphic, when there is one (REV-009). The note is given
+to the brief writer, and a changed note makes the brief out of date.
+
 **When a brief can be written.** The project is a continuous explainer with graphics on, its Story
 Bible exists, the scene's newest shot plan is current and usable, the scene's take is ready and
 timed from what was heard, and the shot is a `graphic` shot of that plan.
@@ -591,6 +595,8 @@ def _overlay_saved_inputs(
             "sha256": material.context_sha256,
         },
     }
+    if overlay.note:
+        inputs["overlay"]["note"] = overlay.note
     if feedback is not None:
         inputs["feedback"] = feedback.for_version()
     return inputs
@@ -640,6 +646,9 @@ async def _queue_overlay(
         "bible": shot_graphic_brief_writer.bible_for_model(loaded.bible.content),
         "saved_inputs": _overlay_saved_inputs(loaded, material, feedback),
     }
+    if overlay.note:
+        # The owner's note on the suggested graphic (REV-009), given to the writer as data.
+        job_input["owner_note"] = overlay.note
     if feedback is not None:
         job_input["feedback"] = feedback.for_job()
     if then_make is not None:
@@ -943,7 +952,8 @@ def _overlay_out_of_date_reasons(
     row: ShotGraphicBrief, material: _OverlayMaterial | None
 ) -> list[str]:
     """Why the brief of an overlay is no longer current, one sentence each (§4.3). Only the
-    overlay's own place, its context and the take count: a re-plan changes none of them."""
+    overlay's own place, the owner's note on it (REV-009), its context and the take count: a
+    re-plan changes none of them."""
     if material is None or not isinstance(row.inputs, dict):
         return []
     inputs = row.inputs
@@ -956,6 +966,10 @@ def _overlay_out_of_date_reasons(
         or recorded.get("end_s") != overlay.end_s
     ):
         reasons.append("The graphic now starts or ends at another time in the scene.")
+    # A brief written before notes existed recorded none, which is the same as an empty note.
+    recorded_note = recorded.get("note") if isinstance(recorded, dict) else None
+    if (recorded_note or "") != (overlay.note or ""):
+        reasons.append("Your note on this graphic changed.")
     reasons.extend(
         _source_reasons(
             inputs,

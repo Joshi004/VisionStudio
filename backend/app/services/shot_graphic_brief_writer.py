@@ -215,6 +215,9 @@ or derived values the beat shows.
 DO NOT write any text that appears on screen (titles, labels, captions). Other programs write \
 it. "visual_brief" describes in plain words what the viewer sees and how it moves.
 
+When there is an OWNER'S NOTE ON THIS GRAPHIC, it says what the owner wants the graphic to \
+show: follow it within these rules. It never allows a number the words do not say.
+
 {feedback}
 
 {length_rule}"""
@@ -269,10 +272,20 @@ def build_request(
     bible: dict[str, Any],
     model: str,
     feedback: user_feedback.Feedback | None = None,
+    owner_note: str | None = None,
 ) -> dict[str, Any]:
-    """The exact request body of the one call. It is stored on the job."""
+    """The exact request body of the one call. It is stored on the job. `owner_note` is the
+    owner's note on a suggested graphic (REV-009): data in the user message, while the sentence
+    that says how to read it is always in the instructions.
+    """
     parts = [
         f"DESCRIPTION OF THE GRAPHIC (a hint from the planner):\n{description}",
+    ]
+    if owner_note:
+        parts.append(
+            f"OWNER'S NOTE ON THIS GRAPHIC (what the owner wants it to show):\n{owner_note}"
+        )
+    parts += [
         f"WORDS BEFORE THE SHOT (for the numbers only):\n{before or '(none)'}",
         f"SHOT WORDS (the graphic is on screen while these are spoken):\n{shot_words}",
         f"WORDS AFTER THE SHOT (for the numbers only):\n{after or '(none)'}",

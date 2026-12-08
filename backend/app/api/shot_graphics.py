@@ -232,6 +232,8 @@ class ShotGraphicOverlayOut(ShotGraphicShotOut):
     suggestion_id: str
     # The shots it is laid over.
     shot_ids: list[str]
+    # The owner's note on the suggested graphic (REV-009), None when there is none.
+    note: str | None
     # Drawn beside evidence in a panel of the frame (OVL-007), `start_s` and `end_s` being the
     # stretch's span for this graphic.
     split: bool
@@ -464,6 +466,7 @@ def _overlay_out(entry: shot_graphics.ShotEntry, project: Project) -> ShotGraphi
         **dict(_shot_out(entry, project)),
         suggestion_id=entry.overlay.suggestion_id,
         shot_ids=list(entry.overlay.shot_ids),
+        note=entry.overlay.note,
         split=entry.stretch is not None,
         full_screen_note=shot_graphics.panel_only_note(entry),
     )

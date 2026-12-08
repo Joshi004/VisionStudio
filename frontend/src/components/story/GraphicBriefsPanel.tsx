@@ -35,7 +35,7 @@ import type { BriefEditTarget } from "./briefDraft";
 import { FeedbackBadge } from "./FeedbackBadge";
 import { FeedbackModal } from "./FeedbackModal";
 import { briefSourceText, factText } from "./briefText";
-import { ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
+import { OwnerNote, ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
 import {
   LAPSED_LABEL,
   NOT_REVIEWED,
@@ -62,13 +62,20 @@ const STATUS_BADGE: Record<GraphicShot["status"], { label: string; color: string
   out_of_date: { label: "Out of date", color: "yellow" },
 };
 
-/** What the search looks in for one card: its words, the words around them, its id and scene. */
-function briefSearchText(scene: GraphicBriefScene, shot: GraphicShot, overlay: boolean): string {
+/**
+ * What the search looks in for one card: its words, the words around them, its id (a graphic
+ * shot's) or the owner's note (an overlay's, REV-009), and its scene.
+ */
+function briefSearchText(
+  scene: GraphicBriefScene,
+  shot: GraphicShot,
+  overlay: GraphicOverlay | null,
+): string {
   return searchText(
     shot.spoken_text,
     shot.words_before,
     shot.words_after,
-    overlay ? null : shot.id,
+    overlay ? overlay.note : shot.id,
     scene.title,
   );
 }
@@ -92,7 +99,7 @@ function sceneItems(
       item: { shot, overlay },
       isOverlay: overlay !== null,
       review: marks.get(key) ?? NOT_REVIEWED,
-      matches: matchesQuery(words, briefSearchText(scene, shot, overlay !== null)),
+      matches: matchesQuery(words, briefSearchText(scene, shot, overlay)),
     };
   };
   return [
@@ -390,6 +397,7 @@ function ShotBrief({
                 Planner's description: {shot.description}
               </Text>
             )}
+            {overlay?.note && <OwnerNote note={overlay.note} words={words} />}
           </Stack>
           <Group gap="xs">
             {onFold && (

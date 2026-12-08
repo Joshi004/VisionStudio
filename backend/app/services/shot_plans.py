@@ -1383,6 +1383,12 @@ def _graphic_overlays(
         loaded.story, item, words, loaded.suggestions, bites
     )
     scene_id = str(item["id"])
+    # The owner's note of each suggestion (REV-009), by id: every run of it carries the note.
+    notes = {
+        str(entry["id"]): entry["note"]
+        for entry in loaded.suggestions
+        if isinstance(entry.get("note"), str) and entry["note"]
+    }
     wanted: list[graphic_overlays.Wanted] = []
     unplaced: list[graphic_overlays.Unplaced] = []
     for suggestion in found:
@@ -1432,6 +1438,7 @@ def _graphic_overlays(
                     last_word=run[1],
                     start_s=start_s,
                     end_s=end_s,
+                    note=notes.get(suggestion_id),
                 )
             )
     types = {str(shot["id"]): str(shot.get("type")) for shot in row.content["shots"]}

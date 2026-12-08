@@ -47,7 +47,7 @@ import { EDIT_BRIEF_HOVER, briefEditOptions } from "./briefDraft";
 import type { BriefEditOption, BriefEditTarget } from "./briefDraft";
 import { attemptLabel } from "./briefText";
 import { FeedbackModal } from "./FeedbackModal";
-import { ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
+import { OwnerNote, ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
 import { RedoModal } from "./RedoModal";
 import { REDO_HOVER, type RedoRequest } from "./redo";
 import {
@@ -86,9 +86,16 @@ const ENGINE_BADGE: Record<ShotGraphicEngine["status"], { label: string; color: 
 // Used when the shot cannot be worked out now (no player is shown then).
 const FALLBACK_FPS = 30;
 
-/** What the search looks in for one card: its words, its id (a graphic shot's) and its scene. */
-function graphicSearchText(scene: ShotGraphicScene, shot: ShotGraphic, overlay: boolean): string {
-  return searchText(shot.spoken_text, overlay ? null : shot.id, scene.title);
+/**
+ * What the search looks in for one card: its words, its id (a graphic shot's) or the owner's
+ * note (an overlay's, REV-009), and its scene.
+ */
+function graphicSearchText(
+  scene: ShotGraphicScene,
+  shot: ShotGraphic,
+  overlay: ShotGraphicOverlay | null,
+): string {
+  return searchText(shot.spoken_text, overlay ? overlay.note : shot.id, scene.title);
 }
 
 /** One card: a graphic shot, or an overlay (`overlay` is then the same graphic, with its fields). */
@@ -101,7 +108,7 @@ function sceneItems(scene: ShotGraphicScene, words: string[]): ReviewItem<Graphi
     item: { shot, overlay },
     isOverlay: overlay !== null,
     review: { reviewed: shot.reviewed, lapsed: shot.review_lapsed },
-    matches: matchesQuery(words, graphicSearchText(scene, shot, overlay !== null)),
+    matches: matchesQuery(words, graphicSearchText(scene, shot, overlay)),
   });
   return [
     ...scene.shots.map((shot) => item(shot, null)),
@@ -441,6 +448,7 @@ function SceneGraphics({
         isOverlay={entry.isOverlay}
         split={entry.item.overlay?.split ?? false}
         fullScreenNote={entry.item.overlay?.full_screen_note ?? null}
+        ownerNote={entry.item.overlay?.note ?? null}
         words={words}
         hidden={!entry.matches}
         busy={busy}
@@ -543,6 +551,8 @@ type ShotGraphicsProps = {
   split?: boolean;
   /** Why the overlay is shown at its panel's size while it is alone (TRN-005), or null. */
   fullScreenNote?: string | null;
+  /** The owner's note on a suggested graphic (REV-009); null for a graphic shot or no note. */
+  ownerNote?: string | null;
   /** The search's words, marked in the spoken text. */
   words: string[];
   /** The search hides the card: its player is paused. */
@@ -563,6 +573,7 @@ function ShotGraphics({
   isOverlay = false,
   split = false,
   fullScreenNote = null,
+  ownerNote = null,
   words,
   hidden,
   busy,
@@ -663,6 +674,7 @@ function ShotGraphics({
                 Planner's description: {shot.description}
               </Text>
             )}
+            {ownerNote && <OwnerNote note={ownerNote} words={words} />}
           </Stack>
           <Group gap="xs">
             <ReviewButtons

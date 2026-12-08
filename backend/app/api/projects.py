@@ -148,7 +148,8 @@ class ProjectSummary(BaseModel):
 
 class GraphicSuggestionIn(BaseModel):
     """Words of the story the owner suggests a graphic for: `start` and `end` are character
-    positions in the story (`end` not included) and `text` is the story between them.
+    positions in the story (`end` not included) and `text` is the story between them. `note`
+    is what the owner wants the graphic to show (REV-009), given to its brief writer.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -156,6 +157,9 @@ class GraphicSuggestionIn(BaseModel):
     start: StrictInt
     end: StrictInt
     text: StrictStr
+    note: StrictStr | None = Field(
+        default=None, max_length=graphic_suggestions_service.MAX_NOTE_CHARS
+    )
 
 
 class GraphicSuggestionsSet(BaseModel):
@@ -173,6 +177,8 @@ class GraphicSuggestionOut(BaseModel):
     start: int
     end: int
     text: str
+    # The owner's note on what the graphic should show (REV-009), None when there is none.
+    note: str | None = None
 
 
 class StoryLengthOut(BaseModel):
