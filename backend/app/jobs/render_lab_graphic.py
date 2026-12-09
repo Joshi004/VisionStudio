@@ -171,12 +171,8 @@ class RenderLabGraphicHandler(JobHandler):
             "encoding": dict(graphics_render.ENCODING),
             "versions": versions,
         }
-        # The layout problems found before the render come first: they explain what the video
+        # A generated component's warnings (GFX-010) come first: they explain what the video
         # shows, the probe's warnings explain what the file is.
-        problems = graphics_render.input_warnings(plan.input)
-        metrics["layout_problems"] = len(problems)
-        # A generated component's warnings (GFX-010) are about numbers, not layout: they are
-        # counted on their own.
         untraced = graphics_render.component_warnings(plan.input)
         if plan.engine == "generated_component":
             metrics["untraced_numbers"] = len(untraced)
@@ -187,7 +183,7 @@ class RenderLabGraphicHandler(JobHandler):
             plan,
             stored.relative_path,
             metrics,
-            problems + untraced + warnings + repeat_warnings,
+            untraced + warnings + repeat_warnings,
         )
 
     async def _compare_with_original(

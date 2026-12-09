@@ -23,10 +23,8 @@ const BROWSER_TABS = 2;
 const COMPOSITION_OF: Record<Engine, string> = {
   test_card: "TestCard",
   remotion_templates: "Templates",
-  remotion_blocks: "Blocks",
   generated_component: "Generated",
   callout_component: "Callout",
-  callout_blocks: "Callout",
   evidence_clip: "Evidence",
   footage_clip: "Footage",
   soundbite_overlay: "SoundbiteOverlay",

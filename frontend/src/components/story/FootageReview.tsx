@@ -36,8 +36,17 @@ import {
 } from "../../api/footageReview";
 import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
 import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
+import { DecidedDivider, DecidedLine, DecisionSummary, MovedNote } from "./DecisionReview";
 import { HighlightedImage } from "./EvidenceReview";
+import { markDetail, useDecisionFolds } from "./decisionGroups";
 import { FootagePreview } from "./FootagePreview";
+import {
+  firstToReview,
+  reviewCardId,
+  splitForReview,
+  type ReviewFilter,
+  type ReviewItem,
+} from "./reviewMarks";
 import { safeHref } from "./safeHref";
 
 type FootageReviewProps = {
@@ -521,8 +530,10 @@ type MarkReviewProps = {
   onRemoveShown: (piece: FootageReviewPiece) => void;
   onNoFootage: (mark: FootageReviewMark, value: boolean) => void;
   onFraming: (mark: FootageReviewMark, framing: FootageFraming | null) => void;
-  /** The search's words, marked in the mark's words and note. */
+  /** The search's words, marked in the mark's words, sentence and note. */
   words: string[];
+  /** Folds a decided card the owner opened (REV-010). */
+  onFold?: () => void;
 };
 
 function MarkReview({
@@ -539,9 +550,10 @@ function MarkReview({
   onNoFootage,
   onFraming,
   words,
+  onFold,
 }: MarkReviewProps) {
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md" radius="md" id={reviewCardId(mark.id)}>
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Stack gap={2} style={{ minWidth: 0 }}>
@@ -563,10 +575,26 @@ function MarkReview({
                   {mark.undecided} not decided
                 </Badge>
               )}
+              {mark.decided && (
+                <Badge size="sm" variant="light" color="green">
+                  Decided
+                </Badge>
+              )}
+              {onFold !== undefined && (
+                <Button size="compact-xs" variant="subtle" onClick={onFold}>
+                  Fold
+                </Button>
+              )}
             </Group>
             <Text size="sm">
               <Highlighted text={mark.text} words={words} />
             </Text>
+            {/* The sentence around the words, when it says more than the words. */}
+            {mark.sentence.trim() !== "" && mark.sentence.trim() !== mark.text.trim() && (
+              <Text size="xs" c="dimmed">
+                <Highlighted text={mark.sentence} words={words} />
+              </Text>
+            )}
             {mark.note !== "" && (
               <Text size="xs" c="dimmed">
                 Note: <Highlighted text={mark.note} words={words} />
@@ -724,6 +752,11 @@ function MarkReview({
 
 // --- The review ------------------------------------------------------------------------------
 
+/** A mark folds into the Decided group when it is decided, or when it changed since its round. */
+function foldsAway(mark: FootageReviewMark): boolean {
+  return mark.decided || !mark.live;
+}
+
 /**
  * The review of the footage the research found (FTG-012): for each mark, accept or reject each
  * piece, put what is shown in order, move a video's start and end, choose the portrait crop or
@@ -741,7 +774,15 @@ export function FootageReview({ projectId }: FootageReviewProps) {
   const finish = useFinishFootageReview(projectId);
   const [confirming, setConfirming] = useState<FootageReviewPiece | null>(null);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<ReviewFilter>("all");
   const words = useMemo(() => queryWords(query), [query]);
+  // A mark that changed since its round cannot be decided on in it: it folds with the decided
+  // ones, but does not count as decided (REV-010).
+  const folds = useDecisionFolds(
+    data === undefined
+      ? null
+      : data.marks.map((mark) => ({ key: mark.id, decided: foldsAway(mark) })),
+  );
 
   const mutations = [
     decide,
@@ -808,11 +849,52 @@ export function FootageReview({ projectId }: FootageReviewProps) {
   }
 
   const reviewed = data.status === "reviewed";
-  // The footage marks' sentence joins the search in REV-010.
-  const markShown = data.marks.map((mark) =>
-    matchesQuery(words, searchText(mark.text, mark.note)),
-  );
+  // What is still to decide comes first; decided marks fold into "Decided (n)" (REV-010).
+  const items: ReviewItem<FootageReviewMark>[] = data.marks.map((mark) => ({
+    key: mark.id,
+    item: mark,
+    isOverlay: false,
+    review: { reviewed: foldsAway(mark), lapsed: false },
+    matches: matchesQuery(words, searchText(mark.text, mark.sentence, mark.note)),
+  }));
+  const { reviewed: decided } = splitForReview(items, filter);
+  const toDecide = data.marks.filter((mark) => !foldsAway(mark)).length;
+  // The search counts the cards the switch lists.
+  const listed = items.filter((entry) => filter === "all" || !entry.review.reviewed);
   const failed = mutations.find((mutation) => mutation.isError);
+
+  const renderMark = (mark: FootageReviewMark, onFold?: () => void) => (
+    <MarkReview
+      mark={mark}
+      words={words}
+      portrait={data.orientation === "portrait"}
+      disabled={busy}
+      previewStartingKey={
+        startPreview.isPending ? (startPreview.variables ?? null) : null
+      }
+      onAccept={accept}
+      onReject={reject}
+      onUse={(piece, startS, endS) => {
+        resetErrors();
+        setUse.mutate({ itemKey: piece.item_key, startS, endS });
+      }}
+      onPreview={(piece) => {
+        resetErrors();
+        startPreview.mutate(piece.item_key);
+      }}
+      onMove={move}
+      onRemoveShown={removeShown}
+      onNoFootage={(target, value) => {
+        resetErrors();
+        setNoFootage.mutate({ markId: target.id, noFootage: value });
+      }}
+      onFraming={(target, framing) => {
+        resetErrors();
+        setFraming.mutate({ markId: target.id, framing });
+      }}
+      onFold={onFold}
+    />
+  );
 
   return (
     <Stack gap="sm">
@@ -845,44 +927,57 @@ export function FootageReview({ projectId }: FootageReviewProps) {
         </Text>
       )}
 
+      <DecisionSummary
+        toDecide={toDecide}
+        total={data.marks.length}
+        filter={filter}
+        onFilter={setFilter}
+        nextKey={firstToReview(items)}
+        noun="mark"
+      />
       <SpokenSearch
         value={query}
         onChange={setQuery}
-        matched={markShown.filter(Boolean).length}
-        total={data.marks.length}
+        matched={listed.filter((entry) => entry.matches).length}
+        total={listed.length}
       />
 
-      {data.marks.map((mark, index) => (
-        <SearchHit key={mark.id} visible={markShown[index]}>
-          <MarkReview
-            mark={mark}
-            words={words}
-            portrait={data.orientation === "portrait"}
-            disabled={busy}
-            previewStartingKey={
-              startPreview.isPending ? (startPreview.variables ?? null) : null
-            }
-            onAccept={accept}
-            onReject={reject}
-            onUse={(piece, startS, endS) => {
-              resetErrors();
-              setUse.mutate({ itemKey: piece.item_key, startS, endS });
-            }}
-            onPreview={(piece) => {
-              resetErrors();
-              startPreview.mutate(piece.item_key);
-            }}
-            onMove={move}
-            onRemoveShown={removeShown}
-            onNoFootage={(target, value) => {
-              resetErrors();
-              setNoFootage.mutate({ markId: target.id, noFootage: value });
-            }}
-            onFraming={(target, framing) => {
-              resetErrors();
-              setFraming.mutate({ markId: target.id, framing });
-            }}
-          />
+      {items.map((entry) =>
+        !entry.review.reviewed ? (
+          <SearchHit key={entry.key} visible={entry.matches}>
+            {renderMark(entry.item)}
+          </SearchHit>
+        ) : folds.moved.has(entry.key) ? (
+          <SearchHit key={`moved-${entry.key}`} visible={entry.matches}>
+            <MovedNote
+              label={entry.key}
+              text={entry.item.text}
+              onShow={() => folds.show(entry.key)}
+            />
+          </SearchHit>
+        ) : null,
+      )}
+
+      {decided.length > 0 && (
+        <SearchHit visible={decided.some((entry) => entry.matches)}>
+          <DecidedDivider count={decided.length} />
+        </SearchHit>
+      )}
+      {decided.map((entry) => (
+        <SearchHit key={entry.key} visible={entry.matches}>
+          {folds.unfolded.has(entry.key) ? (
+            renderMark(entry.item, () => folds.setFolded(entry.key, true))
+          ) : (
+            <DecidedLine
+              cardKey={entry.key}
+              label={entry.key}
+              text={entry.item.text}
+              words={words}
+              detail={markDetail(entry.item)}
+              badge={entry.item.live ? undefined : "Changed"}
+              onUnfold={() => folds.setFolded(entry.key, false)}
+            />
+          )}
         </SearchHit>
       ))}
 

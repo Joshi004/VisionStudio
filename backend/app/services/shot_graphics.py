@@ -1,13 +1,15 @@
-"""The graphics of the graphic shots of a continuous explainer: both versions of each shot, the
-jobs that make them, and where each stands (EXG-005,
+"""The graphics of the graphic shots of a continuous explainer: the graphic of each shot, the
+jobs that make it, and where it stands (EXG-005,
 `Explainer_graphics_implementation_phases.md` §3.5 and §3.6).
 
-Every graphic shot gets two **versions** from one brief: a generated component
-(`generated_component`) and a block scene (`remotion_blocks`). Each try at a version is a row of
-`shot_graphic` (an **attempt**), and nothing is replaced. An attempt is made in two steps:
+Every graphic shot gets one **version** from its brief: a generated component
+(`generated_component`, the model writes Remotion code). The building blocks that used to be made
+next to it were removed (revision 0113). The list of versions (`ENGINES`, `ShotEntry.engines`)
+keeps its shape with that one entry. Each try is a row of `shot_graphic` (an **attempt**), and
+nothing is replaced. An attempt is made in two steps:
 
-1. A paid job (`write_shot_graphic_component` or `write_shot_graphic_scene`) asks the model for
-   the code or the scene and saves it as the row's `input`.
+1. A paid job (`write_shot_graphic_component`) asks the model for the code and saves it as the
+   row's `input`.
 2. A local job (`render_shot_graphic`) has the motion service draw it, checks the file and stores
    the video as a project file.
 
@@ -22,7 +24,7 @@ have, with no model call (§3.3).
 **When the graphics of a shot can be made.** The project is a continuous explainer with graphics
 on, its theme is current, and the shot's brief is current. Nothing here is stored but the rows.
 
-**What a start does** (`start_shot`, the same for the pipeline and the button), for each version:
+**What a start does** (`start_shot`, the same for the pipeline and the button), for the version:
 nothing while a job of it is waiting or running, nothing when its video is current, nothing when
 a component failed outright; a new attempt with the input it already has when its video is out of
 date; the render again when its input has no video; otherwise a new model call.
@@ -44,12 +46,9 @@ attempt that has an input) as the earlier result, and on the new attempt as `inp
 is none). A repair after a failed render carries the same note. It is not part of the resolved
 brief, so a note never makes a video out of date.
 
-**The video of a shot** (EXG-007, §3.8) is, in this order: the attempt the owner picked while it
-fits (REV-006, below), else the newest current video of the version the owner chose
-(`shot_graphic_choice`, which counts only while it names the shot's current brief), else the
-newest component attempt with a current video, else the newest block attempt with a current video
-when the component failed outright. Otherwise the shot has none. A shot is **done** when it has
-one. The owner may also choose Automatic, which deletes the row.
+**The video of a shot** (EXG-007, §3.8) is the attempt the owner picked while it fits (REV-006,
+below), else the newest component attempt with a current video. Otherwise the shot has none. A
+shot is **done** when it has one.
 
 **Earlier graphics stay** (REV-006, `Review_usability_implementation_phases.md` §4.7). The
 attempts of a shot's earlier briefs are listed too (`EngineEntry.earlier`), but every rule above
@@ -64,21 +63,20 @@ brief of the attempt the overlay uses.
 **The full-screen drawing of an overlay** (TRN-005, `Shot_transitions_implementation_phases.md`
 §4.5). An overlay that is also alone in its split stretch is drawn a second time, at the output
 size, from the same source and over the same span and beats as its panel drawing: an attempt with
-`inputs.variant` `full` (every other attempt has no variant). It follows the version the overlay
-uses and the input of that attempt (`inputs.source_sha256`, the hash of the code, or of the
-elements without their regions), so a new input makes it again. A component written for an
-overlay with an alone part is written for both sizes in one call and checked at both, with the
-same words on screen; its saved input lists the `shapes` that passed. A block scene keeps its
-blocks and gets a second region map for the full size. Code that has only the panel shape gets a
-second-shape write (a model call). When the full drawing fails for good, the overlay is drawn at
-panel size only and the render shows it centred while it is alone (`panel_only`).
+`inputs.variant` `full` (every other attempt has no variant). It follows the attempt the overlay
+uses and its input (`inputs.source_sha256`, the hash of the code), so a new input makes it again. A
+component written for an overlay with an alone part is written for both sizes in one call and
+checked at both, with the same words on screen; its saved input lists the `shapes` that passed.
+Code that has only the panel shape gets a second-shape write (a model call). When the full drawing
+fails for good, the overlay is drawn at panel size only and the render shows it centred while it is
+alone (`panel_only`).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Any, Final
@@ -111,14 +109,10 @@ from app.services.storage import media_url
 from app.services.take_map import TakeMapError
 
 COMPONENT: Final = "generated_component"
-BLOCKS: Final = "remotion_blocks"
-ENGINES: Final = (COMPONENT, BLOCKS)
-ENGINE_LABELS: Final = {COMPONENT: "Generated component", BLOCKS: "Building blocks"}
+ENGINES: Final = (COMPONENT,)
+ENGINE_LABELS: Final = {COMPONENT: "Generated component"}
 
-WRITE_JOB_TYPES: Final = {
-    COMPONENT: "write_shot_graphic_component",
-    BLOCKS: "write_shot_graphic_scene",
-}
+WRITE_JOB_TYPES: Final = {COMPONENT: "write_shot_graphic_component"}
 RENDER_JOB_TYPE: Final = "render_shot_graphic"
 # One write job of a kind per shot at a time; one render job per attempt.
 WRITE_DEDUPE_KEY: Final = "graphic_key"
@@ -155,7 +149,6 @@ OVERLAY_BRIEF_WRITING_MESSAGE: Final = "This graphic's brief is being written."
 OVERLAY_BEING_MADE_MESSAGE: Final = "This graphic is already being made."
 ENGINE_BUSY_MESSAGE: Final = "This version is already being made."
 STOPPED_MESSAGE: Final = "It stopped before a video was made."
-NO_VIDEO_TO_CHOOSE_MESSAGE: Final = "This version has no current video to use."
 
 # The full-screen drawing of an overlay that is also alone in its split stretch (TRN-005).
 VARIANT_FULL: Final = "full"
@@ -164,10 +157,8 @@ PANEL_ONLY_MESSAGE: Final = (
     "shown centred while it is alone beside its evidence."
 )
 
-# Why a version is the one the video uses (`UsedVideo.because`).
-USED_CHOSEN: Final = "chosen"
+# Why an attempt is the one the video uses (`UsedVideo.because`).
 USED_DEFAULT: Final = "default"
-USED_COMPONENT_FAILED: Final = "component_failed"
 # The attempt the owner picked (REV-006), of any brief, while it fits.
 USED_PICKED: Final = "picked"
 
@@ -194,25 +185,13 @@ def variant_of(row: ShotGraphic) -> str | None:
     return variant if variant == VARIANT_FULL else None
 
 
-def source_sha256(engine: str, value: Any) -> str | None:
-    """A hash of what an attempt draws that is the same at every size (TRN-005): the code of a
-    component, or the elements of a block scene without their regions. None when it has none."""
-    if engine == COMPONENT:
-        code = graphics_render.code_of(value)
-        if code is None:
-            return None
-        return hashlib.sha256(code.encode("utf-8")).hexdigest()
-    elements = value.get("elements") if isinstance(value, dict) else None
-    if not isinstance(elements, list):
+def source_sha256(value: Any) -> str | None:
+    """A hash of what an attempt draws that is the same at every size (TRN-005): the code of the
+    component. None when it has none."""
+    code = graphics_render.code_of(value)
+    if code is None:
         return None
-    shared = [
-        {key: item for key, item in element.items() if key != "region"}
-        if isinstance(element, dict)
-        else element
-        for element in elements
-    ]
-    text = json.dumps(shared, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
 
 
 def has_shape(value: Any, width: int, height: int) -> bool:
@@ -368,8 +347,6 @@ class ShotEntry:
     engines: list[EngineEntry]
     # The shot has the video the rule picks and it is current.
     done: bool
-    # The version the owner chose for the shot's current brief, or None (Automatic).
-    choice: str | None
     # The video the render uses, or None when the shot has none.
     used: UsedVideo | None
     last_error: str | None
@@ -443,7 +420,7 @@ class ShotEntry:
             job is not None
             and job.status in store.ACTIVE_STATUSES
             and isinstance(job.input, dict)
-            and bool((job.input.get("then_make") or {}).get("engines"))
+            and isinstance(job.input.get("then_make"), dict)
         )
 
     @property
@@ -566,24 +543,14 @@ def _engine(
     )
 
 
-def _used(
-    engines: list[EngineEntry], choice: str | None, pick: AttemptEntry | None = None
-) -> UsedVideo | None:
+def _used(engines: list[EngineEntry], pick: AttemptEntry | None = None) -> UsedVideo | None:
     """The video of a shot (§3.8): the attempt the owner picked while it fits (REV-006), else the
-    owner's choice if that version has a current video, else the generated component's, else the
-    blocks' when the component failed outright.
-    """
+    generated component's newest current video, else None."""
     if pick is not None and pick.fits:
         return UsedVideo(pick.row.engine, pick, USED_PICKED)
-    component, blocks = engines
-    by_key = {component.key: component, blocks.key: blocks}
-    chosen = by_key[choice].best if choice in by_key else None
-    if choice is not None and chosen is not None:
-        return UsedVideo(choice, chosen, USED_CHOSEN)
-    if component.best is not None:
+    component = next((engine for engine in engines if engine.key == COMPONENT), None)
+    if component is not None and component.best is not None:
         return UsedVideo(component.key, component.best, USED_DEFAULT)
-    if component.failed_outright and blocks.best is not None:
-        return UsedVideo(blocks.key, blocks.best, USED_COMPONENT_FAILED)
     return None
 
 
@@ -866,8 +833,8 @@ def _engines(
     earlier: list[_BriefView],
     theme: Any,
 ) -> list[EngineEntry]:
-    """Both versions of a shot: the newest brief's attempts, which every rule reads, with `fits`,
-    and the attempts of the earlier briefs listed after them (REV-006)."""
+    """The versions of a shot (one, the component): the newest brief's attempts, which every
+    rule reads, with `fits`, and the attempts of the earlier briefs listed after them (REV-006)."""
     engines: list[EngineEntry] = []
     for key in ENGINES:
         rows = grouped.get((scene_id, shot_id, brief.id, key, None), []) if brief else []
@@ -905,23 +872,18 @@ def _earlier_ids(
 def _resolve_pick(
     row: ShotGraphicChoice | None,
     engines: list[EngineEntry],
-    brief: ShotGraphicBrief | None,
     versions: dict[int, int],
-) -> tuple[str | None, AttemptEntry | None, str | None]:
-    """The owner's choice row read (§3.8, REV-006): `(choice, pick, pick_problem)`. A version
-    choice counts only while it names the newest brief. A pick is the attempt it names, and
-    `pick_problem` says why the shot is back on the rule when that attempt does not fit."""
-    if row is None:
-        return None, None, None
-    if row.attempt_id is None:
-        choice = row.engine if brief is not None and row.brief_id == brief.id else None
-        return choice, None, None
+) -> tuple[AttemptEntry | None, str | None]:
+    """The owner's pick read (REV-006): `(pick, pick_problem)`. A pick is the attempt it names,
+    and `pick_problem` says why the shot is back on the rule when that attempt does not fit."""
+    if row is None or row.attempt_id is None:
+        return None, None
     pick = next((a for e in engines for a in e.listed if a.row.id == row.attempt_id), None)
     if pick is None or pick.fits:
-        return None, pick, None
+        return pick, None
     why = pick.misfit or NO_VIDEO_TO_PICK_MESSAGE
     label = f"brief v{versions.get(pick.row.brief_id, '?')} · attempt {pick.row.attempt}"
-    return None, pick, f"Your pick ({label}) no longer fits: {why[:1].lower()}{why[1:]}"
+    return pick, f"Your pick ({label}) no longer fits: {why[:1].lower()}{why[1:]}"
 
 
 async def _rows_by_shot(
@@ -1042,8 +1004,8 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
                 earlier,
                 theme,
             )
-            choice, pick, pick_problem = _resolve_pick(
-                choices.get((scene_id, shot["id"])), engines, brief, _versions(brief, earlier)
+            pick, pick_problem = _resolve_pick(
+                choices.get((scene_id, shot["id"])), engines, _versions(brief, earlier)
             )
             shots.append(
                 _shot_entry(
@@ -1055,7 +1017,6 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
                     problem,
                     engines,
                     theme,
-                    choice,
                     mark=marks.get((review_marks.KIND_GRAPHIC_SHOT, scene_id, shot["id"])),
                     pick=pick,
                     pick_problem=pick_problem,
@@ -1103,13 +1064,12 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
                 earlier,
                 theme,
             )
-            choice, pick, pick_problem = _resolve_pick(
+            pick, pick_problem = _resolve_pick(
                 overlay_choices.get((scene_id, overlay.overlay_id)),
                 engines,
-                brief,
                 _versions(brief, earlier),
             )
-            used = _used(engines, choice, pick)
+            used = _used(engines, pick)
             # The full-screen drawing (TRN-005) follows the brief of the attempt used (REV-006).
             _used_brief, used_prepared = _used_view(used, brief, prepared, earlier)
             full = (
@@ -1144,7 +1104,6 @@ async def _build(session: AsyncSession, project: Project) -> ShotGraphicsState:
                     problem,
                     engines,
                     theme,
-                    choice,
                     overlay=overlay,
                     stretch=stretch,
                     full=full,
@@ -1228,7 +1187,7 @@ def _full_engine(
 ) -> EngineEntry:
     """The full-screen drawing of an overlay (TRN-005): its attempts for the version the overlay
     uses that were drawn from the input of the attempt it uses, and where they stand."""
-    source = source_sha256(used.engine, used.attempt.row.input)
+    source = source_sha256(used.attempt.row.input)
     mine = [
         row
         for row in rows
@@ -1280,7 +1239,6 @@ def _shot_entry(
     problem: str | None,
     engines: list[EngineEntry],
     theme: Any,
-    choice: str | None,
     overlay: graphic_overlays.Overlay | None = None,
     stretch: split_stretches.Stretch | None = None,
     full: EngineEntry | None = None,
@@ -1296,7 +1254,7 @@ def _shot_entry(
         if overlay is not None
         else shot_graphic_briefs.TARGET_SHOT
     )
-    used = _used(engines, choice, pick)
+    used = _used(engines, pick)
     used_brief, used_prepared = _used_view(used, brief, prepared, earlier)
     # The full-screen drawing follows the brief of the attempt used (REV-006); its size is the
     # same for every brief.
@@ -1355,7 +1313,6 @@ def _shot_entry(
         voice_offset_s=prepared.voice_offset_s if prepared is not None else 0.0,
         engines=engines,
         done=done,
-        choice=choice,
         used=used,
         last_error="; ".join(errors) if errors else None,
         refusal=refusal,
@@ -1446,7 +1403,7 @@ def _full_keys(panel: ShotGraphic, value: Any = None) -> dict[str, Any]:
     return {
         "variant": VARIANT_FULL,
         "shape_of": panel.id,
-        "source_sha256": source_sha256(panel.engine, panel.input if value is None else value),
+        "source_sha256": source_sha256(panel.input if value is None else value),
     }
 
 
@@ -1519,7 +1476,7 @@ async def _write(
     full_of: ShotGraphic | None = None,
     feedback: dict[str, Any] | None = None,
 ) -> Job | None:
-    """A new attempt that asks the model for the code or the scene. None when a job of this kind
+    """A new attempt that asks the model for the code. None when a job of this kind
     is already waiting or running for the shot. `repair_of` and `repair` make it the repair of a
     component whose render failed (see `queue_repair`). `feedback` is the owner's note with the
     earlier result (REV-005, `_feedback_for`), written on the job's input and, without the earlier
@@ -1527,8 +1484,8 @@ async def _write(
 
     An overlay that is also alone in its stretch is written for both sizes (TRN-005): the job is
     given the full-screen resolved brief too. With `full_of`, the attempt is the full-screen
-    drawing of that panel attempt, and the job only adds the full shape to its input: a
-    second-shape write of a component, or a region map for a block scene.
+    drawing of that panel attempt, and the job only adds the full shape to its input (a
+    second-shape write of the component).
     """
     assert shot.material is not None and shot.brief is not None and shot.resolved is not None
     assert feedback is None or full_of is None
@@ -1565,17 +1522,10 @@ async def _write(
     if shot.full_resolved is not None:
         job_input["full_resolved"] = shot.full_resolved
     if full_of is not None:
-        if engine == COMPONENT:
-            job_input["second_shape"] = {
-                "of": full_of.id,
-                "code": graphics_render.code_of(full_of.input),
-            }
-        else:
-            scene = full_of.input if isinstance(full_of.input, dict) else {}
-            job_input["region_map"] = {
-                "of": full_of.id,
-                "scene": {key: value for key, value in scene.items() if key != "layout"},
-            }
+        job_input["second_shape"] = {
+            "of": full_of.id,
+            "code": graphics_render.code_of(full_of.input),
+        }
     job, created = await store.create_job(
         session,
         project_id=project.id,
@@ -1857,7 +1807,7 @@ async def _start_full(
     version is being made: nothing while it is being made, is current or failed for good; a new
     attempt with the input it has when it is out of date; the render again when its input has no
     video; else a copy of the panel's input when that was written and checked for the full size
-    too; else a second-shape write (a model call) or, for a block scene, a region map.
+    too; else a second-shape write (a model call).
     """
     if not _full_wants_work(shot):
         return None
@@ -1875,7 +1825,7 @@ async def _start_full(
             return None
         return await queue_render(session, source.row)
     width, height = int(shot.full_resolved["width"]), int(shot.full_resolved["height"])
-    if full.key == COMPONENT and has_shape(panel.input, width, height):
+    if has_shape(panel.input, width, height):
         return await _again_from(session, project, scene_id, shot, full.key, panel, full_of=panel)
     return await _write(session, project, scene_id, shot, full.key, full_of=panel)
 
@@ -1966,68 +1916,58 @@ async def ask_again(
     project: Project,
     scene_id: str,
     shot_id: str,
-    engine: str,
     target: str = shot_graphic_briefs.TARGET_SHOT,
     *,
     note: str | None = None,
     from_attempt: int | None = None,
 ) -> Job:
-    """A paid model call for one version, as a new attempt with the same brief. Commits. Raises
+    """A paid model call for the graphic, as a new attempt with the same brief. Commits. Raises
     ShotGraphicsError when it cannot be asked now. `target` `overlay` asks for an overlay, whose
     `shot_id` is its `{first}-{last}`. `note` is the owner's note (REV-005), about the attempt
-    `from_attempt` (else the version's newest attempt that has an input); without a note,
-    `from_attempt` is ignored.
+    `from_attempt` (else the newest attempt that has an input); without a note, `from_attempt` is
+    ignored.
     """
-    if engine not in ENGINES:
-        raise ShotGraphicsError(f"'{engine}' is not one of the versions of a graphic.")
     shot = _find(await _build(session, project), scene_id, shot_id, target)
     if shot.refusal is not None:
         raise ShotGraphicsError(shot.refusal)
-    entry = next(e for e in shot.engines if e.key == engine)
+    entry = next(e for e in shot.engines if e.key == COMPONENT)
     if entry.status in ("writing", "rendering"):
         raise ShotGraphicsError(ENGINE_BUSY_MESSAGE)
     feedback = _feedback_for(entry, note, from_attempt) if note is not None else None
-    job = await _write(session, project, scene_id, shot, engine, feedback=feedback)
+    job = await _write(session, project, scene_id, shot, COMPONENT, feedback=feedback)
     if job is None:
         raise ShotGraphicsError(ENGINE_BUSY_MESSAGE)
     await session.commit()
     return job
 
 
-async def start_versions(
+async def start_new_try(
     session: AsyncSession,
     project: Project,
     scene_id: str,
     shot_id: str,
-    engines: Sequence[str],
     *,
     note: str | None = None,
     target: str = shot_graphic_briefs.TARGET_SHOT,
 ) -> tuple[list[Job], list[str]]:
-    """One new attempt of each named version from the newest brief, as **New try** makes one (a
-    paid model call each), with the owner's note when there is one. Used right after a new brief
-    is saved (REV-007, REV-008): each version is asked on its own, so one that cannot be asked now
-    does not stop the other. Returns the jobs started and, per version that could not be asked,
-    a sentence for the user ("Building blocks: This version is already being made.").
+    """A new attempt from the newest brief, as **New try** makes one (a paid model call), with the
+    owner's note when there is one. Used right after a new brief is saved (REV-007, REV-008).
+    Returns the job started, or none and a sentence for the user saying why it could not be
+    asked ("This version is already being made.").
     """
-    jobs: list[Job] = []
-    problems: list[str] = []
-    for engine in dict.fromkeys(engines):
-        try:
-            jobs.append(
-                await ask_again(session, project, scene_id, shot_id, engine, target, note=note)
-            )
-        except ShotGraphicsError as exc:
-            # `ask_again` refuses before it writes anything, and a deduped write removes its own
-            # row, so there is nothing to roll back (a rollback would expire `project`).
-            problems.append(f"{ENGINE_LABELS.get(engine, engine)}: {exc}")
-    return jobs, problems
+    try:
+        job = await ask_again(session, project, scene_id, shot_id, target, note=note)
+    except ShotGraphicsError as exc:
+        # `ask_again` refuses before it writes anything, and a deduped write removes its own
+        # row, so there is nothing to roll back (a rollback would expire `project`).
+        return [], [str(exc)]
+    return [job], []
 
 
 def _feedback_for(engine: EngineEntry, note: str, from_attempt: int | None) -> dict[str, Any]:
     """The owner's note for a new attempt of `engine` (REV-005), as the write job is given it:
-    the note, the earlier result it is about (the code of a component, the elements of a block
-    scene) and which attempt that was. The earlier result is the input of `from_attempt`, else of
+    the note, the earlier result it is about (the code of the component) and which attempt that
+    was. The earlier result is the input of `from_attempt`, else of
     the newest attempt that has one; None when there is none. Raises ShotGraphicsError when the
     note cannot be used or `from_attempt` is not an attempt of this version.
     """
@@ -2043,11 +1983,8 @@ def _feedback_for(engine: EngineEntry, note: str, from_attempt: int | None) -> d
     else:
         source = next((a.row for a in engine.attempts if a.row.input is not None), None)
     previous: Any = None
-    if source is not None and engine.key == COMPONENT:
+    if source is not None:
         previous = graphics_render.code_of(source.input)
-    elif source is not None and isinstance(source.input, dict):
-        elements = source.input.get("elements")
-        previous = {"elements": elements} if isinstance(elements, list) else None
     feedback = user_feedback.Feedback(
         text=text,
         previous=previous,
@@ -2059,31 +1996,23 @@ def _feedback_for(engine: EngineEntry, note: str, from_attempt: int | None) -> d
     }
 
 
-async def set_choice(
+async def set_pick(
     session: AsyncSession,
     project: Project,
     scene_id: str,
     shot_id: str,
-    engine: str | None,
+    attempt_id: int | None,
     target: str = shot_graphic_briefs.TARGET_SHOT,
-    *,
-    attempt_id: int | None = None,
-) -> tuple[str | None, int | None]:
-    """The owner's choice of what a graphic shot uses (§3.8). One row per shot:
+) -> int | None:
+    """The owner's pick of the attempt a graphic shot uses (REV-006). One row per shot:
 
-    - `engine`: the version, as before. A version needs a current video, and the row names the
-      shot's current brief, so a new brief puts the shot back on the rule.
-    - `attempt_id` (REV-006): a pick of that attempt, of any brief of the shot. It must fit, and
-      the row then names its brief and version and holds across new briefs while it fits.
-    - neither: Automatic. The row is deleted and the shot is back on the rule.
+    - `attempt_id`: a pick of that attempt, of any brief of the shot. It must fit, and the row
+      then names its brief and holds across new briefs while it fits.
+    - None: Automatic. The row is deleted and the shot is back on the rule.
 
-    Commits. Returns `(engine, attempt_id)` as stored. Raises ShotGraphicsError when it cannot be
-    set. `target` `overlay` sets the choice of an overlay, whose `shot_id` is its `{first}-{last}`.
+    Commits. Returns `attempt_id` as stored. Raises ShotGraphicsError when it cannot be set.
+    `target` `overlay` sets the pick of an overlay, whose `shot_id` is its `{first}-{last}`.
     """
-    if engine is not None and attempt_id is not None:
-        raise ShotGraphicsError("Choose a version or a try, not both.")
-    if engine is not None and engine not in ENGINES:
-        raise ShotGraphicsError(f"'{engine}' is not one of the versions of a graphic.")
     shot = _find(await _build(session, project), scene_id, shot_id, target)
     existing = (
         await session.execute(
@@ -2095,29 +2024,20 @@ async def set_choice(
             )
         )
     ).scalar_one_or_none()
-    if engine is None and attempt_id is None:
+    if attempt_id is None:
         if existing is not None:
             await session.execute(
                 delete(ShotGraphicChoice).where(ShotGraphicChoice.id == existing.id)
             )
         await session.commit()
-        return None, None
-    if attempt_id is not None:
-        picked = next((a for e in shot.engines for a in e.listed if a.row.id == attempt_id), None)
-        if picked is None:
-            raise ShotGraphicsError(NOT_AN_ATTEMPT_MESSAGE)
-        if not picked.has_video:
-            raise ShotGraphicsError(NO_VIDEO_TO_PICK_MESSAGE)
-        if not picked.fits:
-            raise ShotGraphicsError(f"This try no longer fits. {picked.misfit or ''}".strip())
-        brief_id, engine_key = picked.row.brief_id, picked.row.engine
-    else:
-        assert engine is not None
-        if shot.brief is None:
-            raise ShotGraphicsError(BRIEF_MISSING_MESSAGE)
-        if next(e for e in shot.engines if e.key == engine).best is None:
-            raise ShotGraphicsError(NO_VIDEO_TO_CHOOSE_MESSAGE)
-        brief_id, engine_key = shot.brief.id, engine
+        return None
+    picked = next((a for e in shot.engines for a in e.listed if a.row.id == attempt_id), None)
+    if picked is None:
+        raise ShotGraphicsError(NOT_AN_ATTEMPT_MESSAGE)
+    if not picked.has_video:
+        raise ShotGraphicsError(NO_VIDEO_TO_PICK_MESSAGE)
+    if not picked.fits:
+        raise ShotGraphicsError(f"This try no longer fits. {picked.misfit or ''}".strip())
     if existing is None:
         session.add(
             ShotGraphicChoice(
@@ -2125,17 +2045,17 @@ async def set_choice(
                 target=target,
                 scene_id=scene_id,
                 shot_id=shot_id,
-                brief_id=brief_id,
-                engine=engine_key,
+                brief_id=picked.row.brief_id,
+                engine=picked.row.engine,
                 attempt_id=attempt_id,
             )
         )
     else:
-        existing.brief_id = brief_id
-        existing.engine = engine_key
+        existing.brief_id = picked.row.brief_id
+        existing.engine = picked.row.engine
         existing.attempt_id = attempt_id
     await session.commit()
-    return (None, attempt_id) if attempt_id is not None else (engine_key, None)
+    return attempt_id
 
 
 async def set_reviewed(

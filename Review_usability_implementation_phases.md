@@ -296,11 +296,12 @@ Explainer checks: warnings instead of failures and retries          REV-001
 - **Search** (§4.2) at the top of both reviews.
 - **Groups.** In story order, the claims (or marks) to decide come first. Then "Decided (n)", folded:
   - a claim is decided when `claim.decided` is true;
-  - a mark is decided when `undecided` is 0 (or `no_footage` is set).
+  - a mark is decided when it is live, `undecided` is 0, and something is shown on it or `no_footage` is set (`footage_review.is_decided`, returned as `mark.decided`; the rule of a claim, decided in REV-010). A mark where nothing usable was found and nothing is shown stays to decide. The **Review done** rule is unchanged, so it can be pressed while such a mark is listed;
+  - a mark that changed since its round (not live) cannot be decided in it: it folds with the decided ones, "Changed since this round: run a new round to review it", and does not count as to decide.
 - **The folded line.** Evidence: the claim's words, "3 accepted · 1 rejected", what is shown. Footage: the mark's words, "2 accepted", "No footage here" when set. No picture or video is loaded. A click unfolds it for this visit.
 - **Top of the review.** "Still to decide: 4 of 17" (from `undecided`), a switch "To decide / All" (default All), and **Next to decide**.
 - **A change moves a card.** When the owner's last verdict decides a claim, it folds after the save, with a short "Moved to Decided" note so it does not seem to vanish. **Planning decides** whether it folds at once or on the next load (the default: at once, with the note).
-- **Footage gets its sentence.** `FootageReviewMarkOut` gains `sentence`, from the round brief, and the mark card shows it dimmed around the words, as the claim card does.
+- **Footage gets its sentence.** `FootageReviewMarkOut` gains `sentence`, from the round brief, and the mark card shows it dimmed under the words, as the claim card does (left out when it is the words themselves).
 - No new storage: the groups are worked out from the decisions the server already returns.
 
 ### 4.10 Warnings instead of blocks (REV-001)
@@ -349,7 +350,7 @@ Explainer checks: warnings instead of failures and retries          REV-001
 | REV-007 | Edit a brief by hand | Code | — | Completed |
 | REV-008 | One Redo from the Graphics card | Code | REV-005, REV-007 | Completed |
 | REV-009 | A note on a suggested graphic | Code | — | Completed |
-| REV-010 | Evidence and footage: to decide first | Code | REV-002 | Not Started |
+| REV-010 | Evidence and footage: to decide first | Code | REV-002 | Completed |
 | REV-011 | Owner review on a real project | Owner | REV-001 to REV-010 | Not Started |
 
 **Tracks that can run at the same time:**
@@ -362,7 +363,7 @@ Explainer checks: warnings instead of failures and retries          REV-001
 
 **Suggested order** for the most relief soonest: REV-001, REV-002, REV-003, REV-004, then the rest.
 
-**Progress snapshot:** 9 of 11 completed (REV-001, REV-002, REV-003, REV-004, REV-005, REV-006, REV-007, REV-008, REV-009).
+**Progress snapshot:** 10 of 11 completed (REV-001 to REV-010).
 
 ---
 
@@ -967,7 +968,7 @@ Explainer checks: warnings instead of failures and retries          REV-001
 
 ### REV-010 — Evidence and footage: to decide first
 
-**Status:** Not Started
+**Status:** Completed (2026-12-09; the owner still has to rebuild the real app so the new backend field and frontend run there)
 
 **Objective.** In both reviews, what the owner has not decided on comes first, and decided claims and marks fold into a group of their own (RV-3, RV-4, §4.9).
 
@@ -990,11 +991,52 @@ Explainer checks: warnings instead of failures and retries          REV-001
 - Standard checks.
 
 **Completion checklist.**
-- [ ] Footage `sentence`
-- [ ] Groups and folds in both reviews
-- [ ] Checks above
+- [x] Footage `sentence`
+- [x] Groups and folds in both reviews
+- [x] Checks above
 
 **Completion notes.**
+- **Decisions** (the owner's, while planning).
+  - **A decided mark** is live, has no undecided piece, and has something shown or "No footage here" set: the rule of a claim (`evidence_review.is_decided`). The server works it out (`footage_review.is_decided`, pure) and returns `decided` on each mark, next to `undecided`. Nothing is stored. A mark whose pieces were all rejected and that shows nothing stays to decide, although `undecided` is 0 and **Review done** is not refused for it (the finish rule is unchanged).
+  - **A mark that is no longer live** folds with the decided ones, with a grey "Changed" badge and "Changed since this round: run a new round to review it". It does not count in "Still to decide".
+  - **A card folds at once** when a save decides it. Where it was, "c48 “…” moved to Decided · Show" stays for 6 seconds; **Show** opens it in the Decided group and scrolls to it. A decided card that stops being decided opens again at its place among those to decide.
+  - The switch "All / To decide" starts on All. Unfolding is for this visit only (panel state, as in REV-003).
+  - The footage sentence is left out when it is the mark's words themselves.
+- **Where.**
+  - Backend:
+    - `app/services/footage_review.py`: `_Context.brief_by_id` (the round brief's entries), `ReviewMark.sentence` and `decided`, `is_decided`;
+    - `app/api/footage_review.py`: `sentence` and `decided` on `FootageReviewMarkOut`.
+  - Frontend:
+    - `src/api/schema.d.ts` (regenerated: only the two fields);
+    - `src/components/story/decisionGroups.ts`: `claimDetail`, `markDetail`, `MARK_NOT_LIVE_LINE` and `useDecisionFolds`, which keeps `unfolded` and `moved` and adjusts them while rendering when a decision changes (no effect sets state, for react-hooks 7);
+    - `src/components/story/DecisionReview.tsx`: `DecisionSummary`, `DecidedDivider`, `DecidedLine` and `MovedNote`;
+    - `EvidenceReview.tsx` and `FootageReview.tsx`. They use `splitForReview`, `firstToReview` and `reviewCardId` of `reviewMarks.ts` unchanged. Claim and mark cards get `id="review-card-<id>"` and a **Fold** button when opened from the Decided group. The search counts what the switch lists. The footage search adds `sentence`.
+- **Checked** (no paid call; nothing was pressed in the real app).
+  1. `is_decided`: a throwaway script, 6 cases pass (an undecided piece; all decided with something shown; nothing found and nothing shown; "No footage here"; not live, with and without "No footage here").
+  2. The API, on a copy of the live database in the scratchpad (deleted afterwards), with the backend run with `--lifespan off`: project 91's 18 marks carry their brief's sentence, 17 are decided, and f8 (every piece rejected, nothing shown) is not. The OpenAPI diff is only `sentence` and `decided`.
+  3. The running app: Vite with `/api` proxied to that backend (the `Origin` header dropped) and `/media` to the live app, headless Chromium (the Playwright of `tools/evidence-capture`), project 91. 33 checks pass:
+     - **Evidence (57 claims, all decided):**
+       - "Everything is decided", 57 folded lines, no picture or video loaded, and **Next to decide** greyed;
+       - unfold and **Fold**;
+       - "To decide" leaves the lines and the divider out;
+       - a search on a folded claim's words lists it ("1 of 57");
+       - turning "No proof on screen" off on c48 makes it undecided: "1 of 57", "Decided (56)", and c48 open at the top;
+       - **Next to decide** scrolls to it;
+       - turning it on again folds it at once with "moved to Decided";
+       - **Show** opens it, and the note goes;
+       - after a refresh it is folded.
+     - **Footage (18 marks):**
+       - "Still to decide: 1 of 18", with f8 first and open and its sentence shown, then "Decided (17)";
+       - every loaded picture belongs to the open f8, and unfolding f5 loads its pieces;
+       - a search on words found only in f5's sentence lists it ("1 of 18");
+       - "No footage here" on f8 moves it to Decided (18) with the note, which goes after 6 seconds;
+       - turning it off brings f8 back.
+     - The only writes were the two PUTs of c48 and the two of f8, to the copy; no other non-GET request was sent.
+  4. `ruff check` and `ruff format --check` pass on the two backend files; `npm run lint`, `npm run typecheck` and `npm run build` pass.
+- **Not checked.**
+  1. A review with a mark that is no longer live (none on the copy): the "Changed" line is checked only by the type checker.
+  2. Not looked at with the Chrome extension.
+- **Seen, for REV-011.** A footage mark folds as soon as its last piece is decided. The owner then sets its start and end, or the portrait crop, after **Show** or a click on the line. The owner's review shows whether that is acceptable or whether a card decided during the visit should stay open until it is folded by hand.
 
 ### REV-011 — Owner review on a real project
 
@@ -1066,4 +1108,5 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 | 2026-12-08 | REV-006 | Completed: `shot_graphic_choice.attempt_id` (migration `0112`); a version card lists the tries of earlier briefs too (dashed, "Earlier briefs (n)" past three), each with `fits` and why not; **Use this one** pins a try that fits, across new briefs, and the shot falls back with "Your pick … no longer fits" when it stops fitting; the pipeline spends nothing on a picked graphic; an overlay's full-screen drawing follows the picked brief. |
 | 2026-12-08 | REV-007 | Completed: **Edit the brief…** on both graphics steps opens a form on the newest brief (with the words around the shot); a save is a new `manual` version checked by the same `check_answer`, recorded with `edited_from`, refused when a job is writing it, when it changed meanwhile (409) or when nothing changed; **Save and make the graphics** starts both versions through the new `shot_graphics.start_versions`. |
 | 2026-12-09 | REV-008 | Completed: **Redo…** on the Graphics card replaces **Rewrite the brief**: one dialog makes a new brief and then new tries of the ticked versions (`then_make` on the brief run, started by the brief job after the save through `start_versions`, never failing it, with `then_make_error` on its output and the card), or new tries from this brief, with an optional note prefilled from the last one and the cost shown; the card says "Rewriting the brief, then making the graphics" while it runs. |
+| 2026-12-09 | REV-010 | Completed: the evidence and footage reviews list what is still to decide first and fold decided claims and marks into "Decided (n)" (one line each, no picture loaded); "Still to decide: x of y", "All / To decide", **Next to decide**, and "moved to Decided · Show" where a card just decided was; footage marks get `sentence` (shown and searched) and `decided` (live, nothing undecided, something shown or "No footage here"), and a mark changed since its round folds with "Changed". |
 | 2026-12-09 | REV-009 | Completed: marking words as a graphic takes an optional note ("What should the graphic show?", **G** then **Enter**), stored on the suggestion (`note`, joined with " / " when two suggestions join), editable in the mark-up, shown on the overlay cards and found by the search; the overlay's brief writer gets it as "OWNER'S NOTE ON THIS GRAPHIC" and records it in `inputs.overlay.note`, and a changed note makes only that brief out of date. |

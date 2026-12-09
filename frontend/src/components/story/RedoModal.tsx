@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Alert, Button, Checkbox, Group, Modal, Radio, Stack, Text, Textarea } from "@mantine/core";
+import { Alert, Button, Group, Modal, Radio, Stack, Text, Textarea } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
-import type { ShotGraphic, ShotGraphicEngineKey } from "../../api/shotGraphics";
-import { graphicsRefusal, lastNote, redoCost, type RedoRequest } from "./redo";
+import type { ShotGraphic } from "../../api/shotGraphics";
+import { graphicsRefusal, isGraphicBusy, lastNote, redoCost, type RedoRequest } from "./redo";
 
 /** The longest note the server accepts (`user_feedback.MAX_CHARS`). */
 const NOTE_MAX_CHARS = 2000;
@@ -20,8 +20,8 @@ type RedoModalProps = {
 };
 
 /**
- * **Redo…** on a graphic's card (RV-5, §4.8): a new brief and then new graphics, or new graphics
- * from this brief, for one or both versions, with an optional note. Mounted only while open, so
+ * **Redo…** on a graphic's card (RV-5, §4.8): a new brief and then a new graphic, or a new graphic
+ * from this brief, with an optional note. Mounted only while open, so
  * it always starts from the graphic as it is now.
  */
 export function RedoModal({ shot, label, onClose, onRedo }: RedoModalProps) {
@@ -29,14 +29,7 @@ export function RedoModal({ shot, label, onClose, onRedo }: RedoModalProps) {
   const outOfDate =
     shot.brief_id === null || ["out_of_date", "none", "failed"].includes(shot.brief_status);
   const [what, setWhat] = useState<What>(outOfDate || refusal !== null ? "brief" : "graphics");
-  const busyEngine = (key: ShotGraphicEngineKey) =>
-    shot.engines.some(
-      (engine) =>
-        engine.key === key && (engine.status === "writing" || engine.status === "rendering"),
-    );
-  const [engines, setEngines] = useState<ShotGraphicEngineKey[]>(
-    shot.engines.map((engine) => engine.key).filter((key) => !busyEngine(key)),
-  );
+  const busy = isGraphicBusy(shot);
   const [text, setText] = useState(() => lastNote(shot));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -46,7 +39,7 @@ export function RedoModal({ shot, label, onClose, onRedo }: RedoModalProps) {
   const submit = () => {
     setSending(true);
     setError(null);
-    onRedo({ newBrief, engines, note: note === "" ? undefined : note })
+    onRedo({ newBrief, note: note === "" ? undefined : note })
       .then(onClose)
       .catch((exc: unknown) => setError(exc))
       .finally(() => setSending(false));
@@ -61,36 +54,19 @@ export function RedoModal({ shot, label, onClose, onRedo }: RedoModalProps) {
           onChange={(value) => setWhat(value as What)}
         >
           <Stack gap={6} mt={6}>
-            <Radio value="brief" label="A new brief, then new graphics" />
+            <Radio value="brief" label="A new brief, then a new graphic" />
             <Radio
               value="graphics"
               disabled={refusal !== null}
               label={
                 shot.brief_version !== null
-                  ? `New graphics from this brief (v${shot.brief_version})`
-                  : "New graphics from this brief"
+                  ? `A new graphic from this brief (v${shot.brief_version})`
+                  : "A new graphic from this brief"
               }
               description={refusal ?? undefined}
             />
           </Stack>
         </Radio.Group>
-
-        <Checkbox.Group
-          label="Versions"
-          value={engines}
-          onChange={(value) => setEngines(value as ShotGraphicEngineKey[])}
-        >
-          <Group gap="lg" mt={6}>
-            {shot.engines.map((engine) => (
-              <Checkbox
-                key={engine.key}
-                value={engine.key}
-                disabled={busyEngine(engine.key)}
-                label={busyEngine(engine.key) ? `${engine.label} (being made)` : engine.label}
-              />
-            ))}
-          </Group>
-        </Checkbox.Group>
 
         <Textarea
           label="Note (optional)"
@@ -105,12 +81,12 @@ export function RedoModal({ shot, label, onClose, onRedo }: RedoModalProps) {
         />
         {newBrief && shot.brief_id === null && note !== "" && (
           <Text size="xs" c="dimmed">
-            There is no brief to write the note against yet, so the note goes to the graphics only.
+            There is no brief to write the note against yet, so the note goes to the graphic only.
           </Text>
         )}
 
         <Text size="sm" fw={600}>
-          {engines.length > 0 ? redoCost(newBrief, engines.length) : "Choose at least one version."}
+          {busy ? "The graphic is being made. Wait for it to finish." : redoCost(newBrief)}
         </Text>
         <Text size="xs" c="dimmed">
           The earlier graphics stay on the card and can still be used.
@@ -126,7 +102,7 @@ export function RedoModal({ shot, label, onClose, onRedo }: RedoModalProps) {
           <Button variant="default" onClick={onClose}>
             Cancel
           </Button>
-          <Button loading={sending} disabled={engines.length === 0} onClick={submit}>
+          <Button loading={sending} disabled={busy} onClick={submit}>
             Redo
           </Button>
         </Group>

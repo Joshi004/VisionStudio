@@ -16,10 +16,6 @@ export type GraphicOverlay = components["schemas"]["GraphicBriefOverlayOut"];
 export type GraphicShotBrief = components["schemas"]["BriefOut"];
 /** The answer to a brief edited by hand (REV-007). */
 export type ManualBriefSaved = components["schemas"]["GraphicBriefManualOut"];
-/** A version of a graphic that can be made from a brief: the generated component or the blocks. */
-export type GraphicEngine = NonNullable<
-  components["schemas"]["GraphicBriefManualIn"]["then_make"]
->[number];
 
 /**
  * Every graphic brief query of a project starts with this key. It also starts with the project's
@@ -63,13 +59,13 @@ export function useGraphicBriefs(projectId: number) {
 }
 
 /**
- * What a brief run sends: the owner's note on the newest brief, and the versions the job makes
- * once the brief is saved (**Redo…**, REV-008), each with the same note.
+ * What a brief run sends: the owner's note on the newest brief, and whether the job makes the
+ * graphic once the brief is saved (**Redo…**, REV-008), with the same note.
  */
-function runBody(input: { feedback?: string; thenMake?: GraphicEngine[] }) {
+function runBody(input: { feedback?: string; thenMake?: boolean }) {
   return {
     feedback: input.feedback ?? null,
-    then_make: input.thenMake && input.thenMake.length > 0 ? input.thenMake : null,
+    then_make: input.thenMake ?? false,
   };
 }
 
@@ -87,8 +83,8 @@ function afterRun(queryClient: ReturnType<typeof useQueryClient>, projectId: num
 
 /**
  * Starts the job that writes the brief of one graphic shot. `feedback` is the owner's note on the
- * newest brief of the shot; leave it out for a plain run. `thenMake` names the versions the job
- * makes once the brief is saved (REV-008).
+ * newest brief of the shot; leave it out for a plain run. `thenMake`: the job makes the graphic
+ * once the brief is saved (REV-008).
  */
 export function useRunGraphicBrief(projectId: number) {
   const queryClient = useQueryClient();
@@ -97,7 +93,7 @@ export function useRunGraphicBrief(projectId: number) {
       sceneId: string;
       shotId: string;
       feedback?: string;
-      thenMake?: GraphicEngine[];
+      thenMake?: boolean;
     }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/graphic-briefs/{scene_id}/{shot_id}/run",
@@ -127,7 +123,7 @@ export function useRunGraphicBrief(projectId: number) {
 /**
  * Starts the job that writes the brief of one graphic overlay. `overlayId` is the overlay's
  * `{first}-{last}` in its scene. `feedback` is the owner's note on its newest brief, and
- * `thenMake` the versions made after it (REV-008).
+ * `thenMake` whether the graphic is made after it (REV-008).
  */
 export function useRunOverlayBrief(projectId: number) {
   const queryClient = useQueryClient();
@@ -136,7 +132,7 @@ export function useRunOverlayBrief(projectId: number) {
       sceneId: string;
       overlayId: string;
       feedback?: string;
-      thenMake?: GraphicEngine[];
+      thenMake?: boolean;
     }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/graphic-briefs/{scene_id}/overlays/{overlay_id}/run",
@@ -173,15 +169,15 @@ export type ManualBriefInput = {
   content: Record<string, unknown>;
   /** The version that was edited; the server refuses (409) when it is no longer the newest. */
   baseVersion: number;
-  /** The versions to make from the saved brief at once, one paid call each. */
-  thenMake?: GraphicEngine[];
+  /** Make the graphic from the saved brief at once (a paid call). */
+  thenMake?: boolean;
 };
 
 async function saveManualBrief(projectId: number, input: ManualBriefInput) {
   const body = {
     content: input.content,
     base_version: input.baseVersion,
-    then_make: input.thenMake && input.thenMake.length > 0 ? input.thenMake : null,
+    then_make: input.thenMake ?? false,
   };
   const { data, error, response } = input.overlay
     ? await api.POST(
@@ -210,7 +206,7 @@ async function saveManualBrief(projectId: number, input: ManualBriefInput) {
 
 /**
  * Saves the owner's edit of the newest brief of a graphic shot or overlay as the next version
- * (REV-007), checked like the model's, and may start the named versions from it. Refreshes the
+ * (REV-007), checked like the model's, and may start a new graphic from it. Refreshes the
  * whole project: the briefs, the graphics and the board all read the newest brief.
  */
 export function useSaveManualBrief(projectId: number) {
@@ -220,7 +216,7 @@ export function useSaveManualBrief(projectId: number) {
     onSuccess: (_data, input) =>
       Promise.all([
         refreshProject(queryClient, projectId),
-        input.thenMake && input.thenMake.length > 0
+        input.thenMake
           ? invalidateAfterJobAction(queryClient)
           : Promise.resolve(),
       ]),

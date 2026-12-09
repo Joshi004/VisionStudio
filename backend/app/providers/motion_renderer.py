@@ -9,8 +9,6 @@ channel, for laying over a shot. The calls are the ones of §4.6 of
 - `render_status`: `GET /renders/{id}`: `queued`, `rendering`, `done` or `failed`, with progress;
 - `download_render`: `GET /renders/{id}/file`, streamed to a file;
 - `delete_render`: `DELETE /renders/{id}`;
-- `layout`: `POST /layout`, the boxes of the texts of a block scene as the browser lays them out
-  (GFX-009);
 - `checks`: `POST /checks`, whether a generated component (or, with `engine`, a callout component)
   compiles and draws, with the text it shows (GFX-010, CMO-001);
 - `health`: `GET /health`, the versions of Remotion and Chrome.
@@ -37,10 +35,8 @@ HEALTH_TIMEOUT_S: Final = 5.0
 START_TIMEOUT_S: Final = 30.0
 STATUS_TIMEOUT_S: Final = 10.0
 DELETE_TIMEOUT_S: Final = 10.0
-# The service starts a browser for each layout and gives up after 60 s.
-LAYOUT_TIMEOUT_S: Final = 90.0
-# The same for a component check (a browser and up to 16 stills; the service's own limit is 60 s
-# plus 1 s for each frame above three, so 73 s at most).
+# The service starts a browser for each component check and draws up to 16 stills; its own limit
+# is 60 s plus 1 s for each frame above three, so 73 s at most.
 CHECKS_TIMEOUT_S: Final = 105.0
 DOWNLOAD_TIMEOUT_S: Final = 300.0
 # A graphic is at most 180 s long. A callout (ProRes 4444, CMO-001) is at most 75 s long: the
@@ -104,7 +100,7 @@ def _json(base_url: str, response: outbound.OutboundResponse, expected: int) -> 
 
 
 async def health(base_url: str) -> dict[str, Any]:
-    """The service's versions: `remotion`, `chrome`, `node`, `templates`, `blocks`."""
+    """The service's versions: `remotion`, `chrome`, `node`, `templates`."""
     try:
         response = await outbound.request(
             "GET", join_url(base_url, "/health"), timeout_s=HEALTH_TIMEOUT_S
@@ -140,19 +136,6 @@ async def start_render(
     if not isinstance(render_id, str):
         raise _problem(base_url, "did not give a render id.")
     return _check_render_id(render_id)
-
-
-async def layout(base_url: str, body: dict[str, Any]) -> dict[str, Any]:
-    """The layout report of a block scene (`{frames: [{frame, texts}], issues}`): the body is
-    `{width, height, fps, frames, resolved, input, at_frames}`.
-    """
-    try:
-        response = await outbound.request(
-            "POST", join_url(base_url, "/layout"), json=body, timeout_s=LAYOUT_TIMEOUT_S
-        )
-    except outbound.OutboundError as exc:
-        raise _unreachable(base_url, exc) from exc
-    return _json(base_url, response, 200)
 
 
 async def checks(base_url: str, body: dict[str, Any]) -> dict[str, Any]:

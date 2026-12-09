@@ -258,7 +258,7 @@ class GraphicRenderOut(BaseModel):
     engine: EngineKey
     # The renders of one engine of a run are numbered from 1.
     attempt: int
-    # What the engine draws from (the template spec, the block scene or the component code), and
+    # What the engine draws from (the template spec or the component code), and
     # the model call that wrote it. None until then.
     input: Any | None
     input_job: JobSummary | None

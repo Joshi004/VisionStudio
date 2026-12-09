@@ -41,10 +41,11 @@ const STATUS: Record<
   out_of_date: { label: "Out of date", color: "yellow" },
 };
 
-const GRAPHIC_ENGINE = {
+/** A render made before the building blocks were removed may name them. */
+const GRAPHIC_ENGINE: Record<string, string> = {
   generated_component: "generated component",
   remotion_blocks: "building blocks",
-} as const;
+};
 
 /** "9.50 s, 228 frames, 1280x720, 2.1 MB, with sound". */
 function renderText(render: StoryRender): string {
@@ -222,7 +223,7 @@ function RenderRow({
           <Text key={`${take.scene_id}/${take.shot_id}`} size="xs" c="dimmed">
             Scene {take.scene_index}, {take.shot_id}:{" "}
             {take.graphic !== null
-              ? `graphic (${GRAPHIC_ENGINE[take.graphic.engine]}, attempt ${take.graphic.attempt})`
+              ? `graphic (${GRAPHIC_ENGINE[take.graphic.engine] ?? take.graphic.engine}, attempt ${take.graphic.attempt})`
               : take.evidence != null
                 ? `evidence clip ${take.evidence.clip_id}`
                 : `take ${take.take_number}`}

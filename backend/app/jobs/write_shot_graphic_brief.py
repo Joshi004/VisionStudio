@@ -8,7 +8,7 @@ description, the shot's length, the orientation, the Story Bible's title and ton
 rows the version is built from, and the owner's note with the earlier brief when there is one
 (`input.shot_words`, `before`, `after`, `description`, `shot_seconds`, `orientation`, `bible`,
 `saved_inputs`, `feedback`), the owner's note on a suggested graphic for an overlay
-(`owner_note`, REV-009), and the versions to make once the brief is saved (`then_make`).
+(`owner_note`, REV-009), and whether to make the graphic once the brief is saved (`then_make`).
 
 There is one call. Its request is built in `services/shot_graphic_brief_writer.py`, and its answer
 is checked there: a fact must be said in the shot's words or the sentences around them, a beat on
@@ -16,13 +16,13 @@ the shot's own words. An answer that breaks a check is unusable, and the correct
 `jobs/llm_call.py` tells the model what was wrong. The result is saved as the shot's next version,
 in the same transaction that marks the job succeeded.
 
-**Then the graphics (REV-008).** When the input names versions (`then_make: {engines, note}`,
-**Redo…** on the Graphics card), the job starts one new attempt of each from the brief it saved,
-with the owner's note and no earlier result (`shot_graphics.start_versions`), after the brief is
-committed, as the Graphics lab's brief job starts its engines. It is best effort: a version that
-cannot be started never fails the job or undoes the brief, and is written on the job's output as
-`then_make_error` (the jobs started are `then_make_jobs`). A cancelled job saves and starts
-nothing.
+**Then the graphics (REV-008).** When the input has `then_make: {note}` (**Redo…** on the Graphics
+card), the job starts one new attempt from the brief it saved, with the owner's note and no earlier
+result (`shot_graphics.start_new_try`), after the brief is committed, as the Graphics lab's brief
+job starts its engines. An `engines` list left on an older job is ignored. It is best effort: a
+graphic that cannot be started never fails the job or undoes the brief, and is written on the job's
+output as `then_make_error` (the jobs started are `then_make_jobs`). A cancelled job saves and
+starts nothing.
 
 The model is the **story role** (`llm_target.STORY_MODEL_KEY`). A paid job, so the rules in
 `jobs/llm_call.py` hold: at most 2 attempts, a refusal never retried, every answer saved the
@@ -80,8 +80,8 @@ class _Task:
     bible: dict[str, Any]
     saved_inputs: dict[str, Any]
     feedback: user_feedback.Feedback | None
-    # The versions to make once the brief is saved, and the owner's note for them (REV-008).
-    then_make_engines: tuple[str, ...]
+    # Whether to make the graphic once the brief is saved, and the owner's note (REV-008).
+    then_make: bool
     then_make_note: str | None
     # The owner's note on a suggested graphic (REV-009); None for a shot, or with no note.
     owner_note: str | None = None
@@ -105,21 +105,17 @@ def _plan_id_fits(target: str, plan_id: Any) -> bool:
     return isinstance(plan_id, int) and not isinstance(plan_id, bool)
 
 
-def _read_then_make(value: Any) -> tuple[bool, tuple[str, ...], str | None]:
-    """`input.then_make` as `(ok, engines, note)`. A job queued without it makes nothing after."""
+def _read_then_make(value: Any) -> tuple[bool, bool, str | None]:
+    """`input.then_make` as `(ok, then_make, note)`. A job queued without it makes nothing after.
+    An `engines` list on an older job is ignored: the graphic is made either way."""
     if value is None:
-        return True, (), None
+        return True, False, None
     if not isinstance(value, dict):
-        return False, (), None
-    engines = value.get("engines")
+        return False, False, None
     note = value.get("note")
-    if (
-        not isinstance(engines, list)
-        or not all(engine in shot_graphics.ENGINES for engine in engines)
-        or not (note is None or isinstance(note, str))
-    ):
-        return False, (), None
-    return True, tuple(dict.fromkeys(engines)), note
+    if not (note is None or isinstance(note, str)):
+        return False, False, None
+    return True, True, note
 
 
 def _read_task(job_input: dict[str, Any]) -> _Task | None:
@@ -158,7 +154,7 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
     ok, feedback = user_feedback.read(job_input.get("feedback"))
     if not ok:
         return None
-    ok, then_make_engines, then_make_note = _read_then_make(job_input.get("then_make"))
+    ok, then_make, then_make_note = _read_then_make(job_input.get("then_make"))
     if not ok:
         return None
     return _Task(
@@ -175,7 +171,7 @@ def _read_task(job_input: dict[str, Any]) -> _Task | None:
         bible=bible,
         saved_inputs=saved_inputs,
         feedback=feedback,
-        then_make_engines=then_make_engines,
+        then_make=then_make,
         then_make_note=then_make_note,
         owner_note=owner_note or None,
     )
@@ -292,15 +288,15 @@ class WriteShotGraphicBriefHandler(JobHandler):
             len(content["beats"]),
             outcome.usage,
         )
-        if task.then_make_engines:
+        if task.then_make:
             await self._then_make(job_id, project_id, task)
 
     # --- Then the graphics (REV-008) ----------------------------------------------------
 
     @staticmethod
     async def _then_make(job_id: int, project_id: int, task: _Task) -> None:
-        """Starts the versions the job names from the brief it saved, and writes what was started
-        and what was not on the job's output. Never fails the job: the brief is already kept."""
+        """Starts a new graphic from the brief it saved, and writes what was started and what was
+        not on the job's output. Never fails the job: the brief is already kept."""
         jobs: list[int] = []
         error: str | None = None
         try:
@@ -309,12 +305,11 @@ class WriteShotGraphicBriefHandler(JobHandler):
                 if project is None:
                     error = "The graphics were not started: the project was deleted."
                 else:
-                    started, problems = await shot_graphics.start_versions(
+                    started, problems = await shot_graphics.start_new_try(
                         session,
                         project,
                         task.scene_id,
                         task.shot_id,
-                        task.then_make_engines,
                         note=task.then_make_note,
                         target=task.target,
                     )

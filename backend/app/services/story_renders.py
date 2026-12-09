@@ -1122,27 +1122,20 @@ _MOTION_BEING_MADE: Final = (
 
 
 def _motion_pick(entry: callout_graphics.CalloutEntry) -> callout_render.MotionPick:
-    """How the render draws one callout of a motion project: the version the rule gives
-    (`callout_graphics.UsedGraphic`), and the other version's current attempt to fall back to.
-    A callout the rule gives a box has no version (CMO-005).
+    """How the render draws one callout of a motion project: the attempt the rule gives
+    (`callout_graphics.UsedGraphic`). A callout the rule gives a box has none (CMO-005).
     """
     used = entry.used
     if used is None or used.attempt is None or used.engine == callout_graphics.USED_BOX:
         return callout_render.MotionPick(use=None)
-    other: callout_render.MotionRef | None = None
-    for engine in entry.engines:
-        if engine.key != used.engine and engine.best is not None:
-            other = callout_render.MotionRef(engine.best.row.id, engine.key)
-    return callout_render.MotionPick(
-        use=callout_render.MotionRef(used.attempt.row.id, used.engine), other=other
-    )
+    return callout_render.MotionPick(use=callout_render.MotionRef(used.attempt.row.id, used.engine))
 
 
 async def _motion_source(
     session: AsyncSession, project: Project, source: callout_render.CalloutSource
 ) -> CalloutGate:
     """The source of a motion project's render: every enabled callout must have its graphic (or
-    be a box because both versions failed outright, which does not block), and none may be being
+    be a box because its component failed outright, which does not block), and none may be being
     made now. The picks go with the source.
     """
     graphics = await callout_graphics.state(session, project)

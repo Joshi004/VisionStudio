@@ -139,6 +139,8 @@ class ReviewPiece:
 class ReviewMark:
     id: str
     text: str
+    # The whole sentence (or sentences) around the words, as the round's brief has it.
+    sentence: str
     note: str
     kind_hint: str
     # The mark still counts and the round holds it unchanged: its pieces can be decided on.
@@ -154,6 +156,8 @@ class ReviewMark:
     # What is shown on the mark now, in order: the owner's files and the accepted pieces.
     shown: list[ReviewPiece]
     undecided: int
+    # The owner has decided on the mark (`is_decided`).
+    decided: bool
 
 
 @dataclass(frozen=True)
@@ -186,6 +190,8 @@ class _Context:
     live: set[str]
     # The ids of the marks in the newest round's brief.
     in_brief: set[str]
+    # The newest round's brief entries, by mark id.
+    brief_by_id: dict[str, dict[str, Any]]
 
 
 async def _load(session: AsyncSession, project: Project) -> _Context:
@@ -194,15 +200,21 @@ async def _load(session: AsyncSession, project: Project) -> _Context:
     items: list[FootageItem] = []
     live: set[str] = set()
     in_brief: set[str] = set()
+    brief_by_id: dict[str, dict[str, Any]] = {}
     row = rounds.round
     if rounds.wanted and row is not None:
         record = await footage_import.latest_import(session, row.id)
         if record is not None:
             items = await footage_import.items_of(session, record.id)
-        held = footage_rounds.keys_by_id(
-            row.brief.get("marks") if isinstance(row.brief, dict) else None
-        )
+        brief_entries = row.brief.get("marks") if isinstance(row.brief, dict) else None
+        held = footage_rounds.keys_by_id(brief_entries)
         in_brief = set(held)
+        if isinstance(brief_entries, list):
+            brief_by_id = {
+                entry["id"]: entry
+                for entry in brief_entries
+                if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+            }
         if project.script_text is not None:
             now = footage_rounds.keys_by_id(
                 footage_rounds.brief_marks(project.script_text, rounds.marks, {})
@@ -222,6 +234,7 @@ async def _load(session: AsyncSession, project: Project) -> _Context:
         importing=job is not None and job.status in store.ACTIVE_STATUSES,
         live=live,
         in_brief=in_brief,
+        brief_by_id=brief_by_id,
     )
 
 
@@ -388,6 +401,13 @@ def _undecided_in(ctx: _Context, mark_id: str, entry: dict[str, Any] | None) -> 
     )
 
 
+def is_decided(live: bool, undecided: int, no_footage: bool, shown: int) -> bool:
+    """Whether the owner has decided on a mark: it is live, every usable piece has a verdict, and
+    something is shown on it or "No footage here" is set. A mark that changed since the round
+    cannot be decided on in it. Pure."""
+    return live and undecided == 0 and (no_footage or shown > 0)
+
+
 def _finish_refusal(ctx: _Context, undecided: int) -> str | None:
     if not ctx.rounds.wanted:
         return footage_marks.OFF_MESSAGE
@@ -455,6 +475,9 @@ async def view(session: AsyncSession, project: Project) -> ReviewView:
         ]
         undecided = _undecided_in(ctx, mark_id, entry)
         total += undecided
+        live = mark_id in ctx.live
+        no_footage = bool(entry and entry["no_footage"])
+        sentence = ctx.brief_by_id.get(mark_id, {}).get("sentence")
         attempts = [
             {"what": a.get("what", ""), "outcome": a.get("outcome", "")}
             for a in result.get("attempts", [])
@@ -464,10 +487,11 @@ async def view(session: AsyncSession, project: Project) -> ReviewView:
             ReviewMark(
                 id=mark_id,
                 text=mark["text"],
+                sentence=sentence if isinstance(sentence, str) else "",
                 note=mark["note"],
                 kind_hint=mark["kind_hint"],
-                live=mark_id in ctx.live,
-                no_footage=bool(entry and entry["no_footage"]),
+                live=live,
+                no_footage=no_footage,
                 framing=footage_clips.framing_of(entry["framing"]) if entry else None,
                 status=result.get("status") if isinstance(result.get("status"), str) else None,
                 summary=result.get("summary") if isinstance(result.get("summary"), str) else "",
@@ -475,6 +499,7 @@ async def view(session: AsyncSession, project: Project) -> ReviewView:
                 pieces=pieces,
                 shown=shown,
                 undecided=undecided,
+                decided=is_decided(live, undecided, no_footage, len(shown)),
             )
         )
 

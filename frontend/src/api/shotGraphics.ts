@@ -17,11 +17,9 @@ export type ShotGraphicEngine = components["schemas"]["ShotGraphicEngineOut"];
 export type ShotGraphicAttempt = components["schemas"]["ShotGraphicAttemptOut"];
 export type ShotGraphicEngineKey = ShotGraphicEngine["key"];
 
-/** The body of a choice: one try (REV-006), else a version or `null` for Automatic. */
-function choiceBody(input: { engine?: ShotGraphicEngineKey | null; attemptId?: number }) {
-  return input.attemptId !== undefined
-    ? { attempt_id: input.attemptId }
-    : { engine: input.engine ?? null };
+/** The body of a pick: one try (REV-006), or `null` for Automatic. */
+function choiceBody(input: { attemptId: number | null }) {
+  return { attempt_id: input.attemptId };
 }
 
 /**
@@ -59,7 +57,7 @@ function isShotGraphicPolled(shot: ShotGraphic): boolean {
 }
 
 /**
- * The graphic shots of every scene with both versions of each. It is loaded again every few
+ * The graphic shots of every scene with the graphic of each. It is loaded again every few
  * seconds while any version of any shot is being written or drawn, or its brief is being written.
  */
 export function useShotGraphics(projectId: number) {
@@ -121,7 +119,7 @@ function askBody(input: { note?: string; fromAttempt?: number }) {
 }
 
 /**
- * A paid model call: makes one version of one shot again as a new attempt, from the same brief.
+ * A paid model call: makes the graphic of one shot again as a new attempt, from the same brief.
  * With `note`, the model is given the owner's note on the attempt `fromAttempt` (REV-005).
  */
 export function useAskGraphicAgain(projectId: number) {
@@ -130,19 +128,17 @@ export function useAskGraphicAgain(projectId: number) {
     mutationFn: async (input: {
       sceneId: string;
       shotId: string;
-      engine: ShotGraphicEngineKey;
       note?: string;
       fromAttempt?: number;
     }) => {
       const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/{engine}/ask-again",
+        "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/ask-again",
         {
           params: {
             path: {
               project_id: projectId,
               scene_id: input.sceneId,
               shot_id: input.shotId,
-              engine: input.engine,
             },
           },
           body: askBody(input),
@@ -165,10 +161,9 @@ export function useAskGraphicAgain(projectId: number) {
 }
 
 /**
- * What the video uses for one shot: a version (`engine`), or one try of any brief (`attemptId`,
- * **Use this one**, REV-006), which holds across new briefs while it fits. `engine: null` with no
- * try is Automatic: the generated component, and the building blocks only when it failed
- * outright. A new brief puts a version choice back on it.
+ * What the video uses for one shot: one try of any brief (`attemptId`, **Use this one**,
+ * REV-006), which holds across new briefs while it fits, or `null` for Automatic (the newest
+ * current video).
  */
 export function useSetGraphicChoice(projectId: number) {
   const queryClient = useQueryClient();
@@ -176,8 +171,7 @@ export function useSetGraphicChoice(projectId: number) {
     mutationFn: async (input: {
       sceneId: string;
       shotId: string;
-      engine?: ShotGraphicEngineKey | null;
-      attemptId?: number;
+      attemptId: number | null;
     }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/choice",
@@ -242,7 +236,7 @@ export function useMakeOverlayGraphics(projectId: number) {
 }
 
 /**
- * A paid model call: makes one version of one overlay again as a new attempt, with the owner's
+ * A paid model call: makes the graphic of one overlay again as a new attempt, with the owner's
  * note when there is one (REV-005).
  */
 export function useAskOverlayGraphicAgain(projectId: number) {
@@ -251,19 +245,17 @@ export function useAskOverlayGraphicAgain(projectId: number) {
     mutationFn: async (input: {
       sceneId: string;
       overlayId: string;
-      engine: ShotGraphicEngineKey;
       note?: string;
       fromAttempt?: number;
     }) => {
       const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/{engine}/ask-again",
+        "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/ask-again",
         {
           params: {
             path: {
               project_id: projectId,
               scene_id: input.sceneId,
               overlay_id: input.overlayId,
-              engine: input.engine,
             },
           },
           body: askBody(input),
@@ -285,15 +277,14 @@ export function useAskOverlayGraphicAgain(projectId: number) {
   });
 }
 
-/** `useSetGraphicChoice` for one overlay: a version, one try, or Automatic. */
+/** `useSetGraphicChoice` for one overlay: one try, or Automatic. */
 export function useSetOverlayGraphicChoice(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: {
       sceneId: string;
       overlayId: string;
-      engine?: ShotGraphicEngineKey | null;
-      attemptId?: number;
+      attemptId: number | null;
     }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/choice",

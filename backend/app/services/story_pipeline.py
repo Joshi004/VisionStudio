@@ -209,7 +209,7 @@ STEPS: Final[tuple[Step, ...]] = (
     # for one with no mark. Only the full render waits for it (FT-14): shot planning, H3 clips,
     # the music and scene renders do not.
     Step("footage", "Gather the footage", ("story_bible", "footage_marks")),
-    # CMO-006: the callout look and both versions of every callout of a motion project. It needs
+    # CMO-006: the callout look and the graphic of every callout of a motion project. It needs
     # the callout plan and the graphics look. Skipped as complete for any project whose callouts
     # are not drawn as motion graphics. The renders wait for it: a render is refused while a
     # callout has no graphic (`story_renders.callout_gate`).
@@ -228,10 +228,10 @@ STEPS: Final[tuple[Step, ...]] = (
     # and the sentences around them. Skipped as complete for any project that is not a continuous
     # explainer with graphics on. A project with graphics on but no graphic shot has no targets.
     Step("graphic_briefs", "Write the graphic briefs", ("shot_plans",), kind=SCENE),
-    # EXG-005: both versions of each graphic shot, a generated component and a block scene,
-    # drawn to an exact clip. It needs the briefs and the video's theme. Skipped as complete for
-    # any project that is not a continuous explainer with graphics on. The music placement and
-    # the render wait for it (EXG-007): a graphic shot is a clip of the timeline.
+    # EXG-005: the generated component of each graphic shot, drawn to an exact clip. It needs the
+    # briefs and the video's theme. Skipped as complete for any project that is not a continuous
+    # explainer with graphics on. The music placement and the render wait for it (EXG-007): a
+    # graphic shot is a clip of the timeline.
     Step("graphics", "Make the graphics", ("graphic_briefs", "graphic_theme"), kind=SCENE),
     # EVD-009: the clip of each evidence shot the cut planner chose, drawn at the shot's exact
     # length from the piece of evidence the owner accepted. Skipped as complete for any project

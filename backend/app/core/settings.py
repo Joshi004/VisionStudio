@@ -1208,9 +1208,10 @@ REGISTRY: tuple[SettingSpec, ...] = (
             "explainer's graphic shot when its check in the browser or its render fails. Each "
             "repair is a paid call that sends the code and the error. The repairs are counted over "
             "one chain of attempts, started by one press of Make the graphics or New try. When "
-            "they are used up, the component has failed outright and the video uses the building "
-            "blocks instead. 0 means no repair. A motion service that cannot be reached spends no "
-            "repair. It applies to the next job that starts; running jobs are not changed."
+            "they are used up, the component has failed outright: the shot has no graphic until "
+            "it is made again, and a motion callout is drawn as a text box. 0 means no repair. A "
+            "motion service that cannot be reached spends no repair. It applies to the next job "
+            "that starts; running jobs are not changed."
         ),
         value_type="integer",
         default=2,

@@ -1,4 +1,4 @@
-import type { ShotGraphic, ShotGraphicEngineKey } from "../../api/shotGraphics";
+import type { ShotGraphic } from "../../api/shotGraphics";
 
 /** The hover text of **Redo…** on the Graphics card (§4.4). */
 export const REDO_HOVER =
@@ -6,14 +6,13 @@ export const REDO_HOVER =
 
 /** What the owner asked **Redo…** to make again (REV-008). */
 export type RedoRequest = {
-  /** A new brief, then new graphics from it; else new graphics from the newest brief. */
+  /** A new brief, then a new graphic from it; else a new graphic from the newest brief. */
   newBrief: boolean;
-  engines: ShotGraphicEngineKey[];
   /** The owner's note, trimmed; undefined when there is none. */
   note: string | undefined;
 };
 
-/** The newest note the owner wrote for this graphic: on a brief, or on a try of a version. */
+/** The newest note the owner wrote for this graphic: on a brief, or on a try. */
 export function lastNote(shot: ShotGraphic): string {
   const notes = [
     ...shot.briefs.map((brief) => ({
@@ -40,8 +39,13 @@ export function graphicsRefusal(shot: ShotGraphic): string | null {
 }
 
 /** The cost line, from what is chosen. */
-export function redoCost(newBrief: boolean, versions: number): string {
-  const calls = (newBrief ? 1 : 0) + versions;
-  const what = newBrief ? "the brief, then 1 per version" : "1 per version";
-  return `${calls} paid model call${calls === 1 ? "" : "s"}: ${what}`;
+export function redoCost(newBrief: boolean): string {
+  return newBrief
+    ? "2 paid model calls: the brief, then the graphic"
+    : "1 paid model call: the graphic";
+}
+
+/** Whether the graphic is being written or drawn now, so a new one cannot be started. */
+export function isGraphicBusy(shot: ShotGraphic): boolean {
+  return shot.engines.some((engine) => engine.status === "writing" || engine.status === "rendering");
 }

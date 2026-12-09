@@ -4,10 +4,8 @@
 export const ENGINES = [
   "test_card",
   "remotion_templates",
-  "remotion_blocks",
   "generated_component",
   "callout_component",
-  "callout_blocks",
   // An evidence clip (EVD-008): a screenshot zoomed to a quote. Its images travel in the request,
   // so it is asked for on POST /evidence-renders only, never on POST /renders.
   "evidence_clip",
@@ -31,9 +29,8 @@ export const EVIDENCE_BODY_LIMIT_BYTES = 32 * 1024 * 1024;
 const EVIDENCE_IMAGE_BASE64_MAX = 28 * 1024 * 1024;
 
 // The engines that draw a callout (CMO-001): a transparent clip laid over a shot. Only they may be
-// asked for ProRes 4444, and they are held to CALLOUT_MAX_FRAMES. `callout_blocks` (CMO-004)
-// draws the block scene of a callout.
-export const CALLOUT_ENGINES: readonly Engine[] = ["callout_component", "callout_blocks"];
+// asked for ProRes 4444, and they are held to CALLOUT_MAX_FRAMES.
+export const CALLOUT_ENGINES: readonly Engine[] = ["callout_component"];
 
 export function isCalloutEngine(engine: Engine): boolean {
   return CALLOUT_ENGINES.includes(engine);
@@ -151,63 +148,6 @@ export const evidenceRenderRequestSchema = {
     },
   },
 } as const;
-
-// The body of POST /layout (GFX-009): the size, length and resolved brief of a render, the block
-// scene as its `input`, and the frames at which to report the texts on the screen.
-export type LayoutRequest = {
-  // `callout` (CMO-004): the scene is a callout's, `resolved` is the callout's brief and `frames`
-  // may be as long as a callout. Without it: a graphic shot's scene.
-  mode?: "blocks" | "callout";
-  width: number;
-  height: number;
-  fps: number;
-  frames: number;
-  resolved: Record<string, unknown>;
-  input: unknown;
-  at_frames: number[];
-};
-
-export const MAX_LAYOUT_FRAMES = 32;
-
-export const layoutRequestSchema = {
-  type: "object",
-  additionalProperties: false,
-  required: ["width", "height", "fps", "frames", "resolved", "input", "at_frames"],
-  properties: {
-    mode: { type: "string", enum: ["blocks", "callout"] },
-    width: { type: "integer", minimum: 64, maximum: 4096, multipleOf: 2 },
-    height: { type: "integer", minimum: 64, maximum: 4096, multipleOf: 2 },
-    fps: { type: "integer", minimum: 1, maximum: 60 },
-    // The most any mode may ask for; `layoutProblem` holds a callout's scene to CALLOUT_MAX_FRAMES.
-    frames: { type: "integer", minimum: 1, maximum: MAX_FRAMES },
-    resolved: { type: "object" },
-    input: {},
-    at_frames: {
-      type: "array",
-      minItems: 1,
-      maxItems: MAX_LAYOUT_FRAMES,
-      items: { type: "integer", minimum: 0, maximum: MAX_FRAMES - 1 },
-    },
-  },
-} as const;
-
-// The rules of a layout request that the JSON schema cannot hold. A readable message, or null.
-export function layoutProblem(request: LayoutRequest): string | null {
-  if (request.mode === "callout") {
-    if (request.frames > CALLOUT_MAX_FRAMES) {
-      return `A callout scene is laid out at most ${CALLOUT_MAX_FRAMES} frames long.`;
-    }
-    if (request.at_frames.some((frame) => frame >= CALLOUT_MAX_FRAMES)) {
-      return `A callout scene is measured at frames below ${CALLOUT_MAX_FRAMES}.`;
-    }
-    return null;
-  }
-  if (request.frames > MAX_FRAMES) return `A block scene is laid out at most ${MAX_FRAMES} frames long.`;
-  if (request.at_frames.some((frame) => frame >= MAX_FRAMES)) {
-    return `A block scene is measured at frames below ${MAX_FRAMES}.`;
-  }
-  return null;
-}
 
 export const idParamsSchema = {
   type: "object",

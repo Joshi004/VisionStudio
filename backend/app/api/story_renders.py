@@ -90,7 +90,8 @@ class RenderGraphicOut(BaseModel):
     """The graphic a render used for a graphic shot (EXG-007): which attempt of which version."""
 
     id: int
-    engine: Literal["generated_component", "remotion_blocks"]
+    # `generated_component`; a render made before revision 0113 may say `remotion_blocks`.
+    engine: str
     attempt: int
 
 

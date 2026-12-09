@@ -2,11 +2,10 @@
 motion service, the sentences and records made from them, the warnings of a component, and how an
 attempt is marked failed.
 
-The jobs are `write_shot_graphic_component`, `write_shot_graphic_scene` and
-`render_shot_graphic`. They follow the Graphics lab's jobs of the same shape; the differences are
-that they read an attempt (`shot_graphic` row) and not a lab run, that their numbers are checked
-against the context of the shot and not against one line, and that a component that cannot work
-is marked `failed_outright` (§3.7).
+The jobs are `write_shot_graphic_component` and `render_shot_graphic`. They follow the Graphics
+lab's jobs of the same shape; the differences are that they read an attempt (`shot_graphic` row)
+and not a lab run, that their numbers are checked against the context of the shot and not against
+one line, and that a component that cannot work is marked `failed_outright` (§3.7).
 
 A check never fails a job because the motion service could not be reached: that says nothing about
 the graphic, so the code is saved as "not checked" and the render then reports the service's
@@ -25,7 +24,7 @@ from app.db.models import ShotGraphic
 from app.db.session import SessionLocal
 from app.jobs import phase_writer, phases, store
 from app.providers import motion_renderer
-from app.services import graphics_blocks, graphics_code_checks
+from app.services import graphics_code_checks
 
 _logger = logging.getLogger(__name__)
 
@@ -56,16 +55,6 @@ class Checked:
     @property
     def failed(self) -> bool:
         return self.answer is not None and not self.answer.get("ok")
-
-
-@dataclass(frozen=True)
-class Measured:
-    """What the layout check of a block scene came to: `problems` is None when the scene could
-    not be measured, and `reason` says why.
-    """
-
-    problems: list[str] | None
-    reason: str | None = None
 
 
 def errors_of(answer: dict[str, Any]) -> list[str]:
@@ -252,28 +241,6 @@ def shapes_record(checked: ShapeChecks, repairs: int, repair_limit: int) -> dict
     )
     record["texts_differ"] = list(checked.problems)
     return record
-
-
-async def measure_layout(job_id: int, resolved: dict[str, Any], scene: dict[str, Any]) -> Measured:
-    """Has the motion service lay `scene` out and turns its report into problems. A service that
-    cannot be reached, or does not accept the scene, is not a failure of the job.
-    """
-    await phase_writer.note(job_id, phases.CHECKING_BLOCK_LAYOUT)
-    body = {
-        "width": int(resolved["width"]),
-        "height": int(resolved["height"]),
-        "fps": int(resolved["fps"]),
-        "frames": int(resolved["frames"]),
-        "resolved": resolved,
-        "input": scene,
-        "at_frames": graphics_blocks.layout_frames(scene, resolved),
-    }
-    try:
-        report = await motion_renderer.layout(await _motion_url(), body)
-    except motion_renderer.MotionServiceError as exc:
-        _logger.warning("job %d: the layout could not be measured: %s", job_id, exc)
-        return Measured(None, str(exc))
-    return Measured(graphics_blocks.layout_problems(report, resolved))
 
 
 def checks_record(checked: Checked, repairs: int, repair_limit: int) -> dict[str, Any]:

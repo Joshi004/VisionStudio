@@ -6,14 +6,13 @@ the story render needs an exact clip, so a wrong frame count, size or frame rate
 render; no voice is added, because the story render plays the take over the clip; and the video is
 a project file (`media/<project_id>/`).
 
-The input is `{shot_graphic_id}`. The attempt holds what is drawn (`input`: the component code or
-the block scene) and the resolved brief it is drawn from (`inputs.resolved`).
+The input is `{shot_graphic_id}`. The attempt holds what is drawn (`input`: the component code)
+and the resolved brief it is drawn from (`inputs.resolved`).
 
 1. An attempt made by a new theme (`inputs.rerender_of`) has an input that was written for the
-   old look. It is checked again first, which costs no model call: a component in the browser, a
-   block scene by measuring its layout (§3.3). A component that no longer compiles or draws has
-   failed outright (§3.7); a block scene keeps its new layout problems as warnings. A full-screen
-   drawing copied from its panel's input is checked again the same way (TRN-005).
+   old look. It is checked again first in the browser, which costs no model call (§3.3). A
+   component that no longer compiles or draws has failed outright (§3.7). A full-screen drawing
+   copied from its panel's input is checked again the same way (TRN-005).
 2. The motion service draws the video, and it is downloaded.
 3. `ffprobe` checks it: the exact frame count, the size, 24 frames a second, H.264 and `yuv420p`.
    Any difference fails the job. The video is not kept.
@@ -195,18 +194,13 @@ class RenderShotGraphicHandler(JobHandler):
         if mismatches:
             raise VideoMismatch(" ".join(mismatches), metrics)
 
-        problems = graphics_render.input_warnings(plan.input)
         untraced = graphics_render.component_warnings(plan.input)
-        metrics["layout_problems"] = len(problems)
-        if plan.engine == shot_graphics.COMPONENT:
-            metrics["untraced_numbers"] = len(untraced)
+        metrics["untraced_numbers"] = len(untraced)
 
         await phase_writer.note(job_id, phases.SAVING_GRAPHIC)
         temp = await storage.describe_temp(video)
         stored = await storage.save(temp, plan.project_id, "mp4")
-        await _save(
-            job_id, plan, stored.relative_path, probe.frame_count, metrics, problems + untraced
-        )
+        await _save(job_id, plan, stored.relative_path, probe.frame_count, metrics, untraced)
 
     async def _check_again(self, job_id: int, plan: _Plan) -> None:
         """Checks the input of an attempt made by a new theme once more, free of any model call
@@ -214,46 +208,34 @@ class RenderShotGraphicHandler(JobHandler):
         for a component that no longer works.
         """
         assert isinstance(plan.input, dict)
-        if plan.engine == shot_graphics.COMPONENT:
-            code = graphics_render.code_of(plan.input)
-            if code is None:
-                raise RenderFailed("The component has no code to draw.")
-            stage = plan.input.get("stage")
-            checked = await shot_graphic_common.check_component(
-                job_id,
-                plan.resolved,
-                code,
-                stage=stage if isinstance(stage, int) and not isinstance(stage, bool) else None,
+        code = graphics_render.code_of(plan.input)
+        if code is None:
+            raise RenderFailed("The component has no code to draw.")
+        stage = plan.input.get("stage")
+        checked = await shot_graphic_common.check_component(
+            job_id,
+            plan.resolved,
+            code,
+            stage=stage if isinstance(stage, int) and not isinstance(stage, bool) else None,
+        )
+        if checked.failed:
+            assert checked.answer is not None
+            errors = shot_graphic_common.errors_of(checked.answer)
+            where = "full screen" if plan.full else "with the new look"
+            raise ComponentFailed(
+                f"The component does not work {where}: " + " ".join(errors), errors
             )
-            if checked.failed:
-                assert checked.answer is not None
-                errors = shot_graphic_common.errors_of(checked.answer)
-                where = "full screen" if plan.full else "with the new look"
-                raise ComponentFailed(
-                    f"The component does not work {where}: " + " ".join(errors), errors
-                )
-            async with SessionLocal() as session:
-                limit = await shot_graphics.repair_limit(session)
-            # Spread first, so the stage the component was written for stays (GRX-002).
-            plan.input = {
-                **plan.input,
-                "code": code,
-                "checks": shot_graphic_common.checks_record(checked, 0, limit),
-                "warnings": shot_graphic_common.component_warnings(
-                    code, checked, plan.brief, plan.context, plan.resolved
-                ),
-            }
-            return
-        scene = {key: value for key, value in plan.input.items() if key != "layout"}
-        measured = await shot_graphic_common.measure_layout(job_id, plan.resolved, scene)
-        layout: dict[str, Any] = {
-            "checked": measured.problems is not None,
-            "asked_again": False,
-            "problems": measured.problems or [],
+        async with SessionLocal() as session:
+            limit = await shot_graphics.repair_limit(session)
+        # Spread first, so the stage the component was written for stays (GRX-002).
+        plan.input = {
+            **plan.input,
+            "code": code,
+            "checks": shot_graphic_common.checks_record(checked, 0, limit),
+            "warnings": shot_graphic_common.component_warnings(
+                code, checked, plan.brief, plan.context, plan.resolved
+            ),
         }
-        if measured.problems is None:
-            layout["reason"] = measured.reason
-        plan.input = {**scene, "layout": layout}
 
 
 async def _plan(row_id: int) -> _Plan:
@@ -395,17 +377,13 @@ async def _fail(
     outright: bool = False,
     metrics: dict[str, Any] | None = None,
 ) -> None:
-    """Fails the job and puts the message on the attempt. `outright` marks it only for a
-    component (§3.7): the blocks have no such state.
+    """Fails the job and puts the message on the attempt; `outright` marks it failed outright
+    (§3.7).
     """
     if row_id is None:
         async with SessionLocal() as session:
             await store.fail_job(session, job_id, message)
         return
-    is_component = False
-    async with SessionLocal() as session:
-        row = await session.get(ShotGraphic, row_id)
-        is_component = row is not None and row.engine == shot_graphics.COMPONENT
     await shot_graphic_common.fail_attempt(
-        job_id, row_id, message, metrics=metrics, outright=outright and is_component
+        job_id, row_id, message, metrics=metrics, outright=outright
     )

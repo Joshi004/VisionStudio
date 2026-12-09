@@ -228,13 +228,13 @@ class Job(Base):
             "'preview_music_mix', 'time_speech_words', 'write_callout_plan', "
             "'time_lab_speech_words', 'render_av_test', "
             "'write_lab_graphic_brief', 'write_lab_graphic_template_spec', "
-            "'write_lab_graphic_block_scene', 'write_lab_graphic_component', "
+            "'write_lab_graphic_component', "
             "'render_lab_graphic', 'time_lab_graphic_words', "
             "'write_graphic_theme', 'write_shot_graphic_brief', "
-            "'write_shot_graphic_component', 'write_shot_graphic_scene', "
+            "'write_shot_graphic_component', "
             "'render_shot_graphic', 'describe_photo', 'render_scene', "
             "'write_thumbnail_concepts', 'write_callout_look', 'write_callout_component', "
-            "'render_callout_preview', 'write_callout_scene', "
+            "'render_callout_preview', "
             "'time_voice_recording', 'split_voice_recording', "
             "'splice_voice_recording', 'write_chat_reply', "
             "'write_youtube_draft', 'publish_youtube', "
@@ -1761,14 +1761,15 @@ class ShotGraphicBrief(Base):
 class ShotGraphic(Base):
     """One attempt of one engine for the brief of a graphic shot (EXG-001, revision 0080).
 
-    `engine` is `generated_component` or `remotion_blocks`. `attempt` counts the attempts of one
-    engine for a brief from 1, and nothing is replaced. `input` is what the engine draws from
-    (the component code or the block scene), `input_job_id` the model call that wrote it and
+    `engine` is `generated_component` (the building blocks, `remotion_blocks`, were removed in
+    revision 0113). `attempt` counts the attempts of one engine for a brief from 1, and nothing is
+    replaced. `input` is what the engine draws from (the component code), `input_job_id` the model
+    call that wrote it and
     `repair_of` the attempt a repaired component was made from. `inputs` records the resolved
     brief and the theme version the attempt was made with. The row is made when its model call
     is queued, so `input`, `inputs` and the video columns are NULL until they are written.
     `failed_outright` is set on the newest attempt of a component that has no video and that
-    nothing more will be tried for (EXG-006); the rule of EXG-007 then uses the blocks.
+    nothing more will be tried for (EXG-006); the shot then has no graphic until it is made again.
 
     `target` (OVL-001, revision 0102) is `shot` or `overlay`, the same as its brief's; for an
     overlay, `shot_id` is `{first}-{last}`.
@@ -1776,9 +1777,7 @@ class ShotGraphic(Base):
 
     __tablename__ = "shot_graphic"
     __table_args__ = (
-        CheckConstraint(
-            "engine IN ('generated_component', 'remotion_blocks')", name="engine_valid"
-        ),
+        CheckConstraint("engine IN ('generated_component')", name="engine_valid"),
         CheckConstraint("target IN ('shot', 'overlay')", name="target_valid"),
         UniqueConstraint("brief_id", "engine", "attempt"),
         Index("idx_shot_graphic_brief_engine", "brief_id", "engine"),
@@ -1814,25 +1813,22 @@ class ShotGraphic(Base):
 
 
 class ShotGraphicChoice(Base):
-    """The version of a graphic shot the owner chose (EXG-001, revision 0080).
+    """The attempt of a graphic shot the owner picked (EXG-001, revision 0080; REV-006, revision
+    0112).
 
-    One row per shot, like `ShotVoiceSource`. It names the brief it was set on and counts only
-    while that brief is the shot's current one, so a new brief puts the shot back on the rule.
+    One row per shot, like `ShotVoiceSource`. `attempt_id` is the **pick**: the owner pinned that
+    attempt, of any brief of the shot, as the video it uses. `brief_id` and `engine` are the
+    attempt's, and the row holds while the attempt still fits, across new briefs. A row with no
+    `attempt_id` was a choice between the two versions; revision 0113 removed the building blocks
+    and deleted those rows, and the code no longer writes or reads one.
 
     `target` (OVL-001, revision 0102) is `shot` or `overlay`; for an overlay, `shot_id` is
     `{first}-{last}`.
-
-    `attempt_id` (REV-006, revision 0112) makes the row a **pick**: the owner pinned that attempt,
-    of any brief of the shot, as the video it uses. `brief_id` and `engine` are then the attempt's,
-    and the row holds while the attempt still fits, across new briefs. NULL is the version choice
-    above.
     """
 
     __tablename__ = "shot_graphic_choice"
     __table_args__ = (
-        CheckConstraint(
-            "engine IN ('generated_component', 'remotion_blocks')", name="engine_valid"
-        ),
+        CheckConstraint("engine IN ('generated_component')", name="engine_valid"),
         CheckConstraint("target IN ('shot', 'overlay')", name="target_valid"),
         UniqueConstraint("project_id", "target", "scene_id", "shot_id"),
         Index("idx_shot_graphic_choice_project", "project_id"),
@@ -1910,20 +1906,18 @@ class CalloutLook(Base):
 class CalloutGraphic(Base):
     """One attempt of one engine for one callout (CMO-002, revision 0089).
 
-    `engine` is `generated_component` or `remotion_blocks`. `match_key` identifies a callout
-    across plan versions (its unit, phrase, type and number of items or sides). `attempt` counts
-    the attempts of one engine for a match key from 1, and nothing is replaced. `input` is what
-    the engine draws from (the component code or the block scene), `input_job_id` the model call
-    that wrote it and `repair_of` the attempt a repaired component was made from. `inputs`
-    records the resolved callout and its hash. Written from CMO-003 (the component) and CMO-004
-    (the block scene).
+    `engine` is `generated_component` (the building blocks, `remotion_blocks`, were removed in
+    revision 0113, with `callout_graphic_choice`). `match_key` identifies a callout across plan
+    versions (its unit, phrase, type and number of items or sides). `attempt` counts the attempts
+    of one engine for a match key from 1, and nothing is replaced. `input` is what the engine
+    draws from (the component code), `input_job_id` the model call that wrote it and `repair_of`
+    the attempt a repaired component was made from. `inputs` records the resolved callout and its
+    hash. Written from CMO-003.
     """
 
     __tablename__ = "callout_graphic"
     __table_args__ = (
-        CheckConstraint(
-            "engine IN ('generated_component', 'remotion_blocks')", name="engine_valid"
-        ),
+        CheckConstraint("engine IN ('generated_component')", name="engine_valid"),
         UniqueConstraint("project_id", "match_key", "engine", "attempt"),
         Index("idx_callout_graphic_project_key_engine", "project_id", "match_key", "engine"),
     )
@@ -1954,28 +1948,6 @@ class CalloutGraphic(Base):
     warnings: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
     last_error: Mapped[str | None] = mapped_column(default=None)
     failed_outright: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
-    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
-
-
-class CalloutGraphicChoice(Base):
-    """The version of a callout the owner chose (CMO-002, revision 0089).
-
-    One row per callout, named by its match key. Choosing Automatic deletes the row. Written
-    from CMO-004.
-    """
-
-    __tablename__ = "callout_graphic_choice"
-    __table_args__ = (
-        CheckConstraint(
-            "engine IN ('generated_component', 'remotion_blocks')", name="engine_valid"
-        ),
-        UniqueConstraint("project_id", "match_key"),
-    )
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
-    match_key: Mapped[str]
-    engine: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
 
 
@@ -3492,21 +3464,20 @@ class LabGraphicRun(Base):
 class LabGraphicRender(Base):
     """One engine's attempt at a Graphics lab run (GFX-002, revision 0079).
 
-    `engine` is one of the four engines. `input` is what the engine draws from (the template
-    spec, the block scene or the component code) and `input_job_id` the model call that wrote it;
-    the two template engines share one spec but have a render each. `attempt` counts the renders
-    of one engine of a run from 1: asking the model again, or rendering again, adds one.
-    `repeat_of` names the render a "render again" was made from, with the same input and no
-    model call. `render_job_id` and `media_path` (under `media/lab/`) are the render and its
-    video, `metrics` and `warnings` what was measured, and `verdict` and `note` what the owner
-    decided after watching.
+    `engine` is one of the engines (the block engine, `remotion_blocks`, was removed in revision
+    0113). `input` is what the engine draws from (the template spec or the component code) and
+    `input_job_id` the model call that wrote it; the two template engines share one spec but have a
+    render each. `attempt` counts the renders of one engine of a run from 1: asking the model
+    again, or rendering again, adds one. `repeat_of` names the render a "render again" was made
+    from, with the same input and no model call. `render_job_id` and `media_path` (under
+    `media/lab/`) are the render and its video, `metrics` and `warnings` what was measured, and
+    `verdict` and `note` what the owner decided after watching.
     """
 
     __tablename__ = "lab_graphic_render"
     __table_args__ = (
         CheckConstraint(
-            "engine IN ('remotion_templates', 'python_templates', 'remotion_blocks', "
-            "'generated_component')",
+            "engine IN ('remotion_templates', 'python_templates', 'generated_component')",
             name="engine_valid",
         ),
         CheckConstraint(

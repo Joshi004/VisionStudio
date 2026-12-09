@@ -27,13 +27,12 @@
   (`write_evidence_brief.py`), the import of a round's results (`import_evidence.py`), the video
   of a piece of evidence (`render_evidence_clip.py`), an owner's video made ready as footage
   (`prepare_footage_file.py`), the video of a footage piece (`render_footage_clip.py`), the
-  generated component, the block scene and the preview of a motion callout
-  (`write_callout_component.py`, `write_callout_scene.py`, `render_callout_preview.py`), and the
+  generated component and the preview of a motion callout
+  (`write_callout_component.py`, `render_callout_preview.py`), and the
   Audio video lab of a character (`time_lab_speech_words.py`, `render_av_test.py`), and the
   brief and the word timing of a Graphics lab run
   (`write_lab_graphic_brief.py`, `time_lab_graphic_words.py`), the template spec of a Graphics lab
-  run (`write_lab_graphic_template_spec.py`), the block scene of a Graphics lab run
-  (`write_lab_graphic_block_scene.py`), the generated component of a Graphics lab run
+  run (`write_lab_graphic_template_spec.py`), the generated component of a Graphics lab run
   (`write_lab_graphic_component.py`) and the video of a Graphics lab render
   (`render_lab_graphic.py`), and the transcription and the split of a full recording of a
   recorded explainer (`time_voice_recording.py`, `split_voice_recording.py`), and the splice of
@@ -117,7 +116,6 @@ def register_handlers() -> None:
     from app.jobs.write_callout_component import WriteCalloutComponentHandler
     from app.jobs.write_callout_look import WriteCalloutLookHandler
     from app.jobs.write_callout_plan import WriteCalloutPlanHandler
-    from app.jobs.write_callout_scene import WriteCalloutSceneHandler
     from app.jobs.write_character_look_prompt import WriteCharacterLookPromptHandler
     from app.jobs.write_character_take_prompt import WriteCharacterTakePromptHandler
     from app.jobs.write_chat_reply import WriteChatReplyHandler
@@ -126,7 +124,6 @@ def register_handlers() -> None:
     from app.jobs.write_evidence_brief import WriteEvidenceBriefHandler
     from app.jobs.write_footage_brief import WriteFootageBriefHandler
     from app.jobs.write_graphic_theme import WriteGraphicThemeHandler
-    from app.jobs.write_lab_graphic_block_scene import WriteLabGraphicBlockSceneHandler
     from app.jobs.write_lab_graphic_brief import WriteLabGraphicBriefHandler
     from app.jobs.write_lab_graphic_component import WriteLabGraphicComponentHandler
     from app.jobs.write_lab_graphic_template_spec import WriteLabGraphicTemplateSpecHandler
@@ -138,7 +135,6 @@ def register_handlers() -> None:
     from app.jobs.write_music_theme_prompt import WriteMusicThemePromptHandler
     from app.jobs.write_shot_graphic_brief import WriteShotGraphicBriefHandler
     from app.jobs.write_shot_graphic_component import WriteShotGraphicComponentHandler
-    from app.jobs.write_shot_graphic_scene import WriteShotGraphicSceneHandler
     from app.jobs.write_sound_effect import WriteSoundEffectHandler
     from app.jobs.write_story_bible import WriteStoryBibleHandler
     from app.jobs.write_thumbnail_ideas import WriteThumbnailIdeasHandler
@@ -196,20 +192,17 @@ def register_handlers() -> None:
     handlers.register(WriteCalloutPlanHandler())
     handlers.register(WriteCalloutLookHandler())
     handlers.register(WriteCalloutComponentHandler())
-    handlers.register(WriteCalloutSceneHandler())
     handlers.register(RenderCalloutPreviewHandler())
     handlers.register(TimeLabSpeechWordsHandler())
     handlers.register(RenderAvTestHandler())
     handlers.register(WriteLabGraphicBriefHandler())
     handlers.register(TimeLabGraphicWordsHandler())
     handlers.register(WriteLabGraphicTemplateSpecHandler())
-    handlers.register(WriteLabGraphicBlockSceneHandler())
     handlers.register(WriteLabGraphicComponentHandler())
     handlers.register(RenderLabGraphicHandler())
     handlers.register(WriteGraphicThemeHandler())
     handlers.register(WriteShotGraphicBriefHandler())
     handlers.register(WriteShotGraphicComponentHandler())
-    handlers.register(WriteShotGraphicSceneHandler())
     handlers.register(RenderShotGraphicHandler())
     handlers.register(SuggestEvidenceClaimsHandler())
     handlers.register(SuggestFootageMarksHandler())

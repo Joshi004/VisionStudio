@@ -241,16 +241,12 @@ SAVING_GRAPHIC_BRIEF: Final = "saving the graphic brief"
 # `write_lab_graphic_template_spec` (GFX-006) also uses PREPARING_PROMPT and `asking_model` from
 # above (one call).
 SAVING_TEMPLATE_SPEC: Final = "saving the template spec"
-# `write_lab_graphic_block_scene` (GFX-009) also uses PREPARING_PROMPT and `asking_model` from
-# above (the scene, then at most one more call with the layout problems).
-CHECKING_BLOCK_LAYOUT: Final = "measuring the layout in the browser"
-SAVING_BLOCK_SCENE: Final = "saving the block scene"
 # `write_lab_graphic_component` (GFX-010) also uses PREPARING_PROMPT and `asking_model` from above
 # (the component, then at most one more call with the errors of the browser check).
 CHECKING_COMPONENT: Final = "compiling the component in the browser"
 SAVING_COMPONENT: Final = "saving the component"
-# `write_shot_graphic_component` and `write_shot_graphic_scene` (EXG-005) use the phases of the two
-# lab jobs above, and `render_shot_graphic` those of `render_lab_graphic` below (minus the voice).
+# `write_shot_graphic_component` (EXG-005) uses the phases of the lab job above, and
+# `render_shot_graphic` those of `render_lab_graphic` below (minus the voice).
 
 # --- Running: the music cues (MUSIC-009) -------------------------------------------------
 # `write_music_cue` and `audit_music_cues` also use PREPARING_PROMPT and `asking_model` from above

@@ -1,5 +1,7 @@
 # Vision Studio — Richer Graphics Phases
 
+> **Update (2026-12-09, migration `0113`):** the building-blocks engine (`remotion_blocks`, with its block scenes, layout checks and the callout and shot version choice) has been removed. Every graphic is now made only as a generated component. The text below is kept as history.
+
 A **graphic** in a continuous explainer is a Remotion component that a model writes for the words of a graphic shot or a graphic overlay (the `generated_component` version). The graphics work, but they look like slides: a flat dark background, outlined boxes, icons drawn by hand, elements that enter once and then stand still, and now and then a broken layout. This document makes them look finished (a style guide, a moving background, examples, a look review, sounds on the beats), gives the model better material (icons and real pictures), and adds new kinds of graphics (words that appear as they are spoken, quote cards, chapter cards, timelines, maps and headline collages), so that more of a video can be graphics and fewer presenter and B-roll shots are needed.
 
 Evidence and footage stay exactly as they are. They give the video its realism, and nothing here touches them (GX-2).

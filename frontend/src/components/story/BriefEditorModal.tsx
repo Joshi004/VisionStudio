@@ -17,7 +17,7 @@ import {
 } from "@mantine/core";
 
 import { useSaveManualBrief } from "../../api/graphicBriefs";
-import type { GraphicEngine, GraphicShotBrief } from "../../api/graphicBriefs";
+import type { GraphicShotBrief } from "../../api/graphicBriefs";
 import { KIND_LABELS, OP_LABELS } from "../graphicsLab/graphicsLabView";
 import {
   BRIEF_LIMITS,
@@ -46,9 +46,6 @@ import type {
 } from "./briefDraft";
 import { EditorActions } from "./editorParts";
 
-/** Both versions of a graphic, made at once by "Save and make the graphics". */
-const BOTH_ENGINES: GraphicEngine[] = ["generated_component", "remotion_blocks"];
-
 const KIND_OPTIONS = Object.entries(KIND_LABELS).map(([value, label]) => ({ value, label }));
 const UNIT_OPTIONS = Object.entries(UNIT_LABELS).map(([value, label]) => ({ value, label }));
 const SCALE_OPTIONS = Object.entries(SCALE_LABELS).map(([value, label]) => ({ value, label }));
@@ -64,7 +61,8 @@ type BriefEditorModalProps = {
   wordsAfter: string;
   saving: boolean;
   error: unknown;
-  onSave: (content: Record<string, unknown>, thenMake: GraphicEngine[]) => void;
+  /** `thenMake`: "Save and make the graphic" also makes a new graphic from the saved brief. */
+  onSave: (content: Record<string, unknown>, thenMake: boolean) => void;
   onCancel: () => void;
 };
 
@@ -414,16 +412,16 @@ export function BriefEditorModal({
           error={error}
           errorTitle="The brief was not saved"
           canSave={problem === null}
-          onSave={() => onSave(toContent(draft), [])}
+          onSave={() => onSave(toContent(draft), false)}
           onCancel={onCancel}
           extra={
             <Button
               variant="light"
               disabled={problem !== null || saving}
-              title="Saves the brief, then makes both versions of the graphic from it: 2 paid model calls."
-              onClick={() => onSave(toContent(draft), BOTH_ENGINES)}
+              title="Saves the brief, then makes the graphic from it: 1 paid model call."
+              onClick={() => onSave(toContent(draft), true)}
             >
-              Save and make the graphics
+              Save and make the graphic
             </Button>
           }
         />
@@ -434,8 +432,8 @@ export function BriefEditorModal({
 
 /**
  * The editor of a brief with its save (REV-007), shared by the Graphic briefs and the Graphics
- * steps. Mount it only while editing. It closes when the brief is saved, unless a version asked
- * for with "Save and make the graphics" could not be started: then it says so before closing.
+ * steps. Mount it only while editing. It closes when the brief is saved, unless the graphic asked
+ * for with "Save and make the graphic" could not be started: then it says so before closing.
  */
 export function BriefEditing({
   projectId,
@@ -454,7 +452,7 @@ export function BriefEditing({
       <Modal opened onClose={onClose} title={`Brief of ${target.label} saved`} size="md">
         <Stack gap="sm">
           <Alert color="yellow" title={`Saved as brief v${notice.version}`}>
-            Some graphics were not started: {notice.error}
+            The graphic was not started: {notice.error}
           </Alert>
           <Group justify="flex-end">
             <Button onClick={onClose}>Close</Button>

@@ -1,5 +1,7 @@
 # Vision Studio — Graphics Lab Phases
 
+> **Update (2026-12-09, migration `0113`):** the building-blocks engine (`remotion_blocks`, with its block scenes, layout checks and the callout and shot version choice) has been removed. Every graphic is now made only as a generated component. The text below is kept as history.
+
 The Graphics lab is a trial lab for **deterministic graphics**: charts, diagrams and text cards drawn by code instead of by H3. The owner types one line of an explainer script. A language model decides what the graphic should show and how it should move. The same graphic is then made by four engines, and the owner compares the four videos side by side.
 
 - The four engines are **Remotion with building blocks**, **Remotion with templates**, **Python templates** and **a component written by GLM-5.3**. They are described in §3 and §4.

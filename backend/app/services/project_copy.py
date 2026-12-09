@@ -49,7 +49,6 @@ from app.core.config import get_config
 from app.db.base import Base
 from app.db.models import (
     CalloutGraphic,
-    CalloutGraphicChoice,
     CalloutLook,
     CalloutPlan,
     CharacterDiscovery,
@@ -264,7 +263,6 @@ _SPECS: Final[tuple[TableSpec, ...]] = (
         json_ref_keys={"plan": "callout_plan", "look": "callout_look", "theme": "graphic_theme"},
         reset_attrs=("preview_path", "preview_job_id"),
     ),
-    TableSpec(CalloutGraphicChoice),
     TableSpec(EvidenceClaimList),
     TableSpec(EvidenceRound, prepare=_prepare_round("evidence")),
     TableSpec(EvidenceImport),

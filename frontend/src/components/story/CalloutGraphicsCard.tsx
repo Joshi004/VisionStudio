@@ -7,8 +7,6 @@ import {
   List,
   Loader,
   Paper,
-  SegmentedControl,
-  SimpleGrid,
   Stack,
   Text,
   Title,
@@ -19,10 +17,8 @@ import {
   useCalloutGraphics,
   useMakeCalloutGraphic,
   useMakeCalloutGraphics,
-  useSetCalloutGraphicChoice,
   type CalloutGraphic,
   type CalloutGraphicEngine,
-  type CalloutGraphicEngineKey,
 } from "../../api/calloutGraphics";
 import { describeError } from "../../api/errors";
 
@@ -67,37 +63,26 @@ const CALLOUT_BADGE: Record<
   failed: { label: "Failed", color: "red" },
 };
 
-const AUTOMATIC = "automatic";
-
-/** Which version the video uses for a callout, and why, in the owner's words. */
+/** What the video uses for a callout, and why, in the owner's words. */
 function usedText(callout: CalloutGraphic): string {
   const used = callout.used;
   if (used === null) {
     return "Nothing is ready to use yet.";
   }
   if (used.engine === "box") {
-    return "A text box: both versions failed.";
+    return "A text box: the generated component failed.";
   }
   const label =
     callout.engines.find((item) => item.key === used.engine)?.label ??
     used.engine;
-  switch (used.because) {
-    case "chosen":
-      return `${label} (your choice).`;
-    case "component_failed":
-      return `${label}: the generated component failed.`;
-    default:
-      return `${label} (automatic).`;
-  }
+  return `${label}.`;
 }
 
 /**
- * The two versions of every callout of a motion explainer: a component the model writes in the
- * callout look, and a scene of building blocks it composes in the same look, each with a preview
- * (the callout on a grey backdrop). The owner chooses per callout which one the video uses, or
- * leaves it on Automatic: the component, and the blocks only when the component failed. A
- * callout whose two versions both failed is drawn as a text box. Nothing is shown for a project
- * that does not draw its callouts as motion graphics.
+ * The graphic of every callout of a motion explainer: a component the model writes in the
+ * callout look, with a preview (the callout on a grey backdrop). A callout whose component failed
+ * for good is drawn as a text box. Nothing is shown for a project that does not draw its callouts
+ * as motion graphics.
  */
 export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
   const { data, isLoading, isError, error } = useCalloutGraphics(projectId);
@@ -119,10 +104,8 @@ export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
           <Stack gap={2}>
             <Title order={4}>Callout graphics</Title>
             <Text size="sm" c="dimmed">
-              Each callout that is turned on gets two versions in the callout
-              look: a generated component and a scene of building blocks, with a
-              preview of each. Every callout costs two model calls. Choose which
-              version the video uses, or leave it on Automatic.
+              Each callout that is turned on gets a generated component in the
+              callout look, with a preview. Every callout costs one model call.
             </Text>
           </Stack>
           <Button
@@ -167,7 +150,7 @@ function warningsOf(value: unknown): string[] {
   return Array.isArray(value) ? value.map((item) => String(item)) : [];
 }
 
-/** A callout: one line while closed, the choice and both versions with their previews open. */
+/** A callout: one line while closed, its graphic with its preview open. */
 function CalloutRow({
   projectId,
   callout,
@@ -176,13 +159,9 @@ function CalloutRow({
   callout: CalloutGraphic;
 }) {
   const [open, setOpen] = useState(false);
-  const make = useMakeCalloutGraphic(projectId);
-  const setChoice = useSetCalloutGraphicChoice(projectId);
   const badge = CALLOUT_BADGE[callout.status];
   const enabled = callout.engines.length > 0;
   const working = callout.status === "working";
-  const idle = callout.status === "none" || callout.status === "out_of_date";
-  const mutationError = make.error ?? setChoice.error;
 
   return (
     <Paper withBorder p="sm" radius="md" data-callout={callout.id}>
@@ -240,8 +219,8 @@ function CalloutRow({
                 p="xs"
                 title="This callout will be a text box"
               >
-                Both versions failed, and nothing more will be tried for them.
-                Ask again on either version to try a new one.
+                The generated component failed, and nothing more will be tried
+                for it. Ask again to try a new one.
               </Alert>
             )}
             {callout.reasons.length > 0 && (
@@ -252,34 +231,7 @@ function CalloutRow({
               </List>
             )}
 
-            <Stack gap={4}>
-              <Text size="xs" fw={600}>
-                Version for the video
-              </Text>
-              <SegmentedControl
-                size="xs"
-                value={callout.choice ?? AUTOMATIC}
-                onChange={(value) =>
-                  setChoice.mutate({
-                    calloutId: callout.id,
-                    engine:
-                      value === AUTOMATIC
-                        ? null
-                        : (value as CalloutGraphicEngineKey),
-                  })
-                }
-                disabled={setChoice.isPending}
-                data={[
-                  { value: AUTOMATIC, label: "Automatic" },
-                  ...callout.engines.map((item) => ({
-                    value: item.key,
-                    label: item.label,
-                  })),
-                ]}
-              />
-            </Stack>
-
-            <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
+            <Stack gap="sm">
               {callout.engines.map((item) => (
                 <VersionCard
                   key={item.key}
@@ -288,25 +240,7 @@ function CalloutRow({
                   engine={item}
                 />
               ))}
-            </SimpleGrid>
-
-            {mutationError && (
-              <Text size="xs" c="red">
-                {describeError(mutationError)}
-              </Text>
-            )}
-            {idle && (
-              <Group gap="xs">
-                <Button
-                  size="compact-xs"
-                  onClick={() => make.mutate({ calloutId: callout.id })}
-                  loading={make.isPending}
-                  disabled={!callout.can_run}
-                >
-                  Make both versions
-                </Button>
-              </Group>
-            )}
+            </Stack>
           </>
         )}
       </Stack>
@@ -414,9 +348,7 @@ function VersionCard({
           {idle && (
             <Button
               size="compact-xs"
-              onClick={() =>
-                make.mutate({ calloutId: callout.id, engine: engine.key })
-              }
+              onClick={() => make.mutate({ calloutId: callout.id })}
               loading={make.isPending}
               disabled={busy || blocked}
             >
@@ -426,12 +358,10 @@ function VersionCard({
           <Button
             size="compact-xs"
             variant="default"
-            onClick={() =>
-              askAgain.mutate({ calloutId: callout.id, engine: engine.key })
-            }
+            onClick={() => askAgain.mutate({ calloutId: callout.id })}
             loading={askAgain.isPending}
             disabled={busy || blocked}
-            title="A paid model call: makes this version again as a new attempt."
+            title="A paid model call: makes the graphic again as a new attempt."
           >
             Ask again
           </Button>

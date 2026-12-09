@@ -3,7 +3,6 @@ import Fastify from "fastify";
 
 import { counts, enqueue, fileOf, MAX_PARALLEL, prepareRenderDir, remove, statusOf, sweep } from "./renders.ts";
 import { checkComponent, ServiceError } from "./checks.ts";
-import { measureLayout } from "./layout.ts";
 import {
   checksProblem,
   checksRequestSchema,
@@ -12,13 +11,10 @@ import {
   FOOTAGE_ENGINE,
   evidenceRenderRequestSchema,
   idParamsSchema,
-  layoutProblem,
-  layoutRequestSchema,
   renderRequestSchema,
   requestProblem,
 } from "./schema.ts";
-import type { ChecksRequest, LayoutRequest, RenderRequest } from "./schema.ts";
-import { BLOCKS_VERSION } from "../blocks/scene.ts";
+import type { ChecksRequest, RenderRequest } from "./schema.ts";
 import { CALLOUT_VERSION } from "../callout/version.ts";
 import { GENERATED_VERSION } from "../generated/version.ts";
 import { CATALOGUE_VERSION } from "../templates/spec.ts";
@@ -43,7 +39,6 @@ app.get("/health", async () => ({
   chrome: versions.chrome,
   node: process.version,
   templates: CATALOGUE_VERSION,
-  blocks: BLOCKS_VERSION,
   generated: GENERATED_VERSION,
   callout: CALLOUT_VERSION,
   max_parallel: MAX_PARALLEL,
@@ -77,22 +72,6 @@ app.post<{ Body: RenderRequest }>(
     if (problem !== null) return reply.code(400).send({ error: problem });
     const renderId = enqueue(request.body);
     return reply.code(202).send({ render_id: renderId });
-  },
-);
-
-// The texts of a block scene as the browser lays them out, at the frames asked for (GFX-009).
-app.post<{ Body: LayoutRequest }>(
-  "/layout",
-  { schema: { body: layoutRequestSchema } },
-  async (request, reply) => {
-    const problem = layoutProblem(request.body);
-    if (problem !== null) return reply.code(400).send({ error: problem });
-    try {
-      return await measureLayout(request.body);
-    } catch (error) {
-      const text = error instanceof Error ? error.message : String(error);
-      return reply.code(422).send({ error: text.slice(0, 2000) });
-    }
   },
 );
 

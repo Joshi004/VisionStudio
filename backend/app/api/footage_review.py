@@ -122,6 +122,8 @@ class FootageReviewAttemptOut(BaseModel):
 class FootageReviewMarkOut(BaseModel):
     id: str
     text: str
+    # The whole sentence (or sentences) around the words, from the round's brief.
+    sentence: str
     note: str
     kind_hint: str
     # Its pieces can be decided on (the words and note are as in the round).
@@ -137,6 +139,8 @@ class FootageReviewMarkOut(BaseModel):
     # What is shown on the mark now, in order.
     shown: list[FootageReviewPieceOut]
     undecided: int
+    # Live, every usable piece has a verdict, and something is shown or "No footage here" is set.
+    decided: bool
 
 
 class FootageReviewOut(BaseModel):
@@ -231,6 +235,7 @@ async def _review(session: AsyncSession, project: Project) -> FootageReviewOut:
             FootageReviewMarkOut(
                 id=mark.id,
                 text=mark.text,
+                sentence=mark.sentence,
                 note=mark.note,
                 kind_hint=mark.kind_hint,
                 live=mark.live,
@@ -242,6 +247,7 @@ async def _review(session: AsyncSession, project: Project) -> FootageReviewOut:
                 pieces=[_piece_out(piece) for piece in mark.pieces],
                 shown=[_piece_out(piece) for piece in mark.shown],
                 undecided=mark.undecided,
+                decided=mark.decided,
             )
             for mark in found.marks
         ],

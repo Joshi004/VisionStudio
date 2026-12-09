@@ -542,28 +542,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/callout-graphics/{callout_id}/{engine}/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Run Callout Graphic Version
-         * @description Makes what is missing for one version of one callout. A version that is being made is
-         *     refused with 422.
-         */
-        post: operations["run_callout_graphic_version_api_projects__project_id__callout_graphics__callout_id___engine__run_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{project_id}/callout-graphics/{callout_id}/{engine}/ask-again": {
+    "/api/projects/{project_id}/callout-graphics/{callout_id}/ask-again": {
         parameters: {
             query?: never;
             header?: never;
@@ -574,31 +553,9 @@ export interface paths {
         put?: never;
         /**
          * Ask Callout Graphic Again
-         * @description A paid model call: makes one version again as a new attempt.
+         * @description A paid model call: makes the callout's component again as a new attempt.
          */
-        post: operations["ask_callout_graphic_again_api_projects__project_id__callout_graphics__callout_id___engine__ask_again_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{project_id}/callout-graphics/{callout_id}/choice": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Callout Graphic Choice
-         * @description Chooses the version the video uses for a callout, or `null` for the rule (the component,
-         *     and the blocks only when it failed outright). A version needs a current preview. A callout
-         *     whose type, items, unit or phrase change is back on the rule.
-         */
-        put: operations["set_callout_graphic_choice_api_projects__project_id__callout_graphics__callout_id__choice_put"];
-        post?: never;
+        post: operations["ask_callout_graphic_again_api_projects__project_id__callout_graphics__callout_id__ask_again_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1412,8 +1369,8 @@ export interface paths {
          * Run Graphic Brief
          * @description Starts the job that writes the brief of one graphic shot. If the shot already has a job
          *     waiting or running, its id is returned and no second job is made; with a note or `then_make`
-         *     that is refused (422) instead. `then_make` names the versions the job starts once the brief is
-         *     saved, each with the note (REV-008).
+         *     that is refused (422) instead. `then_make`: the job starts a new graphic once the brief is
+         *     saved, with the note (REV-008).
          */
         post: operations["run_graphic_brief_api_projects__project_id__graphic_briefs__scene_id___shot_id__run_post"];
         delete?: never;
@@ -1455,8 +1412,8 @@ export interface paths {
         /**
          * Save Manual Graphic Brief
          * @description Saves the owner's edit of the newest brief of one graphic shot as the next version
-         *     (`source` `manual`), then starts the versions named in `then_make`. A version that cannot be
-         *     started does not undo the save: it is named in `then_make_error`.
+         *     (`source` `manual`), then starts a new graphic when `then_make` is true. A graphic that cannot
+         *     be started does not undo the save: why is in `then_make_error`.
          */
         post: operations["save_manual_graphic_brief_api_projects__project_id__graphic_briefs__scene_id___shot_id__manual_post"];
         delete?: never;
@@ -5792,7 +5749,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/{engine}/ask-again": {
+    "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/ask-again": {
         parameters: {
             query?: never;
             header?: never;
@@ -5803,11 +5760,11 @@ export interface paths {
         put?: never;
         /**
          * Ask Shot Graphic Again
-         * @description A paid model call: makes one version again as a new attempt, from the same brief (**New
-         *     try** on the card). With a `note`, the model is given it with the code or the scene of
-         *     `from_attempt` (REV-005); an empty or unusable note is refused with 422.
+         * @description A paid model call: makes the graphic again as a new attempt, from the same brief (**New
+         *     try** on the card). With a `note`, the model is given it with the code of `from_attempt`
+         *     (REV-005); an empty or unusable note is refused with 422.
          */
-        post: operations["ask_shot_graphic_again_api_projects__project_id__graphics__scene_id___shot_id___engine__ask_again_post"];
+        post: operations["ask_shot_graphic_again_api_projects__project_id__graphics__scene_id___shot_id__ask_again_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5824,10 +5781,8 @@ export interface paths {
         get?: never;
         /**
          * Set Shot Graphic Choice
-         * @description Chooses the version the video uses for a shot (`engine`), or pins one attempt of any of
-         *     its briefs (`attempt_id`, REV-006), or neither for the rule (the generated component, and the
-         *     blocks only when it failed outright). A version needs a current video, and a new brief puts
-         *     the shot back on the rule. A pinned attempt must fit, and holds across new briefs while it
+         * @description Pins one attempt of any of the shot's briefs (`attempt_id`, REV-006), or None for the rule
+         *     (the newest current video). A pinned attempt must fit, and holds across new briefs while it
          *     fits.
          */
         put: operations["set_shot_graphic_choice_api_projects__project_id__graphics__scene_id___shot_id__choice_put"];
@@ -5880,7 +5835,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/{engine}/ask-again": {
+    "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/ask-again": {
         parameters: {
             query?: never;
             header?: never;
@@ -5891,10 +5846,10 @@ export interface paths {
         put?: never;
         /**
          * Ask Overlay Graphic Again
-         * @description A paid model call: makes one version of an overlay again as a new attempt, with the
+         * @description A paid model call: makes the graphic of an overlay again as a new attempt, with the
          *     owner's note when the body has one (REV-005).
          */
-        post: operations["ask_overlay_graphic_again_api_projects__project_id__graphics__scene_id__overlays__overlay_id___engine__ask_again_post"];
+        post: operations["ask_overlay_graphic_again_api_projects__project_id__graphics__scene_id__overlays__overlay_id__ask_again_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5911,8 +5866,7 @@ export interface paths {
         get?: never;
         /**
          * Set Overlay Graphic Choice
-         * @description Chooses the version the video uses for an overlay, pins one of its attempts
-         *     (`attempt_id`, REV-006), or neither for the rule.
+         * @description Pins one attempt of an overlay (`attempt_id`, REV-006), or None for the rule.
          */
         put: operations["set_overlay_graphic_choice_api_projects__project_id__graphics__scene_id__overlays__overlay_id__choice_put"];
         post?: never;
@@ -7935,29 +7889,17 @@ export interface components {
             blocked_reason: string | null;
             /** Length S */
             length_s: number | null;
-            /** Choice */
-            choice: ("generated_component" | "remotion_blocks") | null;
             used: components["schemas"]["CalloutGraphicUsedOut"] | null;
             /** Engines */
             engines: components["schemas"]["CalloutGraphicEngineOut"][];
-        };
-        /** CalloutGraphicChoiceIn */
-        CalloutGraphicChoiceIn: {
-            /** Engine */
-            engine: ("generated_component" | "remotion_blocks") | null;
-        };
-        /** CalloutGraphicChoiceOut */
-        CalloutGraphicChoiceOut: {
-            /** Engine */
-            engine: ("generated_component" | "remotion_blocks") | null;
         };
         /** CalloutGraphicEngineOut */
         CalloutGraphicEngineOut: {
             /**
              * Key
-             * @enum {string}
+             * @constant
              */
-            key: "generated_component" | "remotion_blocks";
+            key: "generated_component";
             /** Label */
             label: string;
             /**
@@ -7975,14 +7917,14 @@ export interface components {
         /**
          * CalloutGraphicUsedOut
          * @description What the story render draws for a callout. `box` is today's text box, for a callout whose
-         *     two versions both failed outright.
+         *     component failed outright.
          */
         CalloutGraphicUsedOut: {
             /**
              * Engine
              * @enum {string}
              */
-            engine: "generated_component" | "remotion_blocks" | "box";
+            engine: "generated_component" | "box";
             /** Attempt Id */
             attempt_id: number | null;
             /** Attempt */
@@ -7991,7 +7933,7 @@ export interface components {
              * Because
              * @enum {string}
              */
-            because: "chosen" | "default" | "component_failed" | "both_failed";
+            because: "default" | "component_failed";
         };
         /** CalloutGraphicsRun */
         CalloutGraphicsRun: {
@@ -10676,6 +10618,8 @@ export interface components {
             id: string;
             /** Text */
             text: string;
+            /** Sentence */
+            sentence: string;
             /** Note */
             note: string;
             /** Kind Hint */
@@ -10698,6 +10642,8 @@ export interface components {
             shown: components["schemas"]["FootageReviewPieceOut"][];
             /** Undecided */
             undecided: number;
+            /** Decided */
+            decided: boolean;
         };
         /** FootageReviewNoFootageIn */
         FootageReviewNoFootageIn: {
@@ -11139,8 +11085,11 @@ export interface components {
             };
             /** Base Version */
             base_version: number;
-            /** Then Make */
-            then_make?: ("generated_component" | "remotion_blocks")[] | null;
+            /**
+             * Then Make
+             * @default false
+             */
+            then_make: boolean;
         };
         /** GraphicBriefManualOut */
         GraphicBriefManualOut: {
@@ -11224,8 +11173,11 @@ export interface components {
         GraphicBriefRunIn: {
             /** Feedback */
             feedback?: string | null;
-            /** Then Make */
-            then_make?: ("generated_component" | "remotion_blocks")[] | null;
+            /**
+             * Then Make
+             * @default false
+             */
+            then_make: boolean;
         };
         /** GraphicBriefSceneOut */
         GraphicBriefSceneOut: {
@@ -11303,7 +11255,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "remotion_templates" | "python_templates" | "remotion_blocks" | "generated_component";
+            key: "remotion_templates" | "python_templates" | "generated_component";
             /** Label */
             label: string;
             /** Built */
@@ -11434,7 +11386,7 @@ export interface components {
              * Engine
              * @enum {string}
              */
-            engine: "remotion_templates" | "python_templates" | "remotion_blocks" | "generated_component";
+            engine: "remotion_templates" | "python_templates" | "generated_component";
             /** Attempt */
             attempt: number;
             /** Input */
@@ -11901,7 +11853,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "remotion_templates" | "python_templates" | "remotion_blocks" | "generated_component";
+            key: "remotion_templates" | "python_templates" | "generated_component";
             /** Label */
             label: string;
             /** Runs */
@@ -12555,7 +12507,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /**
              * Status
              * @enum {string}
@@ -12640,7 +12592,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /**
              * Kind
              * @enum {string}
@@ -12691,7 +12643,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /**
              * Status
              * @enum {string}
@@ -15609,7 +15561,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /** Running */
             running: number;
             /** Queued */
@@ -16384,11 +16336,8 @@ export interface components {
         RenderGraphicOut: {
             /** Id */
             id: number;
-            /**
-             * Engine
-             * @enum {string}
-             */
-            engine: "generated_component" | "remotion_blocks";
+            /** Engine */
+            engine: string;
             /** Attempt */
             attempt: number;
         };
@@ -18391,18 +18340,14 @@ export interface components {
         };
         /**
          * ShotGraphicChoiceIn
-         * @description A version (`engine`), one attempt (`attempt_id`, REV-006), or neither for Automatic.
+         * @description One attempt (`attempt_id`, REV-006), or None for Automatic.
          */
         ShotGraphicChoiceIn: {
-            /** Engine */
-            engine?: ("generated_component" | "remotion_blocks") | null;
             /** Attempt Id */
             attempt_id?: number | null;
         };
         /** ShotGraphicChoiceOut */
         ShotGraphicChoiceOut: {
-            /** Engine */
-            engine: ("generated_component" | "remotion_blocks") | null;
             /** Attempt Id */
             attempt_id: number | null;
         };
@@ -18410,9 +18355,9 @@ export interface components {
         ShotGraphicEngineOut: {
             /**
              * Key
-             * @enum {string}
+             * @constant
              */
-            key: "generated_component" | "remotion_blocks";
+            key: "generated_component";
             /** Label */
             label: string;
             /**
@@ -18475,8 +18420,6 @@ export interface components {
             missing: boolean;
             resolved: components["schemas"]["GraphicResolvedOut"] | null;
             voice: components["schemas"]["ShotVoiceOut"] | null;
-            /** Choice */
-            choice: ("generated_component" | "remotion_blocks") | null;
             pick: components["schemas"]["ShotGraphicPickOut"] | null;
             /** Pick Problem */
             pick_problem: string | null;
@@ -18507,9 +18450,9 @@ export interface components {
             attempt_id: number;
             /**
              * Engine
-             * @enum {string}
+             * @constant
              */
-            engine: "generated_component" | "remotion_blocks";
+            engine: "generated_component";
             /** Attempt */
             attempt: number;
             /** Brief Version */
@@ -18588,8 +18531,6 @@ export interface components {
             missing: boolean;
             resolved: components["schemas"]["GraphicResolvedOut"] | null;
             voice: components["schemas"]["ShotVoiceOut"] | null;
-            /** Choice */
-            choice: ("generated_component" | "remotion_blocks") | null;
             pick: components["schemas"]["ShotGraphicPickOut"] | null;
             /** Pick Problem */
             pick_problem: string | null;
@@ -18608,9 +18549,9 @@ export interface components {
         ShotGraphicUsedOut: {
             /**
              * Engine
-             * @enum {string}
+             * @constant
              */
-            engine: "generated_component" | "remotion_blocks";
+            engine: "generated_component";
             /** Attempt Id */
             attempt_id: number;
             /** Attempt */
@@ -18621,7 +18562,7 @@ export interface components {
              * Because
              * @enum {string}
              */
-            because: "chosen" | "default" | "component_failed" | "picked";
+            because: "default" | "picked";
         };
         /** ShotGraphicsRun */
         ShotGraphicsRun: {
@@ -23621,56 +23562,13 @@ export interface operations {
             };
         };
     };
-    run_callout_graphic_version_api_projects__project_id__callout_graphics__callout_id___engine__run_post: {
+    ask_callout_graphic_again_api_projects__project_id__callout_graphics__callout_id__ask_again_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 project_id: number;
                 callout_id: string;
-                engine: "generated_component" | "remotion_blocks";
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CalloutGraphicsRun"];
-                };
-            };
-            /** @description No such project. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not a motion callouts project, the callout plan or the callout look is missing, out of date or being written, no such callout, or the version is already being made. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    ask_callout_graphic_again_api_projects__project_id__callout_graphics__callout_id___engine__ask_again_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-                callout_id: string;
-                engine: "generated_component" | "remotion_blocks";
             };
             cookie?: never;
         };
@@ -23683,51 +23581,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalloutGraphicAskRun"];
-                };
-            };
-            /** @description No such project. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not a motion callouts project, the callout plan or the callout look is missing, out of date or being written, no such callout, or the version is already being made. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    set_callout_graphic_choice_api_projects__project_id__callout_graphics__callout_id__choice_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-                callout_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CalloutGraphicChoiceIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CalloutGraphicChoiceOut"];
                 };
             };
             /** @description No such project. */
@@ -28578,7 +28431,7 @@ export interface operations {
                 /** @description Only jobs with one of these statuses (repeat it). */
                 status?: ("queued" | "running" | "succeeded" | "failed" | "cancelled")[] | null;
                 /** @description Only jobs of one of these types (repeat it). */
-                type?: ("lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt")[] | null;
+                type?: ("lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt")[] | null;
                 limit?: number;
                 offset?: number;
             };
@@ -30755,7 +30608,7 @@ export interface operations {
             header?: never;
             path: {
                 run_id: number;
-                engine: "remotion_templates" | "python_templates" | "remotion_blocks" | "generated_component";
+                engine: "remotion_templates" | "python_templates" | "generated_component";
             };
             cookie?: never;
         };
@@ -35605,7 +35458,7 @@ export interface operations {
             };
         };
     };
-    ask_shot_graphic_again_api_projects__project_id__graphics__scene_id___shot_id___engine__ask_again_post: {
+    ask_shot_graphic_again_api_projects__project_id__graphics__scene_id___shot_id__ask_again_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -35613,7 +35466,6 @@ export interface operations {
                 project_id: number;
                 scene_id: string;
                 shot_id: string;
-                engine: "generated_component" | "remotion_blocks";
             };
             cookie?: never;
         };
@@ -35786,7 +35638,7 @@ export interface operations {
             };
         };
     };
-    ask_overlay_graphic_again_api_projects__project_id__graphics__scene_id__overlays__overlay_id___engine__ask_again_post: {
+    ask_overlay_graphic_again_api_projects__project_id__graphics__scene_id__overlays__overlay_id__ask_again_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -35794,7 +35646,6 @@ export interface operations {
                 project_id: number;
                 scene_id: string;
                 overlay_id: string;
-                engine: "generated_component" | "remotion_blocks";
             };
             cookie?: never;
         };

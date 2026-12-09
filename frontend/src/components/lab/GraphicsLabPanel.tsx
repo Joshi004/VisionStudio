@@ -57,8 +57,8 @@ export function GraphicsLabPanel({ form, onFormChange }: GraphicsLabPanelProps) 
     <Stack gap="lg" maw={1100}>
       <Text size="sm" c="dimmed">
         Type one line of an explainer script and make a run. A run is where the graphic for that line
-        is made by four engines (Remotion templates, Python templates, Remotion building blocks and a
-        generated component) and compared. The engines are built one by one. Making a run with no
+        is made as a generated component. Older runs also show the retired template engines.
+        Making a run with no
         voice costs nothing; with a saved voice it starts a speech job on the remote server. Writing
         the brief is a paid model call that starts only when you press the button. A run belongs to
         no project.

@@ -28,9 +28,18 @@ import {
 } from "../../api/evidence";
 import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
 import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
+import { DecidedDivider, DecidedLine, DecisionSummary, MovedNote } from "./DecisionReview";
+import { claimDetail, useDecisionFolds } from "./decisionGroups";
 import { EvidencePreview, ReadabilityWarning } from "./EvidencePreview";
 import { SoundbiteClipPanel, type ClipClaim, type CutWords } from "./SoundbiteClipPanel";
 import { CLAIM_STATUS_COLOR, CLAIM_STATUS_LABEL } from "./evidenceLabels";
+import {
+  firstToReview,
+  reviewCardId,
+  splitForReview,
+  type ReviewFilter,
+  type ReviewItem,
+} from "./reviewMarks";
 import { safeHref } from "./safeHref";
 
 type EvidenceReviewProps = {
@@ -402,6 +411,7 @@ function ClaimCard({
   previewingKey,
   onPreview,
   words,
+  onFold,
 }: {
   projectId: number;
   claim: EvidenceReviewClaim;
@@ -412,6 +422,8 @@ function ClaimCard({
   onPreview: (itemKey: string) => void;
   /** The search's words, marked in the claim's words, sentence and note. */
   words: string[];
+  /** Folds a decided card the owner opened (REV-010). */
+  onFold?: () => void;
 }) {
   const key = claim.status ?? claim.result_state;
   const disabled = !editable || saving;
@@ -498,7 +510,7 @@ function ClaimCard({
     claim.items.find((item) => item.item_key === itemKey)?.evidence_id ?? itemKey;
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md" radius="md" id={reviewCardId(claim.claim_id)}>
       <Stack gap="sm">
         <Group gap="xs">
           <Text fw={700}>{claim.claim_id}</Text>
@@ -521,6 +533,11 @@ function ClaimCard({
             <Badge size="sm" variant="light" color="yellow">
               Undecided
             </Badge>
+          )}
+          {onFold !== undefined && (
+            <Button size="compact-xs" variant="subtle" ml="auto" onClick={onFold}>
+              Fold
+            </Button>
           )}
         </Group>
 
@@ -645,15 +662,42 @@ export function EvidenceReview({ projectId }: EvidenceReviewProps) {
   const finish = useFinishEvidenceReview(projectId);
   const preview = useStartEvidencePreview(projectId);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<ReviewFilter>("all");
   const words = useMemo(() => queryWords(query), [query]);
   const claims = data?.claims ?? [];
-  const claimShown = claims.map((claim) =>
-    matchesQuery(words, searchText(claim.text, claim.sentence, claim.hint)),
+  // What is still to decide comes first; decided claims fold into "Decided (n)" (REV-010).
+  const items: ReviewItem<EvidenceReviewClaim>[] = claims.map((claim) => ({
+    key: claim.claim_id,
+    item: claim,
+    isOverlay: false,
+    review: { reviewed: claim.decided, lapsed: false },
+    matches: matchesQuery(words, searchText(claim.text, claim.sentence, claim.hint)),
+  }));
+  const folds = useDecisionFolds(
+    data === undefined ? null : claims.map((claim) => ({ key: claim.claim_id, decided: claim.decided })),
   );
-  const matched = claimShown.filter(Boolean).length;
+  const { reviewed: decided } = splitForReview(items, filter);
+  // The search counts the cards the switch lists.
+  const listed = items.filter((entry) => filter === "all" || !entry.review.reviewed);
+  const matched = listed.filter((entry) => entry.matches).length;
 
   const onSave = (claimId: string, decision: EvidenceClaimDecision) =>
     save.mutate({ claimId, decision });
+
+  const renderCard = (claim: EvidenceReviewClaim, onFold?: () => void) =>
+    data === undefined ? null : (
+      <ClaimCard
+        projectId={projectId}
+        claim={claim}
+        editable={data.editable}
+        saving={save.isPending}
+        onSave={onSave}
+        previewingKey={preview.isPending ? preview.variables : null}
+        onPreview={(itemKey) => preview.mutate(itemKey)}
+        words={words}
+        onFold={onFold}
+      />
+    );
 
   return (
     <Stack gap="sm">
@@ -681,28 +725,57 @@ export function EvidenceReview({ projectId }: EvidenceReviewProps) {
         <Alert color="gray">{data.blocked_reason}</Alert>
       )}
 
-      {claims.length > 0 && (
-        <SpokenSearch
-          value={query}
-          onChange={setQuery}
-          matched={matched}
-          total={claims.length}
-        />
+      {data !== undefined && claims.length > 0 && (
+        <>
+          <DecisionSummary
+            toDecide={data.undecided.length}
+            total={claims.length}
+            filter={filter}
+            onFilter={setFilter}
+            nextKey={firstToReview(items)}
+            noun="claim"
+          />
+          <SpokenSearch value={query} onChange={setQuery} matched={matched} total={listed.length} />
+        </>
       )}
 
       {data !== undefined &&
-        claims.map((claim, index) => (
-          <SearchHit key={claim.claim_id} visible={claimShown[index]}>
-            <ClaimCard
-              projectId={projectId}
-              claim={claim}
-              editable={data.editable}
-              saving={save.isPending}
-              onSave={onSave}
-              previewingKey={preview.isPending ? preview.variables : null}
-              onPreview={(itemKey) => preview.mutate(itemKey)}
-              words={words}
-            />
+        items.map((entry) =>
+          !entry.review.reviewed ? (
+            <SearchHit key={entry.key} visible={entry.matches}>
+              {renderCard(entry.item)}
+            </SearchHit>
+          ) : folds.moved.has(entry.key) ? (
+            <SearchHit key={`moved-${entry.key}`} visible={entry.matches}>
+              <MovedNote
+                label={entry.key}
+                text={entry.item.text}
+                onShow={() => folds.show(entry.key)}
+              />
+            </SearchHit>
+          ) : null,
+        )}
+
+      {data !== undefined && decided.length > 0 && (
+        <SearchHit visible={decided.some((entry) => entry.matches)}>
+          <DecidedDivider count={decided.length} />
+        </SearchHit>
+      )}
+      {data !== undefined &&
+        decided.map((entry) => (
+          <SearchHit key={entry.key} visible={entry.matches}>
+            {folds.unfolded.has(entry.key) ? (
+              renderCard(entry.item, () => folds.setFolded(entry.key, true))
+            ) : (
+              <DecidedLine
+                cardKey={entry.key}
+                label={entry.key}
+                text={entry.item.text}
+                words={words}
+                detail={claimDetail(entry.item)}
+                onUnfold={() => folds.setFolded(entry.key, false)}
+              />
+            )}
           </SearchHit>
         ))}
 

@@ -7,8 +7,6 @@ import {
   List,
   Loader,
   Paper,
-  SegmentedControl,
-  SimpleGrid,
   Stack,
   Text,
   Title,
@@ -35,7 +33,6 @@ import {
 } from "../../api/shotGraphics";
 import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
 import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
-import { GraphicsBlockScene } from "../graphicsLab/GraphicsBlockScene";
 import { GraphicsComponentCode } from "../graphicsLab/GraphicsComponentCode";
 import { GraphicsPlaybackBar } from "../graphicsLab/GraphicsPlaybackBar";
 import { GraphicsRenderMetrics } from "../graphicsLab/GraphicsRenderMetrics";
@@ -117,10 +114,9 @@ function sceneItems(scene: ShotGraphicScene, words: string[]): ReviewItem<Graphi
 }
 
 /**
- * The graphics stage of a continuous explainer: for each graphic shot, both versions side by
- * side (the generated component and the building blocks), each drawn to an exact silent clip
- * from the shot's brief, the project's theme and the voice take. One playback bar plays both
- * together with the voice take, so the versions are judged against what is said.
+ * The graphics stage of a continuous explainer: for each graphic shot, the generated component
+ * drawn to an exact silent clip from the shot's brief, the project's theme and the voice take.
+ * One playback bar plays it with the voice take, so it is judged against what is said.
  */
 export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
   const { data, isLoading, isError, error } = useShotGraphics(projectId);
@@ -196,11 +192,10 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
         <Stack gap="xs">
           <Title order={4}>Graphics</Title>
           <Text size="sm" c="dimmed">
-            Each graphic shot, and each graphic you suggested over some words, is made in two
-            versions: a component the model writes as code, and a scene the model builds from
-            ready-made blocks. Both are drawn from the brief and the project's theme, with the words
-            on the beats they were spoken at. The clips have no sound; the voice take plays with
-            them.
+            Each graphic shot, and each graphic you suggested over some words, is made as a
+            component the model writes as code, drawn from the brief and the project's theme, with
+            the words on the beats they were spoken at. The clips have no sound; the voice take
+            plays with them.
           </Text>
           {isLoading && <Loader size="sm" />}
           {isError && (
@@ -224,7 +219,7 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
             </Alert>
           )}
           {choiceError !== null && (
-            <Alert color="red" title="Could not choose the version">
+            <Alert color="red" title="Could not change the pick">
               {describeError(choiceError)}
             </Alert>
           )}
@@ -273,29 +268,23 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
           onEditBrief={setEditing}
           shotHandlers={{
             onMake: (shot) => make.mutate({ sceneId: scene.id, shotId: shot.id }),
-            onAskAgain: (shot, engine, note, fromAttempt) =>
-              askAgain.mutate({ sceneId: scene.id, shotId: shot.id, engine, note, fromAttempt }),
-            onRedo: (shot, request, fromAttempts) =>
-              request.newBrief
-                ? writeBrief
-                    .mutateAsync({
-                      sceneId: scene.id,
-                      shotId: shot.id,
-                      feedback: request.note,
-                      thenMake: request.engines,
-                    })
-                    .then(() => undefined)
-                : newTries(shot, request, (engine) =>
-                    askAgain.mutateAsync({
-                      sceneId: scene.id,
-                      shotId: shot.id,
-                      engine,
-                      note: request.note,
-                      fromAttempt: request.note !== undefined ? fromAttempts[engine] : undefined,
-                    }),
-                  ),
-            onChoose: (shot, engine) =>
-              setChoice.mutate({ sceneId: scene.id, shotId: shot.id, engine }),
+            onAskAgain: (shot, note, fromAttempt) =>
+              askAgain.mutate({ sceneId: scene.id, shotId: shot.id, note, fromAttempt }),
+            onRedo: (shot, request, fromAttempt) =>
+              (request.newBrief
+                ? writeBrief.mutateAsync({
+                    sceneId: scene.id,
+                    shotId: shot.id,
+                    feedback: request.note,
+                    thenMake: true,
+                  })
+                : askAgain.mutateAsync({
+                    sceneId: scene.id,
+                    shotId: shot.id,
+                    note: request.note,
+                    fromAttempt: request.note !== undefined ? fromAttempt : undefined,
+                  })
+              ).then(() => undefined),
             onPick: (shot, attemptId) =>
               setChoice.mutate({ sceneId: scene.id, shotId: shot.id, attemptId }),
             onReviewed: (shot, reviewed) => {
@@ -305,39 +294,28 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
           }}
           overlayHandlers={{
             onMake: (shot) => makeOverlay.mutate({ sceneId: scene.id, overlayId: shot.id }),
-            onAskAgain: (shot, engine, note, fromAttempt) =>
+            onAskAgain: (shot, note, fromAttempt) =>
               askOverlayAgain.mutate({
                 sceneId: scene.id,
                 overlayId: shot.id,
-                engine,
                 note,
                 fromAttempt,
               }),
-            onRedo: (shot, request, fromAttempts) =>
-              request.newBrief
-                ? writeOverlayBrief
-                    .mutateAsync({
-                      sceneId: scene.id,
-                      overlayId: shot.id,
-                      feedback: request.note,
-                      thenMake: request.engines,
-                    })
-                    .then(() => undefined)
-                : newTries(shot, request, (engine) =>
-                    askOverlayAgain.mutateAsync({
-                      sceneId: scene.id,
-                      overlayId: shot.id,
-                      engine,
-                      note: request.note,
-                      fromAttempt: request.note !== undefined ? fromAttempts[engine] : undefined,
-                    }),
-                  ),
-            onChoose: (shot, engine) =>
-              setOverlayChoice.mutate({
-                sceneId: scene.id,
-                overlayId: shot.id,
-                engine,
-              }),
+            onRedo: (shot, request, fromAttempt) =>
+              (request.newBrief
+                ? writeOverlayBrief.mutateAsync({
+                    sceneId: scene.id,
+                    overlayId: shot.id,
+                    feedback: request.note,
+                    thenMake: true,
+                  })
+                : askOverlayAgain.mutateAsync({
+                    sceneId: scene.id,
+                    overlayId: shot.id,
+                    note: request.note,
+                    fromAttempt: request.note !== undefined ? fromAttempt : undefined,
+                  })
+              ).then(() => undefined),
             onPick: (shot, attemptId) =>
               setOverlayChoice.mutate({ sceneId: scene.id, overlayId: shot.id, attemptId }),
             onReviewed: (shot, reviewed) => {
@@ -355,52 +333,21 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
   );
 }
 
-/**
- * **Redo…** with new graphics from this brief (REV-008): one **New try** per named version, each
- * asked on its own so one that cannot start does not stop the other. Rejects with every version
- * that was not started.
- */
-async function newTries(
-  shot: ShotGraphic,
-  request: RedoRequest,
-  ask: (engine: ShotGraphicEngine["key"]) => Promise<unknown>,
-): Promise<void> {
-  const problems: string[] = [];
-  for (const engine of request.engines) {
-    try {
-      await ask(engine);
-    } catch (error) {
-      const label = shot.engines.find((entry) => entry.key === engine)?.label ?? engine;
-      problems.push(`${label}: ${describeError(error)}`);
-    }
-  }
-  if (problems.length > 0) {
-    throw new Error(`Some graphics were not started. ${problems.join(" ")}`);
-  }
-}
-
 /** What the buttons of one graphic do. A graphic shot and an overlay each have their own. */
 type GraphicHandlers = {
   onMake: (shot: ShotGraphic) => void;
-  /** A new try of one version; with `note`, the owner's note on the attempt `fromAttempt`. */
-  onAskAgain: (
-    shot: ShotGraphic,
-    engine: ShotGraphicEngine["key"],
-    note?: string,
-    fromAttempt?: number,
-  ) => void;
+  /** A new try; with `note`, the owner's note on the attempt `fromAttempt`. */
+  onAskAgain: (shot: ShotGraphic, note?: string, fromAttempt?: number) => void;
   /**
-   * **Redo…** (REV-008): a new brief then the named versions, or a new try of each from this
-   * brief, with the note about the try each version shows (`fromAttempts`).
+   * **Redo…** (REV-008): a new brief then a new graphic, or a new try from this brief, with the
+   * note about the try the card shows (`fromAttempt`).
    */
-  onRedo: (
-    shot: ShotGraphic,
-    request: RedoRequest,
-    fromAttempts: Partial<Record<ShotGraphicEngine["key"], number>>,
-  ) => Promise<void>;
-  onChoose: (shot: ShotGraphic, engine: ShotGraphicEngine["key"] | null) => void;
-  /** **Use this one**: the video uses this try, of any brief, while it fits (REV-006). */
-  onPick: (shot: ShotGraphic, attemptId: number) => void;
+  onRedo: (shot: ShotGraphic, request: RedoRequest, fromAttempt: number | undefined) => Promise<void>;
+  /**
+   * **Use this one**: the video uses this try, of any brief, while it fits (REV-006). `null`
+   * clears the pick: the video uses the newest current try again.
+   */
+  onPick: (shot: ShotGraphic, attemptId: number | null) => void;
   /** Marks the graphic as reviewed, or removes the mark (REV-003). */
   onReviewed: (shot: ShotGraphic, reviewed: boolean) => void;
 };
@@ -493,25 +440,18 @@ function SceneGraphics({
   );
 }
 
-const AUTOMATIC = "automatic";
-// The version switch's segment for a try the owner picked (REV-006). It cannot be chosen there.
-const PICKED = "picked";
 // More tries of earlier briefs than this sit behind "Earlier briefs (n)" (REV-006).
 const EARLIER_SHOWN = 3;
 
-/** Which version the video uses for a shot, and why, in one sentence. */
+/** Which try the video uses for a shot, and why, in one sentence. */
 function usedText(shot: ShotGraphic): string {
   const used = shot.used;
   if (used === null) {
-    return "No version is used yet: the video needs a current generated component, or the blocks once the component has failed.";
+    return "No graphic is used yet: the video needs a current generated component.";
   }
   const name = shot.engines.find((engine) => engine.key === used.engine)?.label ?? used.engine;
   if (used.because === "picked") {
     return `Used in the video: ${name}, brief v${used.brief_version} · attempt ${used.attempt} (your pick)`;
-  }
-  if (used.because === "chosen") return `Used in the video: ${name} (your choice)`;
-  if (used.because === "component_failed") {
-    return `Used in the video: ${name} (the generated component failed)`;
   }
   return `Used in the video: ${name}`;
 }
@@ -584,7 +524,6 @@ function ShotGraphics({
   onMake,
   onAskAgain,
   onRedo,
-  onChoose,
   onPick,
   onReviewed,
 }: ShotGraphicsProps) {
@@ -598,8 +537,6 @@ function ShotGraphics({
   const frames = resolved?.frames ?? 1;
   const working = shot.status === "working";
   const badge = SHOT_BADGE[shot.status];
-  // The video uses the try the owner picked (REV-006).
-  const picked = shot.used?.because === "picked";
 
   const shown = shot.engines.map((engine) => ({
     engine,
@@ -795,34 +732,19 @@ function ShotGraphics({
           <Text size="sm" fw={600}>
             {usedText(shot)}
           </Text>
-          <Tooltip
-            label="Automatic uses the generated component, and the building blocks only when the component failed for good. Use this one, on a try, pins that try across new briefs; Automatic or a version clears it."
-            multiline
-            w={320}
-            withArrow
-            openDelay={250}
-          >
-            <span>
-              <SegmentedControl
-                size="xs"
-                value={shot.choice ?? (picked ? PICKED : AUTOMATIC)}
-                disabled={busy}
-                onChange={(value) => {
-                  if (value === PICKED) return;
-                  onChoose(shot, value === AUTOMATIC ? null : (value as ShotGraphicEngine["key"]));
-                }}
-                data={[
-                  { value: AUTOMATIC, label: "Automatic" },
-                  ...shot.engines.map((engine) => ({
-                    value: engine.key,
-                    label: engine.label,
-                    disabled: engine.status !== "ready" && shot.choice !== engine.key,
-                  })),
-                  ...(picked ? [{ value: PICKED, label: "Your pick", disabled: true }] : []),
-                ]}
-              />
-            </span>
-          </Tooltip>
+          {shot.pick !== null && (
+            <Tooltip
+              label="Use this one, on a try, pins that try across new briefs. This clears the pick: the video uses the newest current try again."
+              multiline
+              w={320}
+              withArrow
+              openDelay={250}
+            >
+              <Button size="compact-xs" variant="default" disabled={busy} onClick={() => onPick(shot, null)}>
+                Use the newest
+              </Button>
+            </Tooltip>
+          )}
         </Group>
         {shot.pick_problem !== null && (
           <Text size="sm" c="orange.8" style={{ wordBreak: "break-word" }}>
@@ -830,7 +752,7 @@ function ShotGraphics({
           </Text>
         )}
 
-        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
+        <Stack gap="sm">
           {shown.map(({ engine, attempt }) => (
             <VersionCard
               key={engine.key}
@@ -847,29 +769,19 @@ function ShotGraphics({
                 engine.status === "writing" ||
                 engine.status === "rendering"
               }
-              onAskAgain={(note, fromAttempt) => onAskAgain(shot, engine.key, note, fromAttempt)}
+              onAskAgain={(note, fromAttempt) => onAskAgain(shot, note, fromAttempt)}
               pickDisabled={busy}
               onPick={(attemptId) => onPick(shot, attemptId)}
             />
           ))}
-        </SimpleGrid>
+        </Stack>
       </Stack>
       {redoing && (
         <RedoModal
           shot={shot}
           label={isOverlay ? "this graphic" : graphicLabel(shot.id, false).toLowerCase()}
           onClose={() => setRedoing(false)}
-          onRedo={(request) =>
-            onRedo(
-              shot,
-              request,
-              Object.fromEntries(
-                shown.flatMap(({ engine, attempt }) =>
-                  attempt !== undefined ? [[engine.key, attempt.id]] : [],
-                ),
-              ),
-            )
-          }
+          onRedo={(request) => onRedo(shot, request, shown[0]?.attempt?.id)}
         />
       )}
     </Paper>
@@ -1119,7 +1031,7 @@ function VersionCard({
                   variant="light"
                   disabled={pickDisabled}
                   onClick={() => attempt && onPick(attempt.id)}
-                  title="The video uses this try, even after the brief is rewritten, while it still fits. Automatic or a version clears it. No model call."
+                  title="The video uses this try, even after the brief is rewritten, while it still fits. Use the newest clears it. No model call."
                 >
                   Use this one
                 </Button>
@@ -1130,7 +1042,6 @@ function VersionCard({
                 Cannot be used now: {attempt.misfit}
               </Text>
             )}
-            {engine.key === "remotion_blocks" && <GraphicsBlockScene render={attempt} />}
             {engine.key === "generated_component" && <GraphicsComponentCode render={attempt} />}
             <GraphicsRenderMetrics
               render={{
@@ -1159,7 +1070,7 @@ function VersionCard({
             variant="default"
             onClick={() => onAskAgain()}
             disabled={askingDisabled}
-            title="One paid model call: the model writes this version again from the same brief. The earlier tries stay."
+            title="One paid model call: the model writes this graphic again from the same brief. The earlier tries stay."
           >
             New try
           </Button>
@@ -1168,7 +1079,7 @@ function VersionCard({
             variant="default"
             onClick={() => setNoting(true)}
             disabled={askingDisabled}
-            title="One paid model call: the model writes this version again from the same brief, reading your note with the try you see. The earlier tries stay."
+            title="One paid model call: the model writes this graphic again from the same brief, reading your note with the try you see. The earlier tries stay."
           >
             New try with a note…
           </Button>
@@ -1176,7 +1087,7 @@ function VersionCard({
         <FeedbackModal
           opened={noting}
           title={`New try of the ${engine.label.toLowerCase()}, with a note`}
-          what="this version of the graphic"
+          what="this graphic"
           initialText={lastNote}
           writtenByUser={false}
           submitLabel="New try"

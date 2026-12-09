@@ -9,7 +9,6 @@ import {
   type GraphicResolved,
 } from "../../api/graphicsLab";
 import { GraphicsAttemptList } from "./GraphicsAttemptList";
-import { GraphicsBlockScene } from "./GraphicsBlockScene";
 import { GraphicsComponentCode } from "./GraphicsComponentCode";
 import { GraphicsRenderMetrics } from "./GraphicsRenderMetrics";
 import { GraphicsRenderVerdict } from "./GraphicsRenderVerdict";
@@ -136,7 +135,6 @@ export function GraphicsEngineCard({
               {engine.renders.length > 1 ? ` of ${engine.renders.length}` : ""}
             </Text>
             {isTemplate && <GraphicsTemplateSpec render={shown} />}
-            {engine.key === "remotion_blocks" && <GraphicsBlockScene render={shown} />}
             {engine.key === "generated_component" && <GraphicsComponentCode render={shown} />}
             <GraphicsRenderMetrics render={shown} />
             {shown.last_error !== null && (

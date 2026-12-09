@@ -49,7 +49,6 @@ GRAPHICS_LAB_JOB_TYPES = frozenset(
     {
         "write_lab_graphic_brief",
         "write_lab_graphic_template_spec",
-        "write_lab_graphic_block_scene",
         "write_lab_graphic_component",
         "render_lab_graphic",
         "time_lab_graphic_words",

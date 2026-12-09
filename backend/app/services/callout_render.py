@@ -115,7 +115,7 @@ _LAYOUTS: Final = (LAYOUT_LANDSCAPE, LAYOUT_PORTRAIT)
 
 CODE_AT_UNIT_START: Final = "callout_at_unit_start"
 CODE_DROPPED: Final = "callout_dropped"
-# A motion callout drawn as a box (CMO-005): at plan time because both versions failed outright,
+# A motion callout drawn as a box (CMO-005): at plan time because its component failed outright,
 # at render time because its drawing failed (the render job adds those).
 CODE_FALLBACK: Final = "callout_fallback"
 # An evidence shot was drawn split for a callout that is not on screen (EVD-016).
@@ -125,8 +125,7 @@ CODE_SPLIT_EMPTY: Final = "evidence_split_empty"
 STYLE_BOXES: Final = "boxes"
 STYLE_MOTION: Final = "motion"
 ENGINE_COMPONENT: Final = "generated_component"
-ENGINE_BLOCKS: Final = "remotion_blocks"
-MOTION_ENGINES: Final = (ENGINE_COMPONENT, ENGINE_BLOCKS)
+MOTION_ENGINES: Final = (ENGINE_COMPONENT,)
 PLACEMENTS: Final = ("presenter", "broll", "portrait", "title")
 # The smallest zone the motion service draws, and its sizes are even (yuv420p).
 MIN_SIDE_PX: Final = 64
@@ -168,13 +167,11 @@ class MotionRef:
 
 @dataclass(frozen=True)
 class MotionPick:
-    """How the rule of §4.5 draws one callout: `use` is the version it is drawn with (None for a
-    box, when both versions failed outright) and `other` the other version's current attempt, if
-    it has one, which the render tries when `use` cannot be drawn.
+    """How the rule of §4.5 draws one callout: `use` is the attempt it is drawn with (None for a
+    box, when the component failed outright).
     """
 
     use: MotionRef | None
-    other: MotionRef | None = None
 
 
 @dataclass(frozen=True)
@@ -184,7 +181,6 @@ class MotionDraw:
     """
 
     use: MotionRef
-    other: MotionRef | None
     placement: str
     x: int
     y: int
@@ -804,7 +800,6 @@ def resolve(
                 )
                 motion = MotionDraw(
                     use=pick.use,
-                    other=pick.other,
                     placement=placement_of(kind, on_presenter, style.layout, placed.split),
                     x=x,
                     y=y,
@@ -924,15 +919,10 @@ def track_dict(track: CalloutTrack) -> dict[str, Any]:
     }
 
 
-def _ref_dict(ref: MotionRef | None) -> dict[str, Any] | None:
-    return None if ref is None else {"graphic_id": ref.graphic_id, "engine": ref.engine}
-
-
 def _motion_dict(motion: MotionDraw) -> dict[str, Any]:
     return {
         "graphic_id": motion.use.graphic_id,
         "engine": motion.use.engine,
-        "other": _ref_dict(motion.other),
         "placement": motion.placement,
         "x": motion.x,
         "y": motion.y,
@@ -1026,12 +1016,12 @@ def _ref_of(raw: object) -> MotionRef:
 
 
 def _motion_of(raw: object) -> MotionDraw:
+    # An `other` version recorded by a render made before the building blocks were removed
+    # (revision 0113) is ignored.
     data = _object(raw)
-    other = data.get("other")
     placement = _text(data.get("placement"))
     motion = MotionDraw(
         use=_ref_of(data),
-        other=None if other is None else _ref_of(other),
         placement=placement,
         x=_whole(data.get("x")),
         y=_whole(data.get("y")),

@@ -53,7 +53,6 @@ const TYPE_LABELS: Record<JobSummary["type"], string> = {
   render_av_test: "Render audio video test",
   write_lab_graphic_brief: "Graphics lab brief",
   write_lab_graphic_template_spec: "Graphics lab template spec",
-  write_lab_graphic_block_scene: "Graphics lab block scene",
   write_lab_graphic_component: "Graphics lab component",
   render_lab_graphic: "Graphics lab render",
   time_lab_graphic_words: "Graphics lab word timing",
@@ -61,13 +60,11 @@ const TYPE_LABELS: Record<JobSummary["type"], string> = {
   write_callout_look: "Callout look",
   write_callout_component: "Callout component",
   render_callout_preview: "Callout preview",
-  write_callout_scene: "Callout block scene",
   time_voice_recording: "Time full recording",
   split_voice_recording: "Split full recording",
   splice_voice_recording: "Splice patches",
   write_shot_graphic_brief: "Graphic brief",
   write_shot_graphic_component: "Graphic component",
-  write_shot_graphic_scene: "Graphic block scene",
   render_shot_graphic: "Graphic render",
   describe_photo: "Photo description",
   write_thumbnail_concepts: "Thumbnail ideas (old)",
@@ -125,7 +122,6 @@ export function labPathFor(type: JobSummary["type"]): string {
       return "/lab/characters";
     case "write_lab_graphic_brief":
     case "write_lab_graphic_template_spec":
-    case "write_lab_graphic_block_scene":
     case "write_lab_graphic_component":
     case "render_lab_graphic":
     case "time_lab_graphic_words":

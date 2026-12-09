@@ -7,12 +7,12 @@ explainer (EXG-004).
   every read.
 - `POST .../{scene_id}/{shot_id}/run` starts the `write_shot_graphic_brief` job of one shot: one
   model call writes the brief. The body may hold `feedback`, the owner's note on the newest brief,
-  and `then_make`, the versions the job makes once the brief is saved (**Redo…**, REV-008).
+  and `then_make`, true to make the graphic once the brief is saved (**Redo…**, REV-008).
 - Each scene also lists its graphic **overlays** (OVL-004): the words the owner suggested a graphic
   for. `POST .../{scene_id}/overlays/{overlay_id}/run` writes the brief of one, the same way.
 - `POST .../{scene_id}/{shot_id}/manual` (and `.../overlays/{overlay_id}/manual`) saves the
   owner's edit of the newest brief as the next version (REV-007), checked like the model's, and
-  may then start new attempts of the versions named in `then_make`.
+  may then start a new graphic when `then_make` is true.
 
 The rows and the job are made by `app/services/shot_graphic_briefs.py`. The answers never return
 ORM objects.
@@ -57,7 +57,6 @@ Kind = Literal["kpi", "comparison", "trend", "process", "list", "statement", "co
 Unit = Literal["usd", "inr", "percent", "points", "multiple", "count", "none"]
 Scale = Literal["none", "thousand", "lakh", "million", "crore", "billion", "trillion"]
 Op = Literal["pct_change", "difference", "ratio", "sum"]
-Engine = Literal["generated_component", "remotion_blocks"]
 
 _CONFLICT = {
     409: {
@@ -193,9 +192,8 @@ class GraphicBriefRunIn(BaseModel):
 
     # The owner's note on the newest brief. `user_feedback.clean` checks it again.
     feedback: str | None = Field(default=None, max_length=user_feedback.MAX_CHARS)
-    # The versions the job makes once the brief is saved, one new attempt each with the note
-    # (**Redo…**, REV-008; a paid call each).
-    then_make: list[Engine] | None = Field(default=None, max_length=2)
+    # Make a new graphic once the brief is saved, with the note (**Redo…**, REV-008; a paid call).
+    then_make: bool = False
 
 
 class GraphicBriefManualIn(BaseModel):
@@ -206,13 +204,13 @@ class GraphicBriefManualIn(BaseModel):
     content: dict[str, Any]
     # The version the owner edited; refused (409) when it is no longer the newest.
     base_version: int = Field(ge=1)
-    # The versions to make from the saved brief at once, one new attempt each (a paid call each).
-    then_make: list[Engine] | None = Field(default=None, max_length=2)
+    # Make a new graphic from the saved brief at once (a paid call).
+    then_make: bool = False
 
 
 class GraphicBriefManualOut(BaseModel):
     brief: BriefOut
-    # The jobs started for `then_make`, and why a version could not be started (the brief is
+    # The jobs started for `then_make`, and why the graphic could not be started (the brief is
     # saved either way).
     then_make_jobs: list[int]
     then_make_error: str | None
@@ -347,8 +345,8 @@ async def run_graphic_brief(
 ) -> GraphicBriefRun:
     """Starts the job that writes the brief of one graphic shot. If the shot already has a job
     waiting or running, its id is returned and no second job is made; with a note or `then_make`
-    that is refused (422) instead. `then_make` names the versions the job starts once the brief is
-    saved, each with the note (REV-008).
+    that is refused (422) instead. `then_make`: the job starts a new graphic once the brief is
+    saved, with the note (REV-008).
     """
     project = await load_project(session, project_id)
     try:
@@ -358,7 +356,7 @@ async def run_graphic_brief(
             scene_id,
             shot_id,
             feedback=body.feedback if body is not None else None,
-            then_make=body.then_make if body is not None else None,
+            then_make=body.then_make if body is not None else False,
         )
     except shot_graphic_briefs.ShotGraphicBriefError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
@@ -390,7 +388,7 @@ async def run_overlay_brief(
             scene_id,
             overlay_id,
             feedback=body.feedback if body is not None else None,
-            then_make=body.then_make if body is not None else None,
+            then_make=body.then_make if body is not None else False,
         )
     except shot_graphic_briefs.ShotGraphicBriefError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
@@ -403,14 +401,14 @@ async def _then_make(
     project: Project,
     scene_id: str,
     item_id: str,
-    engines: list[Engine] | None,
+    then_make: bool,
     target: str,
 ) -> tuple[list[int], str | None]:
-    """Starts the versions named in `then_make` from the brief just saved (REV-007)."""
-    if not engines:
+    """Starts a new graphic from the brief just saved when `then_make` is true (REV-007)."""
+    if not then_make:
         return [], None
-    jobs, problems = await shot_graphics.start_versions(
-        session, project, scene_id, item_id, engines, target=target
+    jobs, problems = await shot_graphics.start_new_try(
+        session, project, scene_id, item_id, target=target
     )
     dispatcher.nudge()
     return [job.id for job in jobs], " ".join(problems) or None
@@ -435,8 +433,8 @@ async def save_manual_graphic_brief(
     session: SessionDep,
 ) -> GraphicBriefManualOut:
     """Saves the owner's edit of the newest brief of one graphic shot as the next version
-    (`source` `manual`), then starts the versions named in `then_make`. A version that cannot be
-    started does not undo the save: it is named in `then_make_error`.
+    (`source` `manual`), then starts a new graphic when `then_make` is true. A graphic that cannot
+    be started does not undo the save: why is in `then_make_error`.
     """
     project = await load_project(session, project_id)
     try:

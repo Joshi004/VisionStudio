@@ -47,11 +47,11 @@ _logger = logging.getLogger(__name__)
 OrientationMode = Literal["own", "landscape", "portrait"]
 ORIENTATION_MODES: Final = ("own", "landscape", "portrait")
 
-# What each run of a trial asks of the paid model (§4.1): the brief, the block scene and the
-# component. The template spec is no longer asked for (EXG-008). With every retry the most is
-# 2 + 3 + 3 attempts (a scene and a component may be asked a third time, GFX-009 and GFX-010).
-CALLS_PER_RUN: Final = 3
-MOST_CALLS_PER_RUN: Final = 8
+# What each run of a trial asks of the paid model (§4.1): the brief and the component. The template
+# spec (EXG-008) and the block scene (revision 0113) are no longer asked for. With every retry the
+# most is 2 + 3 attempts (a component may be asked a third time, GFX-010).
+CALLS_PER_RUN: Final = 2
+MOST_CALLS_PER_RUN: Final = 5
 
 
 @dataclass(frozen=True)

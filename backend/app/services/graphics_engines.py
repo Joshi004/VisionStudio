@@ -1,6 +1,8 @@
 """The engine registry of the Graphics lab (GFX-002).
 
-The lab makes the same graphic with four engines and compares the four videos. Each engine has
+The lab was built to make the same graphic with four engines and compare the videos. The block
+engine was removed (revision 0113) and the two template engines are retired, so only the generated
+component is started now. Each engine has
 one entry here: its key, its label, and a `start` function. `start` is None until the phase that
 builds the engine fills it in, and an engine without one is "not built yet" (the run page says
 so, and **Make all** of GFX-003 skips it).
@@ -12,7 +14,6 @@ line each and never in the same code:
 |-----------------------|------------------------------------------|
 | `remotion_templates`  | GFX-007 (the spec is written by GFX-006) |
 | `python_templates`    | GFX-008 (the spec is written by GFX-006) |
-| `remotion_blocks`     | GFX-009                                  |
 | `generated_component` | GFX-010                                  |
 
 `start(session, run)` is what Make all calls for a run whose brief is ready. It starts the
@@ -45,14 +46,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Job, LabGraphicRun
 from app.services import (
-    graphics_block_engine,
     graphics_component_engine,
     graphics_template_engine,
 )
 
-EngineKey = Literal[
-    "remotion_templates", "python_templates", "remotion_blocks", "generated_component"
-]
+EngineKey = Literal["remotion_templates", "python_templates", "generated_component"]
 
 
 class StartFn(Protocol):
@@ -103,12 +101,6 @@ ENGINES: Final[dict[EngineKey, Engine]] = {
         start=graphics_template_engine.start,
         renderer_built=True,
         retired=True,
-    ),
-    "remotion_blocks": Engine(
-        key="remotion_blocks",
-        label="Remotion building blocks",
-        start=graphics_block_engine.start,
-        renderer_built=True,
     ),
     "generated_component": Engine(
         key="generated_component",

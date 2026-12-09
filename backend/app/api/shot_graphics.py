@@ -1,5 +1,5 @@
 """`/api/projects/{project_id}/graphics`: the graphics of the graphic shots of a continuous
-explainer, both versions of each shot (EXG-005).
+explainer: the generated component of each shot (EXG-005).
 
 - `GET ...` answers everything the board panel shows for the stage in one call: each scene's
   graphic shots with where the graphics stand, the resolved brief they are drawn from (for the
@@ -10,12 +10,12 @@ explainer, both versions of each shot (EXG-005).
   function): a new model call for a version that has nothing, the render again for an input with
   no video, and a new render of the input it already has for a video that is out of date (a new
   theme), which asks no model.
-- `POST .../{scene_id}/{shot_id}/{engine}/ask-again` makes a new attempt of one version, with the
+- `POST .../{scene_id}/{shot_id}/ask-again` makes a new attempt of the graphic, with the
   same brief and a new model call (**New try** on the card). An optional body `{note,
   from_attempt}` gives the model the owner's note on that attempt (**New try with a note…**,
   REV-005); each attempt returns the note it was written with (`note`).
-- `PUT .../{scene_id}/{shot_id}/choice` sets the version the video uses for one shot (`engine`),
-  or `null` for Automatic (EXG-007), or pins one attempt of any brief (`attempt_id`, REV-006).
+- `PUT .../{scene_id}/{shot_id}/choice` pins one attempt of any brief the video uses for one shot
+  (`attempt_id`, REV-006), or `null` for Automatic (the newest current video).
   Each shot of the `GET` says which attempt is `used` and why, and the `pick` and why it no longer
   fits (`pick_problem`).
 - `PUT .../{scene_id}/{shot_id}/reviewed` marks a graphic as reviewed, or unmarks it (REV-003).
@@ -41,7 +41,7 @@ from datetime import datetime
 from typing import Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.environment_links import DiscoveryId
@@ -69,7 +69,7 @@ _INVALID = {
     }
 }
 
-EngineKey = Literal["generated_component", "remotion_blocks"]
+EngineKey = Literal["generated_component"]
 Status = Literal["none", "writing", "rendering", "ready", "out_of_date", "failed"]
 ShotStatus = Literal["none", "working", "ready", "out_of_date", "failed"]
 BriefStatus = Literal["none", "writing", "ready", "failed", "out_of_date"]
@@ -98,7 +98,7 @@ class ShotGraphicAttemptOut(BaseModel):
     current: bool
     # `writing` or `rendering` while a job of the attempt is waiting or running.
     stage: Literal["writing", "rendering"] | None
-    # The component code or the block scene, and the model call that wrote it. None until then.
+    # The component code, and the model call that wrote it. None until then.
     input: Any | None
     input_job: JobSummary | None
     # The time, attempts and tokens of that call. None while it has none, and for an attempt made
@@ -151,7 +151,7 @@ class ShotVoiceOut(BaseModel):
     offset_s: float
 
 
-UsedBecause = Literal["chosen", "default", "component_failed", "picked"]
+UsedBecause = Literal["default", "picked"]
 
 
 class ShotGraphicUsedOut(BaseModel):
@@ -162,9 +162,7 @@ class ShotGraphicUsedOut(BaseModel):
     attempt: int
     # The version of the brief the attempt was drawn from.
     brief_version: int
-    # `picked`: the attempt the owner picked (REV-006). `chosen`: the owner's choice of version.
-    # `default`: the generated component. `component_failed`: the blocks, because the component
-    # failed outright.
+    # `picked`: the attempt the owner picked (REV-006). `default`: the newest current video.
     because: UsedBecause
 
 
@@ -209,15 +207,13 @@ class ShotGraphicShotOut(BaseModel):
     # cannot be worked out now.
     resolved: GraphicResolvedOut | None
     voice: ShotVoiceOut | None
-    # The version the owner chose for the shot's current brief, or None (Automatic or a pick).
-    choice: EngineKey | None
     # The attempt the owner picked (REV-006), or None; and when it no longer fits, why the shot
     # is back on the rule.
     pick: ShotGraphicPickOut | None
     pick_problem: str | None
     # The video the render uses, or None when the shot has none yet.
     used: ShotGraphicUsedOut | None
-    # The generated component first, then the building blocks.
+    # One entry: the generated component.
     engines: list[ShotGraphicEngineOut]
     # The owner marked it as reviewed and the video used is still the one reviewed (REV-003).
     reviewed: bool
@@ -284,24 +280,16 @@ class ShotGraphicAskIn(BaseModel):
 
 
 class ShotGraphicChoiceIn(BaseModel):
-    """A version (`engine`), one attempt (`attempt_id`, REV-006), or neither for Automatic."""
+    """One attempt (`attempt_id`, REV-006), or None for Automatic."""
 
     model_config = ConfigDict(extra="forbid")
 
-    # A version of the newest brief. None (with no `attempt_id`) is Automatic: the rule picks.
-    engine: EngineKey | None = None
-    # An attempt of any brief of the shot that fits: the shot uses it across new briefs.
+    # An attempt of any brief of the shot that fits: the shot uses it across new briefs. None is
+    # Automatic: the newest current video.
     attempt_id: int | None = None
-
-    @model_validator(mode="after")
-    def _one_of(self) -> ShotGraphicChoiceIn:
-        if self.engine is not None and self.attempt_id is not None:
-            raise ValueError("Choose a version or a try, not both.")
-        return self
 
 
 class ShotGraphicChoiceOut(BaseModel):
-    engine: EngineKey | None
     attempt_id: int | None
 
 
@@ -430,7 +418,6 @@ def _shot_out(entry: shot_graphics.ShotEntry, project: Project) -> ShotGraphicSh
             if voice_url is not None
             else None
         ),
-        choice=cast(EngineKey | None, entry.choice),
         pick=(
             ShotGraphicPickOut(
                 attempt_id=entry.pick.row.id,
@@ -530,7 +517,7 @@ async def run_shot_graphics(
 
 
 @router.post(
-    "/projects/{project_id}/graphics/{scene_id}/{shot_id}/{engine}/ask-again",
+    "/projects/{project_id}/graphics/{scene_id}/{shot_id}/ask-again",
     response_model=ShotGraphicAskRun,
     status_code=status.HTTP_202_ACCEPTED,
     responses={**_NOT_FOUND, **_INVALID},
@@ -539,13 +526,12 @@ async def ask_shot_graphic_again(
     project_id: int,
     scene_id: DiscoveryId,
     shot_id: DiscoveryId,
-    engine: EngineKey,
     session: SessionDep,
     body: ShotGraphicAskIn | None = None,
 ) -> ShotGraphicAskRun:
-    """A paid model call: makes one version again as a new attempt, from the same brief (**New
-    try** on the card). With a `note`, the model is given it with the code or the scene of
-    `from_attempt` (REV-005); an empty or unusable note is refused with 422."""
+    """A paid model call: makes the graphic again as a new attempt, from the same brief (**New
+    try** on the card). With a `note`, the model is given it with the code of `from_attempt`
+    (REV-005); an empty or unusable note is refused with 422."""
     project = await load_project(session, project_id)
     ask = body or ShotGraphicAskIn()
     try:
@@ -554,7 +540,6 @@ async def ask_shot_graphic_again(
             project,
             scene_id,
             shot_id,
-            engine,
             note=ask.note,
             from_attempt=ask.from_attempt,
         )
@@ -576,20 +561,18 @@ async def set_shot_graphic_choice(
     body: ShotGraphicChoiceIn,
     session: SessionDep,
 ) -> ShotGraphicChoiceOut:
-    """Chooses the version the video uses for a shot (`engine`), or pins one attempt of any of
-    its briefs (`attempt_id`, REV-006), or neither for the rule (the generated component, and the
-    blocks only when it failed outright). A version needs a current video, and a new brief puts
-    the shot back on the rule. A pinned attempt must fit, and holds across new briefs while it
+    """Pins one attempt of any of the shot's briefs (`attempt_id`, REV-006), or None for the rule
+    (the newest current video). A pinned attempt must fit, and holds across new briefs while it
     fits.
     """
     project = await load_project(session, project_id)
     try:
-        engine, attempt_id = await shot_graphics.set_choice(
-            session, project, scene_id, shot_id, body.engine, attempt_id=body.attempt_id
+        attempt_id = await shot_graphics.set_pick(
+            session, project, scene_id, shot_id, body.attempt_id
         )
     except shot_graphics.ShotGraphicsError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-    return ShotGraphicChoiceOut(engine=cast(EngineKey | None, engine), attempt_id=attempt_id)
+    return ShotGraphicChoiceOut(attempt_id=attempt_id)
 
 
 @router.put(
@@ -638,7 +621,7 @@ async def run_overlay_graphics(
 
 
 @router.post(
-    "/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/{engine}/ask-again",
+    "/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/ask-again",
     response_model=ShotGraphicAskRun,
     status_code=status.HTTP_202_ACCEPTED,
     responses={**_NOT_FOUND, **_INVALID},
@@ -647,11 +630,10 @@ async def ask_overlay_graphic_again(
     project_id: int,
     scene_id: DiscoveryId,
     overlay_id: OverlayId,
-    engine: EngineKey,
     session: SessionDep,
     body: ShotGraphicAskIn | None = None,
 ) -> ShotGraphicAskRun:
-    """A paid model call: makes one version of an overlay again as a new attempt, with the
+    """A paid model call: makes the graphic of an overlay again as a new attempt, with the
     owner's note when the body has one (REV-005)."""
     project = await load_project(session, project_id)
     ask = body or ShotGraphicAskIn()
@@ -661,7 +643,6 @@ async def ask_overlay_graphic_again(
             project,
             scene_id,
             overlay_id,
-            engine,
             target=shot_graphic_briefs.TARGET_OVERLAY,
             note=ask.note,
             from_attempt=ask.from_attempt,
@@ -684,22 +665,20 @@ async def set_overlay_graphic_choice(
     body: ShotGraphicChoiceIn,
     session: SessionDep,
 ) -> ShotGraphicChoiceOut:
-    """Chooses the version the video uses for an overlay, pins one of its attempts
-    (`attempt_id`, REV-006), or neither for the rule."""
+    """Pins one attempt of an overlay (`attempt_id`, REV-006), or None for the rule."""
     project = await load_project(session, project_id)
     try:
-        engine, attempt_id = await shot_graphics.set_choice(
+        attempt_id = await shot_graphics.set_pick(
             session,
             project,
             scene_id,
             overlay_id,
-            body.engine,
+            body.attempt_id,
             target=shot_graphic_briefs.TARGET_OVERLAY,
-            attempt_id=body.attempt_id,
         )
     except shot_graphics.ShotGraphicsError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-    return ShotGraphicChoiceOut(engine=cast(EngineKey | None, engine), attempt_id=attempt_id)
+    return ShotGraphicChoiceOut(attempt_id=attempt_id)
 
 
 @router.put(
