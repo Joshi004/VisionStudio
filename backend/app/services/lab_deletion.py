@@ -72,6 +72,7 @@ from app.db.models import (
     Project,
     ShotReferenceManifest,
     SoundEffectTake,
+    SoundKitSource,
     Thumbnail,
     Voice,
 )
@@ -523,6 +524,9 @@ async def _inspect_music_run(session: AsyncSession, run_id: int) -> _Inspection:
     # A run made by editing this one points at it, and its row cannot lose that pointer.
     edits = await _ids(session, LabMusicRun.id, LabMusicRun.source_run_id == run_id)
     used_by += [f"Music lab run {other} (an edit of it)" for other in sorted(edits)]
+    # The sound kit's takes are cut from the run (SND-004): it stays as their source.
+    kit_sources = await _ids(session, SoundKitSource.id, SoundKitSource.lab_run_id == run_id)
+    used_by += [f"Sound kit source {other}" for other in sorted(kit_sources)]
 
     job_ids = {job for job in (run.job_id, run.prompt_job_id) if job is not None}
     return _Inspection(

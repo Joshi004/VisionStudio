@@ -210,7 +210,8 @@ class Job(Base):
         # sound bite clip, since revision 0100, and the writing of a sound effect's prompt, since
         # revision 0104, and the five footage jobs, since revision 0106, and the layout of a
         # scene's text for reading aloud, since revision 0108, and the thumbnail idea and its
-        # image prompt, since revision 0111, and the two motion trace jobs, since revision 0115.
+        # image prompt, since revision 0111, and the two motion trace jobs, since revision 0115,
+        # and the slicing of a sound kit source, since revision 0116.
         CheckConstraint(
             "type IN ('lab_image', 'lab_video', 'write_lab_video_prompt', 'lab_voice', "
             "'write_character_look_prompt', 'write_character_take_prompt', 'write_story_bible', "
@@ -244,7 +245,7 @@ class Job(Base):
             "'prepare_footage_file', 'render_footage_clip', "
             "'suggest_graphic_suggestions', 'format_reading_text', "
             "'write_thumbnail_ideas', 'write_thumbnail_prompt', "
-            "'trace_shot_graphic', 'trace_lab_graphic')",
+            "'trace_shot_graphic', 'trace_lab_graphic', 'slice_sound_kit')",
             name="type_valid",
         ),
         CheckConstraint(
@@ -603,6 +604,95 @@ class SoundEffectTake(Base):
     rejected_at: Mapped[datetime | None] = mapped_column(default=None)
     reject_note: Mapped[str | None] = mapped_column(default=None)
     locked_at: Mapped[datetime | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+_SOUND_KIT_ROLE_CHECK = (
+    "role IN ('pop', 'thump', 'tick', 'swish_short', 'swish', 'draw', 'shimmer', 'riser', 'ding')"
+)
+
+
+class SoundKitSource(Base):
+    """One file the sound kit's takes are cut from (SND-004, revision 0116).
+
+    The kit is one library for the whole channel, so a source belongs to no project. Its audio is
+    always a Music lab run (`lab_run_id`): a Stable Audio 3 generation started from the Sound kit
+    screen (`origin` `generated`), or a project's graphic sound effect take copied in as a swish
+    (`origin` `app`, with `sound_effect_take_id`). `batch_key` groups the sources of one generate
+    click. `prompt`, `seed` and `requested_s` are copied from the run. `energy` is what the owner
+    chose for the batch, if anything. The `slice_sound_kit` job (`slice_job_id`) cuts the file into
+    takes and sets `sliced_at`; `slice_error` says why it found none or could not read the file.
+    """
+
+    __tablename__ = "sound_kit_source"
+    __table_args__ = (
+        CheckConstraint(_SOUND_KIT_ROLE_CHECK, name="role_valid"),
+        CheckConstraint("origin IN ('generated', 'app')", name="origin_valid"),
+        CheckConstraint(
+            "energy IS NULL OR energy IN ('soft', 'medium', 'bold')", name="energy_valid"
+        ),
+        Index("idx_sound_kit_source_run", "lab_run_id", unique=True),
+        Index("idx_sound_kit_source_role", "role"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    role: Mapped[str]
+    origin: Mapped[str]
+    lab_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lab_music_run.id", ondelete="SET NULL"), default=None
+    )
+    sound_effect_take_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sound_effect_take.id", ondelete="SET NULL"), default=None
+    )
+    batch_key: Mapped[str]
+    prompt: Mapped[str | None] = mapped_column(default=None)
+    seed: Mapped[int | None] = mapped_column(default=None)
+    requested_s: Mapped[float | None] = mapped_column(default=None)
+    energy: Mapped[str | None] = mapped_column(default=None)
+    slice_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    slice_error: Mapped[str | None] = mapped_column(default=None)
+    sliced_at: Mapped[datetime | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class SoundKitTake(Base):
+    """One take of the sound kit: one hit cut from a source (SND-004, revision 0116).
+
+    `path` is the take's own file under `kit/`, already brought to the kit level: `gain_db` is
+    the gain that was applied, so the takes of one role play at matched loudness. `start_s` and
+    `end_s` are where the hit sits in the source file. `peak_s` is the moment of the take that
+    lands on the frame (its loudest 10 ms). `level_lufs` is the take's momentary loudness peak and
+    `true_peak_dbtp` its true peak, both measured on the stored file; `integrated_lufs` is NULL for
+    a take too short to measure that way. `check_result` is `{passed, problems, facts}`. `state` is
+    `candidate`, `kept` or `dropped`, set by the owner; `state_at` is when it last changed.
+    """
+
+    __tablename__ = "sound_kit_take"
+    __table_args__ = (
+        CheckConstraint(_SOUND_KIT_ROLE_CHECK, name="role_valid"),
+        CheckConstraint("state IN ('candidate', 'kept', 'dropped')", name="state_valid"),
+        Index("idx_sound_kit_take_role", "role", "state"),
+        Index("idx_sound_kit_take_source", "source_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sound_kit_source.id", ondelete="CASCADE"))
+    role: Mapped[str]
+    state: Mapped[str] = mapped_column(default="candidate", server_default=text("'candidate'"))
+    state_at: Mapped[datetime | None] = mapped_column(default=None)
+    hit_index: Mapped[int]
+    path: Mapped[str]
+    start_s: Mapped[float]
+    end_s: Mapped[float]
+    duration_s: Mapped[float]
+    peak_s: Mapped[float]
+    level_lufs: Mapped[float | None] = mapped_column(default=None)
+    true_peak_dbtp: Mapped[float | None] = mapped_column(default=None)
+    gain_db: Mapped[float]
+    integrated_lufs: Mapped[float | None] = mapped_column(default=None)
+    check_result: Mapped[Any] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
 
 

@@ -406,6 +406,10 @@ CHECKING_TRACE: Final = "checking the trace"
 SAVING_TRACE: Final = "saving the trace"
 # SND-003: the trace is read for the graphic's motion events before it is saved.
 FINDING_EVENTS: Final = "finding the motion events"
+# The slicing of a sound kit source (SND-004): its recording is read for single hits, and each is
+# cut, measured, brought to the kit level and checked.
+FINDING_KIT_HITS: Final = "finding the hits"
+SAVING_KIT_TAKES: Final = "saving the takes"
 
 
 def rendering_graphic(percent: int) -> str:
@@ -414,6 +418,10 @@ def rendering_graphic(percent: int) -> str:
 
 def tracing_graphic(percent: int) -> str:
     return f"tracing the graphic: {percent}%"
+
+
+def cutting_kit_take(number: int, total: int) -> str:
+    return f"cutting take {number} of {total}"
 
 
 def trimming_shot(number: int, total: int) -> str:

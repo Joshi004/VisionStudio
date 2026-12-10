@@ -50,6 +50,7 @@ from app.services import (
     music_takes,
     music_themes,
     sound_effects,
+    sound_kit,
 )
 from app.services.music_models import EditOperation, MusicModel
 from app.services.storage import StorageError, TempFile, get_storage
@@ -274,7 +275,8 @@ class GenerateLabMusicHandler(RemoteVideoHandler):
         first candidate that passes become the theme's canonical recording (MUSIC-007), and a
         take of a cue is measured, selected when it is the first to pass, or made again when it
         failed (MUSIC-010); a take of a continuous explainer's sound effect is checked and
-        selected the same way (EXM-006). Best effort: a failure never fails the audio (it is
+        selected the same way (EXM-006); a recording of the sound kit is sliced into takes
+        (SND-004). Best effort: a failure never fails the audio (it is
         stored), and the owner can still choose by hand.
         """
         try:
@@ -292,3 +294,8 @@ class GenerateLabMusicHandler(RemoteVideoHandler):
                 dispatcher.nudge()
         except Exception:
             _logger.exception("job %d: the sound effect take could not continue", job_id)
+        try:
+            if await sound_kit.on_audio_stored(run_id):
+                dispatcher.nudge()
+        except Exception:
+            _logger.exception("job %d: the sound kit source could not be sliced", job_id)

@@ -40,7 +40,8 @@
   for reading it aloud (`format_reading_text.py`), and the thumbnail ideas and the image prompt
   of one idea (`write_thumbnail_ideas.py`, `write_thumbnail_prompt.py`), and the motion trace
   of a drawn graphic, of a shot and of the Graphics lab (`trace_shot_graphic.py`,
-  `trace_lab_graphic.py`, SND-002).
+  `trace_lab_graphic.py`, SND-002), and the slicing of a sound kit source into takes
+  (`slice_sound_kit.py`, SND-004).
 - the steps the three discovery jobs share: `discovery_job.py`.
 - the shared steps of the remote (GPU server) jobs: `gpu_job.py` (the constants and the
   retry rules), `remote_video.py` (the video jobs), `remote_image.py` (the Qwen image jobs)
@@ -103,6 +104,7 @@ def register_handlers() -> None:
     from app.jobs.resolve_looks_states import ResolveLooksStatesHandler
     from app.jobs.rewrite_music_prompt import RewriteMusicPromptHandler
     from app.jobs.select_shot_references import SelectShotReferencesHandler
+    from app.jobs.slice_sound_kit import SliceSoundKitHandler
     from app.jobs.splice_voice_recording import SpliceVoiceRecordingHandler
     from app.jobs.split_voice_recording import SplitVoiceRecordingHandler
     from app.jobs.stage_scene import StageSceneHandler
@@ -210,6 +212,7 @@ def register_handlers() -> None:
     handlers.register(WriteShotGraphicComponentHandler())
     handlers.register(RenderShotGraphicHandler())
     handlers.register(TraceShotGraphicHandler())
+    handlers.register(SliceSoundKitHandler())
     handlers.register(SuggestEvidenceClaimsHandler())
     handlers.register(SuggestFootageMarksHandler())
     handlers.register(SuggestGraphicSuggestionsHandler())

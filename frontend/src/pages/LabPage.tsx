@@ -11,6 +11,7 @@ import { LabLibraryDrawer, type LibraryActions } from "../components/lab/LabLibr
 import { VideoLabPanel } from "../components/lab/VideoLabPanel";
 import { MusicLabPanel } from "../components/lab/MusicLabPanel";
 import { VoiceLabPanel } from "../components/lab/VoiceLabPanel";
+import { SoundKitPanel } from "../components/soundKit/SoundKitPanel";
 import {
   DEFAULT_FORM as DEFAULT_GRAPHICS_FORM,
   type GraphicsLabFormState,
@@ -36,6 +37,7 @@ const TABS = [
   { value: "video", label: "Video" },
   { value: "voice", label: "Voice" },
   { value: "music", label: "Music" },
+  { value: "sounds", label: "Sound kit" },
   { value: "graphics", label: "Graphics" },
   { value: "text", label: "Text" },
 ] as const;
@@ -51,8 +53,8 @@ function isLabTab(value: string | undefined): value is LabTab {
 /**
  * One place for everything that is tried by hand and belongs to no project: the library of
  * characters (Characters), the library of environments (Environments), and the four labs it
- * is made of (Image, Video, Voice, Music), the Graphics lab (graphics drawn by code), and the
- * Text lab (a chat with a model).
+ * is made of (Image, Video, Voice, Music), the sound kit (the short sounds of the graphics), the
+ * Graphics lab (graphics drawn by code), and the Text lab (a chat with a model).
  *
  * The tab is in the address (`/lab/characters`), so a tab can be linked to. The Image, Video,
  * Voice, Music and Graphics forms are kept here, so changing tabs never loses what you typed,
@@ -153,6 +155,9 @@ export function LabPage() {
             editForm={musicEditForm}
             onEditFormChange={setMusicEditForm}
           />
+        </Tabs.Panel>
+        <Tabs.Panel value="sounds" pt="md">
+          <SoundKitPanel />
         </Tabs.Panel>
         <Tabs.Panel value="graphics" pt="md">
           <GraphicsLabPanel form={graphicsForm} onFormChange={setGraphicsForm} />

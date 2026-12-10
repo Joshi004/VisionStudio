@@ -47,9 +47,13 @@ MEDIA_URL_PREFIX = "/media/"
 FILES_MARKER = ".vision-ai-std-files"
 _EXTENSION = re.compile(r"[a-z0-9]{1,5}")
 _PARTIAL_KEY = re.compile(r"[A-Za-z0-9_-]{1,100}")
-# The folder is a project id, or `lab` for the Image lab, which belongs to no project (Phase 13).
+# The folder is a project id, or `lab` for the Image lab, which belongs to no project (Phase 13),
+# or `kit` for the takes of the sound kit, which belongs to the whole channel (SND-004).
 LAB_FOLDER = "lab"
-_RELATIVE_PATH = re.compile(rf"(?:[0-9]+|{LAB_FOLDER})/[0-9a-f]{{32}}\.[a-z0-9]{{1,5}}")
+KIT_FOLDER = "kit"
+_RELATIVE_PATH = re.compile(
+    rf"(?:[0-9]+|{LAB_FOLDER}|{KIT_FOLDER})/[0-9a-f]{{32}}\.[a-z0-9]{{1,5}}"
+)
 
 
 class StorageError(Exception):
@@ -199,6 +203,10 @@ class Storage:
         folder.
         """
         return await self._save_in(LAB_FOLDER, temp, ext)
+
+    async def save_kit(self, temp: TempFile, ext: str) -> StoredFile:
+        """Like `save`, for a take of the sound kit: it goes in `media/kit/` (SND-004)."""
+        return await self._save_in(KIT_FOLDER, temp, ext)
 
     async def _save_in(self, folder: str, temp: TempFile, ext: str) -> StoredFile:
         if not _EXTENSION.fullmatch(ext):

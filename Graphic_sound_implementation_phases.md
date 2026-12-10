@@ -45,8 +45,8 @@ The **sound kit** (SND-004, SND-005) feeds step 4. It holds a few kinds of sound
 | SND-001 | **Mix the effects like the music** | Today's effects get turned down under the narration, lose some harsh mid frequencies, and the beat repeats turn off | Today's sounds, less irritating, in every render | Small | No |
 | SND-002 | **Record the motion trace** | After a graphic is drawn, the browser plays it once more and records every element on every frame | Nothing audible yet. A "traced" mark on each graphic | Medium | No |
 | SND-003 | **Find the motion events** | Code turns the trace into a list of motions, each with its frame, kind and size | A table of events per graphic (like the spike's), in the Graphics lab | Medium | No |
-| SND-004 | **The sound kit** | A shared library of sound takes by role: import files or generate them, automatic checks, a screen to listen and keep or drop | A "Sound kit" screen | Large | Which source (OD-1). Can be decided later |
-| SND-005 | **Fill the starter kit** (your phase) | You fill and curate the kit | A kit with 4 to 6 takes per frequent role | Your time | Yes: source and taste |
+| SND-004 | **The sound kit** | A shared library of sound takes by role: generate them, cut them into single hits, automatic checks, a screen to listen and keep or drop | A "Sound kit" screen | Large | No. Source decided: generated only (SD-10) |
+| SND-005 | **Fill the starter kit** (your phase) | You approve the generate batches and curate the kit | A kit with 4 to 6 takes per frequent role | Your time | Yes: taste (the licence is handled outside the app, OD-7) |
 | SND-006 | **Plan the sounds, preview in the lab** | The rules from the spike, built properly. The Graphics lab plays each graphic with its sounds and shows why each motion sounds or stays silent | Lab videos with designed sound, to judge and tune | Medium | No |
 | SND-007 | **Sounds in the real render** | Scene and full renders use the planned sounds instead of one sound per graphic. The old graphic sound and beat sounds retire | Your real videos with designed graphic sound | Medium | Density default (OD-3) |
 | SND-008 | **Listen and tune** (your phase) | You listen to two or three real projects, and the numbers get tuned | **The fully working process** | Your time | Yes: what sounds wrong |
@@ -56,7 +56,7 @@ The **sound kit** (SND-004, SND-005) feeds step 4. It holds a few kinds of sound
 
 1. **SND-001 first** because it is small, it is independent, and it improves today's videos at once. It also builds the mixing that every later sound goes through.
 2. **SND-002 → SND-003 → SND-006 is the main chain.** Each step needs the one before it: no events without a trace, no plan without events.
-3. **The kit (SND-004) runs beside SND-002 and SND-003.** It touches different files (storage, an import, a screen). The plan can be built with a small starter kit, so you can decide where the sounds come from while the chain is being built.
+3. **The kit (SND-004) runs beside SND-002 and SND-003.** It touches different files (storage, a slicing job, a screen). The plan can be built with a small starter kit, so the kit can be generated and curated while the chain is being built.
 4. **The lab comes before the real render** (SND-006 before SND-007). You hear and tune the sounds on single graphics, where it costs nothing, before any real video changes.
 5. **The real render changes once** (SND-007), when the lab sounds right, and the old one-sound behaviour is removed in the same step.
 6. **Anything with a model in it comes last and is optional** (SND-009+). The spike showed the rules alone give good results. A model is added only if listening finds a gap that the rules can't fix.
@@ -67,25 +67,29 @@ The **sound kit** (SND-004, SND-005) feeds step 4. It holds a few kinds of sound
 |---|---|
 | SD-1 | **The motion is found by reading the drawn page** (the DOM motion trace of the spike), not by reading the code's text and not from pixels. It works on every existing graphic without changing how components are written. |
 | SD-2 | **Rules in code choose the sound.** Code picks the role, the take, the time and the level. A model never picks a file. An LLM may later only say how important a moment is (SND-010). |
-| SD-3 | **One fixed kit, made once, curated by the owner.** No sound is generated per render or per project. Where the takes come from (downloaded or generated once) is open (OD-1). |
+| SD-3 | **One fixed kit, made once, curated by the owner.** No sound is generated per render or per project. The takes are generated once (SD-10). |
 | SD-4 | **The effects are mixed like the background music.** They get their own lane, turned down under the narration, with a small cut where speech lives. The master loudness stays as today. |
 | SD-5 | **The same project always sounds the same.** Every random choice (take, pitch, level) is seeded per project, so a re-render is identical. |
 | SD-6 | **When in doubt, silence.** Exits, idle loops (floats, pulses, slow drawing), specks, slow fades and word-by-word reveals stay silent. One accent at a time, one texture at a time. |
 | SD-7 | **The lab first.** The Graphics lab plays the planned sounds (SND-006) before any story render uses them (SND-007). |
 | SD-8 | **Nothing breaks on the way.** Until SND-007, renders sound as today. After SND-007, a graphic with no events yet gets one soft sound on its first frame, so no graphic is ever silent by accident. |
 | SD-9 | **Evidence sounds stay as they are.** The evidence sound (one per project, on each evidence moment) is not changed here. It could move into the kit later. |
+| SD-10 | **The kit is generated only** (OD-1, decided by the owner on 2026-12-10). The takes come from Stable Audio 3 batches on our GPU, made once. The app's own graphic takes are still copied in as swish candidates. There is no import: the owner supplies no files. A role whose generated takes keep failing the checks gets new prompts and another batch; the spike's generated pops were soft, so pop is the likeliest case. |
+| SD-11 | **Nine roles, each tied to a motion the events find** (2026-12-10): pop, thump, tick, swish_short, swish, draw, **shimmer**, riser and ding. `shimmer` gives a swarm of dots its own texture instead of the `draw` (pen) texture. A new role is added only with a motion that triggers it; a role nothing triggers is curation work that is never heard. Sounds that depend on meaning (a good or a bad number) need SND-010 first. Exits, idle loops and word reveals stay silent (SD-6), so they need no role. |
+| SD-12 | **Beat events go first** (2026-12-10, not in the spike). For each narration beat, the eligible event nearest to it is its beat event. The density rule keeps beat events before it ranks the rest by size, so the motion the narration points at wins over a bigger one beside it. A beat only changes the order: it never makes a silent event sound. Importance from SND-009 or SND-010 would add to this; how the two combine is decided then. |
 
 ### What still needs deciding
 
 | # | Question | Recommendation | Needed by |
 |---|---|---|---|
-| OD-1 | Where the kit's takes come from: downloaded free or buy-once packs (Kenney, Sonniss, one paid pack), a Stable Audio 3 batch on our GPU, or both | Both. Downloads for crisp pops and ticks, the batch for swishes and textures. The spike's Stable Audio takes were usable but soft on pops | SND-005 |
+| OD-1 | Where the kit's takes come from | **Decided 2026-12-10: generated only, no import** (SD-10) | — |
 | OD-2 | One kit for the whole channel, or a palette per project | One channel kit. It is one curation job and gives a recognisable sound. Palettes can be added later as a column | SND-004 |
 | OD-3 | A per-project density choice (subtle, balanced, bold) | Start with one default ("balanced", the spike's rules). Add the choice only if SND-008 shows it is needed | SND-007 |
 | OD-4 | Typing reveals and exits: silent, or a quiet sound | Silent. The spike left them silent and it sounded right | SND-008 |
 | OD-5 | Importance from hints in the component or from an LLM | Decide after SND-008. Hints are cheaper (SND-009) | After SND-008 |
 | OD-6 | Old graphics: trace all of them at once, or only when a render needs them | Only when needed: a render that finds an untraced graphic queues its trace | SND-002 |
-| OD-7 | The Stable Audio 3 commercial licence threshold | Check it before generated takes are kept for published videos | SND-005 |
+| OD-7 | The Stable Audio 3 commercial licence threshold | **Decided 2026-12-10: the owner handles it outside the app.** The app records no licence | — |
+| OD-8 | Split `tick`? It plays on fade-ins, quick slides, the end of a draw and every digit of a count | Keep one `tick`. Split off a `count_tick` role only if listening shows the counter ticks clash with the accent ticks | SND-006 or SND-008 |
 
 ---
 
@@ -102,7 +106,7 @@ The agent plans each phase against the code as it is then, and implements the ph
 
 ### What can run in parallel
 
-- **Storage.** SND-001 took `0114` (beat sounds off). SND-002 adds the trace and event columns, and SND-004 adds the kit table. They are separate migrations. Number them in the order they are written; the first takes `0115`.
+- **Storage.** SND-001 took `0114` (beat sounds off). SND-002 adds the trace and event columns (`0115`), and SND-004 adds the kit tables (`0116`). They are separate migrations. Number them in the order they are written; the first takes `0115`.
 - **Places.** SND-001 changes only the mix (`render_commands`, `story_render_plan`). SND-002 changes the motion service and the render jobs. SND-004 adds new files (a service, a job, an API, a screen). These three do not meet.
 - **The chain.** SND-003 needs SND-002. SND-006 needs SND-003 and SND-004. SND-007 needs SND-001 and SND-006.
 
@@ -112,7 +116,7 @@ The agent plans each phase against the code as it is then, and implements the ph
 
 For a continuous explainer with sound effects on, the owner:
 
-1. hears a sound when something on a graphic visibly happens: a pop when a card pops in, a swish when a panel slides, a soft texture while a line draws, a tick roll and a ding when a number counts up;
+1. hears a sound when something on a graphic visibly happens: a pop when a card pops in, a swish when a panel slides, a soft texture while a line draws, a shimmer when a field of dots appears, a tick roll and a ding when a number counts up;
 2. hears silence where a pro would leave silence: idle loops, small labels arriving with their card, exits, look-alike repeats;
 3. never hears the same file twice in a row, and never hears effects covering a word;
 4. can hear and tune all of this on single graphics in the Graphics lab before a real video changes;
@@ -181,22 +185,25 @@ For a continuous explainer with sound effects on, the owner:
 
 ### 3.3 The kit (SND-004)
 
-- One shared library for the whole channel (OD-2). One row per take: `sound_kit_take`. **Planning decides** the columns. At least:
-  - `role`, `state` (candidate, kept, dropped) and `path`;
-  - `duration_s`;
-  - `peak_s`: the point that lands on the frame, the "sync offset";
-  - `integrated_lufs` and true peak;
-  - `energy` (soft, medium, bold);
-  - `source` (imported, generated, app), `licence` and `origin` (a file name or prompt and seed);
-  - `check_result`.
-- **The roles at start:** `pop`, `thump`, `tick`, `swish_short`, `swish`, `draw`, `riser`, `ding`. The target is 4 to 6 kept takes for the frequent ones (pop, tick, swish) and 2 to 3 for the others.
-- **Ways in:**
-  1. **Import** a folder or a zip of audio files with a role. Each file becomes a candidate.
-  2. **Generate** a batch with Stable Audio 3 on the GPU server, reusing `music_generator.build_body` and `gpu_server`. The number of calls is stated before running.
-  3. **Copy the app's own** existing `graphic` sound takes in as swish candidates.
-- **Slicing.** A file with several hits (packs often have 5 to 6 per file, and the spike's prompts asked for a sequence) is cut into takes. Cut at silences, and fall back to onsets for sounds that ring into each other, as the spike's dings did.
+- One shared library for the whole channel (OD-2), in two tables (decided in SND-004):
+  - `sound_kit_source`: one recording the takes are cut from (always a Music lab run), with its `role`, `origin` (generated or app), prompt, seed, length and `energy` (soft, medium, bold);
+  - `sound_kit_take`: one cut hit, with:
+    - `role`, `state` (candidate, kept, dropped) and `path`;
+    - `start_s` and `end_s` in the recording, and `duration_s`;
+    - `peak_s`: the point that lands on the frame, the "sync offset";
+    - `level_lufs` (momentary maximum), true peak, `gain_db` and `integrated_lufs` (takes of 0.4 s or more);
+    - `check_result`.
+- **The roles at start** (SD-11): `pop`, `thump`, `tick`, `swish_short`, `swish`, `draw`, `shimmer`, `riser`, `ding`. The target is 4 to 6 kept takes for the frequent ones (pop, tick, swish) and 2 to 3 for the others.
+  - Each role is tied to a motion that SND-003 finds (Appendix B.6). `shimmer` is the texture for a swarm of dots, which the spike gave the `draw` texture.
+  - The takes of one role are variations of one sound, not alternatives to choose between. The plan rotates through them, with a little pitch and level jitter (§3.4), so a role heard many times never sounds mechanical. That is why the frequent roles need more takes: the rotation never repeats one of the last two.
+  - `tick` plays on four kinds of motion (fade-ins, quick slides, the end of a draw, a count's digits). Whether counts need their own `count_tick` is OD-8.
+- **Ways in** (SD-10):
+  1. **Generate**, the main way: a batch per role with Stable Audio 3 on the GPU server, reusing `music_generator.build_body` and `gpu_server`. The prompts ask for a sequence of separate hits, to be sliced. The number of calls is stated before running.
+  2. **Copy the app's own** existing `graphic` sound takes in as swish candidates.
+  - There is no import (SD-10).
+- **Slicing.** A file with several hits (the prompts ask for a sequence) is cut into takes. Cut at silences, and fall back to onsets for sounds that ring into each other, as the spike's dings did. Only the short hit roles (pop, thump, tick, ding) are split at onsets; a whoosh's flutter is one swish.
 - **Automatic checks**, reusing today's sound-effect checks: it starts at once, has one loudest moment and does not clip. Add a sharp-attack check for pop and tick, and a length range per role. Failed candidates are shown but marked.
-- **Level matching.** Takes of one role are matched in loudness, from `integrated_lufs`, so the plan's level per role means the same for every take.
+- **Level matching.** Every take is brought to one kit level when it is cut (−26 LUFS momentary maximum, since integrated loudness means nothing for a 20 ms tick), so the plan's level per role means the same for every take.
 - **The screen.** A "Sound kit" screen like the Music lab: roles with counts against the target, each candidate with a player, its check result, and Keep or Drop.
 
 ### 3.4 The plan (SND-006)
@@ -205,11 +212,12 @@ For a continuous explainer with sound effects on, the owner:
   1. **eligibility:** which events can sound, with the reason for each silent one;
   2. **role and level;**
   3. **list builds;**
-  4. **density:** largest first, one accent per 250 ms, one texture at a time;
+  4. **density:** beat events first (SD-12), then largest first; one accent per 250 ms, one texture at a time;
   5. **takes:** round robin, then pitch and level jitter;
   6. **length fit:** swish peak on the fastest frame, textures looped or trimmed, riser end-aligned, loudness following the drawing speed.
+- The plan reads the attempt's beats as well as its events (`graphic_traces.beats_of`). The stored events hold only a beat's id, and a beat event is chosen by its distance to the beat's frame.
 - A cue records: `at_s`, `role`, `take_id`, `gain_db`, `cents`, and `fit` (trim or loop, fade in and out, `align_end`, an optional loudness envelope). It also records the event it came from and the reason.
-- **Within one graphic** the plan needs only its events and the kit. **Across a video** (SND-007), one shared picker per role and one density budget run over every graphic in story time. A shot graphic and an overlay that overlap compete as one. The seed is the project id.
+- **Within one graphic** the plan needs only its events and the kit. **Across a video** (SND-007), one shared picker per role and one density budget run over every graphic in story time, with every graphic's beat events first. A shot graphic and an overlay that overlap compete as one. The seed is the project id.
 - The cues become audio in Python (numpy), as the spike did: one effects track, which FFmpeg mixes as one input. This follows the report's advice: one finished track instead of an FFmpeg graph with hundreds of `adelay` inputs.
 - **Lab preview.** A lab render with events gets a second video, "with sounds": the planned effects plus the run's voice. The lab page also shows the event table: kind, frames, label, sound or the reason for silence, and a click that seeks the video. The spike's `index.html` is the model for it.
 
@@ -229,6 +237,7 @@ For a continuous explainer with sound effects on, the owner:
 - **SND-003 tests** check per graphic what the spike found by eye (Appendix B.7). For example: #319's "57" pops land on arrival, not on the overshoot's top; #391's dot grid is a swarm, not 40 pops; #309's word-by-word reveal is silent.
 - **SND-006 tests:**
   - the density rules: no two accents within 250 ms;
+  - beat first (SD-12): a beat event keeps its sound over a larger event within 250 ms; a silent event is never a beat event; a graphic without beats is ranked by size alone;
   - one texture at a time;
   - the round robin: no take repeats within two plays;
   - determinism: the same input gives the same cues;
@@ -552,10 +561,10 @@ For a continuous explainer with sound effects on, the owner:
 **Current state.** The only sounds are each project's one `graphic` and one `evidence` take. The spike's stand-in kit is deleted.
 
 **Scope.**
-- Migration and storage for `sound_kit_take` (§3.3). Files live in a kit folder of the media store.
-- A service with the roles, their targets and their level matching.
-- Import (folder or zip, with a role), slicing, the automatic checks, and copying the app's existing graphic takes.
-- A generate job for a Stable Audio 3 batch: role, prompts, seeds, and a count shown before running. The spike's prompts are in Appendix B.6 as a start.
+- Migration and storage for `sound_kit_source` and `sound_kit_take` (§3.3). Files live in a kit folder of the media store.
+- A service with the nine roles of SD-11 (`shimmer` included), their targets and their level matching.
+- A generate job for a Stable Audio 3 batch, the main way in (SD-10): role, prompts, seeds, and a count shown before running. The starter prompts are in Appendix B.6, `shimmer`'s included.
+- Slicing, the automatic checks, and copying the app's existing graphic takes.
 - API and the "Sound kit" screen: roles with counts, players, check results, Keep and Drop.
 - A small read function for the plan: the kept takes of a role, with `peak_s`, length and loudness.
 
@@ -563,25 +572,45 @@ For a continuous explainer with sound effects on, the owner:
 
 **Dependencies.** None. It can run beside SND-002 and SND-003.
 
-**Expected outcome.** The owner can bring sounds in, hear them, and keep the good ones.
+**Expected outcome.** The owner can generate sounds, hear them, and keep the good ones.
 
 **Verification criteria.**
-- Importing a pack file with several hits gives one take per hit. Each take starts at its hit and has no long silence at its end.
+- A generated file with several hits gives one take per hit. Each take starts at its hit and has no long silence at its end.
 - Takes failing the checks are marked, with the reason.
 - Kept takes of one role play at matched loudness, within 1 dB.
 - A generate batch runs only after the owner's go-ahead, and records prompt and seed per take.
 - Tests for slicing, the checks, level matching and the API.
 
 **Completion checklist.**
-- [ ] Migration and storage
-- [ ] Import, slicing and checks
-- [ ] Copy of app takes
-- [ ] Generate job
-- [ ] Screen
-- [ ] Read function for the plan
-- [ ] `DATABASE_STRUCTURE.md` updated
+- [x] Migration and storage
+- [x] Generate job
+- [x] Slicing and checks
+- [x] Copy of app takes
+- [x] Screen
+- [x] Read function for the plan
+- [x] `DATABASE_STRUCTURE.md` updated
+- [ ] Live check of one generate batch (1 GPU call, after the owner's go-ahead)
 
-**Completion notes.** _(filled in when done)_
+**Completion notes.** Code done 2026-12-10. The free path is checked live; one generate batch is not run yet (it needs the owner's go-ahead).
+
+- **Owner decisions in planning.** Generated only, no import and no zip (SD-10). No licence column or screen: the owner handles it (OD-7). A take that failed a check may still be kept, with a warning.
+- **Planning decisions.**
+  - **Two tables** (`0116`). `sound_kit_source` is one recording, always a Music lab run: a kit batch's (`generated`) or a project's graphic sound effect's (`app`). Its prompt, seed and length are copied so it stands on its own. `sound_kit_take` is one cut hit. A new slicing replaces a source's takes.
+  - **Generation reuses the Music lab.** A batch (`sound_kit.start_batch`) makes one `lab_music_run` and one `lab_music` GPU job per call (kind `sfx`, Stable Audio 3, group key `kit:<batch key>`, a random seed each), so the lab's job, player and measurements apply. 1 to 8 calls per batch, 0.5 to 285 s each. The prompt gets the `TrackType: SFX.` start when it lacks one.
+  - **A local job cuts it.** When the `lab_music` job stores a kit source's recording it queues `slice_sound_kit` (`input` `{source_id}`, at most 2 at a time, restart starts again). `GET /api/lab/sound-kit` also queues any source whose audio is stored without a slicing job.
+  - **Level matching is baked into the file.** Each hit is cut, measured (EBU R128 momentary maximum and true peak, padded with 0.4 s of silence), given the gain to −26 LUFS (`KIT_LEVEL_LUFS`), held under −1 dBTP and +30 dB, cut again and measured again. Kept takes of a role therefore play matched anywhere, and SND-006's role levels are plain offsets.
+  - **The `kit/` folder** of the media store holds the takes (`kit/<32 hex>.flac`). A file a take names is never cleaned up, and a Music lab run a kit source uses cannot be deleted; it stays even when its project is deleted.
+  - **Routes:** `GET /api/lab/sound-kit`, `POST /api/lab/sound-kit/batches`, `POST /api/lab/sound-kit/app-takes` and `PATCH /api/lab/sound-kit/takes/{take_id}`.
+  - **The screen** is a "Sound kit" tab in the Lab (`/lab/sounds`): role cards with "kept n / target", and a page per role (`?role=`) with the generate form, the sources in progress, and take cards (player, check line, facts, origin, Keep, Drop and Undo; dropped takes folded away). The form states "This makes N calls to Stable Audio 3 on the GPU server." and nothing starts before a confirm.
+  - **The read function for SND-006** is `sound_kit.kept_takes(session, role)`: the kept takes by `id`, with path, length, `peak_s`, level and energy.
+- **Details settled in the code** (all named constants, first values for SND-008 to tune):
+  - **Hit finding** (`services/sound_kit_audio.py`): an RMS envelope over 5 ms frames; silence is 45 dB under the loudest frame (floor −70 dBFS); gaps under 40 ms are joined; parts 30 dB under the loudest are dropped; a 4 ms lead-in and a 30 ms tail; at most 12 hits.
+  - **Onsets.** The app's own envelope-rise detector (a 6 dB rise within 30 ms, 80 ms apart), not `audio_analysis._onsets` as planned: the ringing dings of the tests rose only about 9 dB over their tails.
+  - **Only pop, thump, tick and ding split at onsets** (`split_onsets`), and a split never leaves a part shorter than the role's minimum. Found live: splitting cut a copied whoosh's flutter into slivers that were then dropped, leaving no take.
+  - **Starting silence.** 0.015 s for roles with an attack limit, 0.1 s for the others (a whoosh's soft fade-in is not silence; found live on a copied whoosh).
+  - **Level shortfall.** The message says whether the gain cap ("too quiet") or the peak ceiling ("without clipping") held the take back.
+- **Live check (free path).** `0116` applied to the real database. The app's four graphic whooshes were copied in: after the two fixes above, all four are passing swish candidates at −26.0 LUFS (0.63 to 1.0 s). Keep, Undo, a missing take (404) and 9 calls (422) answered as expected; none is left kept, so curating is the owner's.
+- **Not done yet.** One `pop` batch of 1 call, to check generation end to end; it needs the owner's go-ahead. The screen was checked through the API and the served page, not clicked through (the browser extension was not connected).
 
 ---
 
@@ -589,11 +618,12 @@ For a continuous explainer with sound effects on, the owner:
 
 **Size:** The owner's listening time, about one to three hours.
 
-**Objective.** A kit with enough kept takes to sound good: 4 to 6 for pop, tick and swish, and 2 to 3 for thump, swish_short, draw, riser and ding.
+**Objective.** A kit with enough kept takes to sound good: 4 to 6 for pop, tick and swish, and 2 to 3 for thump, swish_short, draw, shimmer, riser and ding.
 
 **Scope.**
-- The owner decides OD-1 and OD-7.
-- The agent prepares the downloads (with their licences recorded) or the generate batch (with its call count), and runs them after the go-ahead.
+- OD-1 is decided: the kit is generated only (SD-10). The owner handles the licence outside the app (OD-7).
+- The agent prepares a generate batch per role (prompts, seeds and the call count) and runs it after the go-ahead.
+- If a role's takes keep failing the checks or the owner's ear (pop is the likeliest), the agent proposes new prompts for that role and runs another batch after the go-ahead.
 - The owner listens and keeps or drops takes on the screen.
 
 **Dependencies.** SND-004.
@@ -601,11 +631,12 @@ For a continuous explainer with sound effects on, the owner:
 **Expected outcome.** Every role reaches its target.
 
 **Completion checklist.**
-- [ ] Source decided (OD-1); licence checked (OD-7)
-- [ ] Files imported or generated
+- [x] Source decided (OD-1: generated, 2026-12-10)
+- [x] Licence: handled by the owner outside the app (OD-7, 2026-12-10)
+- [ ] Takes generated
 - [ ] Owner curated every role to its target
 
-**Completion notes.** _(filled in when done: sources, licences, counts per role)_
+**Completion notes.** _(filled in when done: batches and call counts, counts per role)_
 
 ---
 
@@ -619,11 +650,11 @@ For a continuous explainer with sound effects on, the owner:
 
 **Scope.**
 - The lab first draws one new graphic and confirms it has the moving background and the idle motion. The owner saw flat, still lab graphics before (December 2026). The stored lab code looked current, so check the motion service state at render time. Fix it if it is still flat, so lab results reflect today's graphics.
-- The module `graphic_sound_plan` (§3.4, Appendix B.6), with every number a named constant.
+- The module `graphic_sound_plan` (§3.4, Appendix B.6), with every number a named constant, and beat events first in the density rule (SD-12).
 - The effects track builder (numpy): place, pitch, fit, fade and sum.
 - The lab's "with sounds" video: the effects track plus the run's voice, mixed as §3.5 says. Keep the plain video as well.
 - The event table gets the sound column (`role/take`, or the reason for silence), and clicking a row seeks the video.
-- The plan works with an incomplete kit: a missing role falls back to the nearest one (thump → pop, swish_short → swish, ding → tick, as the spike did), and the page says so.
+- The plan works with an incomplete kit: a missing role falls back to the nearest one (thump → pop, swish_short → swish, ding → tick, as the spike did, and shimmer → draw), and the page says so.
 
 **Out of scope.** The story render (SND-007). Importance from a model (SND-010).
 
@@ -634,6 +665,7 @@ For a continuous explainer with sound effects on, the owner:
 **Verification criteria.**
 - Tests from §3.6.
 - For each reference graphic, the number of sounds is in the spike's range (Appendix B.7), and no two accents fall within 250 ms.
+- On #392's beat b2, the "10" pop sounds, not the "9" pop 5 frames later (SD-12, Appendix B.7).
 - Two runs of the same plan give the same audio, byte for byte.
 - The owner listens to at least three lab previews.
 
@@ -698,7 +730,7 @@ For a continuous explainer with sound effects on, the owner:
 **Scope.**
 - The owner renders two or three real projects and notes what sounds wrong, with a time for each: too many sounds, a missed motion, a wrong kind, too loud.
 - The agent turns each note into a rule or number change. It adds the case to the tests, raises `events_version` if an event rule changed, and re-renders.
-- Decide OD-3 and OD-4. Decide whether SND-009 or SND-010 is needed (OD-5).
+- Decide OD-3, OD-4 and OD-8. Decide whether SND-009 or SND-010 is needed (OD-5).
 - Check on a phone speaker.
 
 **Dependencies.** SND-007.
@@ -706,7 +738,7 @@ For a continuous explainer with sound effects on, the owner:
 **Completion checklist.**
 - [ ] Two or three projects listened to
 - [ ] Notes turned into changes, with tests
-- [ ] OD-3, OD-4 and OD-5 decided
+- [ ] OD-3, OD-4, OD-5 and OD-8 decided
 
 **Completion notes.** _(filled in when done: what changed and why)_
 
@@ -732,9 +764,9 @@ For a continuous explainer with sound effects on, the owner:
 | SND-001 | Code done, live render pending | 2026-12-10 | Lane ducked −4 dB, high-pass 90 Hz, −3 dB dip at 3 kHz; beat sounds off (`0114`); pytest added |
 | SND-002 | Done | 2026-12-10 | `POST /traces` with `renderFrames` and no images; `0115`; two trace jobs; 21 tests; ten reference graphics traced in 3 to 22 s, identical twice, stage never recorded |
 | SND-003 | Code done, check by eye pending | 2026-12-10 | Tracks and events modules (`EVENTS_VERSION` 1); stored by the trace jobs, refreshed at start; two events routes; table on lab and project cards with click to seek; ten fixtures; 84 new tests (130 in all) |
-| SND-004 | Not started | | |
+| SND-004 | Code done, one GPU batch pending | 2026-12-10 | Generated only, no import or licence column (SD-10, OD-7); two tables (`0116`); `slice_sound_kit` job; takes baked to −26 LUFS momentary under `kit/`; four routes; Sound kit tab in the Lab; the app's 4 whooshes copied in and passing; 51 new tests (181 in all) |
 | SND-005 | Not started | | Owner |
-| SND-006 | Not started | | |
+| SND-006 | Not started | | Scope updated 2026-12-10: beat events first in the density rule (SD-12) |
 | SND-007 | Not started | | |
 | SND-008 | Not started | | Owner |
 
@@ -745,7 +777,7 @@ For a continuous explainer with sound effects on, the owner:
 - **Trace speed and size.** A graphic with hundreds of elements makes a large trace (#391 has 860 a frame). If a separate pass is slow, trace inside the render. If files are large, store a compact form (only changes between frames).
 - **Components that animate in ways the trace does not see.** Colour-alpha fades, canvas drawing, and transforms inside one SVG path. These motions get no sound. That fails safe (silence), but it can miss a real moment. SND-009 hints can cover it.
 - **Thresholds tuned on ten graphics.** The rules may need changes on other styles. That is SND-008's job, and `events_version` makes it cheap.
-- **Kit quality.** Stable Audio 3 takes were softer on pops than library sounds. OD-1 recommends both sources.
+- **Kit quality.** Stable Audio 3 takes were softer on pops than library sounds. The kit is generated only (SD-10), so the sharp-attack check for pop and tick matters most. A role that keeps failing gets new prompts and another batch.
 
 ---
 
@@ -787,6 +819,18 @@ _(one entry per phase when done: date, what changed, files)_
   - `backend/tests/test_motion_event_rules.py` and `test_motion_event_reference.py` (new), `test_graphic_traces.py` and `conftest.py`.
   - `frontend/src/api/motionEvents.ts` and `frontend/src/components/graphicsLab/GraphicsMotionEvents.tsx` (new).
   - `frontend/src/components/graphicsLab/GraphicsEngineCard.tsx`, `GraphicsRunPage.tsx`, `frontend/src/components/story/GraphicsPanel.tsx`, `frontend/src/api/schema.d.ts`.
+  - `DATABASE_STRUCTURE.md`.
+- **SND-004** (2026-12-10). The sound kit: generate batches per role, cut into single hits, checked, matched in loudness, and kept or dropped on a Lab screen.
+  - `backend/app/db/migrations/versions/0116_sound_kit.py` (new), `backend/app/db/models.py`.
+  - `backend/app/services/sound_kit.py`, `sound_kit_roles.py`, `sound_kit_audio.py` and `sound_kit_checks.py` (new).
+  - `backend/app/services/ffmpeg.py`: `cut_clip`, `ClipLevels` and `measure_clip`.
+  - `backend/app/services/storage.py`: the `kit/` folder and `save_kit`.
+  - `backend/app/services/library_deletion.py` and `lab_deletion.py`: kit files and kit runs are protected.
+  - `backend/app/jobs/slice_sound_kit.py` (new), `__init__.py`, `phases.py`, `store.py` and `generate_lab_music.py`.
+  - `backend/app/api/sound_kit.py` (new), `__init__.py` and `jobs.py`.
+  - `backend/tests/test_sound_kit.py`, `test_sound_kit_checks.py` and `test_sound_kit_slicing.py` (new), `conftest.py`.
+  - `frontend/src/api/soundKit.ts` and `frontend/src/components/soundKit/` (new: `SoundKitPanel.tsx`, `SoundKitRolePage.tsx`, `soundKitView.ts`, `useOpenKitRole.ts`).
+  - `frontend/src/pages/LabPage.tsx`, `frontend/src/components/jobs/jobFormat.ts`, `frontend/src/api/schema.d.ts`.
   - `DATABASE_STRUCTURE.md`.
 
 ---
@@ -907,7 +951,8 @@ A dash counts as drawing only when it hides and reveals the stroke: one number, 
   - Small ones are silent: length under 12 % of D and sig under 0.01 (not for a swarm).
   - Later group members are silent; the first member's texture runs to the group's end.
   - grow → **riser**, trimmed from its start so its end lands on the landing.
-  - draw and swarm → **draw** texture. A swarm's texture runs for at most 3 s and is 1 dB softer.
+  - draw → **draw** texture.
+  - swarm → **shimmer** texture, running for at most 3 s. The spike used the draw texture 1 dB softer; the app gives swarms their own role (SD-11), at that same level, and falls back to draw while the kit has no shimmer.
   - The loudness follows the drawing speed: 0.3 + 0.7 × speed ÷ max speed.
   - A draw or grow ends with a tick 2 dB below the tick level.
 - **Count:** ticks on the digit changes (at most 15 a second, 3 dB softer), then a **ding** on the final number.
@@ -918,10 +963,16 @@ A dash counts as drawing only when it hides and reveals the stroke: one number, 
 - otherwise each step is 6 dB softer than the first and rises by 40 cents a step;
 - steps 7 and later are silent.
 
-**Density**, decided largest sig first:
+**Density.** The spike decided largest sig first. The app decides beat events first (SD-12), then largest sig first:
 
+- **Beat events.** For each narration beat, its beat event is the eligible event (one the rules above leave able to sound) whose `start` is nearest the beat's frame. Ties go to the larger `sig`, then the earlier `sync`. Beat events are decided first, largest `sig` first.
+- **The rest.** Every other eligible event follows, largest `sig` first. That includes the other events at a beat.
 - no accent or swish within 250 ms of one already kept;
 - one texture at a time.
+- A graphic without beats is decided by size alone, as in the spike.
+- **On the references** (a rough check on 2026-12-10, with a script that simplifies these rules): beat first changed one decision of the ten graphics. On #392's beat b2, the "10" pop (sig 0.0734, on the beat) sounds instead of the "9" pop 5 frames later (sig 0.0737).
+  - The beat event is often a framing element, such as a card or a swarm. A texture as the beat event takes nothing from the accents, since textures and accents are spaced separately.
+  - On #319, the card's exit starts nearer b6 than the "57" pop. Exits are silent, so the "57" pop is b6's beat event.
 
 **Takes:**
 
@@ -944,6 +995,7 @@ A dash counts as drawing only when it hides and reveals the stroke: one number, 
 | ding | −19 |
 | riser | −23 |
 | draw | −25 |
+| shimmer | −26 |
 
 In the app these become offsets from `sound_effect_level_db`, applied to level-matched takes.
 
@@ -955,7 +1007,10 @@ In the app these become offsets from `sound_effect_level_db`, applied to level-m
 - **ding:** "bright small ding, clean chime";
 - **swish_short:** "short air swish";
 - **draw:** "marker pen drawing on paper, continuous, soft";
-- **riser:** "soft rising whoosh, airy, building".
+- **riser:** "soft rising whoosh, airy, building";
+- **shimmer** (new, not tried in the spike): "soft sparkle shimmer, tiny twinkling chimes, airy, continuous".
+
+`swish` had no prompt in the spike, because the app's own graphic whooshes served. With the kit generated (SD-10), SND-005 writes one, starting from "smooth air whoosh, medium length, clean".
 
 In the spike, the app's own graphic whooshes made usable swishes. The generated pops were soft.
 
@@ -963,12 +1018,11 @@ In the spike, the app's own graphic whooshes made usable swishes. The generated 
 
 These are the expected results for the SND-003 and SND-006 tests.
 
-- **#319:** the number "57" pops land on its arrival frame (about frames 233 to 234), not on the overshoot's top (236). 21 events, 8 audible.
+- **#319:** the number "57" pops land on its arrival frame (about frames 233 to 234), not on the overshoot's top (236). 21 events, 8 audible. The "57" pop is beat b6's beat event, although the card's exit starts a frame nearer (exits are silent, SD-12).
 - **#391:** the dot grid is one swarm, not dozens of pops. Its repeats are loops. 20 audible of 72.
 - **#385 (panel):** dense at first; the density rule brings it to 8 audible of 35.
 - **#309:** the word-by-word reveal is found and left silent. 2 audible.
-- **#392:** a line draw and a swarm overlap. One texture at a time means the larger one wins.
-- **Every graphic:** sounds about every 1 to 2 s, and no two accents within 250 ms.
+- **#392:** a line draw and a swarm overlap. One texture at a time means the larger one wins. On beat b2, the "10" pop sounds, not the "9" pop 5 frames later (SD-12).- **Every graphic:** sounds about every 1 to 2 s, and no two accents within 250 ms.
 
 ### B.8 Known gaps
 

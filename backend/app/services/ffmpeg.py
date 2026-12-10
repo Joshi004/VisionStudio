@@ -829,6 +829,139 @@ async def join_audio(
     return None
 
 
+async def cut_clip(
+    source: Path,
+    dest: Path,
+    start_s: float,
+    end_s: float,
+    *,
+    gain_db: float = 0.0,
+    fade_in_s: float = 0.0,
+    fade_out_s: float = 0.0,
+    timeout_s: float = 60.0,
+) -> str | None:
+    """Writes the part of `source`'s first audio stream from `start_s` to `end_s` as a new FLAC
+    at `dest` (SND-004), at the source's own sample rate and channels, 24-bit. A fade of
+    `fade_in_s` at its start and `fade_out_s` at its end takes the click out of the cut, and
+    `gain_db` changes its level. Returns None on success, or a sentence for the user when FFmpeg
+    could not do it. Never raises.
+    """
+    length_s = max(0.0, end_s - start_s)
+    steps = [f"atrim=start={start_s:.6f}:end={end_s:.6f}", "asetpts=PTS-STARTPTS"]
+    if fade_in_s > 0:
+        steps.append(f"afade=t=in:st=0:d={min(fade_in_s, length_s):.6f}")
+    if fade_out_s > 0:
+        fade = min(fade_out_s, length_s)
+        steps.append(f"afade=t=out:st={length_s - fade:.6f}:d={fade:.6f}")
+    if gain_db != 0:
+        steps.append(f"volume={gain_db:.3f}dB:precision=double")
+    args = [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-loglevel",
+        "error",
+        "-n",
+        "-i",
+        file_input(source),
+        "-vn",
+        "-map",
+        "0:a:0",
+        "-af",
+        ",".join(steps),
+        "-c:a",
+        "flac",
+        "-sample_fmt",
+        "s32",
+        "-f",
+        "flac",
+        file_input(dest),
+    ]
+    try:
+        result = await run_tool("ffmpeg", args, timeout_s=timeout_s)
+    except ToolError as exc:
+        _logger.warning("ffmpeg could not cut a clip: %s", exc)
+        return "The sound could not be cut: FFmpeg did not run."
+    if result.returncode != 0:
+        stderr = result.stderr.decode("utf-8", errors="replace")[:_STDERR_LOG_CHARS]
+        _logger.info("ffmpeg cut exit code %s: %s", result.returncode, stderr.strip())
+        return "The sound could not be cut. The file may be damaged."
+    return None
+
+
+@dataclass(frozen=True)
+class ClipLevels:
+    """The levels of a short sound (SND-004), measured in one FFmpeg run."""
+
+    # The highest momentary loudness (EBU R128, K-weighted, 400 ms window), in LUFS. Unlike the
+    # integrated loudness it is defined for a sound of 20 ms: the clip is measured with silence
+    # around it, so its whole energy falls in one window. None for silence.
+    momentary_max_lufs: float | None
+    # None when the clip is under 400 ms or silent.
+    integrated_lufs: float | None
+    true_peak_dbtp: float | None
+    sample_peak_dbfs: float | None
+
+
+# The silence put on each side of a clip before it is measured: as long as the momentary window.
+_CLIP_PAD_S = 0.4
+_MOMENTARY = re.compile(r"lavfi\.r128\.M=(\S+)")
+
+
+async def measure_clip(path: Path, *, timeout_s: float = 60.0) -> ClipLevels | None:
+    """The levels of a short sound file: its highest momentary loudness, integrated loudness,
+    true peak and sample peak. Returns None when the file has no sound stream, FFmpeg cannot
+    run, or it prints something unusable. Never raises.
+    """
+    pad_ms = round(_CLIP_PAD_S * 1000)
+    filters = (
+        f"adelay={pad_ms}:all=1,apad=pad_dur={_CLIP_PAD_S},"
+        "ebur128=peak=true:metadata=1,"
+        "ametadata=mode=print:key=lavfi.r128.M:file=-,"
+        "astats=measure_perchannel=none:measure_overall=Peak_level+Peak_count"
+    )
+    args = [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-loglevel",
+        "info",
+        "-i",
+        file_input(path),
+        "-vn",
+        "-map",
+        "0:a:0",
+        "-af",
+        filters,
+        "-f",
+        "null",
+        "-",
+    ]
+    try:
+        result = await run_tool("ffmpeg", args, timeout_s=timeout_s)
+    except ToolError as exc:
+        _logger.warning("ffmpeg could not measure a clip: %s", exc)
+        return None
+    log = result.stderr.decode("utf-8", errors="replace")
+    if result.returncode != 0 or _SCAN_INTEGRATED.search(log) is None:
+        _logger.info("ffmpeg clip measure exit code %s: %s", result.returncode, log[-500:])
+        return None
+    momentary = [
+        value
+        for value in (_number(match) for match in _MOMENTARY.findall(result.stdout.decode()))
+        if value is not None and value > _SILENCE_LUFS
+    ]
+    integrated = _last_number(_SCAN_INTEGRATED, log)
+    if integrated is not None and integrated <= _SILENCE_LUFS:
+        integrated = None
+    return ClipLevels(
+        momentary_max_lufs=max(momentary) if momentary else None,
+        integrated_lufs=integrated,
+        true_peak_dbtp=_last_number(_SCAN_TRUE_PEAK, log),
+        sample_peak_dbfs=_last_number(_STATS_PEAK_LEVEL, log),
+    )
+
+
 async def tool_version(tool: Tool) -> str | None:
     """Returns the tool's version string (e.g. "7.1.5-0+deb13u1").
 
