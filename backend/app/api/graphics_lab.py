@@ -47,7 +47,12 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from app.api.errors import ErrorResponse
 from app.api.jobs import JobSummary, job_summary
-from app.api.motion_events import MotionEventsOut, motion_events_out
+from app.api.motion_events import (
+    MotionEventsOut,
+    SoundPreviewRun,
+    motion_events_out,
+    queue_sound_preview,
+)
 from app.db.models import Job, LabGraphicRender
 from app.db.session import SessionDep
 from app.jobs import dispatcher, store
@@ -285,6 +290,9 @@ class GraphicRenderOut(BaseModel):
     events_count: int | None
     # Why its motion events could not be worked out, or None.
     events_error: str | None
+    # Its video with its planned sounds and the run's voice (SND-006), from /media, or None; the
+    # plan and its state are with the events.
+    sounds_url: str | None
 
 
 class GraphicTraceRun(BaseModel):
@@ -402,6 +410,7 @@ def render_out(row: graphics_lab.RenderRow) -> GraphicRenderOut:
         trace_error=render.trace_error,
         events_count=events_count,
         events_error=events_error,
+        sounds_url=media_url(render.sounds_path) if render.sounds_path is not None else None,
     )
 
 
@@ -679,7 +688,26 @@ async def render_events(render_id: int, session: SessionDep) -> MotionEventsOut:
     render = await session.get(LabGraphicRender, render_id) if 1 <= render_id <= _MAX_ID else None
     if render is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Render {render_id} does not exist.")
-    return motion_events_out(render)
+    return await motion_events_out(session, render)
+
+
+@router.post(
+    "/lab/graphics/renders/{render_id}/sounds",
+    response_model=SoundPreviewRun,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={**_NOT_FOUND, **_CONFLICT},
+)
+async def preview_render_sounds(render_id: int, session: SessionDep) -> SoundPreviewRun:
+    """Free, no model: makes the render's sound preview again (SND-006), from today's kit. A
+    render gets one by itself when its events are found; this is for after the kit changed. 409
+    when it has no motion events yet."""
+    render = await session.get(LabGraphicRender, render_id) if 1 <= render_id <= _MAX_ID else None
+    if render is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Render {render_id} does not exist.")
+    run = await queue_sound_preview(session, render)
+    await session.commit()
+    dispatcher.nudge()
+    return run
 
 
 def test_card_out(newest: Job | None, stored: Job | None) -> GraphicTestCardOut:

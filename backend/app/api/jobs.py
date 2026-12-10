@@ -90,6 +90,7 @@ JobType = Literal[
     "trace_shot_graphic",
     "trace_lab_graphic",
     "slice_sound_kit",
+    "preview_graphic_sounds",
     "describe_photo",
     "render_scene",
     "write_thumbnail_concepts",

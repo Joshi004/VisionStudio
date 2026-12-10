@@ -4,8 +4,8 @@
 The Graphics lab's twin of `trace_shot_graphic`, which holds the drawing (`draw_trace`). The input
 is `{render_id}`, a `generated_component` render with its video; the trace is drawn from the
 run's resolved brief and the render's input, and stored as lab media (`media/lab/`), with its
-motion events (SND-003). Failures are handled as for a shot: the graphic's doing goes in
-`trace_error`, the service's does not.
+motion events (SND-003), and its sound preview is queued (SND-006). Failures are handled as for
+a shot: the graphic's doing goes in `trace_error`, the service's does not.
 
 A local job: nothing is paid for and no model is asked. A restart traces again from the start.
 """
@@ -26,7 +26,7 @@ from app.jobs.handlers import JobHandler
 from app.jobs.render_story import RenderFailed
 from app.jobs.trace_shot_graphic import draw_trace, plan_of
 from app.providers import motion_renderer
-from app.services import graphic_traces
+from app.services import graphic_sound_preview, graphic_traces
 from app.services.storage import Storage, StorageError, get_storage
 
 _logger = logging.getLogger(__name__)
@@ -113,6 +113,8 @@ async def _save(
         render.trace_path = path
         render.trace_error = None
         graphic_traces.apply_events(render, events)
+        # Its sound preview (SND-006) is made from the events right away.
+        await graphic_sound_preview.queue_preview(session, render)
         output = {
             "render_id": render_id,
             "path": path,

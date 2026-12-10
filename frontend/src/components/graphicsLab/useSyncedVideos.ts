@@ -13,6 +13,11 @@ type UseSyncedVideosInput = {
    * it out (or null) for no voice.
    */
   audioOffsetS?: number | null;
+  /**
+   * The video that makes the sound, when it is not the leader: the card switched to its "with
+   * sounds" preview (SND-006). The others are muted. Null (the default): the leader.
+   */
+  soundKey?: string | null;
 };
 
 /** How far the voice may be from the picture while playing before it is moved, in seconds. */
@@ -38,7 +43,8 @@ export type SyncedVideos = {
 
 /**
  * One control for several videos (GFX-011). The first video is the **leader**: it is the only
- * one with sound (every video carries the same voice, so four at once would echo), and while
+ * one with sound (every video carries the same voice, so four at once would echo), unless
+ * `soundKey` names the card switched to its sound preview (SND-006), and while
  * playing, any other video that is more than one frame away from it is moved to its time. A seek
  * or a step pauses all of them and sets the same time on each, in the middle of the frame, so
  * every browser shows exactly that frame.
@@ -48,6 +54,7 @@ export function useSyncedVideos({
   frames,
   keys,
   audioOffsetS = null,
+  soundKey = null,
 }: UseSyncedVideosInput): SyncedVideos {
   const elements = useRef(new Map<string, HTMLVideoElement>());
   const callbacks = useRef(new Map<string, (element: HTMLVideoElement | null) => void>());
@@ -57,9 +64,11 @@ export function useSyncedVideos({
   const leaderKey = keys[0] ?? null;
   // The latest values, for the callbacks and the loop that must not be made again on every change.
   const audio = useRef<HTMLAudioElement | null>(null);
-  const latest = useRef({ playing, frame, leaderKey, audioOffsetS });
+  // The video that is heard: the one switched to its sounds, else the leader.
+  const heardKey = soundKey !== null && keys.includes(soundKey) ? soundKey : leaderKey;
+  const latest = useRef({ playing, frame, leaderKey, heardKey, audioOffsetS });
   useEffect(() => {
-    latest.current = { playing, frame, leaderKey, audioOffsetS };
+    latest.current = { playing, frame, leaderKey, heardKey, audioOffsetS };
   });
 
   const timeOf = useCallback((at: number) => (at + 0.5) / fps, [fps]);
@@ -101,12 +110,12 @@ export function useSyncedVideos({
 
   const applySound = useCallback(() => {
     for (const [key, element] of elements.current) {
-      element.muted = key !== latest.current.leaderKey;
+      element.muted = key !== latest.current.heardKey;
     }
   }, []);
 
-  // Only the leader makes sound. This runs again when the leader changes.
-  useEffect(applySound, [applySound, leaderKey]);
+  // Only one video makes sound. This runs again when the leader or the heard video changes.
+  useEffect(applySound, [applySound, heardKey]);
 
   const register = useCallback(
     (key: string) => {
@@ -116,7 +125,7 @@ export function useSyncedVideos({
           if (element === null) {
             elements.current.delete(key);
           } else {
-            element.muted = key !== latest.current.leaderKey;
+            element.muted = key !== latest.current.heardKey;
             elements.current.set(key, element);
           }
         };

@@ -13,6 +13,7 @@ import { GraphicsComponentCode } from "./GraphicsComponentCode";
 import { GraphicsMotionEvents } from "./GraphicsMotionEvents";
 import { GraphicsRenderMetrics } from "./GraphicsRenderMetrics";
 import { GraphicsRenderVerdict } from "./GraphicsRenderVerdict";
+import { GraphicsSoundsSwitch } from "./GraphicsSoundsSwitch";
 import { GraphicsTemplateSpec } from "./GraphicsTemplateSpec";
 import { GraphicsVideoFrame } from "./GraphicsVideoFrame";
 import { renderState } from "./graphicsLabView";
@@ -41,6 +42,9 @@ type GraphicsEngineCardProps = {
   onShow: (renderId: number | null) => void;
   /** Shows a frame in every video of the run (a motion event's row, SND-003). */
   onSeekFrame: (frame: number) => void;
+  /** The card plays its sound preview (SND-006), and is the one heard. */
+  withSounds: boolean;
+  onWithSounds: (withSounds: boolean) => void;
 };
 
 /**
@@ -63,6 +67,8 @@ export function GraphicsEngineCard({
   onLoaded,
   onShow,
   onSeekFrame,
+  withSounds,
+  onWithSounds,
 }: GraphicsEngineCardProps) {
   const askAgain = useAskEngineAgain();
   const renderAgain = useRenderGraphicAgain();
@@ -70,6 +76,8 @@ export function GraphicsEngineCard({
   const isTemplate = TEMPLATE_ENGINES.includes(engine.key);
   // Any attempt of the engine still being written or drawn stops a new click (the server agrees).
   const working = engine.renders.some((render) => renderState(render).busy);
+  const soundsUrl = shown?.sounds_url ?? null;
+  const playsSounds = withSounds && soundsUrl !== null;
 
   function ask() {
     askAgain.mutate({ runId, engine: engine.key }, { onSuccess: () => onShow(null) });
@@ -121,7 +129,7 @@ export function GraphicsEngineCard({
         )}
 
         <GraphicsVideoFrame
-          url={shown?.url ?? null}
+          url={playsSounds ? soundsUrl : (shown?.url ?? null)}
           width={width}
           height={height}
           resolved={resolved}
@@ -131,6 +139,13 @@ export function GraphicsEngineCard({
           videoRef={videoRef}
           onLoaded={onLoaded}
         />
+        {engine.key === "generated_component" && shown?.url != null && (
+          <GraphicsSoundsSwitch
+            soundsUrl={soundsUrl}
+            withSounds={playsSounds}
+            onChange={onWithSounds}
+          />
+        )}
 
         {shown !== undefined && (
           <>

@@ -11,6 +11,8 @@ component, from the same resolved brief and on the same stage, once more in the 
 4. Its motion events are worked out (SND-003, `graphic_traces.work_out_events`) and stored with
    it, in the same transaction. Events that cannot be worked out never fail the trace: they are
    stored as their error.
+5. When there are events, the attempt's sound preview is queued (SND-006,
+   `preview_graphic_sounds`).
 
 A trace that the service says failed, or a file that is not a trace, is the graphic's doing: the
 reason goes in `trace_error`, and no render queues the trace again. A service that cannot be
@@ -39,7 +41,7 @@ from app.jobs import motion_draw, phase_writer, phases, store
 from app.jobs.handlers import JobHandler
 from app.jobs.render_story import RenderFailed
 from app.providers import motion_renderer
-from app.services import graphic_traces, graphics_render
+from app.services import graphic_sound_preview, graphic_traces, graphics_render
 from app.services.storage import Storage, StorageError, TempFile, get_storage
 
 _logger = logging.getLogger(__name__)
@@ -211,6 +213,8 @@ async def _save(
         row.trace_path = path
         row.trace_error = None
         graphic_traces.apply_events(row, events)
+        # Its sound preview (SND-006) is made from the events right away.
+        await graphic_sound_preview.queue_preview(session, row)
         output = {
             "shot_graphic_id": row_id,
             "path": path,

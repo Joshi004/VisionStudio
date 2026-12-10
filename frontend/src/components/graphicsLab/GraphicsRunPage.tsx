@@ -47,10 +47,16 @@ export function GraphicsRunPage({ runId, onBack, onOpenRun }: GraphicsRunPagePro
   const withVideo = engines.filter((engine) => shownOf(engine)?.url != null);
   const frames = data?.resolved?.frames ?? 1;
 
+  // The card switched to its sound preview (SND-006): one at a time, and it is the one heard.
+  const [soundsFor, setSoundsFor] = useState<GraphicEngineKey | null>(null);
+  const soundsEngine = engines.find((engine) => engine.key === soundsFor);
+  const soundKey =
+    soundsEngine !== undefined && shownOf(soundsEngine)?.sounds_url != null ? soundsFor : null;
   const sync = useSyncedVideos({
     fps: data?.fps ?? 24,
     frames,
     keys: withVideo.map((engine) => engine.key),
+    soundKey,
   });
 
   function choose(key: GraphicEngineKey, renderId: number | null) {
@@ -134,6 +140,8 @@ export function GraphicsRunPage({ runId, onBack, onOpenRun }: GraphicsRunPagePro
                 onLoaded={() => sync.onLoaded(engine.key)}
                 onShow={(renderId) => choose(engine.key, renderId)}
                 onSeekFrame={sync.seekFrame}
+                withSounds={soundKey === engine.key}
+                onWithSounds={(on) => setSoundsFor(on ? engine.key : null)}
               />
             ))}
           </SimpleGrid>

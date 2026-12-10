@@ -694,6 +694,8 @@ async def _remove_graphic_run(session: AsyncSession, run_id: int) -> list[str]:
             paths.append(render.media_path)
         if render.trace_path:
             paths.append(render.trace_path)
+        if render.sounds_path:
+            paths.append(render.sounds_path)
         await session.delete(render)
     await session.flush()
     await session.delete(run)

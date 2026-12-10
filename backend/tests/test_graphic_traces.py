@@ -577,20 +577,26 @@ async def test_refresh_records_a_missing_trace_file(
 # --- The events routes ---------------------------------------------------------------------------
 
 
-def test_events_out_says_why_there_are_none() -> None:
-    with pytest.raises(HTTPException) as untraced:
-        motion_events_out(_shot())
-    assert untraced.value.status_code == 404 and "not traced" in untraced.value.detail
-    with pytest.raises(HTTPException) as waiting:
-        motion_events_out(_shot(trace_path="1/" + "f" * 32 + ".gz"))
-    assert waiting.value.status_code == 404 and "not worked out" in waiting.value.detail
-    with pytest.raises(HTTPException) as failed:
-        motion_events_out(
-            _shot(
-                trace_path="1/" + "f" * 32 + ".gz", motion_events={"error": "No."}, events_version=1
+async def test_events_out_says_why_there_are_none(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    async with sessions() as session:
+        with pytest.raises(HTTPException) as untraced:
+            await motion_events_out(session, _shot())
+        assert untraced.value.status_code == 404 and "not traced" in untraced.value.detail
+        with pytest.raises(HTTPException) as waiting:
+            await motion_events_out(session, _shot(trace_path="1/" + "f" * 32 + ".gz"))
+        assert waiting.value.status_code == 404 and "not worked out" in waiting.value.detail
+        with pytest.raises(HTTPException) as failed:
+            await motion_events_out(
+                session,
+                _shot(
+                    trace_path="1/" + "f" * 32 + ".gz",
+                    motion_events={"error": "No."},
+                    events_version=1,
+                ),
             )
-        )
-    assert failed.value.status_code == 409 and failed.value.detail == "No."
+        assert failed.value.status_code == 409 and failed.value.detail == "No."
 
 
 async def test_the_lab_events_route_gives_the_stored_events(

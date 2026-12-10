@@ -211,7 +211,8 @@ class Job(Base):
         # revision 0104, and the five footage jobs, since revision 0106, and the layout of a
         # scene's text for reading aloud, since revision 0108, and the thumbnail idea and its
         # image prompt, since revision 0111, and the two motion trace jobs, since revision 0115,
-        # and the slicing of a sound kit source, since revision 0116.
+        # and the slicing of a sound kit source, since revision 0116, and the sound preview of a
+        # graphic, since revision 0117.
         CheckConstraint(
             "type IN ('lab_image', 'lab_video', 'write_lab_video_prompt', 'lab_voice', "
             "'write_character_look_prompt', 'write_character_take_prompt', 'write_story_bible', "
@@ -245,7 +246,8 @@ class Job(Base):
             "'prepare_footage_file', 'render_footage_clip', "
             "'suggest_graphic_suggestions', 'format_reading_text', "
             "'write_thumbnail_ideas', 'write_thumbnail_prompt', "
-            "'trace_shot_graphic', 'trace_lab_graphic', 'slice_sound_kit')",
+            "'trace_shot_graphic', 'trace_lab_graphic', 'slice_sound_kit', "
+            "'preview_graphic_sounds')",
             name="type_valid",
         ),
         CheckConstraint(
@@ -1869,6 +1871,10 @@ class ShotGraphic(Base):
     at every frame (`media/<project_id>/<hex>.gz`), made by `trace_job_id` after the video;
     `trace_error` says why the graphic could not be traced. `motion_events` and `events_version`
     are the motion events worked out from the trace (SND-003).
+
+    The sound preview (SND-006, revision 0117): `sounds_path` is the video with its planned
+    sounds (`media/<project_id>/<hex>.mp4`), `sound_plan` the plan it plays, made by
+    `sounds_job_id`; `sounds_error` says why the last one could not be made.
     """
 
     __tablename__ = "shot_graphic"
@@ -1913,6 +1919,12 @@ class ShotGraphic(Base):
     trace_error: Mapped[str | None] = mapped_column(default=None)
     motion_events: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
     events_version: Mapped[int | None] = mapped_column(default=None)
+    sounds_path: Mapped[str | None] = mapped_column(default=None)
+    sound_plan: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    sounds_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    sounds_error: Mapped[str | None] = mapped_column(default=None)
 
 
 class ShotGraphicChoice(Base):
@@ -3578,7 +3590,9 @@ class LabGraphicRender(Base):
 
     The motion trace (SND-002, revision 0115) of a `generated_component` render: `trace_path`
     (`media/lab/<hex>.gz`), `trace_job_id` and `trace_error`, as on `shot_graphic`, and the motion
-    events of SND-003 (`motion_events`, `events_version`).
+    events of SND-003 (`motion_events`, `events_version`). Its sound preview (SND-006, revision
+    0117): `sounds_path` (`media/lab/<hex>.mp4`, the video with its planned sounds and the run's
+    voice), `sound_plan`, `sounds_job_id` and `sounds_error`, as on `shot_graphic`.
     """
 
     __tablename__ = "lab_graphic_render"
@@ -3624,6 +3638,12 @@ class LabGraphicRender(Base):
     trace_error: Mapped[str | None] = mapped_column(default=None)
     motion_events: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
     events_version: Mapped[int | None] = mapped_column(default=None)
+    sounds_path: Mapped[str | None] = mapped_column(default=None)
+    sound_plan: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    sounds_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    sounds_error: Mapped[str | None] = mapped_column(default=None)
 
 
 class LabChat(Base):

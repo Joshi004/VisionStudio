@@ -89,7 +89,7 @@ The **sound kit** (SND-004, SND-005) feeds step 4. It holds a few kinds of sound
 | OD-5 | Importance from hints in the component or from an LLM | Decide after SND-008. Hints are cheaper (SND-009) | After SND-008 |
 | OD-6 | Old graphics: trace all of them at once, or only when a render needs them | Only when needed: a render that finds an untraced graphic queues its trace | SND-002 |
 | OD-7 | The Stable Audio 3 commercial licence threshold | **Decided 2026-12-10: the owner handles it outside the app.** The app records no licence | — |
-| OD-8 | Split `tick`? It plays on fade-ins, quick slides, the end of a draw and every digit of a count | Keep one `tick`. Split off a `count_tick` role only if listening shows the counter ticks clash with the accent ticks | SND-006 or SND-008 |
+| OD-8 | Split `tick`? It plays on fade-ins, quick slides, the end of a draw and every digit of a count | Keep one `tick`. Split off a `count_tick` role only if listening shows the counter ticks clash with the accent ticks | SND-008 (SND-006 kept one `tick`) |
 
 ---
 
@@ -687,14 +687,70 @@ For a continuous explainer with sound effects on, the owner:
 - The owner listens to at least three lab previews.
 
 **Completion checklist.**
-- [ ] Lab draws current-style graphics (checked or fixed)
-- [ ] Plan module and track builder
-- [ ] "With sounds" lab video
-- [ ] Event table with sound and reasons
-- [ ] Fallbacks for a thin kit
-- [ ] Tests
+- [x] Lab draws current-style graphics (checked on a stored render, no fix needed, 2026-12-11)
+- [x] Plan module and track builder
+- [x] "With sounds" lab video (and on the project's graphic cards)
+- [x] Event table with sound and reasons
+- [x] Fallbacks for a thin kit
+- [x] Tests (97 new, 279 in all)
+- [x] `DATABASE_STRUCTURE.md` updated
+- [ ] The owner listens to at least three previews
 
-**Completion notes.** _(filled in when done)_
+**Completion notes.** Code done 2026-12-11, checked live by the agent. The owner's listening is still to do.
+
+- **Owner decisions in planning (2026-12-10).**
+  - **Lab and project previews.** A preview is made for Graphics lab renders and for the project's generated-component attempts. A project preview has no voice, so the ten reference graphics can be heard straight away.
+  - **Automatic, plus a button.** The preview is made right after the trace job stores events. **Make again** remakes it, and the card says why a stored preview is out of date.
+  - **The stage check** could use one paid component-writer call. It was not needed (see below).
+- **Planning decisions.**
+  - **Three modules.** `graphic_sound_plan` is pure (events, beats, kept take ids by role, seed → cues and one decision per event). `graphic_sound_track` builds the effects track in numpy. `graphic_sound_preview` holds what the job, the routes and the screens share: the queue, the seed, the gains, the stored value and whether a preview is current.
+  - **Storage (`0117`).** `sounds_path`, `sound_plan`, `sounds_job_id` and `sounds_error` on `shot_graphic` and `lab_graphic_render`. A new job type `preview_graphic_sounds` (local, start again, 2 at a time).
+  - **Seed (SD-5):** the CRC-32 of `lab:<render id>` for a lab render, and of `project:<project id>` for an attempt, so a project's graphics share one deal of takes and a remake sounds the same.
+  - **Out of date** is worked out on read, in this order: the rules (`PLAN_VERSION`), the events (`events_version`), the graphic drawn again (`media_path`), the kit (a hash of the kept take ids) and the sound effects level in Settings. Nothing remakes a preview by itself; the card shows the reason and **Make again**.
+  - **The mux** is `av_lab_render.sound_preview_args`, next to the lab's other FFmpeg arguments, not `render_commands` as planned: it shares that module's base, audio format and tail. The effects go through `effects_bus_filters` (SND-001). The duck uses the lab run's word timing (`story_render_plan.duck_windows`), or the whole voice when no words are timed. The voice is brought to −16 LUFS, capped at `MAX_BOOST_DB`.
+  - **Levels.** The base gain is `NARRATION_TARGET_LUFS + sound_effect_level_db − KIT_LEVEL_LUFS` (−4 dB at the default −14). The role offsets are the spike's, relative to thump: thump 0, pop −1, swish −3, swish_short −4, tick −5, ding −5, riser −9, draw −11, shimmer −12.
+  - **A preview with no voice is raised to a listening level.** The track's loudest sample is brought towards −3 dBFS, by at most +18 dB (`LISTENING_PEAK_DBFS`, `LISTENING_MAX_GAIN_DB`), only in the preview and stored as `effects_gain_db`. Without it the project previews measured −34.5 LUFS. The gain is worked out on the raw track, before the bus's high-pass and dip, so the result is quieter than the target: −29.3 LUFS integrated, with peaks at −6.9 dBFS. SND-007 does not use this gain.
+  - **Every number is a named constant** in `graphic_sound_plan.py`. These are first values for SND-008 to tune:
+    - thresholds: a small accent under 0.3 % of the frame, a small fade under 2 %, a group lead at 0.6 %, a thump from 6 %;
+    - a slide is silent under 8 % of the frame, a tick under 0.15 s, a swish_short under 0.35 s;
+    - accents are 250 ms apart;
+    - a count ticks at most 15 times a second;
+    - a list build is one sound under 4 frames apart, otherwise −6 dB and +40 cents a step, and silent after 6 steps;
+    - takes are never one of the last two, with ±80 cents (none for ding) and ±1.5 dB.
+  - **Pulled in:** `graphic_traces._resolved_of` became the public `resolved_of`, and `motion_events_out` became async, because it now reads the kit.
+- **What the screens show.**
+  - A **Plain / With sounds** switch on the Graphics lab's engine card and on each version card of the Graphics step. Only the card showing "With sounds" is heard (`useSyncedVideos`' `soundKey`).
+  - The event table gains a **Sound** column: the role and take, a beat badge for a beat event, or the reason for silence in grey.
+  - Above the table, a line gives the number of events that sound, the voice, why the preview is out of date, the last error, the fallbacks and missing roles, and **Make the sound preview** or **Make again**. The button follows the job.
+- **Stage check, done for free.** No paid call was made.
+  - Lab run 1's `generated_component` render #2 was written with `input.stage = 1`.
+  - Its stills show the stage gradient, and the background strip drifts slowly across 50 s (the top strip's mean green goes 27.2 → 28.6 → 26.6), so the moving background is there. Today's lab graphics are not flat.
+  - It was traced (it had no trace yet), and its preview was made by itself: 46 events, 14 audible (tick 5, pop 4, thump 3, shimmer 2, riser 1, draw 1).
+- **Reference results** (the plan on the ten fixtures; the tests hold these exact counts):
+
+| Graphic | Spike audible | SND-006 audible |
+|---|---|---|
+| #160 | 6 | 8 |
+| #176 | 6 | 6 |
+| #201 | 8 | 7 |
+| #203 | 4 | 6 |
+| #309 | 2 | 4 |
+| #319 | 8 | 10 |
+| #385 | 8 | 7 |
+| #387 | 6 | 9 |
+| #391 | 20 | 18 |
+| #392 | 5 | 6 |
+
+  - #392's beat b2: the "10" pop sounds and the "9" pop is silenced by the density rule (SD-12).
+  - #319: the "57" pop is beat b6's beat event.
+  - #391's swarm is one shimmer.
+  - No two accents fall within 250 ms on any of the ten.
+- **Live check (2026-12-11).** `0117` is applied to the real database. Previews were made for #319, #392, #391 and #309: they succeeded with no fallbacks, with 10, 6, 18 and 4 sounds. #319 was made twice, and the decoded audio was identical (same MD5); the replaced file was deleted. The served page has the switch, the button and the Sound column.
+- **Not checked live: a lab preview with a voice.** No lab run has a voice. The FFmpeg test covers it, with a voice, word timing and the duck.
+- **OD-8 is left for SND-008.** There is still one `tick` role; split it only if listening says so.
+- **For SND-008:**
+  - Previews with no voice are still fairly quiet. Work the listening gain out after the bus filters if the owner finds them too soft.
+  - #309 has 4 audible sounds where the spike had 2.
 
 ---
 
@@ -783,7 +839,7 @@ For a continuous explainer with sound effects on, the owner:
 | SND-003 | Code done, check by eye pending | 2026-12-10 | Tracks and events modules (`EVENTS_VERSION` 1); stored by the trace jobs, refreshed at start; two events routes; table on lab and project cards with click to seek; ten fixtures; 84 new tests (130 in all) |
 | SND-004 | Done | 2026-12-10 | Generated only, no import or licence column (SD-10, OD-7); two tables (`0116`); `slice_sound_kit` job; takes baked to −26 LUFS momentary under `kit/`; four routes; Sound kit tab in the Lab; the app's 4 whooshes copied in and passing; 51 new tests (181 in all) |
 | SND-005 | Done | 2026-12-10 | 132 calls; every role above its target (pop 30, tick 33, swish 28 kept) |
-| SND-006 | Not started | | Scope updated 2026-12-10: beat events first in the density rule (SD-12) |
+| SND-006 | Code done, owner listening pending | 2026-12-11 | Planner, numpy track and FFmpeg preview; `0117`; `preview_graphic_sounds` job (auto after events, plus Make again); lab and project previews with a Plain / With sounds switch and a Sound column; stage confirmed with no paid call; 97 new tests (279 in all) |
 | SND-007 | Not started | | |
 | SND-008 | Not started | | Owner |
 
@@ -848,6 +904,16 @@ _(one entry per phase when done: date, what changed, files)_
   - `backend/tests/test_sound_kit.py`, `test_sound_kit_checks.py` and `test_sound_kit_slicing.py` (new), `conftest.py`.
   - `frontend/src/api/soundKit.ts` and `frontend/src/components/soundKit/` (new: `SoundKitPanel.tsx`, `SoundKitRolePage.tsx`, `soundKitView.ts`, `useOpenKitRole.ts`).
   - `frontend/src/pages/LabPage.tsx`, `frontend/src/components/jobs/jobFormat.ts`, `frontend/src/api/schema.d.ts`.
+  - `DATABASE_STRUCTURE.md`.
+- **SND-006** (2026-12-11). Motion events are planned into sounds from the kept kit takes, built into one effects track, and heard on a "with sounds" preview in the Graphics lab and the Graphics step.
+  - `backend/app/services/graphic_sound_plan.py`, `graphic_sound_track.py` and `graphic_sound_preview.py` (new).
+  - `backend/app/jobs/preview_graphic_sounds.py` (new), `__init__.py`, `phases.py`, `store.py`, `trace_lab_graphic.py` and `trace_shot_graphic.py`.
+  - `backend/app/db/migrations/versions/0117_graphic_sound_preview.py` (new), `backend/app/db/models.py`.
+  - `backend/app/services/av_lab_render.py` (`sound_preview_args`), `graphic_traces.py` (`resolved_of`), `lab_deletion.py` and `library_deletion.py`.
+  - `backend/app/api/motion_events.py`, `graphics_lab.py`, `shot_graphics.py` and `jobs.py`.
+  - `backend/tests/test_graphic_sound_plan.py`, `test_graphic_sound_track.py` and `test_graphic_sound_preview.py` (new), `test_graphic_traces.py` and `conftest.py`.
+  - `frontend/src/components/graphicsLab/GraphicsSoundsSwitch.tsx` (new), `GraphicsEngineCard.tsx`, `GraphicsMotionEvents.tsx`, `GraphicsRunPage.tsx` and `useSyncedVideos.ts`.
+  - `frontend/src/components/story/GraphicsPanel.tsx`, `frontend/src/components/jobs/jobFormat.ts`, `frontend/src/api/motionEvents.ts` and `frontend/src/api/schema.d.ts`.
   - `DATABASE_STRUCTURE.md`.
 
 ---

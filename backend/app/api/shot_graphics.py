@@ -49,7 +49,12 @@ from app.api.errors import ErrorResponse
 from app.api.graphic_briefs import BriefOut, OverlayId, brief_out
 from app.api.graphics_lab import GraphicCallOut, GraphicResolvedOut
 from app.api.jobs import JobSummary, job_summary
-from app.api.motion_events import MotionEventsOut, motion_events_out
+from app.api.motion_events import (
+    MotionEventsOut,
+    SoundPreviewRun,
+    motion_events_out,
+    queue_sound_preview,
+)
 from app.api.projects import load_project
 from app.db.models import Job, Project, ShotGraphic, ShotGraphicBrief
 from app.db.session import SessionDep
@@ -142,6 +147,9 @@ class ShotGraphicAttemptOut(BaseModel):
     events_count: int | None
     # Why its motion events could not be worked out, or None.
     events_error: str | None
+    # Its video with its planned sounds (SND-006), from /media, or None; the plan and its state
+    # are with the events.
+    sounds_url: str | None
 
 
 class ShotGraphicEngineOut(BaseModel):
@@ -392,6 +400,7 @@ def _attempt_out(
         trace_error=row.trace_error,
         events_count=events_count,
         events_error=events_error,
+        sounds_url=media_url(row.sounds_path) if row.sounds_path is not None else None,
     )
 
 
@@ -798,4 +807,29 @@ async def shot_graphic_events(
     row = await session.get(ShotGraphic, attempt_id)
     if row is None or row.project_id != project.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such graphic attempt.")
-    return motion_events_out(row)
+    return await motion_events_out(session, row)
+
+
+@router.post(
+    "/projects/{project_id}/graphics/attempts/{attempt_id}/sounds",
+    response_model=SoundPreviewRun,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        404: {"model": ErrorResponse, "description": "No such project or attempt."},
+        409: {"model": ErrorResponse, "description": "The attempt has no motion events yet."},
+    },
+)
+async def preview_shot_graphic_sounds(
+    project_id: int, attempt_id: int, session: SessionDep
+) -> SoundPreviewRun:
+    """Makes the attempt's sound preview again (SND-006), from today's kit: its video with the
+    planned sounds and no voice. An attempt gets one by itself when its events are found; this is
+    for after the kit changed. Local and free: nothing is paid for."""
+    project = await load_project(session, project_id)
+    row = await session.get(ShotGraphic, attempt_id)
+    if row is None or row.project_id != project.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such graphic attempt.")
+    run = await queue_sound_preview(session, row)
+    await session.commit()
+    dispatcher.nudge()
+    return run

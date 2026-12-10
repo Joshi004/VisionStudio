@@ -10,6 +10,8 @@ import { shotGraphicsKey } from "./shotGraphics";
 export type MotionEvents = components["schemas"]["MotionEventsOut"];
 export type MotionEvent = components["schemas"]["MotionEventOut"];
 export type MotionEventFamily = MotionEvent["family"];
+export type SoundPreview = components["schemas"]["SoundPreviewOut"];
+export type SoundDecision = components["schemas"]["SoundDecisionOut"];
 
 /**
  * Whose motion events (SND-003): a Graphics lab render, or one attempt of a project's graphic
@@ -99,4 +101,33 @@ export function useRefreshTracedGraphic(source: MotionEventsSource) {
       queryClient.invalidateQueries({ queryKey: graphicKey(source) }),
       queryClient.invalidateQueries({ queryKey: eventsKey(source) }),
     ]);
+}
+
+/**
+ * Makes the graphic's sound preview again (SND-006), from today's kit: its video with the planned
+ * sounds. Local and free. Returns the preview job's id.
+ */
+export function useMakeSoundPreview(source: MotionEventsSource) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const result =
+        source.kind === "lab"
+          ? await api.POST("/api/lab/graphics/renders/{render_id}/sounds", {
+              params: { path: { render_id: source.renderId } },
+            })
+          : await api.POST("/api/projects/{project_id}/graphics/attempts/{attempt_id}/sounds", {
+              params: { path: { project_id: source.projectId, attempt_id: source.attemptId } },
+            });
+      const { data, error, response } = result;
+      if (!data) {
+        throw new ApiError(
+          detailMessage(error, `The sound preview was not started (HTTP ${response.status}).`),
+          response.status,
+        );
+      }
+      return data.job_id;
+    },
+    onSuccess: () => invalidateAfterJobAction(queryClient),
+  });
 }

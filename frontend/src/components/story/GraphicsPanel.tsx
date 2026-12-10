@@ -35,6 +35,7 @@ import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
 import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
 import { GraphicsComponentCode } from "../graphicsLab/GraphicsComponentCode";
 import { GraphicsMotionEvents } from "../graphicsLab/GraphicsMotionEvents";
+import { GraphicsSoundsSwitch } from "../graphicsLab/GraphicsSoundsSwitch";
 import { GraphicsPlaybackBar } from "../graphicsLab/GraphicsPlaybackBar";
 import { GraphicsRenderMetrics } from "../graphicsLab/GraphicsRenderMetrics";
 import { GraphicsVideoFrame } from "../graphicsLab/GraphicsVideoFrame";
@@ -551,11 +552,18 @@ function ShotGraphics({
   }));
   // Only the versions that have a video are played; the first is the leader of the player.
   const withVideo = shown.filter(({ attempt }) => attempt?.url != null);
+  // The version switched to its sound preview (SND-006): one at a time, and it is the one heard.
+  const [soundsFor, setSoundsFor] = useState<string | null>(null);
+  const soundKey =
+    shown.find(({ engine }) => engine.key === soundsFor)?.attempt?.sounds_url != null
+      ? soundsFor
+      : null;
   const sync = useSyncedVideos({
     fps,
     frames,
     keys: withVideo.map(({ engine }) => engine.key),
     audioOffsetS: shot.voice?.offset_s ?? null,
+    soundKey,
   });
   const { playing, pause } = sync;
   useEffect(() => {
@@ -780,6 +788,8 @@ function ShotGraphics({
               onAskAgain={(note, fromAttempt) => onAskAgain(shot, note, fromAttempt)}
               pickDisabled={busy}
               onPick={(attemptId) => onPick(shot, attemptId)}
+              withSounds={soundKey === engine.key}
+              onWithSounds={(on) => setSoundsFor(on ? engine.key : null)}
             />
           ))}
         </Stack>
@@ -918,6 +928,9 @@ type VersionCardProps = {
   pickDisabled: boolean;
   /** **Use this one** on a try that fits (REV-006). */
   onPick: (attemptId: number) => void;
+  /** The card plays its sound preview (SND-006), and is the one heard. */
+  withSounds: boolean;
+  onWithSounds: (withSounds: boolean) => void;
 };
 
 function VersionCard({
@@ -933,9 +946,13 @@ function VersionCard({
   onAskAgain,
   pickDisabled,
   onPick,
+  withSounds,
+  onWithSounds,
 }: VersionCardProps) {
   const badge = ENGINE_BADGE[engine.status];
   const busy = engine.status === "writing" || engine.status === "rendering";
+  const soundsUrl = attempt?.sounds_url ?? null;
+  const playsSounds = withSounds && soundsUrl !== null;
   const { resolved } = shot;
   // The attempt a repair was made from (a component whose render failed), when it is shown.
   const repairedAttempt =
@@ -988,7 +1005,7 @@ function VersionCard({
 
         {resolved !== null ? (
           <GraphicsVideoFrame
-            url={attempt?.url ?? null}
+            url={playsSounds ? soundsUrl : (attempt?.url ?? null)}
             width={resolved.width}
             height={resolved.height}
             resolved={resolved}
@@ -1002,6 +1019,13 @@ function VersionCard({
           <Text size="xs" c="dimmed">
             The video cannot be shown until the theme, the brief and the voice take are ready.
           </Text>
+        )}
+        {resolved !== null && engine.key === "generated_component" && attempt?.url != null && (
+          <GraphicsSoundsSwitch
+            soundsUrl={soundsUrl}
+            withSounds={playsSounds}
+            onChange={onWithSounds}
+          />
         )}
 
         {attempt !== undefined && (

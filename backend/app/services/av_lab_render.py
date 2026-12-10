@@ -235,3 +235,49 @@ def tts_args(video: Path, speech: Path, dest: Path, *, total_frames: int) -> lis
         graph,
         *_mux_tail(dest),
     ]
+
+
+def sound_preview_args(
+    video: Path,
+    effects: Path,
+    voice: Path | None,
+    dest: Path,
+    *,
+    length_s: float,
+    effects_rate: int,
+    bus: Sequence[str],
+    voice_gain_db: float,
+    effects_gain_db: float = 0.0,
+) -> list[str]:
+    """The graphic's video with its planned sounds (SND-006): the effects track (raw mono 32-bit
+    float at `effects_rate`, `graphic_sound_track`) through the effects lane's filters (`bus`,
+    `render_commands.effects_bus_filters`), and the voice when there is one, mixed without
+    normalising and held under full scale, each exactly as long as the picture. `effects_gain_db`
+    raises the effects of a preview with no voice to a listening level.
+    """
+    length = _seconds(length_s)
+    fit = f"apad=whole_dur={length},atrim=duration={length},asetpts=PTS-STARTPTS"
+    gain = [f"volume={effects_gain_db:.2f}dB"] if effects_gain_db else []
+    effects_chain = ",".join([_AUDIO_FORMAT, *bus, *gain, fit])
+    inputs = [
+        "-i",
+        file_input(video),
+        "-f",
+        "f32le",
+        "-ar",
+        str(effects_rate),
+        "-ac",
+        "1",
+        "-i",
+        file_input(effects),
+    ]
+    graph = [f"[1:a]{effects_chain}[fx]"]
+    if voice is not None:
+        inputs += ["-i", file_input(voice)]
+        graph.append(f"[2:a]{_AUDIO_FORMAT},volume={voice_gain_db:.2f}dB,{fit}[vo]")
+        graph.append(
+            "[fx][vo]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.97:level=0[a]"
+        )
+    else:
+        graph.append("[fx]alimiter=limit=0.97:level=0[a]")
+    return [*_BASE, *inputs, "-filter_complex", ";".join(graph), *_mux_tail(dest)]

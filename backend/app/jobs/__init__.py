@@ -41,7 +41,8 @@
   of one idea (`write_thumbnail_ideas.py`, `write_thumbnail_prompt.py`), and the motion trace
   of a drawn graphic, of a shot and of the Graphics lab (`trace_shot_graphic.py`,
   `trace_lab_graphic.py`, SND-002), and the slicing of a sound kit source into takes
-  (`slice_sound_kit.py`, SND-004).
+  (`slice_sound_kit.py`, SND-004), and the sound preview of a traced graphic
+  (`preview_graphic_sounds.py`, SND-006).
 - the steps the three discovery jobs share: `discovery_job.py`.
 - the shared steps of the remote (GPU server) jobs: `gpu_job.py` (the constants and the
   retry rules), `remote_video.py` (the video jobs), `remote_image.py` (the Qwen image jobs)
@@ -90,6 +91,7 @@ def register_handlers() -> None:
     from app.jobs.plan_environment_views import PlanEnvironmentViewsHandler
     from app.jobs.plan_shots import PlanShotsHandler
     from app.jobs.prepare_footage_file import PrepareFootageFileHandler
+    from app.jobs.preview_graphic_sounds import PreviewGraphicSoundsHandler
     from app.jobs.preview_music_mix import PreviewMusicMixHandler
     from app.jobs.publish_youtube import PublishYouTubeHandler
     from app.jobs.render_av_test import RenderAvTestHandler
@@ -213,6 +215,7 @@ def register_handlers() -> None:
     handlers.register(RenderShotGraphicHandler())
     handlers.register(TraceShotGraphicHandler())
     handlers.register(SliceSoundKitHandler())
+    handlers.register(PreviewGraphicSoundsHandler())
     handlers.register(SuggestEvidenceClaimsHandler())
     handlers.register(SuggestFootageMarksHandler())
     handlers.register(SuggestGraphicSuggestionsHandler())

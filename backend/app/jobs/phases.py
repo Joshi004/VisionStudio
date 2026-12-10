@@ -410,6 +410,11 @@ FINDING_EVENTS: Final = "finding the motion events"
 # cut, measured, brought to the kit level and checked.
 FINDING_KIT_HITS: Final = "finding the hits"
 SAVING_KIT_TAKES: Final = "saving the takes"
+# The sound preview of a graphic (SND-006): its motion events are planned into sounds from the kit,
+# the sounds become one effects track, and the track is mixed onto the video.
+PLANNING_SOUNDS: Final = "planning the sounds"
+BUILDING_EFFECTS_TRACK: Final = "building the effects track"
+MIXING_SOUND_PREVIEW: Final = "mixing the sound preview"
 
 
 def rendering_graphic(percent: int) -> str:

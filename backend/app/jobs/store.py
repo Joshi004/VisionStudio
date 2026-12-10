@@ -54,6 +54,9 @@ GRAPHICS_LAB_JOB_TYPES = frozenset(
         "render_lab_graphic",
         "time_lab_graphic_words",
         "trace_lab_graphic",
+        # A project's graphic previews belong to their project: only a lab render's has no
+        # project (SND-006).
+        "preview_graphic_sounds",
     }
 )
 

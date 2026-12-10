@@ -27,12 +27,14 @@ _SESSION_USERS = (
     "app.services.graphic_traces",
     "app.jobs.slice_sound_kit",
     "app.services.sound_kit",
+    "app.jobs.preview_graphic_sounds",
 )
 _STORAGE_USERS = (
     "app.jobs.trace_shot_graphic",
     "app.jobs.trace_lab_graphic",
     "app.services.graphic_traces",
     "app.jobs.slice_sound_kit",
+    "app.jobs.preview_graphic_sounds",
 )
 
 

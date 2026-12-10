@@ -57,6 +57,7 @@ const TYPE_LABELS: Record<JobSummary["type"], string> = {
   render_lab_graphic: "Graphics lab render",
   trace_lab_graphic: "Graphics lab trace",
   slice_sound_kit: "Sound kit slicing",
+  preview_graphic_sounds: "Graphic sound preview",
   time_lab_graphic_words: "Graphics lab word timing",
   write_graphic_theme: "Graphics theme",
   write_callout_look: "Callout look",
@@ -128,6 +129,7 @@ export function labPathFor(type: JobSummary["type"]): string {
     case "write_lab_graphic_component":
     case "render_lab_graphic":
     case "trace_lab_graphic":
+    case "preview_graphic_sounds":
     case "time_lab_graphic_words":
       return "/lab/graphics";
     case "write_environment_prompt":

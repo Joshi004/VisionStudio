@@ -391,7 +391,7 @@ def events_state(row: ShotGraphic | LabGraphicRender) -> tuple[int | None, str |
     return (len(events) if isinstance(events, list) else 0), None
 
 
-async def _resolved_of(session: AsyncSession, row: ShotGraphic | LabGraphicRender) -> Any:
+async def resolved_of(session: AsyncSession, row: ShotGraphic | LabGraphicRender) -> Any:
     """The resolved brief a trace was drawn from: the attempt's own for a shot, the run's for a
     Graphics lab render."""
     if isinstance(row, ShotGraphic):
@@ -427,7 +427,7 @@ async def refresh_events() -> int:
                 if row is None or row.trace_path is None:
                     continue
                 trace_path = row.trace_path
-                resolved = await _resolved_of(session, row)
+                resolved = await resolved_of(session, row)
             try:
                 path = storage.get_path(trace_path)
             except StorageError as exc:
