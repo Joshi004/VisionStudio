@@ -1959,12 +1959,16 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Sound Kit Take
+         * @description Drops one take for good: its row and its file are deleted. It cannot be undone.
+         */
+        delete: operations["delete_sound_kit_take_api_lab_sound_kit_takes__take_id__delete"];
         options?: never;
         head?: never;
         /**
          * Set Sound Kit Take State
-         * @description Keeps, drops or puts back one take. A take that failed its checks can be kept too.
+         * @description Keeps or puts back one take. A take that failed its checks can be kept too.
          */
         patch: operations["set_sound_kit_take_state_api_lab_sound_kit_takes__take_id__patch"];
         trace?: never;
@@ -13049,7 +13053,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "candidate" | "kept" | "dropped";
+            state: "candidate" | "kept";
         };
         /** LabImageOut */
         LabImageOut: {
@@ -27250,6 +27254,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KitCopyOut"];
+                };
+            };
+        };
+    };
+    delete_sound_kit_take_api_lab_sound_kit_takes__take_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                take_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such take. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

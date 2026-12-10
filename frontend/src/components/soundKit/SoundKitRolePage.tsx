@@ -17,12 +17,13 @@ import {
 
 import { describeError } from "../../api/errors";
 import {
+  useDeleteKitTake,
   useSetKitTakeState,
   useStartKitBatch,
   type KitRole,
+  type KitSettableState,
   type KitSource,
   type KitTake,
-  type KitTakeState,
   type SoundKit,
 } from "../../api/soundKit";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
@@ -74,7 +75,7 @@ export function SoundKitRolePage({
           <Title order={3}>{role.label}</Title>
           <Text size="sm" c="dimmed">
             {kindText(role)} Keep {role.target_min} to {role.target_max} takes that sound like
-            the same sound.
+            the same sound. Dropping a take deletes it and its file for good.
           </Text>
         </Stack>
         <Badge size="lg" color={targetColor(role)} variant="light">
@@ -113,7 +114,7 @@ export function SoundKitRolePage({
         <details>
           <summary>
             <Text span size="sm">
-              Dropped ({dropped.length})
+              Dropped earlier, not deleted yet ({dropped.length})
             </Text>
           </summary>
           <SimpleGrid cols={{ base: 1, md: 2 }} mt="sm">
@@ -269,9 +270,11 @@ function SourceRow({ source }: { source: KitSource }) {
 
 function TakeCard({ take }: { take: KitTake }) {
   const change = useSetKitTakeState();
+  const drop = useDeleteKitTake();
   const badge = stateBadge(take);
+  const busy = change.isPending || drop.isPending;
 
-  function set(state: KitTakeState) {
+  function set(state: KitSettableState) {
     change.mutate({ takeId: take.id, state });
   }
 
@@ -323,34 +326,29 @@ function TakeCard({ take }: { take: KitTake }) {
         </Text>
         <Group gap="xs">
           {take.state !== "kept" && (
-            <Button size="xs" color="green" onClick={() => set("kept")} loading={change.isPending}>
+            <Button size="xs" color="green" onClick={() => set("kept")} loading={busy}>
               Keep
             </Button>
           )}
-          {take.state !== "dropped" && (
-            <Button
-              size="xs"
-              variant="default"
-              onClick={() => set("dropped")}
-              loading={change.isPending}
-            >
-              Drop
-            </Button>
-          )}
+          <Button
+            size="xs"
+            variant="default"
+            color="red"
+            title="Deletes the take and its file for good."
+            onClick={() => drop.mutate(take.id)}
+            loading={busy}
+          >
+            Drop
+          </Button>
           {take.state !== "candidate" && (
-            <Button
-              size="xs"
-              variant="subtle"
-              onClick={() => set("candidate")}
-              loading={change.isPending}
-            >
+            <Button size="xs" variant="subtle" onClick={() => set("candidate")} loading={busy}>
               Undo
             </Button>
           )}
         </Group>
-        {change.isError && (
+        {(change.isError || drop.isError) && (
           <Text size="xs" c="red">
-            {describeError(change.error)}
+            {describeError(change.error ?? drop.error)}
           </Text>
         )}
       </Stack>

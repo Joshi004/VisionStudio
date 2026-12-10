@@ -361,7 +361,7 @@ async def test_a_source_without_its_recording_fails(
 # --- curating and reading -----------------------------------------------------------------
 
 
-async def test_takes_are_kept_dropped_and_put_back(
+async def test_takes_are_kept_and_put_back(
     sessions: async_sessionmaker[AsyncSession],
 ) -> None:
     source = _source(energy="bold")
@@ -373,7 +373,7 @@ async def test_takes_are_kept_dropped_and_put_back(
     async with sessions() as session:
         await sound_kit.set_state(session, second.id, "kept")
         await sound_kit.set_state(session, first.id, "kept")
-        await sound_kit.set_state(session, third.id, "dropped")
+        await sound_kit.set_state(session, third.id, "candidate")
         await sound_kit.set_state(session, other_role.id, "kept")
         kept = await sound_kit.kept_takes(session, "pop")
     assert [take.id for take in kept] == [first.id, second.id]
@@ -383,10 +383,43 @@ async def test_takes_are_kept_dropped_and_put_back(
         put_back = await sound_kit.set_state(session, first.id, "candidate")
         assert put_back.state == "candidate" and put_back.state_at is not None
         assert [take.id for take in await sound_kit.kept_takes(session, "pop")] == [second.id]
-        with pytest.raises(sound_kit.SoundKitError):
-            await sound_kit.set_state(session, first.id, "maybe")
+        for refused in ("maybe", "dropped"):
+            with pytest.raises(sound_kit.SoundKitError):
+                await sound_kit.set_state(session, first.id, refused)
         with pytest.raises(sound_kit.SoundKitNotFound):
             await sound_kit.set_state(session, 999, "kept")
+
+
+async def _kit_file(storage: Storage) -> str:
+    path = storage.new_temp_path("flac")
+    path.write_bytes(b"fLaC")
+    stored = await storage.save_kit(await storage.describe_temp(path), "flac")
+    return stored.relative_path
+
+
+async def test_dropping_a_take_deletes_it_and_its_file(
+    sessions: async_sessionmaker[AsyncSession], storage: Storage
+) -> None:
+    source = _source()
+    await _add(sessions, source)
+    own_path, shared_path = await _kit_file(storage), await _kit_file(storage)
+    dropped = _take(source.id, path=own_path, state="kept")
+    sharing = _take(source.id, path=shared_path)
+    other = _take(source.id, path=shared_path, hit_index=1)
+    await _add(sessions, dropped, sharing, other)
+
+    async with sessions() as session:
+        await sound_kit.delete_take(session, storage, dropped.id)
+        await sound_kit.delete_take(session, storage, sharing.id)
+        with pytest.raises(sound_kit.SoundKitNotFound):
+            await sound_kit.delete_take(session, storage, dropped.id)
+        assert await sound_kit.kept_takes(session, "pop") == []
+
+    assert [take.id for take in await _all(sessions, SoundKitTake)] == [other.id]
+    assert await _count(sessions, SoundKitSource) == 1
+    assert not storage.get_path(own_path).exists()
+    # A file another take still names stays.
+    assert storage.get_path(shared_path).exists()
 
 
 async def test_the_state_says_where_each_source_stands(
@@ -431,7 +464,9 @@ def test_the_api_names_the_kits_roles() -> None:
     assert typing.get_args(sound_kit_api.Role) == roles.NAMES
 
 
-async def test_the_routes(sessions: async_sessionmaker[AsyncSession], gpu_ready: None) -> None:
+async def test_the_routes(
+    sessions: async_sessionmaker[AsyncSession], storage: Storage, gpu_ready: None
+) -> None:
     source = _source()
     await _add(sessions, source)
     take = _take(source.id)
@@ -453,6 +488,13 @@ async def test_the_routes(sessions: async_sessionmaker[AsyncSession], gpu_ready:
                 999, sound_kit_api.KitTakeStateIn(state="kept"), session
             )
     assert missing.value.status_code == 404
+
+    async with sessions() as session:
+        await sound_kit_api.delete_sound_kit_take(take.id, session, storage)
+        with pytest.raises(HTTPException) as gone:
+            await sound_kit_api.delete_sound_kit_take(take.id, session, storage)
+    assert gone.value.status_code == 404
+    assert await _count(sessions, SoundKitTake) == 0
 
     request = sound_kit_api.KitBatchIn(role="ding", prompt="a ding", calls=2, seconds=0.2)
     async with sessions() as session:

@@ -10,8 +10,8 @@ SND-006 draws from. The kit is generated (SD-10): there is no import.
   projects a `swish` source (no GPU call).
 - **Slice.** When a source's audio is stored (`on_audio_stored`, called by the `lab_music` job),
   a `slice_sound_kit` job cuts it into takes (`jobs/slice_sound_kit.py`).
-- **Curate.** The owner keeps or drops each take (`set_state`); a take that failed its checks can
-  be kept too.
+- **Curate.** The owner keeps a take or puts it back (`set_state`); a take that failed its checks
+  can be kept too. Dropping a take deletes it, row and file, for good (`delete_take`).
 - **Read.** `kept_takes` gives the plan a role's kept takes.
 
 The state shown on the Sound kit screen is worked out when it is read (`state`), never stored.
@@ -33,8 +33,15 @@ from app.db.session import SessionLocal
 from app.db.types import utcnow
 from app.jobs import store
 from app.providers import music_generator
-from app.services import music_lab, music_models, sound_effect_writer, sound_kit_roles
+from app.services import (
+    library_deletion,
+    music_lab,
+    music_models,
+    sound_effect_writer,
+    sound_kit_roles,
+)
 from app.services.sound_kit_roles import KitRole
+from app.services.storage import Storage
 
 _logger = logging.getLogger(__name__)
 
@@ -56,6 +63,9 @@ APP_ROLE: Final = "swish"
 
 TakeState = Literal["candidate", "kept", "dropped"]
 STATES: Final[tuple[TakeState, ...]] = ("candidate", "kept", "dropped")
+# The states the owner sets. `dropped` is never written any more: dropping deletes the take.
+# Rows dropped before that stay `dropped` until they are deleted.
+SETTABLE_STATES: Final[tuple[TakeState, ...]] = ("candidate", "kept")
 Energy = Literal["soft", "medium", "bold"]
 ENERGIES: Final[tuple[Energy, ...]] = ("soft", "medium", "bold")
 SourceStatus = Literal["generating", "waiting", "slicing", "done", "failed"]
@@ -291,10 +301,10 @@ async def settle(session: AsyncSession) -> int:
 
 
 async def set_state(session: AsyncSession, take_id: int, state: str) -> SoundKitTake:
-    """Keeps, drops or puts back (candidate) one take, and commits."""
-    chosen = next((value for value in STATES if value == state), None)
+    """Keeps or puts back (candidate) one take, and commits. Dropping is `delete_take`."""
+    chosen = next((value for value in SETTABLE_STATES if value == state), None)
     if chosen is None:
-        raise SoundKitError("A take is kept, dropped or a candidate.")
+        raise SoundKitError("A take is kept or a candidate; dropping a take deletes it.")
     take = await session.get(SoundKitTake, take_id)
     if take is None:
         raise SoundKitNotFound(f"There is no sound kit take {take_id}.")
@@ -303,6 +313,25 @@ async def set_state(session: AsyncSession, take_id: int, state: str) -> SoundKit
         take.state_at = utcnow()
     await session.commit()
     return take
+
+
+async def delete_take(session: AsyncSession, storage: Storage, take_id: int) -> None:
+    """Drops one take for good: deletes its row and commits, then deletes its file unless
+    something else still names it. A file that cannot be deleted is logged and left. It cannot be
+    undone: cutting the source again is the only way back.
+    """
+    take = await session.get(SoundKitTake, take_id)
+    if take is None:
+        raise SoundKitNotFound(f"There is no sound kit take {take_id}.")
+    path = take.path
+    await session.delete(take)
+    await session.commit()
+    if await library_deletion.path_in_use(session, path):
+        return
+    try:
+        await storage.delete_media(path)
+    except OSError:
+        _logger.warning("sound kit take %d: its file %s was not deleted", take_id, path)
 
 
 # --- reading ------------------------------------------------------------------------------

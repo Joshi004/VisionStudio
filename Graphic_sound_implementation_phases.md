@@ -589,11 +589,12 @@ For a continuous explainer with sound effects on, the owner:
 - [x] Screen
 - [x] Read function for the plan
 - [x] `DATABASE_STRUCTURE.md` updated
-- [ ] Live check of one generate batch (1 GPU call, after the owner's go-ahead)
+- [x] Live generation (the owner's own batches in SND-005, 2026-12-10)
 
-**Completion notes.** Code done 2026-12-10. The free path is checked live; one generate batch is not run yet (it needs the owner's go-ahead).
+**Completion notes.** Done 2026-12-10. The free path was checked live by the agent; generation was checked end to end by the owner's SND-005 batches (132 calls, every one sliced, prompt and seed recorded per source).
 
 - **Owner decisions in planning.** Generated only, no import and no zip (SD-10). No licence column or screen: the owner handles it (OD-7). A take that failed a check may still be kept, with a warning.
+- **Owner decision after SND-005: dropping deletes.** Drop deletes the take's row and its file for good (`DELETE /api/lab/sound-kit/takes/{take_id}`, `sound_kit.delete_take`); there is no Undo for it. `PATCH` sets only `candidate` or `kept`. No migration: `dropped` stays in the `CHECK`.
 - **Planning decisions.**
   - **Two tables** (`0116`). `sound_kit_source` is one recording, always a Music lab run: a kit batch's (`generated`) or a project's graphic sound effect's (`app`). Its prompt, seed and length are copied so it stands on its own. `sound_kit_take` is one cut hit. A new slicing replaces a source's takes.
   - **Generation reuses the Music lab.** A batch (`sound_kit.start_batch`) makes one `lab_music_run` and one `lab_music` GPU job per call (kind `sfx`, Stable Audio 3, group key `kit:<batch key>`, a random seed each), so the lab's job, player and measurements apply. 1 to 8 calls per batch, 0.5 to 285 s each. The prompt gets the `TrackType: SFX.` start when it lacks one.
@@ -610,7 +611,7 @@ For a continuous explainer with sound effects on, the owner:
   - **Starting silence.** 0.015 s for roles with an attack limit, 0.1 s for the others (a whoosh's soft fade-in is not silence; found live on a copied whoosh).
   - **Level shortfall.** The message says whether the gain cap ("too quiet") or the peak ceiling ("without clipping") held the take back.
 - **Live check (free path).** `0116` applied to the real database. The app's four graphic whooshes were copied in: after the two fixes above, all four are passing swish candidates at −26.0 LUFS (0.63 to 1.0 s). Keep, Undo, a missing take (404) and 9 calls (422) answered as expected; none is left kept, so curating is the owner's.
-- **Not done yet.** One `pop` batch of 1 call, to check generation end to end; it needs the owner's go-ahead. The screen was checked through the API and the served page, not clicked through (the browser extension was not connected).
+- **Live generation.** The owner's batches (SND-005) ran end to end: 132 Stable Audio 3 calls, all sliced; one `draw` recording gave no hits. The screen was used by the owner; the agent checked it only through the API and the served page.
 
 ---
 
@@ -633,10 +634,26 @@ For a continuous explainer with sound effects on, the owner:
 **Completion checklist.**
 - [x] Source decided (OD-1: generated, 2026-12-10)
 - [x] Licence: handled by the owner outside the app (OD-7, 2026-12-10)
-- [ ] Takes generated
-- [ ] Owner curated every role to its target
+- [x] Takes generated (2026-12-10)
+- [x] Owner curated every role to its target (2026-12-10; every role is above it)
 
-**Completion notes.** _(filled in when done: batches and call counts, counts per role)_
+**Completion notes.** Done 2026-12-10, by the owner on the Sound kit screen.
+
+| Role | Calls | Takes cut | Passed checks | Kept | Target |
+|---|---|---|---|---|---|
+| pop | 4 | 35 | 32 | 30 | 4–6 |
+| thump | 12 | 126 | 18 | 14 | 2–3 |
+| tick | 16 | 172 | 129 | 33 (112 not reviewed) | 4–6 |
+| swish_short | 4 | 28 | 14 | 14 | 2–3 |
+| swish | 8 (+4 copied from the app) | 32 | 29 | 28 | 4–6 |
+| draw | 10 | 14 | 14 | 14 | 2–3 |
+| shimmer | 20 | 20 | 20 | 20 | 2–3 |
+| riser | 56 | 56 | 10 | 9 | 2–3 |
+| ding | 2 | 15 | 12 | 12 | 2–3 |
+
+- 132 GPU calls in all. One `pop` take is kept although it failed a check.
+- Every role is well above its target. SND-006 rotates through every kept take, so a take that sounds off in context is dropped during SND-006's lab preview or SND-008.
+- **For SND-008 (the checks):** 44 of 56 risers failed "its loudest moment is not near its end" (the rule wants it in the last 40 %); 80 of 126 thumps were "cut off at the end" and 47 had "a second hit", so thumps ring into each other and the split may be too eager; 33 ticks reached their peak later than 15 ms.
 
 ---
 
@@ -764,8 +781,8 @@ For a continuous explainer with sound effects on, the owner:
 | SND-001 | Code done, live render pending | 2026-12-10 | Lane ducked −4 dB, high-pass 90 Hz, −3 dB dip at 3 kHz; beat sounds off (`0114`); pytest added |
 | SND-002 | Done | 2026-12-10 | `POST /traces` with `renderFrames` and no images; `0115`; two trace jobs; 21 tests; ten reference graphics traced in 3 to 22 s, identical twice, stage never recorded |
 | SND-003 | Code done, check by eye pending | 2026-12-10 | Tracks and events modules (`EVENTS_VERSION` 1); stored by the trace jobs, refreshed at start; two events routes; table on lab and project cards with click to seek; ten fixtures; 84 new tests (130 in all) |
-| SND-004 | Code done, one GPU batch pending | 2026-12-10 | Generated only, no import or licence column (SD-10, OD-7); two tables (`0116`); `slice_sound_kit` job; takes baked to −26 LUFS momentary under `kit/`; four routes; Sound kit tab in the Lab; the app's 4 whooshes copied in and passing; 51 new tests (181 in all) |
-| SND-005 | Not started | | Owner |
+| SND-004 | Done | 2026-12-10 | Generated only, no import or licence column (SD-10, OD-7); two tables (`0116`); `slice_sound_kit` job; takes baked to −26 LUFS momentary under `kit/`; four routes; Sound kit tab in the Lab; the app's 4 whooshes copied in and passing; 51 new tests (181 in all) |
+| SND-005 | Done | 2026-12-10 | 132 calls; every role above its target (pop 30, tick 33, swish 28 kept) |
 | SND-006 | Not started | | Scope updated 2026-12-10: beat events first in the density rule (SD-12) |
 | SND-007 | Not started | | |
 | SND-008 | Not started | | Owner |

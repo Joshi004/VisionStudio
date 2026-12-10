@@ -8,7 +8,8 @@
   server for one role. The screen shows the number of calls and asks before it sends this.
 - `POST /lab/sound-kit/app-takes` copies the projects' graphic sound effect takes in as swish
   candidates. No GPU call.
-- `PATCH /lab/sound-kit/takes/{take_id}` keeps, drops or puts back one take.
+- `PATCH /lab/sound-kit/takes/{take_id}` keeps or puts back one take.
+- `DELETE /lab/sound-kit/takes/{take_id}` drops one take: its row and its file are deleted for good.
 
 The answers never return ORM objects.
 """
@@ -18,7 +19,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.errors import ErrorResponse
@@ -28,9 +29,10 @@ from app.db.session import SessionDep
 from app.jobs import dispatcher, store
 from app.jobs.store import JobRow
 from app.services import music_models, sound_kit, sound_kit_audio
-from app.services.storage import media_url
+from app.services.storage import Storage, get_storage, media_url
 
 router = APIRouter()
+StorageDep = Annotated[Storage, Depends(get_storage)]
 
 # SQLite integers are 64-bit. Larger numbers cannot exist, and must not reach the database.
 _MAX_INT = 2**63 - 1
@@ -47,6 +49,8 @@ _INVALID = {
 Role = Literal["pop", "thump", "tick", "swish_short", "swish", "draw", "shimmer", "riser", "ding"]
 RoleKind = Literal["hit", "texture"]
 TakeState = Literal["candidate", "kept", "dropped"]
+# What the owner sets; dropping is the DELETE route.
+SettableState = Literal["candidate", "kept"]
 Energy = Literal["soft", "medium", "bold"]
 Origin = Literal["generated", "app"]
 SourceStatus = Literal["generating", "waiting", "slicing", "done", "failed"]
@@ -165,7 +169,7 @@ class KitCopyOut(BaseModel):
 class KitTakeStateIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    state: TakeState
+    state: SettableState
 
 
 def _job_out(job: Job | None) -> JobSummary | None:
@@ -323,8 +327,25 @@ async def set_sound_kit_take_state(
     body: KitTakeStateIn,
     session: SessionDep,
 ) -> None:
-    """Keeps, drops or puts back one take. A take that failed its checks can be kept too."""
+    """Keeps or puts back one take. A take that failed its checks can be kept too."""
     try:
         await sound_kit.set_state(session, take_id, body.state)
+    except sound_kit.SoundKitError as exc:
+        raise _refused(exc) from exc
+
+
+@router.delete(
+    "/lab/sound-kit/takes/{take_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={**_NOT_FOUND},
+)
+async def delete_sound_kit_take(
+    take_id: Annotated[int, Path(ge=1, le=_MAX_INT)],
+    session: SessionDep,
+    storage: StorageDep,
+) -> None:
+    """Drops one take for good: its row and its file are deleted. It cannot be undone."""
+    try:
+        await sound_kit.delete_take(session, storage, take_id)
     except sound_kit.SoundKitError as exc:
         raise _refused(exc) from exc

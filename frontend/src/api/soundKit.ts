@@ -88,11 +88,14 @@ export function useCopyAppTakes() {
   });
 }
 
-/** Keeps, drops or puts back one take. */
+/** The states the owner sets. Dropping a take deletes it (`useDeleteKitTake`). */
+export type KitSettableState = Exclude<KitTakeState, "dropped">;
+
+/** Keeps or puts back one take. */
 export function useSetKitTakeState() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { takeId: number; state: KitTakeState }) => {
+    mutationFn: async (input: { takeId: number; state: KitSettableState }) => {
       const { error, response } = await api.PATCH("/api/lab/sound-kit/takes/{take_id}", {
         params: { path: { take_id: input.takeId } },
         body: { state: input.state },
@@ -100,6 +103,25 @@ export function useSetKitTakeState() {
       if (!response.ok) {
         throw new ApiError(
           detailMessage(error, `The take was not changed (HTTP ${response.status}).`),
+          response.status,
+        );
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: SOUND_KIT_KEY }),
+  });
+}
+
+/** Drops one take for good: its row and its file are deleted. */
+export function useDeleteKitTake() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (takeId: number) => {
+      const { error, response } = await api.DELETE("/api/lab/sound-kit/takes/{take_id}", {
+        params: { path: { take_id: takeId } },
+      });
+      if (!response.ok) {
+        throw new ApiError(
+          detailMessage(error, `The take was not deleted (HTTP ${response.status}).`),
           response.status,
         );
       }
