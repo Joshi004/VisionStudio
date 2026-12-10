@@ -87,6 +87,8 @@ JobType = Literal[
     "write_shot_graphic_brief",
     "write_shot_graphic_component",
     "render_shot_graphic",
+    "trace_shot_graphic",
+    "trace_lab_graphic",
     "describe_photo",
     "render_scene",
     "write_thumbnail_concepts",

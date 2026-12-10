@@ -281,6 +281,8 @@ Status: Derived from `ANALYSIS.md` (originally Revision 3, now updated for Revis
 
 **Update (REV-009 a note on a suggested graphic, 2026-12-09):** no migration (head revision stays `0112`), and no new table, column, job type or setting. Only JSON that already exists gains optional keys. (1) **`project.graphic_suggestions`** entries are `{id, start, end, text, note?}`: `note` is the owner's note on what the graphic should show (at most 300 characters, stripped; absent when there is none, so a list with no notes keeps its earlier shape). When two suggestions are joined (they overlap or touch), their distinct notes are joined with " / "; `PUT /api/projects/{id}/graphic-suggestions` refuses (422) a join longer than 300 characters, and a story edit that joins them cuts the note to 300. A note follows its suggestion through story edits (`reanchor`). (2) **The brief of an overlay** records the note in `inputs.overlay.note` (Section 4.76), and a changed note (a missing note and an empty one are the same) makes that brief out of date: "Your note on this graphic changed.". Nothing else goes out of date: the shot plans, the fingerprints of the take's marks and every other overlay are unchanged. (3) **`job.input.owner_note`** of `write_shot_graphic_brief` (Section 5) carries the note of an overlay to the brief writer, which gets it as a block of the user message; one fixed sentence on how to read it is always in the instructions. (4) The suggestion's in and out models and the overlay models of `GET .../graphic-briefs` and `GET .../graphics` gain `note`.
 
+**Update (SND-002 the motion trace of a drawn graphic, 2026-12-10):** migration `0115` (head revision is now `0115`). After a generated component is drawn, the motion service plays it once more without taking pictures (`POST /traces`) and records every element of the component at every frame; the record is stored as media and SND-003 turns it into motion events. (1) **`shot_graphic` and `lab_graphic_render`** each gain `trace_path` (TEXT, the gzipped trace: `<project_id>/<32 hex>.gz` or `lab/<32 hex>.gz`), `trace_job_id` (INTEGER, FK → `job.id`, `ON DELETE SET NULL`), `trace_error` (TEXT: why the graphic could not be traced; set, no render queues the trace again), and `motion_events` (JSON) and `events_version` (INTEGER), which nothing writes until SND-003 (Sections 4.74 and 4.77). Every row reads untraced; nothing is backfilled. (2) **Two new job types**, both local and free: `trace_shot_graphic` (`input` `{"shot_graphic_id"}`) and `trace_lab_graphic` (`input` `{"render_id"}`); see Section 5. A render job queues its attempt's trace in the transaction that saves the video (a lab render only for `generated_component`), and starting a story or scene render queues one for every attempt it plays that has none, the full-screen drawings of overlays included (OD-6); the render does not wait. (3) **The trace file** is described in Section 5. (4) **API:** an attempt of `GET .../graphics` and a render of the Graphics lab gain `traced` and `trace_error`; an overlay gains `full_attempt_id`, `full_traced` and `full_trace_error`. `POST /api/projects/{id}/graphics/attempts/{attempt_id}/trace` and `POST /api/lab/graphics/renders/{render_id}/trace` queue a trace by hand (409 when traced already, without a video, or not a generated component). (5) **Deletion:** a Graphics lab run's traces are deleted with its videos; a project's go with its folder, and a project copy carries them like any media path. Downgrade deletes the trace jobs and drops the columns; the files stay.
+
 **Update (SND-001 the sound effects mixed like the music, 2026-12-10):** migration `0114` (head revision is now `0114`). (1) **Beat sounds off:** `0114` deletes the stored value of the setting `graphic_beat_sounds`, so its default `off` applies again (the live value was `on`). Downgrade does nothing. The setting and `graphic_beat_sound_db` stay until SND-007 removes them. (2) **The frozen timeline** (`story_render.inputs`, `scene_render.inputs`; `version` stays 6): the `sound_effects` key gains `duck` (the narration windows, `[start, end]` in story seconds, that a placed sound touches, ramps included; the same windows the shot audio is ducked in), `duck_db` (−4) and `duck_ramp_s` (0.15). A scene render moves `duck` with the entries and cuts it at 0. `constants` gains, on a timeline with the key only: `sound_effect_duck_db`, `sound_effect_duck_ramp_s`, `sound_effect_highpass_hz` (90), `sound_effect_presence_hz` (3000), `sound_effect_presence_width_oct` (1) and `sound_effect_presence_db` (−3). (3) **The render job** runs the whole effects lane, after its sounds are added, through a high-pass, a peaking dip where speech lives and the duck (`render_commands.effects_bus_filters`). A timeline frozen before SND-001 has none of these values and its lane is mixed as before. `story_render.levels.sound_effects` and `scene_render.levels.sound_effects` gain `duck_db`. (4) **Out of date:** a render with sound effects whose recorded `constants` lack these values, or hold others, is out of date ("The mix of the sound effects changed since this video was made."), so every render with sound effects made before SND-001 reads as out of date once.
 
 **Update (drop the building blocks, 2026-12-09):** migration `0113` (head revision is now `0113`). **Every graphic is made only as a generated component: the building-blocks engine (`remotion_blocks`, GFX-009, EG-4 and CMO-004) is removed from the graphic shots and overlays, the motion callouts and the Graphics lab.** The owner chose to delete the old rows rather than keep them readable. (1) **Rows deleted:** every `shot_graphic`, `callout_graphic` and `lab_graphic_render` row with `engine = 'remotion_blocks'`; every `shot_graphic_choice` row that named a block attempt, and every version choice (`attempt_id` NULL), since with one version there is nothing to choose; every `job` of type `write_shot_graphic_scene`, `write_callout_scene` or `write_lab_graphic_block_scene`, and every `render_shot_graphic`, `render_callout_preview` and `render_lab_graphic` job of a block attempt. The block attempts' video files stay under `media/`. Foreign keys are off while migrating, so the migration deletes each row itself. (2) **CHECKs rebuilt:** the `engine` CHECK of `shot_graphic`, `shot_graphic_choice` and `callout_graphic` allows only `generated_component`; that of `lab_graphic_render` allows `remotion_templates`, `python_templates` and `generated_component`; `job.type` loses the three block job types. (3) **`callout_graphic_choice` is dropped** (Section 4.84): it only chose between the two versions. A callout now uses its component, or a text box when the component failed outright. (4) **`shot_graphic_choice` holds only picks** (Section 4.78): `PUT .../graphics/{scene_id}/{shot_id}/choice` takes `{attempt_id}` (null for Automatic), and the shot's API answer no longer has `choice`. **New try** is `POST .../graphics/{scene_id}/{shot_id}/ask-again` (no engine in the path), and likewise for overlays and callouts (`.../callout-graphics/{callout_id}/ask-again`); `.../callout-graphics/{callout_id}/{engine}/run` and `.../callout-graphics/{callout_id}/choice` are gone. (5) **`then_make`** of a brief run or a manual brief is a boolean, stored on the job's input as `{"note"}`; an `engines` list left on an older queued job is ignored and the component is made. (6) The Graphics lab's trial asks at most 2 calls per run (5 with retries). A render's frozen callout track no longer records an `other` version to fall back to; one recorded by an older render is ignored. Downgrade puts back the CHECKs and an empty `callout_graphic_choice`; nothing deleted is restored.
@@ -3688,7 +3690,7 @@ CREATE INDEX idx_lab_graphic_run_trial_case ON lab_graphic_run (trial_case_key);
 
 ### 4.74 `lab_graphic_render`
 
-*Added in GFX-002 (migration `0079`).* One engine's attempt at a run. `engine` is `remotion_templates`, `python_templates` or `generated_component` (`CHECK`; the registry is `services/graphics_engines.ENGINES`; `remotion_blocks` was removed in migration `0113`). `attempt` counts the renders of one engine of a run from 1: asking the model again, or rendering again, adds one, and nothing is ever replaced. `input` is what the engine draws from (the template spec or the component code) and `input_job_id` the model call that wrote it; the two template engines share one spec but have a render each. `repeat_of` names the render a "render again" was made from (the same input, no model call). `media_path` is the finished video under `media/lab/` (NULL until stored); `verdict` and `note` are what the owner decided after watching. Deleting the run deletes its renders (`CASCADE`); the video files are deleted by code, and only when no remaining row uses them.
+*Added in GFX-002 (migration `0079`).* One engine's attempt at a run. `engine` is `remotion_templates`, `python_templates` or `generated_component` (`CHECK`; the registry is `services/graphics_engines.ENGINES`; `remotion_blocks` was removed in migration `0113`). `attempt` counts the renders of one engine of a run from 1: asking the model again, or rendering again, adds one, and nothing is ever replaced. `input` is what the engine draws from (the template spec or the component code) and `input_job_id` the model call that wrote it; the two template engines share one spec but have a render each. `repeat_of` names the render a "render again" was made from (the same input, no model call). `media_path` is the finished video under `media/lab/` (NULL until stored); `verdict` and `note` are what the owner decided after watching. `trace_path` is the motion trace of a `generated_component` render (SND-002, since migration `0115`), the same as on `shot_graphic` (Section 4.77). Deleting the run deletes its renders (`CASCADE`); the video and trace files are deleted by code, and only when no remaining row uses them.
 
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|
@@ -3707,6 +3709,11 @@ CREATE INDEX idx_lab_graphic_run_trial_case ON lab_graphic_run (trial_case_key);
 | `verdict` | TEXT | NULL | — | `good`, `usable` or `bad` (`CHECK`); NULL until the owner decides. Changed with `PATCH /api/lab/graphics/renders/{id}` |
 | `note` | TEXT | NULL | — | The owner's note, trimmed, at most 1000 characters (checked by the service) |
 | `last_error` | TEXT | NULL | — | A failure no job holds |
+| `trace_path` | TEXT | NULL | — | The motion trace, `lab/<32 hex>.gz` (SND-002; since migration `0115`) |
+| `trace_job_id` | INTEGER, FK → `job.id` | NULL | — | The `trace_lab_graphic` job. `ON DELETE SET NULL` |
+| `trace_error` | TEXT | NULL | — | Why the render could not be traced |
+| `motion_events` | JSON | NULL | — | The motion events (SND-003); NULL until then |
+| `events_version` | INTEGER | NULL | — | The version of the event rules `motion_events` was worked out with |
 
 ```sql
 CREATE TABLE lab_graphic_render (
@@ -3726,6 +3733,11 @@ CREATE TABLE lab_graphic_render (
     verdict       TEXT CHECK (verdict IS NULL OR verdict IN ('good', 'usable', 'bad')),
     note          TEXT,
     last_error    TEXT,
+    trace_path    TEXT,
+    trace_job_id  INTEGER REFERENCES job(id) ON DELETE SET NULL,
+    trace_error   TEXT,
+    motion_events JSON,
+    events_version INTEGER,
     UNIQUE (run_id, engine, attempt)
 );
 CREATE INDEX idx_lab_graphic_render_run_engine ON lab_graphic_render (run_id, engine);
@@ -3828,8 +3840,9 @@ CREATE INDEX idx_shot_graphic_brief_project_scene ON shot_graphic_brief (project
 - **`metrics`** (written with the video): `{"engine", "composition", "render_s", "job_s", "size_bytes", "frames", "width", "height", "fps", "codec", "pix_fmt", "checks": {"frames", "size", "fps", "codec", "pix_fmt"}, "timing_source", "voice": false, "encoding", "versions", "untraced_numbers"}` (an attempt rendered before migration `0113` also has `layout_problems`). A video whose measured frames, size, rate, codec or pixel format are not the clip's is not kept: the job fails with the mismatch and the attempt keeps the metrics but no `media_path`.
 - **`warnings`:** the untraced numbers of the component (a number typed in the code, or in the text the browser showed, that neither a fact nor the sentences around the shot say).
 - **`last_error`** holds the message of a failed attempt, or the errors of an outright failure.
+- **The motion trace (SND-002, since migration `0115`).** `trace_path` is the gzipped record of every element of the component at every frame (`media/<project_id>/<32 hex>.gz`, format in Section 5), made by the `trace_shot_graphic` job (`trace_job_id`) after the video is stored, or when a story or scene render plays an attempt that has none. `trace_error` says why the graphic could not be traced (the motion service said the trace failed, or the file was not a trace); while it is set no render queues the trace again, and `POST .../graphics/attempts/{attempt_id}/trace` clears it and tries again. A service that could not be reached leaves it NULL. A trace never changes `media_path`, `last_error` or `failed_outright`. `motion_events` and `events_version` are the motion events of SND-003, NULL until then.
 
-Deleting a brief deletes its attempts (`CASCADE`). The video files are deleted by code, and by the project's folder when the project is deleted.
+Deleting a brief deletes its attempts (`CASCADE`). The video and trace files are deleted by code, and by the project's folder when the project is deleted.
 
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|
@@ -3853,6 +3866,11 @@ Deleting a brief deletes its attempts (`CASCADE`). The video files are deleted b
 | `last_error` | TEXT | NULL | — | A failure no job holds, or the errors of an outright failure |
 | `failed_outright` | BOOLEAN | NOT NULL | `0` | See above |
 | `created_at` | DATETIME | NOT NULL | now | |
+| `trace_path` | TEXT | NULL | — | The motion trace, under the project's media folder (SND-002; since migration `0115`) |
+| `trace_job_id` | INTEGER, FK → `job.id` | NULL | — | The `trace_shot_graphic` job. `ON DELETE SET NULL` |
+| `trace_error` | TEXT | NULL | — | Why the attempt could not be traced |
+| `motion_events` | JSON | NULL | — | The motion events (SND-003); NULL until then |
+| `events_version` | INTEGER | NULL | — | The version of the event rules `motion_events` was worked out with |
 
 ```sql
 CREATE TABLE shot_graphic (
@@ -3876,6 +3894,11 @@ CREATE TABLE shot_graphic (
     failed_outright BOOLEAN NOT NULL DEFAULT 0,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     target          TEXT NOT NULL DEFAULT 'shot' CHECK (target IN ('shot', 'overlay')),
+    trace_path      TEXT,
+    trace_job_id    INTEGER REFERENCES job(id) ON DELETE SET NULL,
+    trace_error     TEXT,
+    motion_events   JSON,
+    events_version  INTEGER,
     UNIQUE (brief_id, engine, attempt)
 );
 CREATE INDEX idx_shot_graphic_brief_engine ON shot_graphic (brief_id, engine);
@@ -6515,6 +6538,26 @@ One job per speech stored for a Graphics lab run with a voice (queued by `graphi
 - **No template fits:** `{"template": null, "reason": "An idea with no numbers, steps or points.", "catalogue_version": 1}`. A valid answer, not a failure: the card shows the reason and no render job is made.
 
 One job per **Make all** that starts the template engines (a second click makes none). It belongs to no project, is `provider='llm'` with the restart rule `never_rerun` (the story model), and is deduped by `run_id`. `input` starts as `{"requested": "lab_graphic_template_spec", "run_id": 7}`; before the call `server_url`, `endpoint`, `instructions_sha256` and `request` are added. `output` is `{"calls": {"template_spec": {"attempts": [...], "answer": {...}, "answer_usable": true, "content": null, "usage": {...}}}, "usage": {...}, "template": "bar_comparison", "renders": [1, 2], "queued": [], "seconds": 38.4}`; `queued` lists the engines whose render job was queued (none until their renderer is built). The spec is written to every render row of the job in the transaction that marks the job succeeded. A failure puts its message in `last_error` of those rows.
+
+### `job.input` and `job.output` for the `trace_shot_graphic` and `trace_lab_graphic` jobs, and the trace file (SND-002)
+
+The motion trace of a drawn graphic. Both jobs are `provider='local'` with the restart rule `start_again` (a restart traces again from the start); each has its own pool of `graphics_max_parallel_renders` jobs, and the motion service runs traces in the same queue as renders. Nothing is paid for.
+
+- **`trace_shot_graphic`:** belongs to the attempt's project. `input` is `{"shot_graphic_id": 391}`, deduped by `shot_graphic_id`. Queued by `render_shot_graphic` in the transaction that saves the video, by the start of a story or scene render for every attempt it plays that needs a trace (`graphic_traces.needs_trace`: a video, no `trace_path`, no `trace_error`), and by `POST .../graphics/attempts/{attempt_id}/trace`.
+- **`trace_lab_graphic`:** belongs to no project. `input` is `{"render_id": 12}`, deduped by `render_id`. Queued by `render_lab_graphic` for a `generated_component` render, and by `POST /api/lab/graphics/renders/{render_id}/trace`.
+- **What a job does:** it sends the motion service `POST /traces` with the render body of the attempt (`engine` `generated_component`, `width`, `height`, `fps`, `frames`, `resolved`, `input` (so the stage it was drawn on is drawn again), `code`, `time_limit_s`; no `encoding`), waits on `GET /traces/{id}`, downloads `GET /traces/{id}/file`, checks the file (`graphic_traces.check_trace`: it unpacks whole, its head is format 1 with the attempt's size, rate and length, and it ends its frames) and stores it as `<project_id>/<32 hex>.gz` (or `lab/<32 hex>.gz`) on the row's `trace_path`.
+- **`output`:** `{"shot_graphic_id": 391}` (or `"render_id"`), `"path"`, and `"metrics": {"format": 1, "trace_s" (the motion service's own time), "job_s", "size_bytes" (gzipped), "raw_bytes", "frames", "elements_max", "versions": {"remotion", "chrome"}}`. An attempt that has a trace already is not traced again: `output` is `{..., "path", "skipped": true}`.
+- **Failures:** the service saying the trace failed (a component that does not compile or throws, a trace over the size limit, missing frames, the time limit) or a file that is not a trace puts the message on the row's `trace_error`; a service that cannot be reached, or a file that cannot be stored, fails only the job. Neither touches the video.
+
+**The trace file** (gzipped JSON, written by `motion/src/server/traces.ts`; the tracer is `motion/src/generated/trace.ts`, Appendix B.2 of `Graphic_sound_implementation_phases.md`):
+
+```json
+{"v": 1, "width": 1920, "height": 1080, "fps": 24, "frames": 307, "elements_max": 64,
+ "frames_data": [[{"p": "/div0/svg1/path2", "g": "path", "o": 1, "x": 120, "y": 340, "w": 600,
+                   "h": 4, "da": [600], "do": 240, "dl": 38, "dh": -1093822119}, ...], ...]}
+```
+
+`frames_data` has one list per frame, from frame 0. Each record is one element of the component (never of the stage) that is visible (opacity at least 0.004) and has a box: `p` its path of tag and child index from the component's root, `g` its tag, `o` its opacity (its own times its parents', 0 under `visibility: hidden`, 3 decimals), `x`, `y`, `w`, `h` its box in whole pixels from the frame's top left corner, `t` its own text (trimmed, at most 40 characters; absent when empty). A shape (`path`, `line`, `polyline`, `polygon`, `circle`, `rect`, `ellipse`) also has `da` and `do` (its computed `stroke-dasharray` as numbers and `stroke-dashoffset`, only when it has a dash array) and `dl` and `dh` (the length and a 31-hash of its `d` or `points`, when it has one). The service stops a trace past 256 MB of raw JSON (`MOTION_MAX_TRACE_BYTES`) and fails one that lacks any frame.
 
 ### `job.input` and `job.output` for a `render_lab_graphic` job (GFX-005)
 

@@ -47,11 +47,11 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from app.api.errors import ErrorResponse
 from app.api.jobs import JobSummary, job_summary
-from app.db.models import Job
+from app.db.models import Job, LabGraphicRender
 from app.db.session import SessionDep
-from app.jobs import store
+from app.jobs import dispatcher, store
 from app.jobs.store import JobRow
-from app.services import graphics_engines, graphics_lab, graphics_trial
+from app.services import graphic_traces, graphics_engines, graphics_lab, graphics_trial
 from app.services.graphics_engines import EngineKey
 from app.services.storage import media_url
 
@@ -275,6 +275,14 @@ class GraphicRenderOut(BaseModel):
     verdict: Verdict | None
     note: str | None
     last_error: str | None
+    # Its motion trace (SND-002) is stored. Only a generated component is traced.
+    traced: bool
+    # Why it could not be traced (the graphic's doing), or None. The video is still usable.
+    trace_error: str | None
+
+
+class GraphicTraceRun(BaseModel):
+    job_id: int
 
 
 class GraphicEngineOut(BaseModel):
@@ -383,6 +391,8 @@ def render_out(row: graphics_lab.RenderRow) -> GraphicRenderOut:
         verdict=render.verdict,  # type: ignore[arg-type]  # the database CHECK holds the three
         note=render.note,
         last_error=render.last_error,
+        traced=render.trace_path is not None,
+        trace_error=render.trace_error,
     )
 
 
@@ -620,6 +630,30 @@ async def render_again(render_id: int, session: SessionDep) -> GraphicRunOut:
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Render {render_id} does not exist.")
     return run_out(row)
+
+
+@router.post(
+    "/lab/graphics/renders/{render_id}/trace",
+    response_model=GraphicTraceRun,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={**_NOT_FOUND, **_CONFLICT},
+)
+async def trace_render(render_id: int, session: SessionDep) -> GraphicTraceRun:
+    """Free, no model: queues the motion trace (SND-002) of a render, also one whose trace failed
+    before. A new render is traced by itself; this is for one made before, or to try again. 409
+    when it is traced already, has no video yet, or is not a generated component."""
+    render = await session.get(LabGraphicRender, render_id) if 1 <= render_id <= _MAX_ID else None
+    if render is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Render {render_id} does not exist.")
+    try:
+        graphic_traces.clear_for_retrace(render)
+    except graphic_traces.TraceRefused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    job = await graphic_traces.queue_lab_trace(session, render)
+    assert job is not None
+    await session.commit()
+    dispatcher.nudge()
+    return GraphicTraceRun(job_id=job.id)
 
 
 def test_card_out(newest: Job | None, stored: Job | None) -> GraphicTestCardOut:

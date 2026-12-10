@@ -17,7 +17,7 @@ and the resolved brief it is drawn from (`inputs.resolved`).
 3. `ffprobe` checks it: the exact frame count, the size, 24 frames a second, H.264 and `yuv420p`.
    Any difference fails the job. The video is not kept.
 4. The video is stored, and the attempt gets its path, its frame count, its metrics and its
-   warnings.
+   warnings. Its motion trace (`trace_shot_graphic`, SND-002) is queued in the same transaction.
 
 A render the motion service says it could not draw, or does not finish in time, is repaired for a
 component (EXG-006, §3.7): the job fails, and in the same transaction a new attempt of the
@@ -50,7 +50,7 @@ from app.jobs import motion_draw, phase_writer, phases, shot_graphic_common, sto
 from app.jobs.handlers import JobHandler
 from app.jobs.render_story import RenderFailed
 from app.providers import motion_renderer
-from app.services import ffmpeg, graphics_render, shot_graphics
+from app.services import ffmpeg, graphic_traces, graphics_render, shot_graphics
 from app.services.storage import Storage, StorageError, get_storage
 
 _logger = logging.getLogger(__name__)
@@ -295,6 +295,8 @@ async def _save(
         row.warnings = warnings
         row.last_error = None
         row.failed_outright = False
+        # A new video of the attempt is drawn from the same input, so a trace it has stays good.
+        await graphic_traces.queue_shot_trace(session, row)
         output = {
             "path": path,
             "size_bytes": metrics["size_bytes"],

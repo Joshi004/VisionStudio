@@ -115,6 +115,26 @@ export const renderRequestSchema = {
   },
 } as const;
 
+// The body of POST /traces (SND-002): a generated component's render request without its encoding,
+// since a trace draws no video. The service plays the graphic once more and records every element
+// at every frame.
+export const TRACE_ENGINE = "generated_component" as const;
+
+export type TraceRequest = Omit<RenderRequest, "engine" | "encoding"> & { engine: typeof TRACE_ENGINE };
+
+const { encoding: _encoding, ...traceProperties } = renderRequestSchema.properties;
+
+export const traceRequestSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["engine", "width", "height", "fps", "frames", "resolved", "code", "time_limit_s"],
+  properties: {
+    ...traceProperties,
+    engine: { type: "string", enum: [TRACE_ENGINE] },
+    code: { type: "string", minLength: 1, maxLength: 100_000 },
+  },
+} as const;
+
 const evidenceImageSchema = {
   type: "object",
   additionalProperties: false,

@@ -398,10 +398,20 @@ PREPARING_EVIDENCE: Final = "preparing the evidence pictures"
 # motion service; the other phases are those of a graphic.
 CUTTING_FOOTAGE_CLIP: Final = "cutting the footage video"
 PREPARING_FOOTAGE_PICTURE: Final = "preparing the footage picture"
+# The motion trace of a graphic (SND-002): the motion service plays it once more and records its
+# elements; the backend downloads, checks and stores the trace.
+SENDING_TRACE: Final = "sending the graphic to be traced"
+DOWNLOADING_TRACE: Final = "downloading the trace"
+CHECKING_TRACE: Final = "checking the trace"
+SAVING_TRACE: Final = "saving the trace"
 
 
 def rendering_graphic(percent: int) -> str:
     return f"rendering the graphic: {percent}%"
+
+
+def tracing_graphic(percent: int) -> str:
+    return f"tracing the graphic: {percent}%"
 
 
 def trimming_shot(number: int, total: int) -> str:

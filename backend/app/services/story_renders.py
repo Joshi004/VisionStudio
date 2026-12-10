@@ -44,7 +44,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import settings as settings_service
-from app.db.models import Job, Project, SpeechUnitAudio, SpeechWordTiming, StoryRender
+from app.db.models import (
+    Job,
+    Project,
+    ShotGraphic,
+    SpeechUnitAudio,
+    SpeechWordTiming,
+    StoryRender,
+)
 from app.db.state_memo import memoized_state
 from app.jobs import store
 from app.services import (
@@ -57,6 +64,7 @@ from app.services import (
     evidence_clips,
     footage_clips,
     graphic_theme,
+    graphic_traces,
     graphics_resolve,
     projects,
     provenance,
@@ -414,6 +422,35 @@ async def overlay_videos(
         for overlay in scene.overlays
         if overlay.overlay is not None
     }
+
+
+def played_graphics(
+    graphics: dict[tuple[str, str], shot_graphics.UsedVideo | None],
+    overlays: dict[tuple[str, str], shot_graphics.ShotEntry],
+    scene_id: str | None = None,
+) -> list[ShotGraphic]:
+    """The attempts a render plays (`graphic_videos`, `overlay_videos`): each graphic shot's video,
+    each overlay's and its full-screen drawing's (TRN-005). Only the scene's, given `scene_id`."""
+    rows: list[ShotGraphic] = []
+    for (scene, _shot), used in graphics.items():
+        if used is not None and scene_id in (None, scene):
+            rows.append(used.attempt.row)
+    for (scene, _overlay), entry in overlays.items():
+        if scene_id not in (None, scene):
+            continue
+        if entry.used is not None:
+            rows.append(entry.used.attempt.row)
+        if entry.full_video is not None:
+            rows.append(entry.full_video.row)
+    return rows
+
+
+async def queue_graphic_traces(session: AsyncSession, rows: list[ShotGraphic]) -> None:
+    """Queues the motion trace (SND-002) of every played attempt that has none (OD-6). The render
+    does not wait for them. No commit: the render's job commits them."""
+    queued = await graphic_traces.queue_shot_traces(session, rows)
+    if queued:
+        _logger.info("%d graphic traces queued for a render", queued)
 
 
 async def footage_clips_now(
@@ -1937,6 +1974,12 @@ async def start_render(session: AsyncSession, project: Project) -> Job:
     if gate.blocked_reason is not None:
         raise StoryRendersError(gate.blocked_reason)
 
+    await queue_graphic_traces(
+        session,
+        played_graphics(
+            await graphic_videos(session, project), await overlay_videos(session, project)
+        ),
+    )
     job, created = await store.create_job(
         session,
         project_id=project.id,

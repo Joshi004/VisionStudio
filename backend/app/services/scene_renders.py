@@ -573,6 +573,9 @@ async def start_render(session: AsyncSession, project: Project, scene_id: str) -
     if planned.plan is None:
         raise SceneRendersError(planned.blocked_reason or "This scene cannot be rendered now.")
 
+    await story_renders.queue_graphic_traces(
+        session, story_renders.played_graphics(context.graphics, context.overlays, scene_id)
+    )
     job, created = await store.create_job(
         session,
         project_id=project.id,

@@ -3,7 +3,8 @@ import { mkdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { makeCancelSignal, renderMedia, selectComposition } from "@remotion/renderer";
-import type { Engine, RenderRequest } from "./schema.ts";
+import type { Engine, RenderRequest, TraceRequest } from "./schema.ts";
+import { drawTrace } from "./traces.ts";
 import { transpile } from "./transpile.ts";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -32,9 +33,14 @@ const COMPOSITION_OF: Record<Engine, string> = {
 
 export type RenderState = "queued" | "rendering" | "done" | "failed";
 
+// A render draws a video; a trace (SND-002) plays a generated component once more and records its
+// elements at every frame. Both wait in the one queue, so together they never pass MAX_PARALLEL.
+export type JobKind = "render" | "trace";
+
 type RenderRecord = {
   id: string;
-  request: RenderRequest;
+  kind: JobKind;
+  request: RenderRequest | TraceRequest;
   state: RenderState;
   progress: number;
   error: string | null;
@@ -60,9 +66,19 @@ export function prepareRenderDir(): void {
 }
 
 export function enqueue(request: RenderRequest): string {
+  // Remotion needs the extension of the container: .mov for ProRes (a callout with an alpha channel).
+  return add("render", request, request.encoding.codec === "prores" ? "mov" : "mp4");
+}
+
+export function enqueueTrace(request: TraceRequest): string {
+  return add("trace", request, "json.gz");
+}
+
+function add(kind: JobKind, request: RenderRequest | TraceRequest, extension: string): string {
   const id = randomUUID();
   records.set(id, {
     id,
+    kind,
     request,
     state: "queued",
     progress: 0,
@@ -70,8 +86,7 @@ export function enqueue(request: RenderRequest): string {
     createdAt: Date.now(),
     startedAt: null,
     finishedAt: null,
-    // Remotion needs the extension of the container: .mov for ProRes (a callout with an alpha channel).
-    file: join(RENDER_DIR, `${id}.${request.encoding.codec === "prores" ? "mov" : "mp4"}`),
+    file: join(RENDER_DIR, `${id}.${extension}`),
     cancel: null,
     removed: false,
   });
@@ -124,6 +139,7 @@ async function run(record: RenderRecord): Promise<void> {
     compiled = transpiled.js;
   }
 
+  const tracing = record.kind === "trace";
   const inputProps = {
     engine: request.engine,
     width: request.width,
@@ -134,6 +150,7 @@ async function run(record: RenderRecord): Promise<void> {
     input: request.input ?? null,
     code: request.code ?? null,
     compiled,
+    ...(tracing ? { trace: true } : {}),
   };
 
   const draw = async (): Promise<void> => {
@@ -152,12 +169,28 @@ async function run(record: RenderRecord): Promise<void> {
     ) {
       throw new Error("The composition did not take the size and length that were asked for.");
     }
+    if (tracing) {
+      await drawTrace({
+        composition,
+        serveUrl: BUNDLE_DIR,
+        inputProps,
+        file: record.file,
+        concurrency: BROWSER_TABS,
+        timeoutInMilliseconds: FRAME_WAIT_MS,
+        cancelSignal,
+        stop: cancel,
+        onProgress: (progress) => {
+          record.progress = progress;
+        },
+      });
+      return;
+    }
     await renderMedia({
       composition,
       serveUrl: BUNDLE_DIR,
       outputLocation: record.file,
       inputProps,
-      ...encodingOptions(request),
+      ...encodingOptions(request as RenderRequest),
       // PNG frames: JPEG would lose detail before the encoder sees it.
       imageFormat: "png",
       muted: true,
@@ -191,10 +224,11 @@ async function run(record: RenderRecord): Promise<void> {
   } catch (error) {
     rmSync(record.file, { force: true });
     record.state = "failed";
+    const what = tracing ? "trace" : "render";
     record.error = timedOut
-      ? `The render ran past its time limit of ${request.time_limit_s} s and was stopped.`
+      ? `The ${what} ran past its time limit of ${request.time_limit_s} s and was stopped.`
       : record.removed
-        ? "The render was cancelled."
+        ? `The ${what} was cancelled.`
         : failureText(error);
   } finally {
     clearTimeout(timer);
@@ -247,9 +281,10 @@ export type RenderStatus = {
   render_s: number | null;
 };
 
-export function statusOf(id: string): RenderStatus | null {
+// The routes of one kind see only the jobs of that kind: `/traces/:id` never finds a render.
+export function statusOf(id: string, kind: JobKind = "render"): RenderStatus | null {
   const record = records.get(id);
-  if (record === undefined) return null;
+  if (record === undefined || record.kind !== kind) return null;
   return {
     state: record.state,
     progress: record.progress,
@@ -265,11 +300,19 @@ export function statusOf(id: string): RenderStatus | null {
 }
 
 // The finished file and its size, or null when the render is unknown or not done.
-export function fileOf(id: string): { path: string; size: number; contentType: string } | null {
+export function fileOf(
+  id: string,
+  kind: JobKind = "render",
+): { path: string; size: number; contentType: string } | null {
   const record = records.get(id);
-  if (record === undefined || record.state !== "done") return null;
+  if (record === undefined || record.kind !== kind || record.state !== "done") return null;
   try {
-    const contentType = record.file.endsWith(".mov") ? "video/quicktime" : "video/mp4";
+    const contentType =
+      record.kind === "trace"
+        ? "application/gzip"
+        : record.file.endsWith(".mov")
+          ? "video/quicktime"
+          : "video/mp4";
     return { path: record.file, size: statSync(record.file).size, contentType };
   } catch {
     return null;
@@ -277,9 +320,9 @@ export function fileOf(id: string): { path: string; size: number; contentType: s
 }
 
 // Stops the render if it is running, removes its file and forgets it. False when it is unknown.
-export function remove(id: string): boolean {
+export function remove(id: string, kind?: JobKind): boolean {
   const record = records.get(id);
-  if (record === undefined) return false;
+  if (record === undefined || (kind !== undefined && record.kind !== kind)) return false;
   record.removed = true;
   record.cancel?.();
   rmSync(record.file, { force: true });

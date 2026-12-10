@@ -592,7 +592,7 @@ async def _inspect_graphic_run(session: AsyncSession, run_id: int) -> _Inspectio
     )
     job_ids = {run.brief_job_id, run.timing_job_id}
     for render in renders.scalars():
-        job_ids |= {render.input_job_id, render.render_job_id}
+        job_ids |= {render.input_job_id, render.render_job_id, render.trace_job_id}
     if run.speech_run_id is not None:
         job_ids |= await _ids(session, LabVoiceRun.job_id, LabVoiceRun.id == run.speech_run_id)
     job_ids.discard(None)
@@ -673,8 +673,9 @@ async def _remove_music_run(session: AsyncSession, run_id: int) -> list[str]:
 
 
 async def _remove_graphic_run(session: AsyncSession, run_id: int) -> list[str]:
-    """Deletes the run and its renders, and returns the videos they stored. The speech of the
-    run's voice goes with it once nothing else uses it (a copy made by Ask again shares it).
+    """Deletes the run and its renders, and returns the videos and the motion traces (SND-002)
+    they stored. The speech of the run's voice goes with it once nothing else uses it (a copy made
+    by Ask again shares it).
     """
     run = await session.get(LabGraphicRun, run_id)
     if run is None:
@@ -687,6 +688,8 @@ async def _remove_graphic_run(session: AsyncSession, run_id: int) -> list[str]:
     for render in renders.scalars():
         if render.media_path:
             paths.append(render.media_path)
+        if render.trace_path:
+            paths.append(render.trace_path)
         await session.delete(render)
     await session.flush()
     await session.delete(run)

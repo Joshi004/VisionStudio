@@ -38,7 +38,9 @@
   recorded explainer (`time_voice_recording.py`, `split_voice_recording.py`), and the splice of
   the patches recorded for one (`splice_voice_recording.py`), and the layout of a scene's text
   for reading it aloud (`format_reading_text.py`), and the thumbnail ideas and the image prompt
-  of one idea (`write_thumbnail_ideas.py`, `write_thumbnail_prompt.py`).
+  of one idea (`write_thumbnail_ideas.py`, `write_thumbnail_prompt.py`), and the motion trace
+  of a drawn graphic, of a shot and of the Graphics lab (`trace_shot_graphic.py`,
+  `trace_lab_graphic.py`, SND-002).
 - the steps the three discovery jobs share: `discovery_job.py`.
 - the shared steps of the remote (GPU server) jobs: `gpu_job.py` (the constants and the
   retry rules), `remote_video.py` (the video jobs), `remote_image.py` (the Qwen image jobs)
@@ -113,6 +115,8 @@ def register_handlers() -> None:
     from app.jobs.time_lab_speech_words import TimeLabSpeechWordsHandler
     from app.jobs.time_speech_words import TimeSpeechWordsHandler
     from app.jobs.time_voice_recording import TimeVoiceRecordingHandler
+    from app.jobs.trace_lab_graphic import TraceLabGraphicHandler
+    from app.jobs.trace_shot_graphic import TraceShotGraphicHandler
     from app.jobs.write_callout_component import WriteCalloutComponentHandler
     from app.jobs.write_callout_look import WriteCalloutLookHandler
     from app.jobs.write_callout_plan import WriteCalloutPlanHandler
@@ -200,10 +204,12 @@ def register_handlers() -> None:
     handlers.register(WriteLabGraphicTemplateSpecHandler())
     handlers.register(WriteLabGraphicComponentHandler())
     handlers.register(RenderLabGraphicHandler())
+    handlers.register(TraceLabGraphicHandler())
     handlers.register(WriteGraphicThemeHandler())
     handlers.register(WriteShotGraphicBriefHandler())
     handlers.register(WriteShotGraphicComponentHandler())
     handlers.register(RenderShotGraphicHandler())
+    handlers.register(TraceShotGraphicHandler())
     handlers.register(SuggestEvidenceClaimsHandler())
     handlers.register(SuggestFootageMarksHandler())
     handlers.register(SuggestGraphicSuggestionsHandler())

@@ -335,14 +335,71 @@ For a continuous explainer with sound effects on, the owner:
 - Tests for the job (with a fake motion service), the storage and the deletion.
 
 **Completion checklist.**
-- [ ] Tracer in the composition, behind the flag
-- [ ] Trace request in the motion service
-- [ ] Backend job and queuing, for shots and the lab
-- [ ] Migration, storage and deletion
+- [x] Tracer in the composition, behind the flag
+- [x] Trace request in the motion service
+- [x] Backend job and queuing, for shots and the lab
+- [x] Migration, storage and deletion
 - [ ] Reference graphics traced, with times recorded
-- [ ] `DATABASE_STRUCTURE.md` updated
+- [x] `DATABASE_STRUCTURE.md` updated
 
-**Completion notes.** _(filled in when done)_
+**Completion notes.** Code done 2026-12-10. The live traces of the reference graphics are still to do (see "Not done yet").
+
+- **Planning decisions.**
+  - **The trace request** is a separate `POST /traces`. It waits in the renders' queue (`MAX_PARALLEL`), so renders and traces together never pass that limit. It plays the graphic with Remotion `renderFrames` and `imageFormat: "none"`, so no frame is captured and nothing is encoded. Status, file and removal are on `GET /traces/{id}`, `GET /traces/{id}/file` and `DELETE /traces/{id}`. Each prefix finds only its own kind of job.
+  - **The format** is one gzipped JSON document: `{v: 1, width, height, fps, frames, elements_max, frames_data: [[record…] per frame]}`. Records use Appendix B.2's short keys and leave out empty fields. The motion service gzips it. The changes-only form waits until a real file shows it is needed.
+  - **The size limit:** 256 MB of raw JSON (`MOTION_MAX_TRACE_BYTES`). Over it the trace stops with "The trace is too large: up to N elements a frame, over the limit of 256 MB." A trace missing any frame also fails, and names the frames.
+  - **The error policy.** A failure of the graphic's doing goes in `trace_error`, and no render queues that trace again. Examples: the service says the trace failed, or the file is not a trace. A service that cannot be reached leaves `trace_error` NULL, so the next render tries again. A trace never touches `media_path`, `last_error` or `failed_outright`.
+  - **The event columns** of SND-003 (`motion_events`, `events_version`) are in migration `0115`, so the tables change once.
+  - **The lab:** only `generated_component` renders are traced. The test card has no row and is not traced.
+- **Motion service.**
+  - `motion/src/generated/trace.ts` is the tracer (`traceFrame`), and `TRACE_MARKER` (`[sound-trace] `) is in `marker.ts`.
+  - With `trace: true`, `Generated.tsx` puts a ref on the component's own root. That is the existing inset-0 div when staged, or a `display: contents` div otherwise, which leaves the layout unchanged. So the walk never reaches the `Stage`, and a normal render is unchanged.
+  - It logs `{frame, els}` in a `useLayoutEffect` on the frame. The first frame is held with a `delayRender` until its line is written.
+  - `motion/src/server/traces.ts` collects the lines by frame (a frame logged twice keeps its last line), checks that every frame is there, and writes the file.
+- **Backend.**
+  - Migration `0115_graphic_traces.py` adds to `shot_graphic` and `lab_graphic_render`: `trace_path`, `trace_job_id` (FK `job`, SET NULL), `trace_error`, `motion_events` and `events_version`. It also adds the job types `trace_shot_graphic` and `trace_lab_graphic`.
+  - `services/graphic_traces.py` has `trace_body`, `check_trace`, `needs_trace`, `queue_shot_trace`, `queue_shot_traces`, `queue_lab_trace` and `clear_for_retrace`.
+  - The job modules are `jobs/trace_shot_graphic.py` (which holds the shared `draw_trace`) and `jobs/trace_lab_graphic.py`.
+  - `motion_renderer` gains `TRACES_PATH`, and `path=` on `render_status`, `download_render` and `delete_render`. `motion_draw` passes the path on and uses the trace phases.
+  - **Queuing:**
+    - `render_shot_graphic._save` and `render_lab_graphic._save` queue a trace in the transaction that saves the video.
+    - `story_renders.start_render` and `scene_renders.start_render` queue one for every played attempt that has none (`played_graphics`: graphic shots, overlays and overlays' full-screen drawings). The render does not wait.
+  - **API:**
+    - Attempts and lab renders gain `traced` and `trace_error`. Overlays gain `full_attempt_id`, `full_traced` and `full_trace_error`.
+    - Two new routes queue a trace by hand: `POST /api/projects/{id}/graphics/attempts/{attempt_id}/trace` and `POST /api/lab/graphics/renders/{render_id}/trace`.
+    - A `trace_job` summary on the attempt was left out: `traced` and `trace_error` say enough, and the job shows in the jobs list.
+  - **Storage and deletion:**
+    - Traces are saved with the extension `gz`, since storage takes one extension only.
+    - Lab traces are deleted with their run (`lab_deletion`), and `library_deletion.path_in_use` knows `trace_path`.
+    - A project's traces go with its folder, and `project_copy` remaps them like any media path.
+  - The frontend has only the job labels (`jobFormat.ts`) and the regenerated `schema.d.ts`. It has no screen yet.
+- **Tests.** `backend/tests/conftest.py` adds a database per test (a file made from the ORM metadata) and a media store in a temp folder. `backend/tests/test_graphic_traces.py` has 21 tests:
+  - the body;
+  - the file check (good, wrong frames, wrong version, cut short, not gzip);
+  - `needs_trace`;
+  - queuing once, after a render save, and not for a template render;
+  - the shot job with a fake motion service: stored, the graphic's failure, a bad file, the service down, already traced;
+  - the lab job;
+  - lab deletion.
+
+  All 46 backend tests pass. `ruff format --check` passes. `ruff check` reports only the old E501 in `app/services/lab_deletion.py:799`. `npm run typecheck` passes in `motion/`, and `typecheck` and `lint` pass in `frontend/`.
+- **Local checks done.**
+  - **The tracer:** a test component (a springing number that counts to 57, and a line drawn by its dash offset) was bundled into a scratch folder and traced three times through the service's own queue, outside Docker:
+    - 80 frames at 1920×1080 traced in 1.2 to 2.0 s;
+    - the file was 839 bytes gzipped (25 KB raw);
+    - two traces were byte-identical;
+    - the traces with the stage on and off were identical, so the stage is never recorded;
+    - the pop's box grew from frame 12 (32×46, then 90×129, 117×167, up to 160×171), the text counted to "57", and the dash offset went from 1700 to 0 across frames 30 to 60;
+    - `defs` was skipped, and a box of zero size was left out.
+  - **Migration `0115`** upgrades, downgrades and upgrades again on a fresh database.
+- **Not done yet.** These need the owner's go-ahead. They are local and not paid:
+  1. Rebuild (`docker compose up --build -d`), so `0115` runs and the motion image has the tracer.
+  2. Trace the ten reference graphics through `POST .../graphics/attempts/{id}/trace`. Record `trace_s` and `size_bytes` from each job's output. The target is under 60 s for a 10 s graphic.
+  3. Trace one attempt twice and compare the unpacked files.
+  4. Compare one graphic with the stage on and off.
+  5. Spot check #319's "57" around frames 233 to 236.
+
+  If frames are reported missing, switch the tracer to a `delayRender` for each frame.
 
 ---
 
@@ -570,7 +627,7 @@ For a continuous explainer with sound effects on, the owner:
 | Phase | State | Date | Notes |
 |---|---|---|---|
 | SND-001 | Code done, live render pending | 2026-12-10 | Lane ducked −4 dB, high-pass 90 Hz, −3 dB dip at 3 kHz; beat sounds off (`0114`); pytest added |
-| SND-002 | Not started | | |
+| SND-002 | Code done, live traces pending | 2026-12-10 | `POST /traces` with `renderFrames` and no images; `0115`; two trace jobs; 21 tests |
 | SND-003 | Not started | | |
 | SND-004 | Not started | | |
 | SND-005 | Not started | | Owner |
@@ -602,6 +659,19 @@ _(one entry per phase when done: date, what changed, files)_
   - `backend/app/db/migrations/versions/0114_beat_sounds_off.py`.
   - `backend/pyproject.toml` and `backend/uv.lock`: pytest.
   - `backend/tests/test_effects_lane.py`.
+  - `DATABASE_STRUCTURE.md`.
+- **SND-002** (2026-12-10). Every drawn generated component gets a motion trace, stored as media.
+  - `motion/src/generated/trace.ts` (new), `Generated.tsx`, `marker.ts`, `motion/src/types.ts`.
+  - `motion/src/server/traces.ts` (new), `renders.ts`, `schema.ts`, `index.ts`.
+  - `backend/app/db/migrations/versions/0115_graphic_traces.py` (new), `backend/app/db/models.py`.
+  - `backend/app/services/graphic_traces.py` (new).
+  - `backend/app/jobs/trace_shot_graphic.py` and `trace_lab_graphic.py` (new).
+  - `backend/app/jobs/__init__.py`, `store.py`, `phases.py`, `motion_draw.py`, `render_shot_graphic.py`, `render_lab_graphic.py`.
+  - `backend/app/providers/motion_renderer.py`.
+  - `backend/app/services/story_renders.py`, `scene_renders.py`, `lab_deletion.py`, `library_deletion.py`.
+  - `backend/app/api/shot_graphics.py`, `graphics_lab.py`, `jobs.py`.
+  - `backend/tests/conftest.py` and `backend/tests/test_graphic_traces.py` (new).
+  - `frontend/src/components/jobs/jobFormat.ts`, `frontend/src/api/schema.d.ts`.
   - `DATABASE_STRUCTURE.md`.
 
 ---

@@ -9,6 +9,8 @@ channel, for laying over a shot. The calls are the ones of §4.6 of
 - `render_status`: `GET /renders/{id}`: `queued`, `rendering`, `done` or `failed`, with progress;
 - `download_render`: `GET /renders/{id}/file`, streamed to a file;
 - `delete_render`: `DELETE /renders/{id}`;
+- `start_render` with `path=TRACES_PATH`: `POST /traces`, the motion trace of a generated
+  component (SND-002), read with the same calls and `path=TRACES_PATH`: a gzipped JSON file;
 - `checks`: `POST /checks`, whether a generated component (or, with `engine`, a callout component)
   compiles and draws, with the text it shows (GFX-010, CMO-001);
 - `health`: `GET /health`, the versions of Remotion and Chrome.
@@ -115,6 +117,15 @@ RENDERS_PATH: Final = "/renders"
 # with a larger body limit, and a longer time to send.
 EVIDENCE_RENDERS_PATH: Final = "/evidence-renders"
 EVIDENCE_START_TIMEOUT_S: Final = 90.0
+# The motion trace of a generated component (SND-002): queued, read and removed like a render, on
+# its own routes. Its file is the gzipped trace, not a video.
+TRACES_PATH: Final = "/traces"
+
+
+def _job_path(path: str) -> str:
+    """Where a started job is read and removed: an evidence clip's render lives under `/renders`
+    like any render; a trace under `/traces`."""
+    return TRACES_PATH if path == TRACES_PATH else RENDERS_PATH
 
 
 async def start_render(
@@ -157,9 +168,12 @@ async def checks(base_url: str, body: dict[str, Any]) -> dict[str, Any]:
     return _json(base_url, response, 200)
 
 
-async def render_status(base_url: str, render_id: str) -> dict[str, Any]:
-    """`{state, progress, error, created_at, started_at, finished_at, render_s}`."""
-    url = join_url(base_url, f"/renders/{_check_render_id(render_id)}")
+async def render_status(
+    base_url: str, render_id: str, *, path: str = RENDERS_PATH
+) -> dict[str, Any]:
+    """`{state, progress, error, created_at, started_at, finished_at, render_s}`. `path` is
+    `/renders` (an evidence clip's render too) or `/traces`."""
+    url = join_url(base_url, f"{_job_path(path)}/{_check_render_id(render_id)}")
     try:
         response = await outbound.request("GET", url, timeout_s=STATUS_TIMEOUT_S)
     except outbound.OutboundError as exc:
@@ -172,11 +186,13 @@ async def render_status(base_url: str, render_id: str) -> dict[str, Any]:
     return _json(base_url, response, 200)
 
 
-async def download_render(base_url: str, render_id: str, dest: Path) -> int:
-    """Downloads the finished MP4 to the new file `dest` and returns its size in bytes.
-    Nothing is left at `dest` when this raises.
+async def download_render(
+    base_url: str, render_id: str, dest: Path, *, path: str = RENDERS_PATH
+) -> int:
+    """Downloads the finished MP4 (or, with `path=TRACES_PATH`, the gzipped trace) to the new file
+    `dest` and returns its size in bytes. Nothing is left at `dest` when this raises.
     """
-    url = join_url(base_url, f"/renders/{_check_render_id(render_id)}/file")
+    url = join_url(base_url, f"{_job_path(path)}/{_check_render_id(render_id)}/file")
     try:
         result = await outbound.download_to_file(
             url, dest, timeout_s=DOWNLOAD_TIMEOUT_S, max_bytes=DOWNLOAD_MAX_BYTES
@@ -186,18 +202,19 @@ async def download_render(base_url: str, render_id: str, dest: Path) -> int:
     if result.status_code != 200:
         raise _problem(
             base_url,
-            f"could not give the video (answered {result.status_code}: "
+            f"could not give the {'trace' if path == TRACES_PATH else 'video'} "
+            f"(answered {result.status_code}: "
             f"{_answer_text(result.error_body)}).",
         )
     return result.size_bytes
 
 
-async def delete_render(base_url: str, render_id: str) -> None:
-    """Removes a render from the service. Best effort: it never raises, because the service
-    also forgets a render by itself after 30 minutes.
+async def delete_render(base_url: str, render_id: str, *, path: str = RENDERS_PATH) -> None:
+    """Removes a render (or a trace) from the service. Best effort: it never raises, because the
+    service also forgets a render by itself after 30 minutes.
     """
     try:
-        url = join_url(base_url, f"/renders/{_check_render_id(render_id)}")
+        url = join_url(base_url, f"{_job_path(path)}/{_check_render_id(render_id)}")
         await outbound.request("DELETE", url, timeout_s=DELETE_TIMEOUT_S)
     except (MotionServiceError, outbound.OutboundError) as exc:
         _logger.info("motion render %s could not be deleted: %s", render_id, exc)

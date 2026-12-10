@@ -50,11 +50,17 @@ from app.api.graphic_briefs import BriefOut, OverlayId, brief_out
 from app.api.graphics_lab import GraphicCallOut, GraphicResolvedOut
 from app.api.jobs import JobSummary, job_summary
 from app.api.projects import load_project
-from app.db.models import Job, Project, ShotGraphicBrief
+from app.db.models import Job, Project, ShotGraphic, ShotGraphicBrief
 from app.db.session import SessionDep
 from app.jobs import dispatcher, store
 from app.jobs.store import JobRow
-from app.services import graphics_lab, shot_graphic_briefs, shot_graphics, user_feedback
+from app.services import (
+    graphic_traces,
+    graphics_lab,
+    shot_graphic_briefs,
+    shot_graphics,
+    user_feedback,
+)
 from app.services.storage import media_url
 
 router = APIRouter()
@@ -126,6 +132,10 @@ class ShotGraphicAttemptOut(BaseModel):
     fits: bool
     # Why an attempt that has a video does not fit, or None.
     misfit: str | None
+    # Its motion trace (SND-002) is stored.
+    traced: bool
+    # Why it could not be traced (the graphic's doing), or None. The video is still usable.
+    trace_error: str | None
 
 
 class ShotGraphicEngineOut(BaseModel):
@@ -236,6 +246,15 @@ class ShotGraphicOverlayOut(ShotGraphicShotOut):
     # Why the graphic is shown at its panel's size, centred, while it is alone in its stretch: its
     # full-screen drawing failed for good (TRN-005). None otherwise.
     full_screen_note: str | None
+    # The full-screen drawing's attempt (TRN-005), its motion trace (SND-002) and why it could not
+    # be traced. None, False and None while it has no full-screen drawing.
+    full_attempt_id: int | None
+    full_traced: bool
+    full_trace_error: str | None
+
+
+class ShotGraphicTraceRun(BaseModel):
+    job_id: int
 
 
 class ShotGraphicSceneOut(BaseModel):
@@ -362,6 +381,8 @@ def _attempt_out(
         earlier=row.brief_id != newest_brief_id,
         fits=entry.fits,
         misfit=entry.misfit,
+        traced=row.trace_path is not None,
+        trace_error=row.trace_error,
     )
 
 
@@ -449,6 +470,7 @@ def _shot_out(entry: shot_graphics.ShotEntry, project: Project) -> ShotGraphicSh
 
 def _overlay_out(entry: shot_graphics.ShotEntry, project: Project) -> ShotGraphicOverlayOut:
     assert entry.overlay is not None
+    full = entry.full_video.row if entry.full_video is not None else None
     return ShotGraphicOverlayOut(
         **dict(_shot_out(entry, project)),
         suggestion_id=entry.overlay.suggestion_id,
@@ -456,6 +478,9 @@ def _overlay_out(entry: shot_graphics.ShotEntry, project: Project) -> ShotGraphi
         note=entry.overlay.note,
         split=entry.stretch is not None,
         full_screen_note=shot_graphics.panel_only_note(entry),
+        full_attempt_id=full.id if full is not None else None,
+        full_traced=full is not None and full.trace_path is not None,
+        full_trace_error=full.trace_error if full is not None else None,
     )
 
 
@@ -708,3 +733,37 @@ async def set_overlay_graphic_reviewed(
     except shot_graphics.ShotGraphicsError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     return ShotGraphicReviewedOut(reviewed=reviewed, review_lapsed=lapsed)
+
+
+@router.post(
+    "/projects/{project_id}/graphics/attempts/{attempt_id}/trace",
+    response_model=ShotGraphicTraceRun,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        404: {"model": ErrorResponse, "description": "No such project or attempt."},
+        409: {
+            "model": ErrorResponse,
+            "description": "The attempt is traced already, has no video yet, or is not a "
+            "generated component.",
+        },
+    },
+)
+async def trace_shot_graphic(
+    project_id: int, attempt_id: int, session: SessionDep
+) -> ShotGraphicTraceRun:
+    """Queues the motion trace (SND-002) of one attempt, also one whose trace failed before. A
+    render queues the traces it needs by itself; this is for tracing a graphic now. Local and
+    free: nothing is paid for."""
+    project = await load_project(session, project_id)
+    row = await session.get(ShotGraphic, attempt_id)
+    if row is None or row.project_id != project.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such graphic attempt.")
+    try:
+        graphic_traces.clear_for_retrace(row)
+    except graphic_traces.TraceRefused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    job = await graphic_traces.queue_shot_trace(session, row)
+    assert job is not None
+    await session.commit()
+    dispatcher.nudge()
+    return ShotGraphicTraceRun(job_id=job.id)
