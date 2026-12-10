@@ -1,0 +1,247 @@
+{
+  "160": {
+    "project": 91,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "frames": 224,
+    "beats": {
+      "b1": 3,
+      "b2": 41,
+      "b3": 70,
+      "b4": 168
+    },
+    "change_peaks": [
+      1,
+      8,
+      12,
+      14,
+      17,
+      19,
+      43,
+      46,
+      48,
+      72,
+      75,
+      77,
+      170,
+      172,
+      175
+    ],
+    "spike_events": 11,
+    "spike_audible": 6
+  },
+  "176": {
+    "project": 91,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "frames": 132,
+    "beats": {
+      "b1": 5,
+      "b2": 63,
+      "b3": 90
+    },
+    "change_peaks": [
+      68
+    ],
+    "spike_events": 22,
+    "spike_audible": 6
+  },
+  "201": {
+    "project": 91,
+    "width": 960,
+    "height": 1080,
+    "fps": 24,
+    "frames": 261,
+    "beats": {
+      "b1": 4,
+      "b2": 87,
+      "b3": 211
+    },
+    "change_peaks": [
+      11,
+      16,
+      20,
+      22,
+      29,
+      34,
+      216
+    ],
+    "spike_events": 16,
+    "spike_audible": 8
+  },
+  "203": {
+    "project": 94,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "frames": 289,
+    "beats": {
+      "b1": 2,
+      "b2": 119,
+      "b3": 217
+    },
+    "change_peaks": [
+      6,
+      9,
+      122,
+      126,
+      132,
+      220,
+      222,
+      224,
+      229,
+      234,
+      236,
+      238
+    ],
+    "spike_events": 14,
+    "spike_audible": 4
+  },
+  "309": {
+    "project": 94,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "frames": 105,
+    "beats": {
+      "b1": 2,
+      "b2": 41,
+      "b3": 62
+    },
+    "change_peaks": [
+      5
+    ],
+    "spike_events": 21,
+    "spike_audible": 2
+  },
+  "319": {
+    "project": 94,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "frames": 307,
+    "beats": {
+      "b1": 2,
+      "b2": 29,
+      "b3": 66,
+      "b4": 137,
+      "b5": 188,
+      "b6": 231,
+      "b7": 259
+    },
+    "change_peaks": [
+      4,
+      7,
+      31,
+      68,
+      140,
+      190,
+      233,
+      235,
+      239,
+      261,
+      269,
+      275
+    ],
+    "spike_events": 21,
+    "spike_audible": 8
+  },
+  "385": {
+    "project": 94,
+    "width": 960,
+    "height": 1080,
+    "fps": 24,
+    "frames": 260,
+    "beats": {
+      "b1": 43,
+      "b2": 118,
+      "b3": 205
+    },
+    "change_peaks": [
+      16,
+      33,
+      129,
+      134,
+      137,
+      141,
+      143,
+      148,
+      151,
+      153
+    ],
+    "spike_events": 35,
+    "spike_audible": 8
+  },
+  "387": {
+    "project": 94,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "frames": 257,
+    "beats": {
+      "b1": 63,
+      "b2": 111,
+      "b3": 137,
+      "b4": 184
+    },
+    "change_peaks": [
+      9,
+      14,
+      138,
+      140,
+      154,
+      190,
+      203
+    ],
+    "spike_events": 59,
+    "spike_audible": 6
+  },
+  "391": {
+    "project": 94,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "frames": 545,
+    "beats": {
+      "b1": 2,
+      "b2": 110,
+      "b3": 277,
+      "b4": 323,
+      "b5": 421,
+      "b6": 482
+    },
+    "change_peaks": [
+      57,
+      90,
+      113
+    ],
+    "spike_events": 72,
+    "spike_audible": 20
+  },
+  "392": {
+    "project": 95,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "frames": 163,
+    "beats": {
+      "b1": 0,
+      "b2": 42,
+      "b3": 73
+    },
+    "change_peaks": [
+      6,
+      17,
+      21,
+      48,
+      53,
+      74,
+      80
+    ],
+    "spike_events": 11,
+    "spike_audible": 5
+  },
+  "_about": "The ten reference graphics of the sound-cue spike (Graphic_sound_implementation_phases.md Appendix B.1), traced on 2026-12-10. Per graphic: its size, frame rate, length and narration beats (the resolved brief), the spike's event counts, and change_peaks: the frames where the video changes most (the mean absolute change of a 192 px wide grey copy, over its median plus 6 median deviations, local maxima). #160's frame 22 is left out: it is the stage's moving light, which no trace records."
+}

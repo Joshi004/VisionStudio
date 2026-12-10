@@ -47,6 +47,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from app.api.errors import ErrorResponse
 from app.api.jobs import JobSummary, job_summary
+from app.api.motion_events import MotionEventsOut, motion_events_out
 from app.db.models import Job, LabGraphicRender
 from app.db.session import SessionDep
 from app.jobs import dispatcher, store
@@ -279,6 +280,11 @@ class GraphicRenderOut(BaseModel):
     traced: bool
     # Why it could not be traced (the graphic's doing), or None. The video is still usable.
     trace_error: str | None
+    # How many motion events its trace gave (SND-003), or None when there are none yet; the
+    # events themselves are at GET /lab/graphics/renders/{id}/events.
+    events_count: int | None
+    # Why its motion events could not be worked out, or None.
+    events_error: str | None
 
 
 class GraphicTraceRun(BaseModel):
@@ -363,6 +369,7 @@ def _job_out(job: Job | None) -> JobSummary | None:
 
 def render_out(row: graphics_lab.RenderRow) -> GraphicRenderOut:
     render = row.render
+    events_count, events_error = graphic_traces.events_state(render)
     call = graphics_lab.input_call_of(row.input_job)
     return GraphicRenderOut(
         id=render.id,
@@ -393,6 +400,8 @@ def render_out(row: graphics_lab.RenderRow) -> GraphicRenderOut:
         last_error=render.last_error,
         traced=render.trace_path is not None,
         trace_error=render.trace_error,
+        events_count=events_count,
+        events_error=events_error,
     )
 
 
@@ -654,6 +663,23 @@ async def trace_render(render_id: int, session: SessionDep) -> GraphicTraceRun:
     await session.commit()
     dispatcher.nudge()
     return GraphicTraceRun(job_id=job.id)
+
+
+@router.get(
+    "/lab/graphics/renders/{render_id}/events",
+    response_model=MotionEventsOut,
+    responses={
+        **_NOT_FOUND,
+        409: {"model": ErrorResponse, "description": "The events could not be worked out."},
+    },
+)
+async def render_events(render_id: int, session: SessionDep) -> MotionEventsOut:
+    """The motion events of a traced render (SND-003): what moves on it, frame by frame, and how.
+    404 when the render does not exist, is not traced or its events are not worked out yet."""
+    render = await session.get(LabGraphicRender, render_id) if 1 <= render_id <= _MAX_ID else None
+    if render is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Render {render_id} does not exist.")
+    return motion_events_out(render)
 
 
 def test_card_out(newest: Job | None, stored: Job | None) -> GraphicTestCardOut:

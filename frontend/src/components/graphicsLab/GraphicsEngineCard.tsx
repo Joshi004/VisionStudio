@@ -10,6 +10,7 @@ import {
 } from "../../api/graphicsLab";
 import { GraphicsAttemptList } from "./GraphicsAttemptList";
 import { GraphicsComponentCode } from "./GraphicsComponentCode";
+import { GraphicsMotionEvents } from "./GraphicsMotionEvents";
 import { GraphicsRenderMetrics } from "./GraphicsRenderMetrics";
 import { GraphicsRenderVerdict } from "./GraphicsRenderVerdict";
 import { GraphicsTemplateSpec } from "./GraphicsTemplateSpec";
@@ -38,6 +39,8 @@ type GraphicsEngineCardProps = {
   onLoaded: () => void;
   /** Chooses the attempt to show (null: the newest). */
   onShow: (renderId: number | null) => void;
+  /** Shows a frame in every video of the run (a motion event's row, SND-003). */
+  onSeekFrame: (frame: number) => void;
 };
 
 /**
@@ -59,6 +62,7 @@ export function GraphicsEngineCard({
   videoRef,
   onLoaded,
   onShow,
+  onSeekFrame,
 }: GraphicsEngineCardProps) {
   const askAgain = useAskEngineAgain();
   const renderAgain = useRenderGraphicAgain();
@@ -137,6 +141,17 @@ export function GraphicsEngineCard({
             {isTemplate && <GraphicsTemplateSpec render={shown} />}
             {engine.key === "generated_component" && <GraphicsComponentCode render={shown} />}
             <GraphicsRenderMetrics render={shown} />
+            {engine.key === "generated_component" && shown.url !== null && (
+              <GraphicsMotionEvents
+                key={shown.id}
+                source={{ kind: "lab", renderId: shown.id }}
+                traced={shown.traced}
+                traceError={shown.trace_error}
+                eventsCount={shown.events_count}
+                eventsError={shown.events_error}
+                onSeekFrame={onSeekFrame}
+              />
+            )}
             {shown.last_error !== null && (
               <Text size="xs" c="red" style={{ wordBreak: "break-word" }}>
                 {shown.last_error}

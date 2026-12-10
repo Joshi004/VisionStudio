@@ -49,6 +49,7 @@ from app.api.errors import ErrorResponse
 from app.api.graphic_briefs import BriefOut, OverlayId, brief_out
 from app.api.graphics_lab import GraphicCallOut, GraphicResolvedOut
 from app.api.jobs import JobSummary, job_summary
+from app.api.motion_events import MotionEventsOut, motion_events_out
 from app.api.projects import load_project
 from app.db.models import Job, Project, ShotGraphic, ShotGraphicBrief
 from app.db.session import SessionDep
@@ -136,6 +137,11 @@ class ShotGraphicAttemptOut(BaseModel):
     traced: bool
     # Why it could not be traced (the graphic's doing), or None. The video is still usable.
     trace_error: str | None
+    # How many motion events its trace gave (SND-003), or None when there are none yet; the
+    # events themselves are at GET .../graphics/attempts/{id}/events.
+    events_count: int | None
+    # Why its motion events could not be worked out, or None.
+    events_error: str | None
 
 
 class ShotGraphicEngineOut(BaseModel):
@@ -349,6 +355,7 @@ def _attempt_out(
     row = entry.row
     call = graphics_lab.input_call_of(entry.input_job)
     rerender = row.inputs.get("rerender_of") if isinstance(row.inputs, dict) else None
+    events_count, events_error = graphic_traces.events_state(row)
     return ShotGraphicAttemptOut(
         id=row.id,
         created_at=row.created_at,
@@ -383,6 +390,8 @@ def _attempt_out(
         misfit=entry.misfit,
         traced=row.trace_path is not None,
         trace_error=row.trace_error,
+        events_count=events_count,
+        events_error=events_error,
     )
 
 
@@ -767,3 +776,26 @@ async def trace_shot_graphic(
     await session.commit()
     dispatcher.nudge()
     return ShotGraphicTraceRun(job_id=job.id)
+
+
+@router.get(
+    "/projects/{project_id}/graphics/attempts/{attempt_id}/events",
+    response_model=MotionEventsOut,
+    responses={
+        404: {
+            "model": ErrorResponse,
+            "description": "No such project or attempt, or it has no motion events yet.",
+        },
+        409: {"model": ErrorResponse, "description": "The events could not be worked out."},
+    },
+)
+async def shot_graphic_events(
+    project_id: int, attempt_id: int, session: SessionDep
+) -> MotionEventsOut:
+    """The motion events of a traced attempt (SND-003): what moves on it, frame by frame, and
+    how. Frames count from the graphic's own first frame."""
+    project = await load_project(session, project_id)
+    row = await session.get(ShotGraphic, attempt_id)
+    if row is None or row.project_id != project.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such graphic attempt.")
+    return motion_events_out(row)

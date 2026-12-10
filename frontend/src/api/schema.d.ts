@@ -3683,6 +3683,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lab/graphics/renders/{render_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Render Events
+         * @description The motion events of a traced render (SND-003): what moves on it, frame by frame, and how.
+         *     404 when the render does not exist, is not traced or its events are not worked out yet.
+         */
+        get: operations["render_events_api_lab_graphics_renders__render_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lab/graphics/test-cards": {
         parameters: {
             query?: never;
@@ -5935,6 +5956,27 @@ export interface paths {
          *     free: nothing is paid for.
          */
         post: operations["trace_shot_graphic_api_projects__project_id__graphics_attempts__attempt_id__trace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphics/attempts/{attempt_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shot Graphic Events
+         * @description The motion events of a traced attempt (SND-003): what moves on it, frame by frame, and
+         *     how. Frames count from the graphic's own first frame.
+         */
+        get: operations["shot_graphic_events_api_projects__project_id__graphics_attempts__attempt_id__events_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11456,6 +11498,10 @@ export interface components {
             traced: boolean;
             /** Trace Error */
             trace_error: string | null;
+            /** Events Count */
+            events_count: number | null;
+            /** Events Error */
+            events_error: string | null;
         };
         /**
          * GraphicRenderUpdate
@@ -13637,6 +13683,72 @@ export interface components {
             middle: string;
             /** End */
             end: string;
+        };
+        /**
+         * MotionEventOut
+         * @description One motion of a graphic. Frames count from the graphic's own first frame.
+         */
+        MotionEventOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pop" | "scale_in" | "fade" | "fade_slide" | "slide" | "grow" | "draw" | "count" | "swarm" | "exit" | "pulse" | "fade_slow" | "draw_long";
+            /**
+             * Family
+             * @enum {string}
+             */
+            family: "accent" | "gesture" | "continuous" | "silent";
+            /** Sync */
+            sync: number;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Box */
+            box: number[];
+            /** Sig */
+            sig: number;
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+            /** Facts */
+            facts: {
+                [key: string]: unknown;
+            };
+            /** Loop */
+            loop: boolean;
+            /** Beat */
+            beat: string | null;
+            /** Group */
+            group: number | null;
+            /** Group Index */
+            group_index: number | null;
+            /** Children */
+            children: number;
+            /** Merged */
+            merged: number;
+        };
+        /**
+         * MotionEventsOut
+         * @description The motion events of one traced drawing.
+         */
+        MotionEventsOut: {
+            /** Events Version */
+            events_version: number;
+            /** Current */
+            current: boolean;
+            /** Fps */
+            fps: number;
+            /** Frames */
+            frames: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Events */
+            events: components["schemas"]["MotionEventOut"][];
         };
         /** MoveIn */
         MoveIn: {
@@ -18394,6 +18506,10 @@ export interface components {
             traced: boolean;
             /** Trace Error */
             trace_error: string | null;
+            /** Events Count */
+            events_count: number | null;
+            /** Events Error */
+            events_error: string | null;
         };
         /**
          * ShotGraphicChoiceIn
@@ -30818,6 +30934,55 @@ export interface operations {
             };
         };
     };
+    render_events_api_lab_graphics_renders__render_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                render_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MotionEventsOut"];
+                };
+            };
+            /** @description No run or render has this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The events could not be worked out. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     render_test_card_api_lab_graphics_test_cards_post: {
         parameters: {
             query?: never;
@@ -35924,6 +36089,56 @@ export interface operations {
                 };
             };
             /** @description The attempt is traced already, has no video yet, or is not a generated component. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shot_graphic_events_api_projects__project_id__graphics_attempts__attempt_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MotionEventsOut"];
+                };
+            };
+            /** @description No such project or attempt, or it has no motion events yet. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The events could not be worked out. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -8,6 +8,9 @@ component, from the same resolved brief and on the same stage, once more in the 
    component at every frame (`POST /traces`). The gzipped trace is downloaded.
 2. It is checked: it unpacks whole, and its size, frame rate and length are the graphic's.
 3. It is stored in the project's media folder, and the attempt gets `trace_path`.
+4. Its motion events are worked out (SND-003, `graphic_traces.work_out_events`) and stored with
+   it, in the same transaction. Events that cannot be worked out never fail the trace: they are
+   stored as their error.
 
 A trace that the service says failed, or a file that is not a trace, is the graphic's doing: the
 reason goes in `trace_error`, and no render queues the trace again. A service that cannot be
@@ -186,11 +189,19 @@ class TraceShotGraphicHandler(JobHandler):
         drawn = await draw_trace(job_id, plan, storage, temp_paths)
         await phase_writer.note(job_id, phases.SAVING_TRACE)
         stored = await storage.save(drawn.temp, project_id, graphic_traces.TRACE_EXT)
-        await _save(job_id, row_id, stored.relative_path, drawn.metrics)
+        await phase_writer.note(job_id, phases.FINDING_EVENTS)
+        events, events_s = await graphic_traces.events_of_trace(
+            storage.get_path(stored.relative_path), plan.resolved
+        )
+        metrics = {**drawn.metrics, "events_s": events_s}
+        await _save(job_id, row_id, stored.relative_path, metrics, events)
 
 
-async def _save(job_id: int, row_id: int, path: str, metrics: dict[str, Any]) -> None:
-    """Saves the trace on the attempt and finishes the job in one transaction."""
+async def _save(
+    job_id: int, row_id: int, path: str, metrics: dict[str, Any], events: dict[str, Any]
+) -> None:
+    """Saves the trace and its motion events on the attempt and finishes the job in one
+    transaction."""
     async with SessionLocal() as session:
         row = await session.get(ShotGraphic, row_id)
         if row is None:
@@ -199,7 +210,13 @@ async def _save(job_id: int, row_id: int, path: str, metrics: dict[str, Any]) ->
             return
         row.trace_path = path
         row.trace_error = None
-        output = {"shot_graphic_id": row_id, "path": path, "metrics": metrics}
+        graphic_traces.apply_events(row, events)
+        output = {
+            "shot_graphic_id": row_id,
+            "path": path,
+            "metrics": metrics,
+            "events": graphic_traces.events_summary(events),
+        }
         if not await store.finish_job(session, job_id, output):
             await session.rollback()
             # Stored files are never deleted here.

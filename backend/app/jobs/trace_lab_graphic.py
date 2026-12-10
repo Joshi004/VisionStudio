@@ -3,8 +3,9 @@
 
 The Graphics lab's twin of `trace_shot_graphic`, which holds the drawing (`draw_trace`). The input
 is `{render_id}`, a `generated_component` render with its video; the trace is drawn from the
-run's resolved brief and the render's input, and stored as lab media (`media/lab/`). Failures are
-handled as for a shot: the graphic's doing goes in `trace_error`, the service's does not.
+run's resolved brief and the render's input, and stored as lab media (`media/lab/`), with its
+motion events (SND-003). Failures are handled as for a shot: the graphic's doing goes in
+`trace_error`, the service's does not.
 
 A local job: nothing is paid for and no model is asked. A restart traces again from the start.
 """
@@ -90,11 +91,19 @@ class TraceLabGraphicHandler(JobHandler):
         drawn = await draw_trace(job_id, plan, storage, temp_paths)
         await phase_writer.note(job_id, phases.SAVING_TRACE)
         stored = await storage.save_lab(drawn.temp, graphic_traces.TRACE_EXT)
-        await _save(job_id, render_id, stored.relative_path, drawn.metrics)
+        await phase_writer.note(job_id, phases.FINDING_EVENTS)
+        events, events_s = await graphic_traces.events_of_trace(
+            storage.get_path(stored.relative_path), plan.resolved
+        )
+        metrics = {**drawn.metrics, "events_s": events_s}
+        await _save(job_id, render_id, stored.relative_path, metrics, events)
 
 
-async def _save(job_id: int, render_id: int, path: str, metrics: dict[str, Any]) -> None:
-    """Saves the trace on the render and finishes the job in one transaction."""
+async def _save(
+    job_id: int, render_id: int, path: str, metrics: dict[str, Any], events: dict[str, Any]
+) -> None:
+    """Saves the trace and its motion events on the render and finishes the job in one
+    transaction."""
     async with SessionLocal() as session:
         render = await session.get(LabGraphicRender, render_id)
         if render is None:
@@ -103,7 +112,13 @@ async def _save(job_id: int, render_id: int, path: str, metrics: dict[str, Any])
             return
         render.trace_path = path
         render.trace_error = None
-        output = {"render_id": render_id, "path": path, "metrics": metrics}
+        graphic_traces.apply_events(render, events)
+        output = {
+            "render_id": render_id,
+            "path": path,
+            "metrics": metrics,
+            "events": graphic_traces.events_summary(events),
+        }
         if not await store.finish_job(session, job_id, output):
             await session.rollback()
             # Stored files are never deleted here.

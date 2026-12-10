@@ -24,10 +24,12 @@ _SESSION_USERS = (
     "app.jobs.render_lab_graphic",
     "app.jobs.trace_shot_graphic",
     "app.jobs.trace_lab_graphic",
+    "app.services.graphic_traces",
 )
 _STORAGE_USERS = (
     "app.jobs.trace_shot_graphic",
     "app.jobs.trace_lab_graphic",
+    "app.services.graphic_traces",
 )
 
 

@@ -133,6 +133,7 @@ export function GraphicsRunPage({ runId, onBack, onOpenRun }: GraphicsRunPagePro
                 videoRef={sync.register(engine.key)}
                 onLoaded={() => sync.onLoaded(engine.key)}
                 onShow={(renderId) => choose(engine.key, renderId)}
+                onSeekFrame={sync.seekFrame}
               />
             ))}
           </SimpleGrid>

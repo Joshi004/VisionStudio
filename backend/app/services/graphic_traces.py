@@ -19,23 +19,41 @@ render queues it again; a service that cannot be reached leaves nothing, so the 
 again. A trace never touches the video, `last_error` or `failed_outright`: the graphic stays usable.
 
 Only `generated_component` is traced: the tracer lives in the `Generated` composition.
+
+**Motion events** (SND-003, `graphic_motion_events`). Right after a trace is stored, the trace job
+reads it for the graphic's motion events and stores them on the attempt (`motion_events`, with
+`events_version`). When the rules change, `EVENTS_VERSION` goes up and `refresh_events`, started
+with the app, works the events out again from every stored trace whose version is older: nothing
+is drawn again. Events that cannot be worked out are stored as `{"error": ...}` with the version,
+so the same failure is not tried again until the rules change; the trace is kept either way.
 """
 
 from __future__ import annotations
 
+import asyncio
 import gzip
 import json
+import logging
+import time
 import zlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final
+from types import TracebackType
+from typing import Any, Final, TextIO
 
+import anyio.to_thread
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Job, LabGraphicRender, ShotGraphic
+from app.db.models import Job, LabGraphicRender, LabGraphicRun, ShotGraphic
+from app.db.session import SessionLocal
 from app.jobs import store
-from app.services import graphics_render
+from app.services import graphic_motion_events, graphics_render
+from app.services.graphic_motion_tracks import TraceHead
+from app.services.storage import StorageError, get_storage
+
+_logger = logging.getLogger(__name__)
 
 TRACE_FORMAT: Final = 1
 TRACE_ENGINE: Final = "generated_component"
@@ -214,3 +232,248 @@ def clear_for_retrace(row: ShotGraphic | LabGraphicRender) -> None:
     if row.trace_path is not None:
         raise TraceRefused("The graphic is traced already.")
     row.trace_error = None
+
+
+# --- Reading a trace, and its motion events (SND-003) ------------------------------------------
+
+# How much of the unpacked document is read at a time while its frames are decoded.
+_READ_CHUNK_CHARS: Final = 1024 * 1024
+# The most an error message stored in `motion_events` holds.
+_EVENTS_ERROR_MAX_CHARS: Final = 500
+
+
+class TraceReader:
+    """Reads a stored trace one frame at a time, so a large one never sits in memory whole.
+    Blocking: use it in a thread. Raises TraceInvalid when the file is not a trace.
+
+        with TraceReader(path) as reader:
+            for frame in reader.frames(): ...
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._file: TextIO = gzip.open(path, "rt", encoding="utf-8")
+        try:
+            self.head, self._buffer = self._read_head()
+        except BaseException:
+            self._file.close()
+            raise
+
+    def __enter__(self) -> TraceReader:
+        return self
+
+    def __exit__(
+        self,
+        _type: type[BaseException] | None,
+        _value: BaseException | None,
+        _traceback: TracebackType | None,
+    ) -> None:
+        self._file.close()
+
+    def _read(self) -> str:
+        try:
+            return self._file.read(_READ_CHUNK_CHARS)
+        except (OSError, EOFError, zlib.error, UnicodeDecodeError) as exc:
+            raise TraceInvalid(f"The trace file cannot be unpacked: {exc}") from exc
+
+    def _read_head(self) -> tuple[TraceHead, str]:
+        text = self._read()
+        key = _FRAMES_KEY.decode()
+        cut = text.find(key)
+        if cut < 0 or cut > _HEAD_MAX_BYTES:
+            raise TraceInvalid("The trace file has no frames.")
+        try:
+            found = json.loads(text[:cut] + "}")
+        except ValueError as exc:
+            raise TraceInvalid("The trace file does not start with a trace's head.") from exc
+        if not isinstance(found, dict) or found.get("v") != TRACE_FORMAT:
+            raise TraceInvalid(f"The trace is not of format {TRACE_FORMAT}.")
+        values = [found.get(key) for key in ("width", "height", "fps", "frames")]
+        if not all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in values):
+            raise TraceInvalid("The trace's head has no size, frame rate or length.")
+        width, height, fps, frames = values
+        return TraceHead(width=width, height=height, fps=fps, frames=frames), text[cut + len(key) :]
+
+    def frames(self) -> Iterator[list[dict[str, Any]]]:
+        """Every frame's records, in order. Raises TraceInvalid on a broken document."""
+        decoder = json.JSONDecoder()
+        buffer = self._buffer
+        position = 0
+        while True:
+            while True:
+                while position < len(buffer) and buffer[position] in " \n\r\t,":
+                    position += 1
+                if position < len(buffer):
+                    break
+                more = self._read()
+                if not more:
+                    raise TraceInvalid("The trace file ends before its last frame.")
+                buffer, position = buffer[position:] + more, 0
+            if buffer[position] == "]":
+                return
+            while True:
+                try:
+                    frame, end = decoder.raw_decode(buffer, position)
+                    break
+                except ValueError as exc:
+                    more = self._read()
+                    if not more:
+                        raise TraceInvalid("The trace file ends inside a frame.") from exc
+                    buffer, position = buffer[position:] + more, 0
+            if not isinstance(frame, list):
+                raise TraceInvalid("A frame of the trace is not a list of elements.")
+            yield frame
+            position = end
+            if position > _READ_CHUNK_CHARS:
+                buffer, position = buffer[position:], 0
+
+
+def beats_of(resolved: Any) -> dict[str, int]:
+    """The narration beats of a resolved brief, as `{beat_id: frame}` on the graphic's own clock.
+    A beat without a whole frame is left out."""
+    beats = resolved.get("beats") if isinstance(resolved, dict) else None
+    if not isinstance(beats, dict):
+        return {}
+    found: dict[str, int] = {}
+    for beat_id, beat in beats.items():
+        frame = beat.get("frame") if isinstance(beat, dict) else None
+        if isinstance(frame, int) and not isinstance(frame, bool):
+            found[str(beat_id)] = frame
+    return found
+
+
+def work_out_events(path: Path, resolved: Any) -> dict[str, Any]:
+    """The motion events of a stored trace: the value for `motion_events`. Blocking: call it in a
+    thread. Never raises: events that cannot be worked out are `{"error": ...}`, because a fault in
+    the rules must never cost the graphic its trace."""
+    try:
+        with TraceReader(path) as reader:
+            return graphic_motion_events.find_events(
+                reader.head, reader.frames(), beats_of(resolved)
+            )
+    except TraceInvalid as exc:
+        message = str(exc)
+    except Exception as exc:  # noqa: BLE001 - a fault in the rules is recorded, never raised
+        _logger.exception("motion events: %s could not be worked out", path.name)
+        message = f"The motion events could not be worked out: {exc}"
+    return {"error": message[:_EVENTS_ERROR_MAX_CHARS]}
+
+
+async def events_of_trace(path: Path, resolved: Any) -> tuple[dict[str, Any], float]:
+    """`work_out_events` in a thread, and the seconds it took."""
+    started = time.monotonic()
+    value = await anyio.to_thread.run_sync(lambda: work_out_events(path, resolved))
+    return value, round(time.monotonic() - started, 3)
+
+
+def apply_events(row: ShotGraphic | LabGraphicRender, value: dict[str, Any]) -> None:
+    """Stores worked-out events on an attempt, with the version of the rules that made them."""
+    row.motion_events = value
+    row.events_version = graphic_motion_events.EVENTS_VERSION
+
+
+def events_summary(value: Any) -> dict[str, Any]:
+    """What a job's output says about the events it stored: their count or their error."""
+    if isinstance(value, dict) and "error" in value:
+        return {"error": value["error"]}
+    events = value.get("events") if isinstance(value, dict) else None
+    return {"count": len(events) if isinstance(events, list) else 0}
+
+
+def events_state(row: ShotGraphic | LabGraphicRender) -> tuple[int | None, str | None]:
+    """`(events_count, events_error)` for the API: the count when the attempt has events, the
+    error when they could not be worked out, (None, None) when there are none yet."""
+    value = row.motion_events
+    if not isinstance(value, dict):
+        return None, None
+    if "error" in value:
+        return None, str(value["error"])
+    events = value.get("events")
+    return (len(events) if isinstance(events, list) else 0), None
+
+
+async def _resolved_of(session: AsyncSession, row: ShotGraphic | LabGraphicRender) -> Any:
+    """The resolved brief a trace was drawn from: the attempt's own for a shot, the run's for a
+    Graphics lab render."""
+    if isinstance(row, ShotGraphic):
+        inputs = row.inputs if isinstance(row.inputs, dict) else {}
+        return inputs.get("resolved")
+    run = await session.get(LabGraphicRun, row.run_id)
+    return run.resolved if run is not None else None
+
+
+async def refresh_events() -> int:
+    """Works out the events of every traced attempt and lab render whose events are missing or of
+    an older `EVENTS_VERSION`, one at a time. Nothing is drawn again. A row whose trace changed
+    while its events were worked out is left for the next run. Returns how many rows were
+    updated."""
+    storage = get_storage()
+    version = graphic_motion_events.EVENTS_VERSION
+    updated = 0
+    started = time.monotonic()
+    for model in (ShotGraphic, LabGraphicRender):
+        async with SessionLocal() as session:
+            found = await session.execute(
+                select(model.id)
+                .where(
+                    model.trace_path.is_not(None),
+                    or_(model.events_version.is_(None), model.events_version != version),
+                )
+                .order_by(model.id)
+            )
+            row_ids = list(found.scalars())
+        for row_id in row_ids:
+            async with SessionLocal() as session:
+                row = await session.get(model, row_id)
+                if row is None or row.trace_path is None:
+                    continue
+                trace_path = row.trace_path
+                resolved = await _resolved_of(session, row)
+            try:
+                path = storage.get_path(trace_path)
+            except StorageError as exc:
+                value: dict[str, Any] = {"error": f"The trace file cannot be found: {exc}"}
+            else:
+                value, _seconds = await events_of_trace(path, resolved)
+            async with SessionLocal() as session:
+                row = await session.get(model, row_id)
+                if row is None or row.trace_path != trace_path:
+                    continue
+                apply_events(row, value)
+                await session.commit()
+            updated += 1
+    if updated:
+        _logger.info(
+            "motion events: worked out again for %d traced graphics (version %d) in %.1f s",
+            updated,
+            version,
+            time.monotonic() - started,
+        )
+    return updated
+
+
+_refresh_task: asyncio.Task[None] | None = None
+
+
+async def _refresh_once() -> None:
+    try:
+        await refresh_events()
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        _logger.exception("motion events: the refresh at startup failed")
+
+
+def start_refresh() -> None:
+    """Starts `refresh_events` in the background. Called at startup, after the dispatcher."""
+    global _refresh_task
+    if _refresh_task is None or _refresh_task.done():
+        _refresh_task = asyncio.create_task(_refresh_once(), name="motion-events-refresh")
+
+
+async def stop_refresh() -> None:
+    """Stops a refresh still running. What it had not reached is done at the next start."""
+    global _refresh_task
+    task, _refresh_task = _refresh_task, None
+    if task is not None:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

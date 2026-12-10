@@ -404,6 +404,8 @@ SENDING_TRACE: Final = "sending the graphic to be traced"
 DOWNLOADING_TRACE: Final = "downloading the trace"
 CHECKING_TRACE: Final = "checking the trace"
 SAVING_TRACE: Final = "saving the trace"
+# SND-003: the trace is read for the graphic's motion events before it is saved.
+FINDING_EVENTS: Final = "finding the motion events"
 
 
 def rendering_graphic(percent: int) -> str:

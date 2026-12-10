@@ -34,6 +34,7 @@ import {
 import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
 import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
 import { GraphicsComponentCode } from "../graphicsLab/GraphicsComponentCode";
+import { GraphicsMotionEvents } from "../graphicsLab/GraphicsMotionEvents";
 import { GraphicsPlaybackBar } from "../graphicsLab/GraphicsPlaybackBar";
 import { GraphicsRenderMetrics } from "../graphicsLab/GraphicsRenderMetrics";
 import { GraphicsVideoFrame } from "../graphicsLab/GraphicsVideoFrame";
@@ -257,6 +258,7 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
       {data?.scenes.map((scene) => (
         <SceneGraphics
           key={scene.id}
+          projectId={projectId}
           scene={scene}
           words={words}
           busy={busy}
@@ -353,6 +355,7 @@ type GraphicHandlers = {
 };
 
 type SceneGraphicsProps = {
+  projectId: number;
   scene: ShotGraphicScene;
   /** The search's words: cards that do not match are hidden, and the matches marked. */
   words: string[];
@@ -372,6 +375,7 @@ type SceneGraphicsProps = {
 };
 
 function SceneGraphics({
+  projectId,
   scene,
   words,
   busy,
@@ -390,6 +394,7 @@ function SceneGraphics({
   const card = (entry: ReviewItem<GraphicCard>) => (
     <SearchHit key={entry.key} visible={entry.matches}>
       <ShotGraphics
+        projectId={projectId}
         cardKey={entry.key}
         shot={entry.item.shot}
         isOverlay={entry.isOverlay}
@@ -479,6 +484,7 @@ function shownAttempt(
 }
 
 type ShotGraphicsProps = {
+  projectId: number;
   /** The card's `reviewKey`, which **Next to review** scrolls to. */
   cardKey: string;
   shot: ShotGraphic;
@@ -508,6 +514,7 @@ type ShotGraphicsProps = {
 } & GraphicHandlers;
 
 function ShotGraphics({
+  projectId,
   cardKey,
   shot,
   isOverlay = false,
@@ -756,6 +763,7 @@ function ShotGraphics({
           {shown.map(({ engine, attempt }) => (
             <VersionCard
               key={engine.key}
+              projectId={projectId}
               engine={engine}
               attempt={attempt}
               shot={shot}
@@ -895,6 +903,7 @@ function VoiceAudio({
 }
 
 type VersionCardProps = {
+  projectId: number;
   engine: ShotGraphicEngine;
   attempt: ShotGraphicAttempt | undefined;
   shot: ShotGraphic;
@@ -912,6 +921,7 @@ type VersionCardProps = {
 };
 
 function VersionCard({
+  projectId,
   engine,
   attempt,
   shot,
@@ -1055,6 +1065,17 @@ function VersionCard({
               <Text size="xs" c="red" style={{ wordBreak: "break-word" }}>
                 {attempt.last_error}
               </Text>
+            )}
+            {engine.key === "generated_component" && attempt.url !== null && (
+              <GraphicsMotionEvents
+                key={attempt.id}
+                source={{ kind: "attempt", projectId, attemptId: attempt.id }}
+                traced={attempt.traced}
+                traceError={attempt.trace_error}
+                eventsCount={attempt.events_count}
+                eventsError={attempt.events_error}
+                onSeekFrame={sync.seekFrame}
+              />
             )}
           </>
         )}

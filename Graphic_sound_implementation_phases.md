@@ -339,10 +339,10 @@ For a continuous explainer with sound effects on, the owner:
 - [x] Trace request in the motion service
 - [x] Backend job and queuing, for shots and the lab
 - [x] Migration, storage and deletion
-- [ ] Reference graphics traced, with times recorded
+- [x] Reference graphics traced, with times recorded
 - [x] `DATABASE_STRUCTURE.md` updated
 
-**Completion notes.** Code done 2026-12-10. The live traces of the reference graphics are still to do (see "Not done yet").
+**Completion notes.** Done 2026-12-10: code first, then the live traces after the owner's rebuild (see "Live checks").
 
 - **Planning decisions.**
   - **The trace request** is a separate `POST /traces`. It waits in the renders' queue (`MAX_PARALLEL`), so renders and traces together never pass that limit. It plays the graphic with Remotion `renderFrames` and `imageFormat: "none"`, so no frame is captured and nothing is encoded. Status, file and removal are on `GET /traces/{id}`, `GET /traces/{id}/file` and `DELETE /traces/{id}`. Each prefix finds only its own kind of job.
@@ -392,14 +392,26 @@ For a continuous explainer with sound effects on, the owner:
     - the pop's box grew from frame 12 (32×46, then 90×129, 117×167, up to 160×171), the text counted to "57", and the dash offset went from 1700 to 0 across frames 30 to 60;
     - `defs` was skipped, and a box of zero size was left out.
   - **Migration `0115`** upgrades, downgrades and upgrades again on a fresh database.
-- **Not done yet.** These need the owner's go-ahead. They are local and not paid:
-  1. Rebuild (`docker compose up --build -d`), so `0115` runs and the motion image has the tracer.
-  2. Trace the ten reference graphics through `POST .../graphics/attempts/{id}/trace`. Record `trace_s` and `size_bytes` from each job's output. The target is under 60 s for a 10 s graphic.
-  3. Trace one attempt twice and compare the unpacked files.
-  4. Compare one graphic with the stage on and off.
-  5. Spot check #319's "57" around frames 233 to 236.
+- **Live checks** (2026-12-10, after the owner's rebuild; local and free). Migration `0115` ran, and the motion image has the tracer.
+  - **The ten reference graphics** were traced through `POST .../graphics/attempts/{id}/trace` (jobs 44104 to 44113). All succeeded, and no frame was reported missing. Every one is well under the target of 60 s for a 10 s graphic: at most 1.3 s of tracing per second of graphic (#309, the shortest, where the fixed start costs most), and #391, the longest and busiest, at 22 s.
 
-  If frames are reported missing, switch the tracer to a `delayRender` for each frame.
+    | Graphic | Length | Frames | `trace_s` | `job_s` | Gzipped | Raw JSON | Elements a frame (max) |
+    |---|---|---|---|---|---|---|---|
+    | 391 | 22.7 s | 545 | 22.1 | 22.9 | 718,334 B | 13.4 MB | 860 |
+    | 319 | 12.8 s | 307 | 10.5 | 11.1 | 20,264 B | 1.0 MB | 57 |
+    | 203 | 12.0 s | 289 | 8.4 | 9.1 | 10,971 B | 0.6 MB | 42 |
+    | 201 | 10.9 s | 261 | 3.4 | 4.0 | 28,360 B | 0.7 MB | 46 |
+    | 385 | 10.8 s | 260 | 6.0 | 6.3 | 22,425 B | 1.3 MB | 81 |
+    | 387 | 10.7 s | 257 | 9.7 | 10.1 | 53,633 B | 2.7 MB | 229 |
+    | 160 | 9.3 s | 224 | 8.8 | 9.0 | 18,865 B | 1.1 MB | 78 |
+    | 392 | 6.8 s | 163 | 7.7 | 8.1 | 19,633 B | 0.9 MB | 88 |
+    | 176 | 5.5 s | 132 | 3.3 | 4.1 | 14,620 B | 0.5 MB | 51 |
+    | 309 | 4.4 s | 105 | 5.7 | 6.0 | 9,966 B | 0.5 MB | 78 |
+
+  - **Two traces of one attempt are identical.** #319 traced again (a scratch script in the backend container, reusing `trace_shot_graphic.draw_trace`) unpacked byte for byte the same as the stored trace (1,036,257 bytes).
+  - **The stage is never recorded.** #319 traced with `stage` off gave the same frames as with it on.
+  - **#319's "57"** (Appendix B.7): frame 232 at opacity 0.42 and 188×75; frame 233 at opacity 1 and 324×130; 234 at 463×185 (arrival, 90 % of the settled 500×200); 236 at 599×240, the overshoot's top; then it settles at 500×200. SND-003 finds its pop with the sync at 234.
+  - The compact form (changes only) is still not needed: #391, the largest, is 718 KB gzipped.
 
 ---
 
@@ -430,13 +442,104 @@ For a continuous explainer with sound effects on, the owner:
 - The lab table for a new lab render reads correctly against its video. Check it by eye on two graphics.
 
 **Completion checklist.**
-- [ ] Module with named constants
-- [ ] Stored events and version
-- [ ] Recompute on version change
-- [ ] Fixtures and tests
-- [ ] Lab event table
+- [x] Module with named constants
+- [x] Stored events and version
+- [x] Recompute on version change
+- [x] Fixtures and tests
+- [x] Lab event table (and the same table on the project's graphic cards)
 
-**Completion notes.** _(filled in when done)_
+**Completion notes.** Code done 2026-12-10. The check by eye in the app needs a rebuild first (see "Not done yet").
+
+- **Planning decisions.**
+  - **No migration.** `0115` (SND-002) already added `motion_events` and `events_version` to `shot_graphic` and `lab_graphic_render`.
+  - **Two modules.**
+    - `services/graphic_motion_tracks.py` (about 330 lines) follows elements across frames (B.3).
+    - `services/graphic_motion_events.py` (about 1,150 lines) holds the detection, the cleaning and `find_events` (B.4 and B.5).
+    - Both are pure: no I/O, clock or randomness. Every threshold is a named `Final` constant with the rule it comes from. `EVENTS_VERSION = 1`.
+  - **Worked out in the trace job.** Right after the trace is stored, the job reads the file back and works out its events in a thread (`graphic_traces.events_of_trace`, phase "finding the motion events"). It saves them with the trace.
+    - The job output gains `events` (a count or the error) and `metrics.events_s`.
+    - A failure is stored as `{"error": ...}` with the current version, so it is not retried until the rules change. It never fails the trace.
+  - **The trace is read as a stream.** `graphic_traces.TraceReader` gunzips in 1 MB chunks and decodes one frame at a time with `json.JSONDecoder.raw_decode`. #391's 13.4 MB of raw JSON never sits in memory as one document. Tracks keep compact samples (opacity, box, text, dash reveal, shape hash) rather than the records.
+  - **Recompute is a startup step, not a job.** `graphic_traces.refresh_events` starts in `main._lifespan` after the database snapshots.
+    - It works out, one at a time and in the background, every traced row of both tables whose `events_version` is NULL or not `EVENTS_VERSION`.
+    - It writes only if the row's `trace_path` did not change meanwhile, and logs a summary.
+    - Why not a job: a rule change always ships with a rebuild and a restart. A job would have needed a new job type, a migration to rebuild the job-type check, and frontend labels, for no gain.
+  - **`beat` holds the beat's id** (for example `"b6"`), not just true or false, so SND-006 can tell which narration moment an event answers.
+  - **API.**
+    - The polled GETs carry only `events_count` and `events_error`. This covers an attempt of `GET .../graphics` and a lab render.
+    - The events themselves have their own routes, sharing one model module (`api/motion_events.py`, with `MotionEventKind` and `MotionEventFamily` literals that a test keeps equal to the module's kinds and families):
+      - `GET /api/projects/{id}/graphics/attempts/{attempt_id}/events`;
+      - `GET /api/lab/graphics/renders/{render_id}/events`.
+    - Both return `{events_version, current, fps, frames, width, height, events}`. They answer 404 when the graphic is untraced or its events are not worked out yet, and 409 with the stored error.
+  - **The table is on both screens** (owner's choice): the Graphics lab's engine card and every generated-component version card in the project's Graphics step. **Click to seek** was pulled forward from SND-006: it cost one prop, and the check by eye needs it.
+- **Rules added to B.3** (tracks). Both were needed because #391 broke into about 30 false exit and fade pairs without them.
+  - **Moved.** A record that neither stays put nor keeps its path is the element of the previous frame that is now missing and has the same tag, text and size (within 2 px). The nearest one wins, within 12 % of the frame's short side (`MOVED_MAX_SHARE`). In #391 a bar sweeps across the dot grid while dots mount before it in the page, so its path and its place change every few frames.
+  - **A container is not a jump.** A jump of over 30 px with a resize of over 25 % is not refused when one box holds the other (within 3 px). This is an SVG group growing around its dots as they mount.
+- **Details B.3 to B.5 left open, settled in the code** (each marked *Settled here* at its constant):
+  - **Short elements.** An element present for fewer than 18 frames takes its full size from the median of its last frames, at most 9 (`FULL_SIZE_SHORT_FRAMES`).
+  - **Settled.** "Within 2 % of full size" also allows 1 px of rounding (`SETTLE_ROUNDING_PX`), since boxes are whole pixels.
+  - **Hidden strokes.** A stroke that appears with under 10 % drawn has no entrance event; its draw is the event (`HIDDEN_STROKE_REVEAL`).
+  - **Exits.** An exit's start is looked for at most 30 frames back (`EXIT_LOOK_BACK`).
+  - **"Not during its entrance"** means from onset to settle. No slide, grow or pulse is read there.
+  - **Grows.** No visible grow is read while the element's text changes, since a counter widens as it counts.
+  - **Swarms.** A speck "moves" only at a slide's speed (0.4 % of D a frame). A pixel of drift now and then is idle.
+  - **Pulses.** A pulse rises over 4 % and returns to within 3 % of where it started, in under 1.2 s.
+  - **Counts.** A count's run is its changes at most 3 frames apart, and its sync is the last change.
+  - **Draws.** A draw is a run of rising reveal frames, or of frames where the shape changes.
+  - **Names.** A text counts as inside a box with 3 px of tolerance (`NAME_INSIDE_PX`).
+- **Results against Appendix B.1 and B.7.** The ten reference traces are fixtures (`backend/tests/fixtures/motion_traces/`, about 900 KB, kept whole; #391 alone is 718 KB). Working out events takes 0.9 s for #391 and under 0.2 s for the others.
+
+  | Graphic | Spike's events | Events now | Accents | At a beat | Loops | List builds | Tracks | Raw events |
+  |---|---|---|---|---|---|---|---|---|
+  | 391 | 72 | 47 | 21 | 27 | 2 | 3 | 1,372 | 1,612 |
+  | 319 | 21 | 27 | 17 | 27 | 0 | 5 | 60 | 67 |
+  | 203 | 14 | 15 | 11 | 9 | 0 | 0 | 43 | 34 |
+  | 201 | 16 | 16 | 12 | 10 | 0 | 3 | 46 | 47 |
+  | 385 | 35 | 27 | 14 | 15 | 0 | 4 | 82 | 92 |
+  | 387 | 59 | 53 | 22 | 21 | 14 | 7 | 258 | 287 |
+  | 160 | 11 | 12 | 10 | 9 | 0 | 1 | 78 | 62 |
+  | 392 | 11 | 11 | 8 | 8 | 0 | 2 | 89 | 58 |
+  | 176 | 22 | 19 | 7 | 12 | 0 | 2 | 64 | 92 |
+  | 309 | 21 | 16 | 11 | 11 | 0 | 3 | 81 | 77 |
+
+  - **Six of the ten are within 20 % of the spike's count.** #309 (−24 %), #319 (+29 %), #385 (−23 %) and #391 (−35 %) are not.
+    - The plan said to check any graphic outside that range against its video before accepting it, so all ten were checked with a frame-difference audit. It took the mean absolute change of a 192 px wide grey copy of each video, and the frames over its median plus 6 median deviations.
+    - **Every one of those change peaks has an event**, within 3 frames. The one exception, #160 frame 22, is the stage's moving light (a contact sheet of frames 19 to 24 shows no change in the component), which no trace records.
+    - The events with no change peak are mostly small text fades.
+    - So the differences come from the tracking and the cleaning, not from missed motion. For example, #391 lost about 30 false exit and fade pairs to the moved rule. The spike's counts are not a standard either: they were tuned by eye.
+    - The change peaks are in `reference.json`. The test asserts that every peak has an event, and that each count stays within 10 % of today's and 40 % of the spike's.
+  - **#319:** the "57" pop's sync is frame 234, its arrival, not the overshoot's top at 236. It is marked beat `b6`.
+  - **#391:** the dot grid's build (frames 9 to 33) is one swarm of over 200 specks, with at most 5 accents among it, not dozens of pops. The bar that sweeps the grid (labelled `g 56x580`, see B.8) slides again and again, and its sweeps after the first are marked `loop`.
+  - **#309:** the reveal is letter by letter (one span a letter). It is found as one list build of at least 5 fades, each under 0.6 % of the frame. They are still in the `accent` family; leaving them silent by size and density is SND-006's job.
+  - **#392:** a line draw and a swarm overlap in time.
+  - **#385:** dense at first (27 events). The density rule that brings it to 8 audible is SND-006's.
+  - **B.8's gaps remain:** colour-alpha fades are unseen, and elements without text get labels like `g 56x580`.
+- **Frontend.**
+  - `frontend/src/api/motionEvents.ts` has `useMotionEvents`, `useTraceGraphic` and `useRefreshTracedGraphic`, for a lab render or an attempt.
+  - `components/graphicsLab/GraphicsMotionEvents.tsx` is the shared section "Motion events (N)", collapsed by default.
+    - Its states: not traced (a free **Trace** button), tracing (it follows the job, then refreshes once), trace failed (**Trace again**), events error, "worked out at the next start", and an older-rules notice.
+    - The table's columns are the sync time and frame, the kind (a badge coloured by family), the frames, the label, the size and the flags (beat id, loop, list build n·i, +children, merged).
+    - Clicking a row seeks the player to the sync frame.
+  - `GraphicsEngineCard.tsx` and `GraphicsRunPage.tsx` show it under the render metrics. `story/GraphicsPanel.tsx` shows it under each generated-component version and passes `projectId` down.
+  - `schema.d.ts` was regenerated with `openapi-typescript` from the app's own OpenAPI document.
+- **Tests.** There are 130 backend tests, up from 46:
+  - `test_motion_event_rules.py` (30) uses small synthetic traces. It covers each kind and its sync frame, the tracking rules (path shift, counter, jump and resize, moved, container), each cleaning rule, determinism, the stats, and that the API's literals match the module's.
+  - `test_motion_event_reference.py` (45) uses the fixtures, as above.
+  - `test_graphic_traces.py` (30, with 9 new) covers:
+    - events stored by both trace jobs;
+    - the stream reader;
+    - a broken trace and a failing rule storing the error while keeping the trace;
+    - `beats_of`;
+    - the refresh (stale and missing updated, current untouched, lab beats from the run, a missing file, nothing left the second time);
+    - the 404s and 409 of the events, and the lab route.
+  - `conftest.py` adds `graphic_traces` to the modules given the test database and media store.
+
+  `ruff format --check` passes. `ruff check` reports only the old E501 in `app/services/lab_deletion.py:799`. `typecheck` and `lint` pass in `frontend/`.
+- **Not done yet.** These are local and free, and need the owner's rebuild (`docker compose up --build -d`) so the backend runs the new code:
+  1. At start, `refresh_events` works out the ten traced reference graphics. Check its log line ("motion events: worked out again for 10 traced graphics (version 1) in … s").
+  2. Project 94, Graphics step: open "Motion events" on #319 and click the "57" pop. The frame should show the number arriving, not the overshoot's top. On #391, the grid should be one swarm, and the sweeps loops.
+  3. Graphics lab run 1, render #2: press **Trace**. When the job ends, the table fills. Click two or three rows against the video.
+  4. Raise `EVENTS_VERSION` to 2 locally and restart. Every traced row should be worked out again with no trace job. Then set it back.
 
 ---
 
@@ -627,8 +730,8 @@ For a continuous explainer with sound effects on, the owner:
 | Phase | State | Date | Notes |
 |---|---|---|---|
 | SND-001 | Code done, live render pending | 2026-12-10 | Lane ducked −4 dB, high-pass 90 Hz, −3 dB dip at 3 kHz; beat sounds off (`0114`); pytest added |
-| SND-002 | Code done, live traces pending | 2026-12-10 | `POST /traces` with `renderFrames` and no images; `0115`; two trace jobs; 21 tests |
-| SND-003 | Not started | | |
+| SND-002 | Done | 2026-12-10 | `POST /traces` with `renderFrames` and no images; `0115`; two trace jobs; 21 tests; ten reference graphics traced in 3 to 22 s, identical twice, stage never recorded |
+| SND-003 | Code done, check by eye pending | 2026-12-10 | Tracks and events modules (`EVENTS_VERSION` 1); stored by the trace jobs, refreshed at start; two events routes; table on lab and project cards with click to seek; ten fixtures; 84 new tests (130 in all) |
 | SND-004 | Not started | | |
 | SND-005 | Not started | | Owner |
 | SND-006 | Not started | | |
@@ -672,6 +775,18 @@ _(one entry per phase when done: date, what changed, files)_
   - `backend/app/api/shot_graphics.py`, `graphics_lab.py`, `jobs.py`.
   - `backend/tests/conftest.py` and `backend/tests/test_graphic_traces.py` (new).
   - `frontend/src/components/jobs/jobFormat.ts`, `frontend/src/api/schema.d.ts`.
+  - `DATABASE_STRUCTURE.md`.
+  - Live traces of the ten reference graphics: no files changed.
+- **SND-003** (2026-12-10). A traced graphic gets a clean list of motion events, stored on the row and worked out again when the rules change.
+  - `backend/app/services/graphic_motion_tracks.py` and `graphic_motion_events.py` (new).
+  - `backend/app/services/graphic_traces.py`: `TraceReader`, `beats_of`, `work_out_events`, `events_of_trace`, `apply_events`, `events_summary`, `events_state`, `refresh_events`, `start_refresh` and `stop_refresh`.
+  - `backend/app/main.py`: starts and stops the refresh.
+  - `backend/app/jobs/trace_shot_graphic.py`, `trace_lab_graphic.py` and `phases.py`.
+  - `backend/app/api/motion_events.py` (new), `shot_graphics.py` and `graphics_lab.py`.
+  - `backend/tests/fixtures/motion_traces/` (new: ten traces and `reference.json`).
+  - `backend/tests/test_motion_event_rules.py` and `test_motion_event_reference.py` (new), `test_graphic_traces.py` and `conftest.py`.
+  - `frontend/src/api/motionEvents.ts` and `frontend/src/components/graphicsLab/GraphicsMotionEvents.tsx` (new).
+  - `frontend/src/components/graphicsLab/GraphicsEngineCard.tsx`, `GraphicsRunPage.tsx`, `frontend/src/components/story/GraphicsPanel.tsx`, `frontend/src/api/schema.d.ts`.
   - `DATABASE_STRUCTURE.md`.
 
 ---
