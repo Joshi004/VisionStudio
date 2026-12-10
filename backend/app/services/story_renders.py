@@ -1271,8 +1271,10 @@ def sound_effect_reasons(
 ) -> list[str]:
     """Why the sound effects of a render (EXM-007) no longer match: the switch was turned on or
     off, a sound has another selected take now, the level setting changed, or beat sounds were
-    turned on or off or made softer or louder (GRX-005). `source` is what the next render would
-    use, or None when it would have none.
+    turned on or off or made softer or louder (GRX-005), or the lane is mixed another way now
+    (SND-001: its duck and filters, from the recorded constants; a render made before SND-001 has
+    none, so it reads as out of date once). `source` is what the next render would use, or None
+    when it would have none.
     """
     used = (
         recorded.get("sound_effects") if isinstance(recorded.get("sound_effects"), dict) else None
@@ -1303,6 +1305,12 @@ def sound_effect_reasons(
         )
     elif beats_then != beats_now:
         reasons.append("The level of the beat sounds changed since this video was made.")
+    constants = recorded.get("constants") if isinstance(recorded.get("constants"), dict) else {}
+    if any(
+        constants.get(key) != value
+        for key, value in story_render_plan.SOUND_EFFECT_MIX_CONSTANTS.items()
+    ):
+        reasons.append("The mix of the sound effects changed since this video was made.")
     return reasons
 
 

@@ -317,6 +317,16 @@ class SoundEffects:
     takes: dict[str, int | None]
     entries: tuple[SoundEffect, ...]
     skipped: int
+    # The lane in the mix (SND-001): lowered by `duck_db` inside each window (render seconds),
+    # with ramps of `duck_ramp_s`, and filtered by a high-pass and a dip where speech lives. A
+    # timeline frozen before SND-001 has none of them, and its lane is mixed as it was.
+    duck: tuple[tuple[float, float], ...] = ()
+    duck_db: float = 0.0
+    duck_ramp_s: float = 0.0
+    highpass_hz: float | None = None
+    presence_hz: float | None = None
+    presence_width_oct: float | None = None
+    presence_db: float | None = None
 
 
 @dataclass(frozen=True)
@@ -678,9 +688,24 @@ def _parse_music(raw: object) -> Music | None:
     )
 
 
-def _parse_sound_effects(raw: object, total_samples: int) -> SoundEffects | None:
+def _recorded_value(values: dict[str, Any], key: str) -> float | None:
+    """A constant a timeline may not have (one made before the phase that added it): None when it
+    is missing, and a refusal when it is there and is not a number."""
+    if key not in values:
+        return None
+    value = _number(values[key])
+    if value is None:
+        raise RenderFailed(_CHANGED_MESSAGE)
+    return value
+
+
+def _parse_sound_effects(
+    raw: object, total_samples: int, constants: dict[str, Any] | None = None
+) -> SoundEffects | None:
     """The sound effects of a timeline, or None when it has none (the key is missing). A key that
-    is there must be well formed, and every sound must start inside the video.
+    is there must be well formed, and every sound must start inside the video. The lane's duck
+    and filters (SND-001) are read when the timeline has them: from the key (`duck`, `duck_db`,
+    `duck_ramp_s`) and from `constants`.
     """
     if raw is None:
         return None
@@ -732,11 +757,26 @@ def _parse_sound_effects(raw: object, total_samples: int) -> SoundEffects | None
                 fade_out_shape=fade_out[1],
             )
         )
+    duck = _windows(raw.get("duck", []))
+    duck_db = _recorded_value(raw, "duck_db")
+    duck_ramp = _recorded_value(raw, "duck_ramp_s")
+    if duck is None or (
+        duck and (duck_db is None or duck_db >= 0 or not duck_ramp or duck_ramp <= 0)
+    ):
+        raise RenderFailed(_CHANGED_MESSAGE)
+    recorded = constants or {}
     return SoundEffects(
         level_db=level,
         takes={str(role): take for role, take in takes.items()},
         entries=tuple(parsed),
         skipped=len(skipped),
+        duck=duck,
+        duck_db=duck_db or 0.0,
+        duck_ramp_s=duck_ramp or 0.0,
+        highpass_hz=_recorded_value(recorded, "sound_effect_highpass_hz"),
+        presence_hz=_recorded_value(recorded, "sound_effect_presence_hz"),
+        presence_width_oct=_recorded_value(recorded, "sound_effect_presence_width_oct"),
+        presence_db=_recorded_value(recorded, "sound_effect_presence_db"),
     )
 
 
@@ -1390,7 +1430,7 @@ def parse_timeline(recorded: object) -> Timeline:
         split_evidence=_parse_split_evidence(raw, total),
         transitions=_parse_transitions(raw, total),
         sound_effects=_parse_sound_effects(
-            raw.get("sound_effects"), render_commands.sample_count(total, fps)
+            raw.get("sound_effects"), render_commands.sample_count(total, fps), constants
         ),
         source_lines=_parse_source_lines(raw),
         shot_target_lufs=known("shot_target_lufs"),
@@ -2734,7 +2774,9 @@ async def build_sound_effects_lane(
     temp_paths: list[Path],
 ) -> Path:
     """The sound effects layer (EXM-007): one WAV of the story's length with every sound at its own
-    sample, at its gain, with its fades. Nothing ducks or dips it, so it is heard as placed.
+    sample, at its gain, with its fades. Since SND-001 the whole layer is then mixed like the
+    music: a high-pass, a small dip where speech lives and a duck under the narration, as the
+    timeline recorded them (a timeline frozen before SND-001 has none, and is heard as placed).
     """
     members = [
         render_commands.LaneSound(
@@ -2751,10 +2793,26 @@ async def build_sound_effects_lane(
         )
         for effect, path, channels in files
     ]
+    effects = timeline.sound_effects
+    bus = (
+        render_commands.effects_bus_filters(
+            effects.duck,
+            effects.duck_db,
+            effects.duck_ramp_s,
+            highpass_hz=effects.highpass_hz,
+            presence_hz=effects.presence_hz,
+            presence_width_oct=effects.presence_width_oct,
+            presence_db=effects.presence_db,
+        )
+        if effects is not None
+        else []
+    )
     dest = storage.new_temp_path("wav")
     temp_paths.append(dest)
     await run_ffmpeg(
-        render_commands.music_lane_args(members, dest, total_samples=timeline.total_samples),
+        render_commands.music_lane_args(
+            members, dest, total_samples=timeline.total_samples, bus=bus
+        ),
         LANE_TIMEOUT_S,
         "placing the sound effects",
     )
@@ -2881,6 +2939,8 @@ def _sound_effects_record(effects: SoundEffects) -> dict[str, Any]:
         "skipped": effects.skipped,
         "level_db": effects.level_db,
         "takes": effects.takes,
+        # SND-001: how far the lane is lowered under the narration (0 before SND-001).
+        "duck_db": effects.duck_db,
     }
 
 

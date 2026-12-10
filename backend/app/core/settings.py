@@ -962,7 +962,8 @@ REGISTRY: tuple[SettingSpec, ...] = (
         help=(
             "How loud the graphic sound and the evidence sound of a continuous explainer play "
             "in the render, compared with the voice. A negative number of decibels: -14 is "
-            "well under the voice, -6 is close to it. It applies the next time the video is "
+            "well under the voice, -6 is close to it. While the voice speaks they are also "
+            "lowered a little more, like the music. It applies the next time the video is "
             "rendered."
         ),
         value_type="integer",

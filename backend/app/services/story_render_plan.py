@@ -115,8 +115,11 @@ sound at the first frame of every graphic shot and graphic overlay, the evidence
 frame of every evidence shot and evidence card, each placed so that the sound's loudest moment
 lands on that frame. Code places them, never a model. A sound that would play over a sound bite,
 or that starts less than `SOUND_EFFECT_MIN_SPACING_S` after the one before, is left out (listed in
-`skipped`). The render job mixes them as one more lane that nothing ducks. A timeline without the
-key renders as before, so the version stays 6.
+`skipped`). The render job mixes them as one more lane. Since SND-001 that lane is mixed like the
+music: a high-pass, a small dip where speech lives and a duck under the narration (`duck`, the
+narration windows a sound touches, in story seconds, with `duck_db` and `duck_ramp_s`; the filter
+values are in `constants`). A timeline without the key renders as before, and one frozen before
+SND-001 renders its lane without those filters, so the version stays 6.
 
 **Beat sounds** (GRX-005). With the setting `graphic_beat_sounds` on, the graphic sound also plays
 at each beat of the graphic a graphic shot or overlay shows (from the attempt's resolved brief),
@@ -207,6 +210,28 @@ SOUND_EFFECT_MIN_SPACING_S: Final = 1.5
 SOUND_EFFECT_FADE_S: Final = 0.005
 # The take's length is a rounded measurement: the last bit is never played.
 SOUND_EFFECT_TAIL_MARGIN_S: Final = 0.01
+# --- The sound effects lane in the mix (SND-001). Starting values, to be tuned by ear. ---------
+# The lane is lowered this much under the narration (the shot audio's narration windows), with
+# ramps this long, so a sound never covers a word but plays whole in a pause.
+SOUND_EFFECT_DUCK_DB: Final = -4.0
+SOUND_EFFECT_DUCK_RAMP_S: Final = 0.15
+# The rumble under this is taken out (a 12 dB per octave high-pass).
+SOUND_EFFECT_HIGHPASS_HZ: Final = 90.0
+# A small dip where speech lives: a peaking band this many octaves wide around this frequency
+# (about 2.1 to 4.2 kHz), lowered this much.
+SOUND_EFFECT_PRESENCE_HZ: Final = 3000.0
+SOUND_EFFECT_PRESENCE_WIDTH_OCT: Final = 1.0
+SOUND_EFFECT_PRESENCE_DB: Final = -3.0
+# The values of the lane in the mix, as the timeline records them. A render whose timeline
+# recorded other values (or none, made before SND-001) is out of date.
+SOUND_EFFECT_MIX_CONSTANTS: Final[dict[str, float]] = {
+    "sound_effect_duck_db": SOUND_EFFECT_DUCK_DB,
+    "sound_effect_duck_ramp_s": SOUND_EFFECT_DUCK_RAMP_S,
+    "sound_effect_highpass_hz": SOUND_EFFECT_HIGHPASS_HZ,
+    "sound_effect_presence_hz": SOUND_EFFECT_PRESENCE_HZ,
+    "sound_effect_presence_width_oct": SOUND_EFFECT_PRESENCE_WIDTH_OCT,
+    "sound_effect_presence_db": SOUND_EFFECT_PRESENCE_DB,
+}
 ROLE_GRAPHIC: Final = "graphic"
 ROLE_EVIDENCE: Final = "evidence"
 # A short dip around a sound the scene depends on: from DIP_BEFORE_S before to DIP_AFTER_S after.
@@ -960,6 +985,8 @@ def sound_effect_constants() -> dict[str, float]:
     return {
         "sound_effect_min_spacing_s": SOUND_EFFECT_MIN_SPACING_S,
         "sound_effect_fade_s": SOUND_EFFECT_FADE_S,
+        # The lane in the mix (SND-001).
+        **SOUND_EFFECT_MIX_CONSTANTS,
     }
 
 
@@ -1083,6 +1110,7 @@ def _sound_effects_entry(
     placeholders: bool,
     warnings: list[dict[str, Any]],
     beat_moments: Sequence[_SoundMoment] = (),
+    duck_windows: Sequence[tuple[float, float]] = (),
 ) -> dict[str, Any]:
     """The `sound_effects` part of the timeline (EXM-007). `window_start` and `window_end` are the
     samples of the story this render covers (the whole story, or one scene's window); a sound
@@ -1092,6 +1120,11 @@ def _sound_effects_entry(
     `beat_moments` (GRX-005) are placed after every other moment, `source.beat_offset_db` softer,
     and only where they keep the spacing on both sides, so a beat never takes the place of a
     graphic's or an evidence's own sound.
+
+    `duck_windows` (SND-001) are the narration's windows on the story, in seconds. The ones a
+    placed sound touches (ramps included) are recorded as `duck`, in story seconds like the
+    entries' samples (a scene render moves both, `_shift_timeline`), with `duck_db` and
+    `duck_ramp_s`: the render lowers the whole lane there.
     """
     rate = render_commands.SAMPLE_RATE
     usable: dict[str, SoundEffectTakeSource] = {}
@@ -1191,6 +1224,7 @@ def _sound_effects_entry(
         for moment_of in beat_moments:
             place(moment_of, float(source.beat_offset_db))
         entries.sort(key=lambda entry: (entry["start_sample"], entry["id"]))
+    duck = _effect_duck(entries, duck_windows)
     return {
         "level_db": float(source.level_db),
         "takes": {
@@ -1205,7 +1239,30 @@ def _sound_effects_entry(
         ),
         "entries": entries,
         "skipped": skipped,
+        # The lane's duck under the narration (SND-001).
+        "duck": duck,
+        "duck_db": SOUND_EFFECT_DUCK_DB,
+        "duck_ramp_s": SOUND_EFFECT_DUCK_RAMP_S,
     }
+
+
+def _effect_duck(
+    entries: Sequence[dict[str, Any]], windows: Sequence[tuple[float, float]]
+) -> list[list[float]]:
+    """The narration windows (story seconds) that a placed sound touches, ramps included. Only
+    those are kept, so the lane's duck stays a short expression however long the video is.
+    """
+    rate = render_commands.SAMPLE_RATE
+    ramp = SOUND_EFFECT_DUCK_RAMP_S
+    sounds = [
+        (entry["start_sample"] / rate, (entry["start_sample"] + entry["length_samples"]) / rate)
+        for entry in entries
+    ]
+    return [
+        [round(start, 3), round(end, 3)]
+        for start, end in windows
+        if any(begin < end + ramp and finish > start - ramp for begin, finish in sounds)
+    ]
 
 
 def master(mix: MixSettings) -> dict[str, float]:
@@ -3002,6 +3059,7 @@ def _build(
                 if sound_effects.beat_offset_db is not None
                 else ()
             ),
+            duck_windows=windows,
         )
 
     total_ms = _ms(cursor / fps)
@@ -3215,6 +3273,13 @@ def _shift_timeline(timeline: dict[str, Any], first_frame: int, fps: int) -> Non
                 effect["length_samples"], total_samples - effect["start_sample"]
             )
         effects["entries"] = [e for e in effects["entries"] if e["length_samples"] >= 1]
+        # The lane's duck (SND-001) is in story seconds: moved by the same time, cut at 0.
+        seconds = samples / render_commands.SAMPLE_RATE
+        effects["duck"] = [
+            [round(max(0.0, start - seconds), 3), round(end - seconds, 3)]
+            for start, end in effects.get("duck", [])
+            if end - seconds > 0
+        ]
 
     captions = timeline["captions"]
     for group in (captions or {}).get("groups", []):

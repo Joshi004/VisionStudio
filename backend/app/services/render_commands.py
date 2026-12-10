@@ -995,11 +995,54 @@ def _lane_chain(sound: LaneSound, total_samples: int) -> list[str]:
     return steps
 
 
-def music_lane_args(sounds: Sequence[LaneSound], dest: Path, *, total_samples: int) -> list[str]:
+def effects_bus_filters(
+    duck_windows: Sequence[tuple[float, float]],
+    duck_db: float,
+    ramp_s: float,
+    *,
+    highpass_hz: float | None,
+    presence_hz: float | None,
+    presence_width_oct: float | None,
+    presence_db: float | None,
+) -> list[str]:
+    """The filters of the whole sound effects lane (SND-001), mixed like the music: a high-pass
+    that takes the rumble out, a dip where speech lives (a peaking band `presence_width_oct`
+    octaves wide around `presence_hz`), and a duck under the narration. Each one is left out when
+    its values are missing (a timeline frozen before SND-001), or when it would do nothing.
+
+    `duck_windows` are in the lane's own seconds, which are the render's: the lane starts at its
+    first sample.
+    """
+    filters: list[str] = []
+    if highpass_hz is not None and highpass_hz > 0:
+        filters.append(f"highpass=f={highpass_hz:.1f}:poles=2")
+    if (
+        presence_hz is not None
+        and presence_hz > 0
+        and presence_width_oct is not None
+        and presence_width_oct > 0
+        and presence_db is not None
+        and presence_db != 0
+    ):
+        filters.append(
+            f"equalizer=f={presence_hz:.1f}:t=o:w={presence_width_oct:.3f}:g={presence_db:.2f}"
+        )
+    if duck_windows and duck_db < 0 and ramp_s > 0:
+        filters.append(duck_volume_filter(duck_windows, duck_db, ramp_s))
+    return filters
+
+
+def music_lane_args(
+    sounds: Sequence[LaneSound], dest: Path, *, total_samples: int, bus: Sequence[str] = ()
+) -> list[str]:
     """One music lane: a 32-bit float 48 kHz stereo WAV of exactly `total_samples` samples with
     every sound at its own start sample (sample-exact: `adelay` counts samples) and silence
     everywhere else. Sounds that overlap, such as the two sides of a crossfade, are added
     (`amix normalize=0`), and their fades make the crossfade.
+
+    `bus` are filters run on the whole lane after its sounds are added (the sound effects lane's,
+    SND-001, from `effects_bus_filters`). Their `t` is the lane's own time, from 0. A music lane
+    has none.
     """
     if not sounds:
         raise ValueError("A music lane needs at least one sound.")
@@ -1015,13 +1058,15 @@ def music_lane_args(sounds: Sequence[LaneSound], dest: Path, *, total_samples: i
         label = f"s{number}"
         steps.append(f"[{number}:a:0]" + ",".join(_lane_chain(sound, total_samples)) + f"[{label}]")
         labels.append(f"[{label}]")
+    tail = "".join(f",{step}" for step in bus)
     if len(labels) == 1:
-        steps[0] = steps[0][: -len(labels[0])] + "[lane]"
+        steps[0] = steps[0][: -len(labels[0])] + tail + "[lane]"
         graph = ";".join(steps)
     else:
         graph = ";".join(steps) + ";" + "".join(labels)
         graph += (
-            f"amix=inputs={len(labels)}:duration=longest:dropout_transition=0:normalize=0[lane]"
+            f"amix=inputs={len(labels)}:duration=longest:dropout_transition=0:normalize=0"
+            f"{tail}[lane]"
         )
     return [
         *_BASE,
