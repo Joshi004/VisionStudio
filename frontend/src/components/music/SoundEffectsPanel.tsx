@@ -37,8 +37,9 @@ type SoundEffectsPanelProps = {
 };
 
 /**
- * The project's two sound effects (EXM-006): the sound played at every graphic and the sound
- * played at every piece of evidence. The model writes a prompt for each, several takes are
+ * The project's sound effect (EXM-006): the sound played at every piece of evidence. The
+ * graphics no longer have one of their own: since SND-007 they sound from the channel's sound
+ * kit, planned from each graphic's motion. The model writes a prompt, several takes are
  * recorded, every take is checked, and the first that passes is selected. You can select another
  * take, reject one with a note (the model then rewrites the prompt), lock the selected one, or
  * make a sound again. Generating starts only from the buttons here or from a pipeline run. When
@@ -63,10 +64,11 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
             <Stack gap={2}>
               <Title order={4}>Sound effects</Title>
               <Text size="sm" c="dimmed">
-                One soft sound for every graphic and one for every piece of
-                evidence, made once for the project. The model writes the
-                prompt, several takes are recorded and checked, and the first
-                that passes is selected.
+                One soft sound for every piece of evidence, made once for the
+                project. The model writes the prompt, several takes are recorded
+                and checked, and the first that passes is selected. The graphics
+                sound from the sound kit in the Lab, planned from each graphic's
+                motion, so they need nothing made here.
               </Text>
             </Stack>
             <Button
@@ -97,7 +99,8 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
           )}
           {nothingNeeded && (
             <Text size="sm" c="dimmed">
-              Nothing to make: the project has neither graphics nor evidence.
+              Nothing to make: the project has no evidence. Its graphics sound
+              from the sound kit.
             </Text>
           )}
           {!switchedOff && !nothingNeeded && blocked !== null && (

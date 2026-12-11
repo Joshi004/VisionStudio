@@ -154,7 +154,7 @@ async def _make(
     length_s = inputs.frames / inputs.fps
 
     await phase_writer.note(job_id, phases.BUILDING_EFFECTS_TRACK)
-    effects, peak = await _effects_track(plan, now, storage, temp_paths, length_s)
+    effects, low, peak = await _effects_track(plan, now, storage, temp_paths, length_s)
 
     await phase_writer.note(job_id, phases.MIXING_SOUND_PREVIEW)
     video = storage.get_path(inputs.video)
@@ -164,15 +164,18 @@ async def _make(
     effects_gain = graphic_sound_preview.listening_gain_db(peak) if voice is None else 0.0
     spans = graphic_sound_preview.duck_spans(inputs.timing, length_s) if voice is not None else []
     windows = plan_constants.duck_windows(spans, [], plan_constants.DUCK_MERGE_GAP_S)
-    bus = render_commands.effects_bus_filters(
-        windows,
-        plan_constants.SOUND_EFFECT_DUCK_DB,
-        plan_constants.SOUND_EFFECT_DUCK_RAMP_S,
-        highpass_hz=plan_constants.SOUND_EFFECT_HIGHPASS_HZ,
-        presence_hz=plan_constants.SOUND_EFFECT_PRESENCE_HZ,
-        presence_width_oct=plan_constants.SOUND_EFFECT_PRESENCE_WIDTH_OCT,
-        presence_db=plan_constants.SOUND_EFFECT_PRESENCE_DB,
-    )
+
+    def bus_of(highpass_hz: float | None) -> list[str]:
+        return render_commands.effects_bus_filters(
+            windows,
+            plan_constants.SOUND_EFFECT_DUCK_DB,
+            plan_constants.SOUND_EFFECT_DUCK_RAMP_S,
+            highpass_hz=highpass_hz,
+            presence_hz=plan_constants.SOUND_EFFECT_PRESENCE_HZ,
+            presence_width_oct=plan_constants.SOUND_EFFECT_PRESENCE_WIDTH_OCT,
+            presence_db=plan_constants.SOUND_EFFECT_PRESENCE_DB,
+        )
+
     final = storage.new_temp_path(graphic_sound_preview.PREVIEW_EXT)
     temp_paths.append(final)
     await run_ffmpeg(
@@ -183,9 +186,11 @@ async def _make(
             final,
             length_s=length_s,
             effects_rate=graphic_sound_track.RATE,
-            bus=bus,
+            bus=bus_of(plan_constants.SOUND_EFFECT_HIGHPASS_HZ),
             voice_gain_db=voice_gain or 0.0,
             effects_gain_db=effects_gain,
+            low=low,
+            low_bus=bus_of(None),
         ),
         MIX_TIMEOUT_S,
         "mixing the sound preview",
@@ -223,9 +228,10 @@ async def _effects_track(
     storage: Storage,
     temp_paths: list[Path],
     length_s: float,
-) -> tuple[Path, float]:
-    """The plan's cues as one raw track in the temp folder (mono 32-bit float, little-endian),
-    and the track's sample peak."""
+) -> tuple[Path, Path | None, float]:
+    """The plan's cues as raw tracks in the temp folder (mono 32-bit float, little-endian): the
+    one that goes through the whole effects bus, and the thumps' that skips its high-pass (None
+    without thumps, SND-007), with the sample peak of the two together."""
     by_id = now.takes_by_id()
     needed = {
         cue.take_id: (by_id[cue.take_id].path, by_id[cue.take_id].peak_s)
@@ -235,17 +241,28 @@ async def _effects_track(
     takes = await graphic_sound_track.load_takes(storage, needed)
     total = int(round(length_s * graphic_sound_track.RATE))
     gain = graphic_sound_preview.base_gain_db(now.level_db)
-    track = await anyio.to_thread.run_sync(
-        lambda: graphic_sound_track.build_track(
-            plan.cues, takes, total_samples=total, base_gain_db=gain
+    main, low = graphic_sound_track.split_low(plan.cues)
+
+    async def built(cues: list[Any]) -> tuple[Path, Any]:
+        track = await anyio.to_thread.run_sync(
+            lambda: graphic_sound_track.build_track(
+                cues, takes, total_samples=total, base_gain_db=gain
+            )
         )
-    )
-    path = storage.new_temp_path(_RAW_EXT)
-    temp_paths.append(path)
-    data = track.astype(np.dtype("<f4")).tobytes()
-    await anyio.to_thread.run_sync(lambda: _write_new(path, data))
-    peak = float(np.max(np.abs(track))) if len(track) else 0.0
-    return path, peak
+        path = storage.new_temp_path(_RAW_EXT)
+        temp_paths.append(path)
+        data = graphic_sound_track.raw_bytes(track)
+        await anyio.to_thread.run_sync(lambda: _write_new(path, data))
+        return path, track
+
+    main_path, main_track = await built(main)
+    low_path: Path | None = None
+    together = main_track
+    if low:
+        low_path, low_track = await built(low)
+        together = main_track + low_track
+    peak = float(np.max(np.abs(together))) if len(together) else 0.0
+    return main_path, low_path, peak
 
 
 def _write_new(path: Path, data: bytes) -> None:

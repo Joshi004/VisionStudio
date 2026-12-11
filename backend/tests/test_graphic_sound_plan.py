@@ -492,3 +492,168 @@ def test_391_the_dot_grid_is_one_shimmer() -> None:
     assert roles_of(result, grid) == ["shimmer"]
     loops = [i for i, e in enumerate(found["events"]) if e["loop"]]
     assert loops and all(result.decisions[i].reason == "loop" for i in loops)
+
+
+# --- In a video (SND-007): several graphics planned together -----------------------------------
+
+
+def placed(
+    key: int,
+    *events: dict[str, Any],
+    offset_s: float = 0.0,
+    window: tuple[float, float] | None = None,
+    hidden: tuple[tuple[float, float], ...] = (),
+    beats: dict[str, int] | None = None,
+) -> plan.GraphicMotion:
+    return plan.GraphicMotion(
+        key=key,
+        motion=motion(*events),
+        beats=beats or {},
+        offset_s=offset_s,
+        window=window,
+        hidden=hidden,
+    )
+
+
+def accent_times(result: plan.VideoPlan) -> list[float]:
+    return sorted(c.at_s for c in result.cues if c.role in ACCENT_ROLES and c.part != "count_tick")
+
+
+def test_plan_sounds_is_plan_many_of_one_graphic_at_time_0() -> None:
+    events = [
+        event("pop", 24, label="a"),
+        event("slide", 60, facts={"distance": 400, "seconds": 0.5}),
+    ]
+    alone = run(*events, seed=3)
+    together = plan.plan_many([placed(9, *events)], KIT, 3)
+    assert [cue.at_s for cue in together.cues] == [cue.at_s for cue in alone.cues]
+    assert [cue.take_id for cue in together.cues] == [cue.take_id for cue in alone.cues]
+    assert all(cue.graphic == 9 for cue in together.cues)
+    assert all(cue.graphic is None for cue in alone.cues)
+    assert together.graphics[0].decisions == alone.decisions
+    # A cue of one graphic's plan keeps its stored shape (no `graphic` key).
+    assert "graphic" not in alone.cues[0].out()
+    assert together.cues[0].out()["graphic"] == 9
+
+
+def test_graphics_are_placed_at_their_offset() -> None:
+    result = plan.plan_many([placed(1, event("pop", 24), offset_s=10.0)], KIT, 1)
+    assert result.cues[0].at_s == pytest.approx(11.0 - plan.CUE_LEAD_S)
+
+
+def test_the_accent_spacing_holds_across_graphics() -> None:
+    # A shot graphic and an overlay over it: pops 4 frames apart in story time.
+    shot = placed(1, event("pop", 24, sig=0.05, label="small"), offset_s=0.0)
+    overlay = placed(2, event("pop", 4, sig=0.055, label="big"), offset_s=0.84)
+    result = plan.plan_many([shot, overlay], KIT, 1)
+    gaps = [b - a for a, b in zip(accent_times(result), accent_times(result)[1:], strict=False)]
+    assert all(gap >= plan.ACCENT_SPACING_S - 1e-6 for gap in gaps)
+    # They compete as one: the larger wins, the other is silenced by density.
+    assert result.graphics[1].decisions[0].sounds
+    assert result.graphics[0].decisions[0].reason == "density"
+    assert "big" in (result.graphics[0].decisions[0].detail or "")
+
+
+def test_one_texture_at_a_time_across_graphics() -> None:
+    draw = event("draw", 40, start=24, end=72, sig=0.05, box=(0, 0, 800, 400))
+    result = plan.plan_many([placed(1, draw), placed(2, draw, offset_s=0.5)], KIT, 1)
+    reasons = [graphic.decisions[0].reason for graphic in result.graphics]
+    assert reasons.count("one_texture") == 1
+
+
+def test_each_graphic_picks_its_own_beat_events() -> None:
+    # Graphic 2's beat is at its frame 0, which is story time 10 s; graphic 1's only event is far
+    # from it, and must not be claimed by graphic 2's beat.
+    one = placed(1, event("pop", 24, sig=0.01, label="one"))
+    two = placed(2, event("pop", 30, sig=0.05, label="two"), offset_s=10.0, beats={"b1": 0})
+    result = plan.plan_many([one, two], KIT, 1)
+    assert result.graphics[0].decisions[0].beat is None
+    assert result.graphics[1].decisions[0].beat == "b1"
+
+
+def test_a_sound_bite_silences_before_density() -> None:
+    # The bigger pop sits in a bite: silent there, so the smaller pop near it keeps its sound.
+    big = event("pop", 24, sig=0.09, label="big")
+    small = event("pop", 28, sig=0.01, label="small")
+    result = plan.plan_many([placed(1, big), placed(2, small)], KIT, 1, blocked=[(0.9, 1.1)])
+    assert result.graphics[0].decisions[0].reason == "sound_bite"
+    assert result.graphics[1].decisions[0].sounds
+    assert result.silent == {"sound_bite": 1}
+
+
+def test_an_accent_just_before_a_bite_is_silent() -> None:
+    result = plan.plan_many([placed(1, event("pop", 24))], KIT, 1, blocked=[(1.1, 3.0)])
+    assert result.graphics[0].decisions[0].reason == "sound_bite"
+
+
+def test_evidence_sounds_hold_their_places() -> None:
+    result = plan.plan_many([placed(1, event("pop", 24))], KIT, 1, extra=[1.1])
+    decision = result.graphics[0].decisions[0]
+    assert decision.reason == "density" and "evidence" in (decision.detail or "")
+    assert result.cues == ()
+
+
+def test_a_graphic_is_heard_only_on_screen() -> None:
+    events = [event("pop", 24, label="in"), event("pop", 120, label="after"), event("pop", 60)]
+    graphic = placed(1, *events, window=(0.0, 4.0), hidden=((2.0, 3.0),))
+    result = plan.plan_many([graphic], KIT, 1)
+    reasons = [decision.reason for decision in result.graphics[0].decisions]
+    # Frame 24 is on screen; frame 120 (5 s) is after its window; frame 60 (2.5 s) is covered.
+    assert reasons == [None, "off_screen", "off_screen"]
+
+
+def test_a_texture_is_cut_where_its_graphic_stops_showing() -> None:
+    draw = event("draw", 40, start=24, end=120, sig=0.05, box=(0, 0, 800, 400))
+    result = plan.plan_many([placed(1, draw, window=(0.0, 3.0))], KIT, 1)
+    texture = next(cue for cue in result.cues if cue.role == "draw")
+    assert texture.fit.length_s == pytest.approx(2.0)
+    # Its end tick (at 5 s) is past the window, so it is dropped.
+    assert all(cue.part != "end_tick" for cue in result.cues)
+
+
+def test_a_graphic_without_events_gets_one_soft_tick_on_its_first_frame() -> None:
+    bare = plan.GraphicMotion(key=4, motion=None, offset_s=6.0, window=(6.0, 9.0))
+    result = plan.plan_many([bare], KIT, 1)
+    (cue,) = result.cues
+    assert cue.role == "tick" and cue.part == "fallback" and cue.event == -1
+    assert cue.at_s == pytest.approx(6.0)
+    assert cue.graphic == 4
+    assert result.fallback_ticks == 1
+    assert result.graphics[0].fallback and result.graphics[0].decisions[0].sounds
+    # Softer than a tick: the tick's level, FALLBACK_TICK_DB, and at most the jitter.
+    expected = plan.ROLE_OFFSET_DB["tick"] + plan.FALLBACK_TICK_DB
+    assert abs(cue.gain_db - expected) <= plan.LEVEL_JITTER_DB + 1e-6
+
+
+def test_a_fallback_tick_competes_like_any_accent() -> None:
+    bare = plan.GraphicMotion(key=1, motion=None, offset_s=1.0)
+    result = plan.plan_many([bare, placed(2, event("pop", 24))], KIT, 1)
+    assert result.graphics[0].decisions[0].reason == "density"
+    assert result.fallback_ticks == 0
+
+
+def test_a_role_the_kit_lacks_is_missing_in_a_video_plan() -> None:
+    result = plan.plan_many([placed(1, event("pop", 24))], {"tick": [1]}, 1)
+    assert result.missing == ("pop",)
+    assert result.graphics[0].decisions[0].reason == "no_takes"
+
+
+def test_an_off_screen_event_never_asks_for_a_role() -> None:
+    graphic = placed(1, event("pop", 120), window=(0.0, 2.0))
+    result = plan.plan_many([graphic], {"tick": [1]}, 1)
+    assert result.missing == ()
+
+
+def test_a_video_plan_is_repeatable_and_seeded() -> None:
+    graphics = [
+        placed(1, *(event("pop", 12 * n, label=str(n)) for n in range(1, 12))),
+        placed(2, *(event("fade", 12 * n + 6, sig=0.03) for n in range(1, 12)), offset_s=0.3),
+    ]
+    first = plan.plan_many(graphics, KIT, 11)
+    assert first == plan.plan_many(graphics, KIT, 11)
+    assert [c.take_id for c in first.cues] != [
+        c.take_id for c in plan.plan_many(graphics, KIT, 12).cues
+    ]
+    for role in {c.role for c in first.cues}:
+        takes = [c.take_id for c in first.cues if c.role == role]
+        assert all(t not in takes[max(0, i - 2) : i] for i, t in enumerate(takes))

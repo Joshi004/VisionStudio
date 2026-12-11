@@ -433,7 +433,15 @@ def _scene_reasons(
     reasons.extend(story_renders.split_reasons(recorded, context.splits, str(entry.item["id"])))
     reasons.extend(story_renders.footage_reasons(recorded, context.footage, str(entry.item["id"])))
     reasons.extend(_music_reasons(recorded, context))
-    reasons.extend(story_renders.sound_effect_reasons(recorded, context.sound_effects))
+    reasons.extend(
+        story_renders.sound_effect_reasons(
+            recorded,
+            context.sound_effects,
+            story_renders.graphic_events_now(
+                story_renders.played_graphics(context.graphics, context.overlays)
+            ),
+        )
+    )
     reasons.extend(story_renders.caption_reasons(recorded, context.project))
     reasons.extend(
         story_renders.callout_reasons(

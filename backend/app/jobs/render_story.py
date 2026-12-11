@@ -81,6 +81,8 @@ from app.services import (
     caption_plan,
     ffmpeg,
     font_metrics,
+    graphic_sound_plan,
+    graphic_sound_track,
     placeholder_frame,
     render_commands,
     split_stretches,
@@ -309,6 +311,17 @@ class SoundEffect:
 
 
 @dataclass(frozen=True)
+class SoundCue:
+    """A planned graphic sound (SND-007), as `story_render_plan` recorded it: the plan's cue, with
+    its time in render seconds, and the kit take's file and loudest moment."""
+
+    effect_id: str
+    cue: graphic_sound_plan.Cue
+    path: str
+    peak_s: float
+
+
+@dataclass(frozen=True)
 class SoundEffects:
     """The `sound_effects` key of a timeline: every placed sound, and how many moments were left
     out. A timeline made without sound effects has no such key."""
@@ -317,6 +330,12 @@ class SoundEffects:
     takes: dict[str, int | None]
     entries: tuple[SoundEffect, ...]
     skipped: int
+    # The graphics' planned sounds (SND-007), and the gain that brings a kit take to the effects'
+    # level. A timeline frozen before SND-007 has none.
+    cues: tuple[SoundCue, ...] = ()
+    base_gain_db: float = 0.0
+    fallback_ticks: int = 0
+    missing_roles: tuple[str, ...] = ()
     # The lane in the mix (SND-001): lowered by `duck_db` inside each window (render seconds),
     # with ramps of `duck_ramp_s`, and filtered by a high-pass and a dip where speech lives. A
     # timeline frozen before SND-001 has none of them, and its lane is mixed as it was.
@@ -757,6 +776,20 @@ def _parse_sound_effects(
                 fade_out_shape=fade_out[1],
             )
         )
+    cues, graphic = _parse_cues(raw.get("cues", []), total_samples), raw.get("graphic")
+    if graphic is not None and not isinstance(graphic, dict):
+        raise RenderFailed(_CHANGED_MESSAGE)
+    graphic = graphic or {}
+    base_gain = _number(graphic.get("base_gain_db", 0.0))
+    fallback_ticks = _whole(graphic.get("fallback_ticks", 0))
+    missing = graphic.get("missing_roles", [])
+    if (
+        (cues and "base_gain_db" not in graphic)
+        or base_gain is None
+        or fallback_ticks is None
+        or not isinstance(missing, list)
+    ):
+        raise RenderFailed(_CHANGED_MESSAGE)
     duck = _windows(raw.get("duck", []))
     duck_db = _recorded_value(raw, "duck_db")
     duck_ramp = _recorded_value(raw, "duck_ramp_s")
@@ -770,6 +803,10 @@ def _parse_sound_effects(
         takes={str(role): take for role, take in takes.items()},
         entries=tuple(parsed),
         skipped=len(skipped),
+        cues=cues,
+        base_gain_db=base_gain,
+        fallback_ticks=fallback_ticks,
+        missing_roles=tuple(str(role) for role in missing),
         duck=duck,
         duck_db=duck_db or 0.0,
         duck_ramp_s=duck_ramp or 0.0,
@@ -778,6 +815,94 @@ def _parse_sound_effects(
         presence_width_oct=_recorded_value(recorded, "sound_effect_presence_width_oct"),
         presence_db=_recorded_value(recorded, "sound_effect_presence_db"),
     )
+
+
+_FIT_ANCHORS: Final = frozenset({"peak", "start", "end"})
+
+
+def _parse_fit(raw: object) -> graphic_sound_plan.Fit:
+    """A cue's fit (SND-007), strictly: every field as `graphic_sound_plan.Fit.out` writes it."""
+    if not isinstance(raw, dict) or raw.get("anchor") not in _FIT_ANCHORS:
+        raise RenderFailed(_CHANGED_MESSAGE)
+
+    def optional(key: str) -> float | None:
+        value = raw.get(key)
+        if value is None:
+            return None
+        number = _number(value)
+        if number is None or number < 0:
+            raise RenderFailed(_CHANGED_MESSAGE)
+        return number
+
+    fade_in, fade_out = optional("fade_in_s"), optional("fade_out_s")
+    envelope = raw.get("envelope")
+    if envelope is not None and (
+        not isinstance(envelope, list) or any(_number(gain) is None for gain in envelope)
+    ):
+        raise RenderFailed(_CHANGED_MESSAGE)
+    loop = raw.get("loop", False)
+    if not isinstance(loop, bool):
+        raise RenderFailed(_CHANGED_MESSAGE)
+    return graphic_sound_plan.Fit(
+        anchor=str(raw["anchor"]),
+        length_s=optional("length_s"),
+        loop=loop,
+        fade_in_s=fade_in or 0.0,
+        fade_out_s=fade_out or 0.0,
+        tail_s=optional("tail_s"),
+        envelope=tuple(float(gain) for gain in envelope) if envelope is not None else None,
+    )
+
+
+def _parse_cues(raw: object, total_samples: int) -> tuple[SoundCue, ...]:
+    """The graphics' planned sounds of a timeline (SND-007): each must be well formed and land
+    inside the video."""
+    if not isinstance(raw, list):
+        raise RenderFailed(_CHANGED_MESSAGE)
+    cues: list[SoundCue] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise RenderFailed(_CHANGED_MESSAGE)
+        effect_id, role, path = entry.get("id"), entry.get("role"), entry.get("path")
+        take_id, at_sample = _whole(entry.get("take_id")), _whole(entry.get("at_sample"))
+        event, part = _whole(entry.get("event", -1)), entry.get("part")
+        peak, gain, cents = (
+            _number(entry.get("peak_s")),
+            _number(entry.get("gain_db")),
+            _number(entry.get("cents")),
+        )
+        if (
+            not isinstance(effect_id, str)
+            or not isinstance(role, str)
+            or not isinstance(path, str)
+            or not isinstance(part, str)
+            or take_id is None
+            or at_sample is None
+            or not 0 <= at_sample < total_samples
+            or peak is None
+            or peak < 0
+            or gain is None
+            or cents is None
+        ):
+            raise RenderFailed(_CHANGED_MESSAGE)
+        cues.append(
+            SoundCue(
+                effect_id=effect_id,
+                cue=graphic_sound_plan.Cue(
+                    at_s=at_sample / render_commands.SAMPLE_RATE,
+                    role=role,
+                    take_id=take_id,
+                    gain_db=gain,
+                    cents=cents,
+                    fit=_parse_fit(entry.get("fit")),
+                    event=event if event is not None else -1,
+                    part=part,
+                ),
+                path=path,
+                peak_s=peak,
+            )
+        )
+    return tuple(cues)
 
 
 def _parse_captions(
@@ -1630,11 +1755,13 @@ class RenderStoryHandler(JobHandler):
         if music_files:
             await self._phase(job_id, phases.PLACING_MUSIC_LAYERS)
             lanes = await build_lanes(storage, timeline, music_files, temp_paths)
-        # The sound effects (EXM-007): one more layer, mixed in as it is.
-        effects_lane: Path | None = None
-        if effect_files:
+        # The sound effects (EXM-007): one more layer, mixed in as it is. Since SND-007 the
+        # graphics' planned sounds are built into a track of it, and the thumps into a second
+        # layer that skips the high-pass.
+        effects_lanes: list[Path] = []
+        if effect_files or (timeline.sound_effects is not None and timeline.sound_effects.cues):
             await self._phase(job_id, phases.PLACING_SOUND_EFFECTS)
-            effects_lane = await build_sound_effects_lane(
+            effects_lanes = await build_sound_effects_lanes(
                 storage, timeline, effect_files, temp_paths
             )
 
@@ -1772,7 +1899,7 @@ class RenderStoryHandler(JobHandler):
             listing,
             narration_path,
             narration_gain,
-            [*(path for _, path in lanes), *([effects_lane] if effects_lane is not None else [])],
+            [*(path for _, path in lanes), *effects_lanes],
             temp_paths,
         )
         await self._phase(job_id, phases.MEASURING_MIX)
@@ -2767,17 +2894,89 @@ async def build_lanes(
     return lanes
 
 
-async def build_sound_effects_lane(
+async def build_graphic_tracks(
+    storage: Storage, effects: SoundEffects, total_samples: int, temp_paths: list[Path]
+) -> tuple[Path | None, Path | None]:
+    """The graphics' planned sounds (SND-007) as raw tracks of the story's length: the one that
+    goes through the whole effects bus, and the one of the roles that keep their low end
+    (`graphic_sound_track.LOW_ROLES`). Either is None when it has no cue. The same cues and takes
+    always give the same samples."""
+    needed = {cue.cue.take_id: (cue.path, cue.peak_s) for cue in effects.cues}
+    try:
+        takes = await graphic_sound_track.load_takes(storage, needed)
+    except graphic_sound_track.TakeMissing as exc:
+        raise RenderFailed(
+            f"A sound kit take this render needs cannot be read ({exc}). Make the render again."
+        ) from exc
+    main, low = graphic_sound_track.split_low(cue.cue for cue in effects.cues)
+
+    async def written(cues: list[graphic_sound_plan.Cue]) -> Path | None:
+        if not cues:
+            return None
+        track = await asyncio.to_thread(
+            lambda: graphic_sound_track.build_track(
+                cues, takes, total_samples=total_samples, base_gain_db=effects.base_gain_db
+            )
+        )
+        path = storage.new_temp_path("f32")
+        temp_paths.append(path)
+        data = graphic_sound_track.raw_bytes(track)
+        await asyncio.to_thread(_write_new_bytes, path, data)
+        return path
+
+    return await written(main), await written(low)
+
+
+def _track_sound(path: Path, total_samples: int) -> render_commands.LaneSound:
+    """A raw track of the story's length as one sound of a lane, from its first sample."""
+    return render_commands.LaneSound(
+        path=path,
+        channels=1,
+        start_sample=0,
+        in_sample=0,
+        length_samples=total_samples,
+        gain_db=0.0,
+        fade_in_samples=0,
+        fade_in_shape="linear",
+        fade_out_samples=0,
+        fade_out_shape="linear",
+        raw_rate=graphic_sound_track.RATE,
+    )
+
+
+def effects_buses(effects: SoundEffects) -> tuple[list[str], list[str]]:
+    """The filters of the effects lane (SND-001) and of its low lane (SND-007): the same dip and
+    duck, with no high-pass on the low lane, so a thump keeps its low end (§3.5)."""
+
+    def bus(highpass_hz: float | None) -> list[str]:
+        return render_commands.effects_bus_filters(
+            effects.duck,
+            effects.duck_db,
+            effects.duck_ramp_s,
+            highpass_hz=highpass_hz,
+            presence_hz=effects.presence_hz,
+            presence_width_oct=effects.presence_width_oct,
+            presence_db=effects.presence_db,
+        )
+
+    return bus(effects.highpass_hz), bus(None)
+
+
+async def build_sound_effects_lanes(
     storage: Storage,
     timeline: Timeline,
     files: Sequence[tuple[SoundEffect, Path, int | None]],
     temp_paths: list[Path],
-) -> Path:
-    """The sound effects layer (EXM-007): one WAV of the story's length with every sound at its own
-    sample, at its gain, with its fades. Since SND-001 the whole layer is then mixed like the
-    music: a high-pass, a small dip where speech lives and a duck under the narration, as the
-    timeline recorded them (a timeline frozen before SND-001 has none, and is heard as placed).
+) -> list[Path]:
+    """The sound effects layers (EXM-007): WAVs of the story's length. The first has every placed
+    sound at its own sample, at its gain, with its fades, and the graphics' planned sounds as one
+    track (SND-007). Since SND-001 the whole layer is then mixed like the music: a high-pass, a
+    small dip where speech lives and a duck under the narration, as the timeline recorded them (a
+    timeline frozen before SND-001 has none, and is heard as placed). The second, when there are
+    thumps, is their track with the same dip and duck but no high-pass.
     """
+    effects = timeline.sound_effects
+    assert effects is not None
     members = [
         render_commands.LaneSound(
             path=path,
@@ -2793,30 +2992,32 @@ async def build_sound_effects_lane(
         )
         for effect, path, channels in files
     ]
-    effects = timeline.sound_effects
-    bus = (
-        render_commands.effects_bus_filters(
-            effects.duck,
-            effects.duck_db,
-            effects.duck_ramp_s,
-            highpass_hz=effects.highpass_hz,
-            presence_hz=effects.presence_hz,
-            presence_width_oct=effects.presence_width_oct,
-            presence_db=effects.presence_db,
+    main_track, low_track = (
+        await build_graphic_tracks(storage, effects, timeline.total_samples, temp_paths)
+        if effects.cues
+        else (None, None)
+    )
+    if main_track is not None:
+        members.append(_track_sound(main_track, timeline.total_samples))
+    bus, low_bus = effects_buses(effects)
+    lanes: list[Path] = []
+    for sounds, filters in (
+        (members, bus),
+        ([_track_sound(low_track, timeline.total_samples)] if low_track else [], low_bus),
+    ):
+        if not sounds:
+            continue
+        dest = storage.new_temp_path("wav")
+        temp_paths.append(dest)
+        await run_ffmpeg(
+            render_commands.music_lane_args(
+                sounds, dest, total_samples=timeline.total_samples, bus=filters
+            ),
+            LANE_TIMEOUT_S,
+            "placing the sound effects",
         )
-        if effects is not None
-        else []
-    )
-    dest = storage.new_temp_path("wav")
-    temp_paths.append(dest)
-    await run_ffmpeg(
-        render_commands.music_lane_args(
-            members, dest, total_samples=timeline.total_samples, bus=bus
-        ),
-        LANE_TIMEOUT_S,
-        "placing the sound effects",
-    )
-    return dest
+        lanes.append(dest)
+    return lanes
 
 
 async def mix_sound(
@@ -2941,6 +3142,10 @@ def _sound_effects_record(effects: SoundEffects) -> dict[str, Any]:
         "takes": effects.takes,
         # SND-001: how far the lane is lowered under the narration (0 before SND-001).
         "duck_db": effects.duck_db,
+        # SND-007: the graphics' planned sounds.
+        "cues": len(effects.cues),
+        "fallback_ticks": effects.fallback_ticks,
+        "missing_roles": list(effects.missing_roles),
     }
 
 
@@ -2994,8 +3199,12 @@ def _tenth(value: float | None) -> float | None:
 
 def write_new_file(path: Path, text: str) -> None:
     """Creates a temp file with "xb" (see `services/storage.py`), never over an existing one."""
+    _write_new_bytes(path, text.encode("utf-8"))
+
+
+def _write_new_bytes(path: Path, data: bytes) -> None:
     with path.open("xb") as file:
-        file.write(text.encode("utf-8"))
+        file.write(data)
 
 
 def _count_by_type(track: callout_render.CalloutTrack) -> dict[str, int]:

@@ -84,7 +84,7 @@ The **sound kit** (SND-004, SND-005) feeds step 4. It holds a few kinds of sound
 |---|---|---|---|
 | OD-1 | Where the kit's takes come from | **Decided 2026-12-10: generated only, no import** (SD-10) | — |
 | OD-2 | One kit for the whole channel, or a palette per project | One channel kit. It is one curation job and gives a recognisable sound. Palettes can be added later as a column | SND-004 |
-| OD-3 | A per-project density choice (subtle, balanced, bold) | Start with one default ("balanced", the spike's rules). Add the choice only if SND-008 shows it is needed | SND-007 |
+| OD-3 | A per-project density choice (subtle, balanced, bold) | Start with one default ("balanced", the spike's rules). Add the choice only if SND-008 shows it is needed. SND-007 shipped the one default | SND-008 |
 | OD-4 | Typing reveals and exits: silent, or a quiet sound | Silent. The spike left them silent and it sounded right | SND-008 |
 | OD-5 | Importance from hints in the component or from an LLM | Decide after SND-008. Hints are cheaper (SND-009) | After SND-008 |
 | OD-6 | Old graphics: trace all of them at once, or only when a render needs them | Only when needed: a render that finds an untraced graphic queues its trace | SND-002 |
@@ -782,15 +782,59 @@ For a continuous explainer with sound effects on, the owner:
 - Old tests for `_sound_moments` are updated. New tests cover overlap between a shot graphic and an overlay, the first-frame fallback and the refusal message.
 
 **Completion checklist.**
-- [ ] Events placed in story time
-- [ ] Video-wide plan
-- [ ] Cues in the timeline, track built and mixed
-- [ ] Fallback and trace queuing
-- [ ] Old graphic sound and beat sounds retired
-- [ ] Tests
-- [ ] `DATABASE_STRUCTURE.md` and settings notes updated
+- [x] Events placed in story time
+- [x] Video-wide plan (per scene, owner's choice)
+- [x] Cues in the timeline, track built and mixed
+- [x] Fallback and trace queuing (trace queuing was already in place, OD-6)
+- [x] Old graphic sound and beat sounds retired
+- [x] Tests (51 new, 330 in all)
+- [x] `DATABASE_STRUCTURE.md` and settings notes updated
+- [ ] Live scene renders (needs the owner's go-ahead to rebuild, see "Not done yet")
 
-**Completion notes.** _(filled in when done)_
+**Completion notes.** Code done 2026-12-11. The live renders are still to do.
+
+- **Owner decisions in planning (2026-12-11).**
+  - **Per-scene plans.** Each scene is planned on its own, with the seed `crc32("project:<id>:scene:<scene_id>")`, so a scene render has exactly the cues of that scene in the full render (a test holds this). Accepted cost: at a scene cut a take can repeat, or two accents can fall under 250 ms apart. §3.4's "one picker and one budget over the whole video" holds inside each scene.
+  - **Thump keeps its low end** (§3.5). The thump cues are built into their own track, mixed as a second effects lane with the same dip and duck but no high-pass. The lab preview got the same split (`mix_version` 2), so it still matches the render.
+- **The planner** (`graphic_sound_plan`).
+  - One core runs any number of graphics: `plan_many(graphics, kit, seed, blocked, extra)`, with `GraphicMotion` (key, motion or None, beats, `offset_s`, `window`, `hidden`). `plan_sounds` is `plan_many` of one graphic at 0. Its output is byte-identical to SND-006's on the ten references, with a full and a thin kit (checked against the committed module), so stored previews stay current.
+  - Each graphic picks its beat events from its own beats; then every graphic's beat events come first, then the rest, largest first, over one set of lanes and one round robin.
+  - **New reasons:** `off_screen` (outside its window, or `hidden`: covered by a full-screen overlay, or the other drawing of an overlay showing) and `sound_bite` (inside a bite, or an accent within `BITE_MARGIN_S` 0.25 s before one). Both are decided **before** density, so a silenced event frees its slot, and before the kit is asked, so an off-screen event never marks a role missing.
+  - A texture is cut where its graphic stops being visible; its end tick, a count's ticks and its ding are dropped when off screen or in a bite.
+  - **Evidence sounds** (`extra`) take their accent places first: no graphic accent within 250 ms of one.
+  - **SD-8 fallback:** a graphic without events gets a `tick` at its first frame, `FALLBACK_TICK_DB` −3 softer, part `fallback`, event −1. It competes like any accent, so it gives way to a real sound nearby.
+  - `RENDER_PLAN_VERSION` 1 marks how graphics are planned together; `Cue.graphic` names the graphic in a video plan (left out of a single graphic's `out()`).
+- **The render plan** (`story_render_plan`).
+  - `GraphicSource` gains `motion` and `events_version`, and its `beats` are now frames on the clip's clock (they were seconds; only the retired beat sounds read them).
+  - `graphic_placements` gives each drawing on the story: every graphic shot (hidden under non-split overlays), every overlay, and an overlay's full-screen drawing (TRN-005) as a placement of its own, heard only during its `full` pieces while the panel drawing is hidden then.
+  - `SoundEffectSource` drops `beat_offset_db` and gains `kit` (`KitTakeSource`: id, role, path, peak, length), `kit_signature`, `base_gain_db` and `project_id`. `render_sound_effects.gate` reads them from `graphic_sound_preview.context`.
+  - The timeline's `sound_effects` key: `entries` hold only the evidence sound (placed as before), `cues` the planned sounds in story samples, and `graphic` the plan's versions, kit, base gain, the events version of every graphic placed, fallback ticks, fallbacks, missing roles and silent counts. The per-event decisions stay out of the timeline.
+  - The duck keeps the narration windows that an evidence sound **or a cue** touches.
+  - **Refusal:** a role the kit lacks, with nothing to fall back to, refuses a full render ("The sound kit has no kept takes for pop. Keep some in Lab → Sound kit, or switch sound effects off in the project's settings.") and warns in a scene render.
+- **Out of date** (`story_renders.sound_effect_reasons`): a render made before SND-007 (a `graphic` take or `beat_offset_db`) reads as out of date once. So does one whose plan versions or kit changed, or one that played an attempt whose `events_version` changed or became non-null. That last one is how "the next render uses the trace" shows. `graphic_events_now` builds the comparison from the played attempts.
+- **The render job** (`render_story`).
+  - It parses `cues` strictly.
+  - It loads the kit takes (`load_takes`; a missing take fails the render with a sentence), and builds the main and thump tracks in a thread (`split_low`, `build_track`, base gain from the timeline). It writes them as raw `f32le` mono.
+  - It reads them as lane inputs (`LaneSound.raw_rate`). A frozen timeline from before SND-007 renders as it was made.
+- **Retired.**
+  - `sound_effects.roles` no longer has `graphic`; `graphic_sounds` and `in_render` tell the render a graphics-only project still has sound effects.
+  - A `graphic` run is refused. The pipeline step makes only the evidence sound, and the panel's copy says so.
+  - The old `graphic` takes and their files are kept and no longer used (they still read, and `copy_app_takes` still works).
+  - `graphic_beat_sounds` and `graphic_beat_sound_db` are gone from the registry; `0118` deletes their stored values.
+  - **OD-3:** one default density, no per-project choice.
+- **Tests.**
+  - `test_graphic_sound_plan.py`: 15 new, for `plan_many`: offsets, spacing and textures across graphics, per-graphic beats, bites, evidence, on screen, texture cut, fallback, missing roles, determinism.
+  - `test_story_sound_cues.py` (new, 31): placements, full drawings, covering overlays, the fallback tick, bites, the record, refusal and warning, the duck, evidence, scene equal to full, parsing, raw lane input, the thump lane's bus, byte-identical tracks and lane through FFmpeg, a missing take, the out-of-date reasons, and the preview mux.
+  - `test_graphic_sound_retired.py` (new, 5).
+  - `test_effects_lane.py` and `test_graphic_sound_preview.py` updated: evidence fixtures, and `mix_version`.
+- **Checks.** `ruff format --check` passes. `ruff check .` reports only the old E501 in `app/services/lab_deletion.py`. `tsc --noEmit` passes. No API shape changed, so `schema.d.ts` is unchanged.
+- **Assumption to check live:** a non-split overlay covers the graphic shot under it completely (generated graphics draw their own stage), so that shot's motions under it stay silent.
+- **Not done yet.** These need the owner's go-ahead (local, not paid):
+  1. Rebuild (`docker compose up --build -d`), so `0118` runs.
+  2. Render one scene with full graphic shots and one with overlays, on one project with sound effects.
+  3. Check that every `cues[]` names a real event, or is a `fallback` on an attempt without events, and that none falls inside a sound bite.
+  4. Render the same scene twice and compare the decoded audio (MD5).
+  5. Listen (SND-008).
 
 ---
 
@@ -840,7 +884,7 @@ For a continuous explainer with sound effects on, the owner:
 | SND-004 | Done | 2026-12-10 | Generated only, no import or licence column (SD-10, OD-7); two tables (`0116`); `slice_sound_kit` job; takes baked to −26 LUFS momentary under `kit/`; four routes; Sound kit tab in the Lab; the app's 4 whooshes copied in and passing; 51 new tests (181 in all) |
 | SND-005 | Done | 2026-12-10 | 132 calls; every role above its target (pop 30, tick 33, swish 28 kept) |
 | SND-006 | Code done, owner listening pending | 2026-12-11 | Planner, numpy track and FFmpeg preview; `0117`; `preview_graphic_sounds` job (auto after events, plus Make again); lab and project previews with a Plain / With sounds switch and a Sound column; stage confirmed with no paid call; 97 new tests (279 in all) |
-| SND-007 | Not started | | |
+| SND-007 | Code done, live renders pending | 2026-12-11 | Per-scene plans (`plan_many`, scene seed); cues and `graphic` record in the timeline; thumps in their own lane without the high-pass (lab preview too, `mix_version` 2); first-frame tick without events; per-project graphic sound and beat settings retired (`0118`); 51 new tests (330 in all) |
 | SND-008 | Not started | | Owner |
 
 ---
@@ -914,6 +958,17 @@ _(one entry per phase when done: date, what changed, files)_
   - `backend/tests/test_graphic_sound_plan.py`, `test_graphic_sound_track.py` and `test_graphic_sound_preview.py` (new), `test_graphic_traces.py` and `conftest.py`.
   - `frontend/src/components/graphicsLab/GraphicsSoundsSwitch.tsx` (new), `GraphicsEngineCard.tsx`, `GraphicsMotionEvents.tsx`, `GraphicsRunPage.tsx` and `useSyncedVideos.ts`.
   - `frontend/src/components/story/GraphicsPanel.tsx`, `frontend/src/components/jobs/jobFormat.ts`, `frontend/src/api/motionEvents.ts` and `frontend/src/api/schema.d.ts`.
+  - `DATABASE_STRUCTURE.md`.
+- **SND-007** (2026-12-11). Scene and full renders play the sounds planned from each graphic's motion, one scene at a time; the per-project graphic sound and the beat sounds are retired.
+  - `backend/app/services/graphic_sound_plan.py` (`plan_many`, `GraphicMotion`, `VideoPlan`, the fallback tick, `off_screen` and `sound_bite`).
+  - `backend/app/services/story_render_plan.py` (`graphic_placements`, `scene_seed`, `_graphic_cues`, `cue_span_s`, the `cues` and `graphic` keys, the shift), `story_renders.py` (motion on the graphic sources, `graphic_events_now`, the reasons) and `scene_renders.py`.
+  - `backend/app/services/render_sound_effects.py` (the kit in the gate) and `sound_effects.py` (`graphic_sounds`, `in_render`, the refused graphic run).
+  - `backend/app/jobs/render_story.py` (cue parsing, `build_graphic_tracks`, `build_sound_effects_lanes`, `effects_buses`), `backend/app/services/render_commands.py` (`LaneSound.raw_rate`) and `graphic_sound_track.py` (`LOW_ROLES`, `split_low`, `raw_bytes`).
+  - `backend/app/jobs/preview_graphic_sounds.py`, `backend/app/services/av_lab_render.py` and `graphic_sound_preview.py` (the thumps' track, `MIX_VERSION`).
+  - `backend/app/core/settings.py` and `backend/app/services/story_pipeline_targets.py`.
+  - `backend/app/db/migrations/versions/0118_retire_graphic_sound.py` (new).
+  - `backend/tests/test_story_sound_cues.py` and `test_graphic_sound_retired.py` (new), `test_graphic_sound_plan.py`, `test_effects_lane.py` and `test_graphic_sound_preview.py`.
+  - `frontend/src/components/music/SoundEffectsPanel.tsx`.
   - `DATABASE_STRUCTURE.md`.
 
 ---

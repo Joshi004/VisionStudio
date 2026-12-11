@@ -81,6 +81,11 @@ OFF_MESSAGE: Final = (
 NOT_FOR_PROJECT_MESSAGE: Final = projects.SOUND_EFFECTS_ONLY_MESSAGE
 NO_STORY_BIBLE_MESSAGE: Final = "Run the Story Bible first: the sounds are written with its help."
 LOCKED_MESSAGE: Final = "This sound is locked. Unlock it first."
+# SND-007: a project no longer has a graphic sound of its own.
+GRAPHIC_RETIRED_MESSAGE: Final = (
+    "Graphic sounds now come from the sound kit, planned from each graphic's motion. Keep takes "
+    "in Lab → Sound kit."
+)
 BUSY_MESSAGE: Final = "A prompt for this sound is being written, or its takes are being made. Wait."
 
 TakeStatus = Literal["generating", "checking", "passed", "check_failed", "failed"]
@@ -108,14 +113,13 @@ def available(project: Project) -> bool:
 
 
 def roles(project: Project) -> tuple[str, ...]:
-    """The sounds the project needs: the graphic sound with graphics on, the evidence sound with
-    evidence on. Empty when the switch is off. Pure.
+    """The sounds the project needs made for it: the evidence sound with evidence on. Empty when
+    the switch is off. Since SND-007 the graphics sound from the channel's sound kit, so a project
+    no longer has a graphic sound of its own (its old takes are kept, unused). Pure.
     """
     if not available(project):
         return ()
     found: list[str] = []
-    if graphic_theme.wanted(project):
-        found.append(writer.ROLE_GRAPHIC)
     if evidence_claims.wanted(project):
         found.append(writer.ROLE_EVIDENCE)
     return tuple(found)
@@ -124,6 +128,17 @@ def roles(project: Project) -> tuple[str, ...]:
 def wanted(project: Project) -> bool:
     """Whether the step has anything to make (the switch is on, and a sound is needed). Pure."""
     return bool(roles(project))
+
+
+def graphic_sounds(project: Project) -> bool:
+    """Whether the project's graphics sound from the sound kit (SND-007): the switch is on and it
+    has graphics. Pure."""
+    return available(project) and graphic_theme.wanted(project)
+
+
+def in_render(project: Project) -> bool:
+    """Whether a render of the project has sound effects: graphic sounds or an evidence sound."""
+    return wanted(project) or graphic_sounds(project)
 
 
 # --- Pure helpers --------------------------------------------------------------------------
@@ -574,6 +589,8 @@ async def start_run(
     With one, a sound that is done gets a new round too (more takes to choose from, none of
     which replaces the selection), unless it is locked.
     """
+    if role == writer.ROLE_GRAPHIC:
+        raise SoundEffectError(GRAPHIC_RETIRED_MESSAGE)
     await settle(project.id)
     current = await state(session, project)
     if not current.switched_on:

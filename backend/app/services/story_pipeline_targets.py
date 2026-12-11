@@ -1249,8 +1249,9 @@ _SOUND_PREFIX: Final = "sound"
 async def _evaluate_sound_effects(
     session: AsyncSession, project: Project, options: RunOptions
 ) -> StepView:
-    # With the switch off, for any project that is not a continuous explainer and for one with
-    # neither graphics nor evidence, nothing is made: one target that is already done.
+    # With the switch off, for any project that is not a continuous explainer and for one without
+    # evidence, nothing is made: one target that is already done. The graphics sound from the
+    # sound kit (SND-007), so they need nothing made here.
     if not sound_effects.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
     state = await sound_effects.state(session, project)

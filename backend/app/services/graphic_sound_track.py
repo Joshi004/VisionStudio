@@ -37,6 +37,9 @@ Samples = NDArray[np.float32]
 RATE: Final = 48000
 # A take longer than this is not a kit take; it is read no further.
 MAX_TAKE_S: Final = 30.0
+# The roles that keep their low end: a track of their own skips the bus's high-pass (§3.5,
+# SND-007). A thump is meant to land between words.
+LOW_ROLES: Final = frozenset({"thump"})
 
 
 @dataclass(frozen=True)
@@ -155,6 +158,21 @@ def build_track(
             continue
         track[begin:end] += sound[begin - start : end - start] * base
     return track
+
+
+def split_low(cues: Iterable[Cue]) -> tuple[list[Cue], list[Cue]]:
+    """The cues of the track that goes through the whole effects bus, and those of the roles that
+    keep their low end (`LOW_ROLES`), which skip its high-pass (§3.5)."""
+    main: list[Cue] = []
+    low: list[Cue] = []
+    for cue in cues:
+        (low if cue.role in LOW_ROLES else main).append(cue)
+    return main, low
+
+
+def raw_bytes(track: Samples) -> bytes:
+    """A track as the raw input FFmpeg reads: mono 32-bit float, little-endian, no header."""
+    return track.astype(np.dtype("<f4")).tobytes()
 
 
 class TakeMissing(Exception):

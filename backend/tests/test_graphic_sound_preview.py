@@ -258,6 +258,7 @@ def _context(signature: str = "k", level: int = -14) -> graphic_sound_preview.Pr
 def test_a_preview_says_why_it_is_out_of_date() -> None:
     stored = {
         "plan_version": graphic_sound_plan.PLAN_VERSION,
+        "mix_version": graphic_sound_preview.MIX_VERSION,
         "events_version": graphic_motion_events.EVENTS_VERSION,
         "video": "1/" + "a" * 32 + ".mp4",
         "kit": "k",
@@ -267,6 +268,14 @@ def test_a_preview_says_why_it_is_out_of_date() -> None:
     assert graphic_sound_preview.preview_state(row, _context()).current
     cases = [
         (_shot(sounds_path=row.sounds_path, sound_plan={**stored, "plan_version": 0}), "rules"),
+        # Made before the thumps skipped the high-pass (SND-007): no mix_version.
+        (
+            _shot(
+                sounds_path=row.sounds_path,
+                sound_plan={k: v for k, v in stored.items() if k != "mix_version"},
+            ),
+            "mix",
+        ),
         (_shot(sounds_path=row.sounds_path, sound_plan=stored, events_version=0), "events"),
         (_shot(sounds_path=row.sounds_path, sound_plan=stored, media_path="1/x.mp4"), "drawn"),
     ]

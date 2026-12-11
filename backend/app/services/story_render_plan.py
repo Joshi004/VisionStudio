@@ -109,23 +109,32 @@ evenly toward the panel and fades out over it, or, without it, the plate fades o
 glides to its place), and the last frames of one before an alone piece move `to` the `full` frame,
 the same backwards. The version stays 6.
 
-**Sound effects** (EXM-007). A project with `sound_effects` on and a selected take for its graphic
-and evidence sounds (`SoundEffectSource`) may have the optional key `sound_effects`: the graphic
-sound at the first frame of every graphic shot and graphic overlay, the evidence sound at the first
-frame of every evidence shot and evidence card, each placed so that the sound's loudest moment
-lands on that frame. Code places them, never a model. A sound that would play over a sound bite,
-or that starts less than `SOUND_EFFECT_MIN_SPACING_S` after the one before, is left out (listed in
-`skipped`). The render job mixes them as one more lane. Since SND-001 that lane is mixed like the
-music: a high-pass, a small dip where speech lives and a duck under the narration (`duck`, the
-narration windows a sound touches, in story seconds, with `duck_db` and `duck_ramp_s`; the filter
-values are in `constants`). A timeline without the key renders as before, and one frozen before
-SND-001 renders its lane without those filters, so the version stays 6.
+**Sound effects** (EXM-007). A project with `sound_effects` on (`SoundEffectSource`) may have the
+optional key `sound_effects`. Its `entries` are the evidence sound at the first frame of every
+evidence shot and evidence card, placed so that the sound's loudest moment lands on that frame. A
+sound that would play over a sound bite, or that starts less than `SOUND_EFFECT_MIN_SPACING_S`
+after the one before, is left out (listed in `skipped`). Code places them, never a model.
 
-**Beat sounds** (GRX-005). With the setting `graphic_beat_sounds` on, the graphic sound also plays
-at each beat of the graphic a graphic shot or overlay shows (from the attempt's resolved brief),
-`beat_offset_db` softer, and the key records that offset. Beats are placed after every other
-moment and only where they keep the spacing on both sides, so they never take the place of a
-graphic's or an evidence's own sound. A timeline made with them off is exactly as before.
+**Graphic sounds** (SND-007). The graphics sound from their own motion: the motion events of each
+graphic shot and graphic overlay (SND-003) are planned into `cues` from the channel's sound kit
+(SND-004) by `graphic_sound_plan.plan_many`, one scene at a time with the scene's own seed, so a
+scene render sounds exactly like that scene in the full render. A graphic is heard only while it is
+on screen (a graphic shot under a full-screen overlay is not; an overlay's full-screen drawing,
+TRN-005, is heard while it shows), nothing sounds in a sound bite, and the evidence sounds keep
+their places. A graphic without events yet gets one soft tick on its first frame (SD-8). Each cue
+has its kit take (`take_id`, `path`, `peak_s`), its story sample (`at_sample`, where its `fit`
+anchor lands), its `gain_db` against the kit level, `cents` and `fit`; `graphic` records the plan
+version, the kit, the base gain and the events version of every graphic placed, so a render can tell
+when it is out of date. The render job builds the cues into one track (`graphic_sound_track`), with
+the thumps in a track of their own that skips the high-pass. Until SND-007 the key held one
+per-project `graphic` sound per graphic in `entries`, and optionally the same on every beat
+(`beat_offset_db`, GRX-005): such a frozen timeline still renders as it was made.
+
+**The lane in the mix** (SND-001). The effects are mixed like the music: a high-pass, a small dip
+where speech lives and a duck under the narration (`duck`, the narration windows a sound touches,
+in story seconds, with `duck_db` and `duck_ramp_s`; the filter values are in `constants`). A
+timeline without the key renders as before, and one frozen before SND-001 renders its lane without
+those filters, so the version stays 6.
 
 **Transitions** (TRN-001). Where one drawn picture follows another on top of the frame (a graphic
 shot or overlay, an evidence shot, a split stretch, a photo, page or PDF of footage), the optional
@@ -140,7 +149,8 @@ version stays 6.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+import zlib
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
@@ -149,6 +159,7 @@ from app.services import (
     caption_plan,
     font_metrics,
     frame_counts,
+    graphic_sound_plan,
     render_commands,
     split_stretches,
     visual_track,
@@ -387,9 +398,13 @@ class GraphicSource:
     path: str
     frame_count: int | None
     file_exists: bool
-    # The beats of its resolved brief (GRX-005): each beat's id and its time in seconds from the
-    # clip's first frame, in order. Empty when the attempt recorded none.
-    beats: tuple[tuple[str, float], ...] = ()
+    # The beats of its resolved brief (GRX-005): each beat's id and its frame on the clip's own
+    # clock (`graphic_traces.beats_of`), in order. Empty when the attempt recorded none.
+    beats: tuple[tuple[str, int], ...] = ()
+    # Its motion events (SND-003): the stored `motion_events` when it has events, else None (not
+    # traced yet, a failed trace, or not a generated component), and their rules' version.
+    motion: Mapping[str, Any] | None = None
+    events_version: int | None = None
 
 
 @dataclass(frozen=True)
@@ -767,16 +782,33 @@ class SoundEffectTakeSource:
 
 
 @dataclass(frozen=True)
+class KitTakeSource:
+    """A kept take of the sound kit (SND-004): what the render needs to play it."""
+
+    take_id: int
+    role: str
+    path: str
+    peak_s: float
+    length_s: float
+
+
+@dataclass(frozen=True)
 class SoundEffectSource:
     """The sound effects a render of a project with the switch on is made with (EXM-007):
-    `level_db` is how far under the voice they play, and `takes` has one entry for each sound the
-    project needs, `None` while it has no selected take. `beat_offset_db` is how much softer the
-    graphic sound also plays at each beat of a graphic (GRX-005), or None when beat sounds are off.
+    `level_db` is how far under the voice they play, and `takes` has one entry for each per-project
+    sound it needs (the evidence sound), `None` while it has no selected take.
+
+    The graphic sounds (SND-007) come from `kit`: the kept takes of every role, oldest first, with
+    `kit_signature` (`graphic_sound_preview.kit_signature`) and the gain that brings a kit take to
+    the effects' level (`base_gain_db`). `project_id` seeds each scene's plan.
     """
 
     level_db: int
     takes: dict[str, SoundEffectTakeSource | None]
-    beat_offset_db: int | None = None
+    kit: dict[str, tuple[KitTakeSource, ...]] = field(default_factory=dict)
+    kit_signature: str = ""
+    base_gain_db: float = 0.0
+    project_id: int = 0
 
 
 @dataclass(frozen=True)
@@ -990,22 +1022,19 @@ def sound_effect_constants() -> dict[str, float]:
     }
 
 
-# One moment a sound effect may be placed at: its first frame (on the story), a rank that puts the
-# evidence sound before the graphic sound on the same frame (and both before a beat), the role,
-# the kind of moment, its reference and its scene.
+# One moment a sound effect may be placed at: its first frame (on the story), a rank that orders
+# moments on the same frame, the role, the kind of moment, its reference and its scene. Since
+# SND-007 only the evidence sound is placed this way; the graphics' sounds are planned (`cues`).
 _SoundMoment = tuple[int, int, str, str, str, str]
-KIND_GRAPHIC_BEAT: Final = "graphic_beat"
 
 
 def _sound_moments(
     shots: list[dict[str, Any]],
     card_entries: list[dict[str, Any]],
-    overlay_entries: list[dict[str, Any]],
 ) -> list[_SoundMoment]:
-    """Where the graphic and evidence sounds may play (EXM-007): the first frame of every graphic
-    shot and graphic overlay, and of every evidence shot and evidence card. A placeholder shot has
-    neither key, so it has no moment. A follow-on evidence shot (CNT-003) has none either: its
-    document is already on screen.
+    """Where the evidence sound may play (EXM-007): the first frame of every evidence shot and
+    evidence card. A placeholder shot has no evidence key, so it has no moment. A follow-on
+    evidence shot (CNT-003) has none either: its document is already on screen.
     """
     moments: list[_SoundMoment] = []
     for shot in shots:
@@ -1016,87 +1045,271 @@ def _sound_moments(
             moments.append(
                 (shot["start_frame"], 0, ROLE_EVIDENCE, "evidence_shot", ref, shot["scene_id"])
             )
-        elif isinstance(shot.get("graphic"), dict):
-            moments.append(
-                (shot["start_frame"], 1, ROLE_GRAPHIC, "graphic_shot", ref, shot["scene_id"])
-            )
     moments.extend(
         (card["start_frame"], 0, ROLE_EVIDENCE, "evidence_card", card["id"], card["scene_id"])
         for card in card_entries
     )
-    moments.extend(
-        (
-            overlay["start_frame"],
-            1,
-            ROLE_GRAPHIC,
-            "graphic_overlay",
-            overlay["id"],
-            overlay["scene_id"],
-        )
-        for overlay in overlay_entries
-    )
     return sorted(moments)
 
 
-def _graphic_beats(scenes: list[SceneSource]) -> dict[int, tuple[tuple[str, float], ...]]:
-    """The beats of every graphic the scenes show (GRX-005), by the attempt's id."""
-    beats: dict[int, tuple[tuple[str, float], ...]] = {}
-    for scene in scenes:
-        graphics = [shot.graphic for shot in scene.shots]
-        graphics.extend(overlay.graphic for overlay in scene.overlays)
-        for graphic in graphics:
-            if graphic is not None:
-                beats[graphic.graphic_id] = graphic.beats
-    return beats
+@dataclass(frozen=True)
+class GraphicPlacement:
+    """One drawing of a graphic on the story (SND-007): the entry that shows it (`ref`), its
+    attempt, and where it is on screen, for `graphic_sound_plan.plan_many`."""
+
+    scene_id: str
+    ref: str
+    graphic_id: int
+    motion: graphic_sound_plan.GraphicMotion
+    # The version of the rules its events were found with, None when it has none.
+    events_version: int | None = None
 
 
-def _beat_moments(
-    shots: list[dict[str, Any]],
-    overlay_entries: list[dict[str, Any]],
-    beats: dict[int, tuple[tuple[str, float], ...]],
+def _spans_without(
+    window: tuple[float, float], spans: Sequence[tuple[float, float]]
+) -> tuple[tuple[float, float], ...]:
+    """The parts of `window` that no span covers."""
+    left: list[tuple[float, float]] = []
+    cursor = window[0]
+    for start, end in sorted(spans):
+        if start > cursor:
+            left.append((cursor, min(start, window[1])))
+        cursor = max(cursor, end)
+    if cursor < window[1]:
+        left.append((cursor, window[1]))
+    return tuple((start, end) for start, end in left if end > start)
+
+
+def graphic_placements(
+    scenes: Sequence[SceneSource],
+    shots: Sequence[dict[str, Any]],
+    overlay_entries: Sequence[dict[str, Any]],
     fps: int,
-) -> list[_SoundMoment]:
-    """Where the graphic sound may also play, softer (GRX-005): each beat of the graphic a graphic
-    shot or graphic overlay shows, on the story's frames. A beat on the clip's first frame is left
-    out (the graphic's own sound is there), and so is one at or after the entry's end.
+) -> list[GraphicPlacement]:
+    """Every drawing the story shows a graphic in, with its motion on the story's clock (SND-007).
+
+    A graphic shot is heard over its own frames, except where a full-screen overlay covers it. An
+    overlay is heard over its frames; where it shows its full-screen drawing (TRN-005) that
+    drawing's events are heard instead of the panel's. A drawing without motion events gets
+    `motion` None in its `GraphicMotion`, so the plan gives it its first-frame tick (SD-8).
     """
-    targets = [
-        (
-            shot["start_frame"],
-            shot["frames"],
-            shot["graphic"]["id"],
-            f"{shot['scene_id']}/{shot['shot_id']}",
-            shot["scene_id"],
+    sources: dict[int, GraphicSource] = {}
+    for scene in scenes:
+        found = [shot.graphic for shot in scene.shots]
+        for overlay in scene.overlays:
+            found.extend((overlay.graphic, overlay.full))
+        for graphic in found:
+            if graphic is not None:
+                sources[graphic.graphic_id] = graphic
+
+    def seconds(frame: int) -> float:
+        return frame / fps
+
+    def motion_of(
+        graphic_id: int,
+        offset: float,
+        window: tuple[float, float],
+        hidden: Sequence[tuple[float, float]],
+    ) -> graphic_sound_plan.GraphicMotion:
+        source = sources.get(graphic_id)
+        return graphic_sound_plan.GraphicMotion(
+            key=0,
+            motion=source.motion if source is not None else None,
+            beats=dict(source.beats) if source is not None else {},
+            offset_s=offset,
+            window=window,
+            hidden=tuple(sorted(hidden)),
         )
-        for shot in shots
-        if isinstance(shot.get("graphic"), dict)
-    ]
-    targets.extend(
-        (
-            overlay["start_frame"],
-            overlay["frames"],
-            overlay["graphic_id"],
-            overlay["id"],
-            overlay["scene_id"],
-        )
-        for overlay in overlay_entries
-    )
-    moments: list[_SoundMoment] = []
-    for start_frame, frames, graphic_id, ref, scene_id in targets:
-        for beat_id, seconds in beats.get(graphic_id, ()):
-            offset = round(seconds * fps)
-            if 0 < offset < frames:
-                moments.append(
-                    (
-                        start_frame + offset,
-                        2,
-                        ROLE_GRAPHIC,
-                        KIND_GRAPHIC_BEAT,
-                        f"{ref}#{beat_id}",
-                        scene_id,
-                    )
+
+    def version_of(graphic_id: int) -> int | None:
+        source = sources.get(graphic_id)
+        return source.events_version if source is not None and source.motion else None
+
+    covers: dict[str, list[tuple[float, float]]] = {}
+    for overlay in overlay_entries:
+        if not overlay.get("split"):
+            covers.setdefault(overlay["scene_id"], []).append(
+                (
+                    seconds(overlay["start_frame"]),
+                    seconds(overlay["start_frame"] + overlay["frames"]),
                 )
-    return sorted(moments)
+            )
+
+    placements: list[GraphicPlacement] = []
+    for shot in shots:
+        if not isinstance(shot.get("graphic"), dict):
+            continue
+        start = seconds(shot["start_frame"])
+        window = (start, seconds(shot["start_frame"] + shot["frames"]))
+        hidden = [
+            (low, high)
+            for low, high in covers.get(shot["scene_id"], [])
+            if low < window[1] and high > window[0]
+        ]
+        placements.append(
+            GraphicPlacement(
+                scene_id=shot["scene_id"],
+                ref=f"{shot['scene_id']}/{shot['shot_id']}",
+                graphic_id=shot["graphic"]["id"],
+                motion=motion_of(shot["graphic"]["id"], start, window, hidden),
+                events_version=version_of(shot["graphic"]["id"]),
+            )
+        )
+    for overlay in overlay_entries:
+        start = seconds(overlay["start_frame"])
+        window = (start, seconds(overlay["start_frame"] + overlay["frames"]))
+        full = overlay.get("full") if isinstance(overlay.get("full"), dict) else None
+        full_spans = [
+            (seconds(piece["start_frame"]), seconds(piece["start_frame"] + piece["frames"]))
+            for piece in overlay.get("pieces") or []
+            if full is not None and piece.get("variant") == VARIANT_FULL
+        ]
+        placements.append(
+            GraphicPlacement(
+                scene_id=overlay["scene_id"],
+                ref=overlay["id"],
+                graphic_id=overlay["graphic_id"],
+                motion=motion_of(overlay["graphic_id"], start, window, full_spans),
+                events_version=version_of(overlay["graphic_id"]),
+            )
+        )
+        if full is not None and full_spans:
+            placements.append(
+                GraphicPlacement(
+                    scene_id=overlay["scene_id"],
+                    ref=f"{overlay['id']}#full",
+                    graphic_id=full["graphic_id"],
+                    motion=motion_of(
+                        full["graphic_id"], start, window, _spans_without(window, full_spans)
+                    ),
+                    events_version=version_of(full["graphic_id"]),
+                )
+            )
+    return placements
+
+
+def scene_seed(project_id: int, scene_id: str) -> int:
+    """The seed of one scene's graphic sound plan (SD-5, SND-007): the same project and scene
+    always deal the same takes, in a scene render and in the full render alike."""
+    return zlib.crc32(f"project:{project_id}:scene:{scene_id}".encode())
+
+
+def _graphic_cues(
+    source: SoundEffectSource,
+    placements: Sequence[GraphicPlacement],
+    *,
+    bites_s: Sequence[tuple[float, float]],
+    evidence_s: Mapping[str, Sequence[float]],
+    window_start: int,
+    window_end: int,
+) -> tuple[list[dict[str, Any]], dict[str, Any], list[str]]:
+    """The graphic sounds of the story (SND-007): each scene planned on its own, with its seed, its
+    sound bites blocked and its evidence sounds holding their places. Returns the cues (in story
+    samples, inside the window), what the timeline records about the plan, and the roles the kit
+    could not give even by falling back.
+    """
+    rate = render_commands.SAMPLE_RATE
+    kit_ids = {role: [take.take_id for take in takes] for role, takes in source.kit.items()}
+    takes_by_id = {take.take_id: take for takes in source.kit.values() for take in takes}
+    by_scene: dict[str, list[GraphicPlacement]] = {}
+    for placement in placements:
+        by_scene.setdefault(placement.scene_id, []).append(placement)
+
+    cues: list[dict[str, Any]] = []
+    fallbacks: dict[str, str] = {}
+    missing: set[str] = set()
+    silent: dict[str, int] = {}
+    fallback_ticks = 0
+    events: dict[str, int | None] = {}
+    for scene_id, found in by_scene.items():
+        lows = [p.motion.window[0] for p in found if p.motion.window is not None]
+        highs = [p.motion.window[1] for p in found if p.motion.window is not None]
+        low, high = min(lows, default=0.0), max(highs, default=0.0)
+        blocked = [
+            (start, end)
+            for start, end in bites_s
+            if start < high + graphic_sound_plan.BITE_MARGIN_S and end > low
+        ]
+        plan = graphic_sound_plan.plan_many(
+            [replace(p.motion, key=n) for n, p in enumerate(found)],
+            kit_ids,
+            scene_seed(source.project_id, scene_id),
+            blocked=blocked,
+            extra=evidence_s.get(scene_id, ()),
+        )
+        fallbacks.update(plan.fallbacks)
+        missing.update(plan.missing)
+        fallback_ticks += plan.fallback_ticks
+        for reason, count in plan.silent.items():
+            silent[reason] = silent.get(reason, 0) + count
+        for placement in found:
+            events.setdefault(str(placement.graphic_id), placement.events_version)
+        seen: dict[tuple[str, int, str], int] = {}
+        for cue in plan.cues:
+            assert cue.graphic is not None
+            placement = found[cue.graphic]
+            take = takes_by_id.get(cue.take_id)
+            if take is None:
+                continue
+            at_sample = round(cue.at_s * rate)
+            if not window_start <= at_sample < window_end:
+                continue
+            count = seen.get((placement.ref, cue.event, cue.part), 0)
+            seen[(placement.ref, cue.event, cue.part)] = count + 1
+            cues.append(
+                {
+                    "id": f"cue:{placement.ref}:{cue.event}:{cue.part}:{count}",
+                    "scene_id": scene_id,
+                    "ref": placement.ref,
+                    "graphic_id": placement.graphic_id,
+                    "event": cue.event,
+                    "part": cue.part,
+                    "role": cue.role,
+                    "wanted": cue.wanted,
+                    "take_id": cue.take_id,
+                    "path": take.path,
+                    "peak_s": take.peak_s,
+                    "length_s": take.length_s,
+                    "at_sample": at_sample,
+                    "gain_db": cue.gain_db,
+                    "cents": cue.cents,
+                    "fit": cue.fit.out(),
+                }
+            )
+    cues.sort(key=lambda cue: (cue["at_sample"], cue["id"]))
+    record = {
+        "plan_version": graphic_sound_plan.PLAN_VERSION,
+        "render_plan_version": graphic_sound_plan.RENDER_PLAN_VERSION,
+        "kit": source.kit_signature,
+        "base_gain_db": round(source.base_gain_db, 2),
+        "events": dict(sorted(events.items())),
+        "fallback_ticks": fallback_ticks,
+        "fallbacks": dict(sorted(fallbacks.items())),
+        "missing_roles": sorted(missing),
+        "silent": dict(sorted(silent.items())),
+    }
+    return cues, record, sorted(missing)
+
+
+def cue_span_s(cue: Mapping[str, Any]) -> tuple[float, float]:
+    """About when a planned cue sounds, in story seconds: from where its take starts to where its
+    fit or its take ends. For the duck only; the track builder places it exactly."""
+    rate = render_commands.SAMPLE_RATE
+    fit = cue.get("fit") if isinstance(cue.get("fit"), dict) else {}
+    at = cue["at_sample"] / rate
+    take_length = float(cue.get("length_s") or 0.0)
+    length = fit.get("length_s")
+    length = float(length) if isinstance(length, (int, float)) else take_length
+    anchor = fit.get("anchor")
+    if anchor == "peak":
+        start = at - float(cue.get("peak_s") or 0.0)
+        tail = fit.get("tail_s")
+        end = at + float(tail) if isinstance(tail, (int, float)) else start + take_length
+    elif anchor == "end":
+        start, end = at - length, at
+    else:
+        start, end = at, at + length
+    return start, max(end, start)
 
 
 def _sound_effects_entry(
@@ -1109,7 +1322,7 @@ def _sound_effects_entry(
     window_end: int,
     placeholders: bool,
     warnings: list[dict[str, Any]],
-    beat_moments: Sequence[_SoundMoment] = (),
+    placements: Sequence[GraphicPlacement] = (),
     duck_windows: Sequence[tuple[float, float]] = (),
 ) -> dict[str, Any]:
     """The `sound_effects` part of the timeline (EXM-007). `window_start` and `window_end` are the
@@ -1117,9 +1330,9 @@ def _sound_effects_entry(
     whose start falls before the window is cut at its edge. A moment whose role has no usable take
     refuses a full render and is left out of a scene render with a warning.
 
-    `beat_moments` (GRX-005) are placed after every other moment, `source.beat_offset_db` softer,
-    and only where they keep the spacing on both sides, so a beat never takes the place of a
-    graphic's or an evidence's own sound.
+    `placements` are the graphics' drawings (SND-007), planned into `cues` after the evidence
+    sounds are placed, so those keep their places. A role the kit lacks, with nothing to fall back
+    to, refuses a full render and leaves its sounds out of a scene render with a warning.
 
     `duck_windows` (SND-001) are the narration's windows on the story, in seconds. The ones a
     placed sound touches (ramps included) are recorded as `duck`, in story seconds like the
@@ -1129,7 +1342,7 @@ def _sound_effects_entry(
     rate = render_commands.SAMPLE_RATE
     usable: dict[str, SoundEffectTakeSource] = {}
     problems: dict[str, str] = {}
-    wanted_roles = {moment[2] for moment in (*moments, *beat_moments) if moment[2] in source.takes}
+    wanted_roles = {moment[2] for moment in moments if moment[2] in source.takes}
     for role in sorted(wanted_roles):
         take = source.takes[role]
         if take is None:
@@ -1162,8 +1375,10 @@ def _sound_effects_entry(
     skipped: list[dict[str, str]] = []
     # The moments of the sounds placed so far, in seconds.
     placed_s: list[float] = []
+    # The same, by scene: the evidence sounds a scene's graphic sounds keep clear of.
+    evidence_s: dict[str, list[float]] = {}
 
-    def place(moment_of: _SoundMoment, offset_db: float) -> None:
+    def place(moment_of: _SoundMoment) -> None:
         frame, _rank, role, kind, ref, scene_id = moment_of
         take = usable.get(role)
         if take is None:
@@ -1195,6 +1410,7 @@ def _sound_effects_entry(
             skipped.append({"id": ident, "reason": "too close to the next sound effect"})
             return
         placed_s.append(moment_s)
+        evidence_s.setdefault(scene_id, []).append(moment_s)
         gain = (
             float(source.level_db)
             if take.lufs is None
@@ -1212,33 +1428,55 @@ def _sound_effects_entry(
                 "start_sample": start,
                 "in_sample": in_sample,
                 "length_samples": length,
-                "gain_db": round(gain + offset_db, 2),
+                "gain_db": round(gain, 2),
                 "fade_in": _cut_fade(fade),
                 "fade_out": _cut_fade(fade),
             }
         )
 
     for moment_of in moments:
-        place(moment_of, 0.0)
-    if source.beat_offset_db is not None and beat_moments:
-        for moment_of in beat_moments:
-            place(moment_of, float(source.beat_offset_db))
-        entries.sort(key=lambda entry: (entry["start_sample"], entry["id"]))
-    duck = _effect_duck(entries, duck_windows)
+        place(moment_of)
+
+    cues: list[dict[str, Any]] = []
+    graphic_record: dict[str, Any] | None = None
+    if placements:
+        cues, graphic_record, missing = _graphic_cues(
+            source,
+            placements,
+            bites_s=[(start / _MS_PER_S, end / _MS_PER_S) for start, end in bite_spans],
+            evidence_s=evidence_s,
+            window_start=window_start,
+            window_end=window_end,
+        )
+        if missing:
+            names = ", ".join(missing)
+            message = f"The sound kit has no kept takes for {names}."
+            if not placeholders:
+                raise RenderPlanError(
+                    f"{message} Keep some in Lab → Sound kit, or switch sound effects off in the "
+                    "project's settings."
+                )
+            warnings.append(
+                {
+                    "code": SOUND_EFFECT_MISSING,
+                    "scene_id": None,
+                    "shot_id": None,
+                    "message": f"{message} The graphic motions that need them have no sound.",
+                }
+            )
+
+    duck = _effect_duck(entries, duck_windows, cues)
     return {
         "level_db": float(source.level_db),
         "takes": {
             role: (take.take_id if take is not None else None)
             for role, take in source.takes.items()
         },
-        # Only a render made with beat sounds on has this key (GRX-005).
-        **(
-            {"beat_offset_db": float(source.beat_offset_db)}
-            if source.beat_offset_db is not None
-            else {}
-        ),
         "entries": entries,
         "skipped": skipped,
+        # The graphics' planned sounds (SND-007).
+        "cues": cues,
+        **({"graphic": graphic_record} if graphic_record is not None else {}),
         # The lane's duck under the narration (SND-001).
         "duck": duck,
         "duck_db": SOUND_EFFECT_DUCK_DB,
@@ -1247,10 +1485,13 @@ def _sound_effects_entry(
 
 
 def _effect_duck(
-    entries: Sequence[dict[str, Any]], windows: Sequence[tuple[float, float]]
+    entries: Sequence[dict[str, Any]],
+    windows: Sequence[tuple[float, float]],
+    cues: Sequence[dict[str, Any]] = (),
 ) -> list[list[float]]:
-    """The narration windows (story seconds) that a placed sound touches, ramps included. Only
-    those are kept, so the lane's duck stays a short expression however long the video is.
+    """The narration windows (story seconds) that a placed sound or a planned cue touches, ramps
+    included. Only those are kept, so the lane's duck stays a short expression however long the
+    video is.
     """
     rate = render_commands.SAMPLE_RATE
     ramp = SOUND_EFFECT_DUCK_RAMP_S
@@ -1258,6 +1499,7 @@ def _effect_duck(
         (entry["start_sample"] / rate, (entry["start_sample"] + entry["length_samples"]) / rate)
         for entry in entries
     ]
+    sounds.extend(cue_span_s(cue) for cue in cues)
     return [
         [round(start, 3), round(end, 3)]
         for start, end in windows
@@ -3041,24 +3283,20 @@ def _build(
         )
     )
 
-    # The sound effects (EXM-007): by code, on the first frame of each graphic and evidence moment,
-    # and with beat sounds on, softer on each beat of a graphic (GRX-005).
+    # The sound effects (EXM-007): by code, the evidence sound on the first frame of each evidence
+    # moment, and the graphics' sounds planned from their motion (SND-007).
     sound_effects_entry: dict[str, Any] | None = None
     if sound_effects is not None:
         sound_effects_entry = _sound_effects_entry(
             sound_effects,
-            _sound_moments(shots, card_entries, overlay_entries),
+            _sound_moments(shots, card_entries),
             bite_spans=bite_spans,
             fps=fps,
             window_start=render_commands.sample_count(first_frame, fps),
             window_end=render_commands.sample_count(cursor, fps),
             placeholders=placeholders,
             warnings=warnings,
-            beat_moments=(
-                _beat_moments(shots, overlay_entries, _graphic_beats(scenes), fps)
-                if sound_effects.beat_offset_db is not None
-                else ()
-            ),
+            placements=graphic_placements(scenes, shots, overlay_entries, fps),
             duck_windows=windows,
         )
 
@@ -3273,6 +3511,13 @@ def _shift_timeline(timeline: dict[str, Any], first_frame: int, fps: int) -> Non
                 effect["length_samples"], total_samples - effect["start_sample"]
             )
         effects["entries"] = [e for e in effects["entries"] if e["length_samples"] >= 1]
+        # The graphics' cues (SND-007) move by the same samples; one before the start is dropped.
+        for cue in effects.get("cues", []):
+            cue["at_sample"] -= samples
+        if "cues" in effects:
+            effects["cues"] = [
+                cue for cue in effects["cues"] if 0 <= cue["at_sample"] < total_samples
+            ]
         # The lane's duck (SND-001) is in story seconds: moved by the same time, cut at 0.
         seconds = samples / render_commands.SAMPLE_RATE
         effects["duck"] = [

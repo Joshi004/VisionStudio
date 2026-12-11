@@ -122,19 +122,19 @@ def test_bus_on_a_single_sound() -> None:
 
 def _source() -> SoundEffectSource:
     take = SoundEffectTakeSource(
-        role=story_render_plan.ROLE_GRAPHIC,
+        role=story_render_plan.ROLE_EVIDENCE,
         take_id=7,
-        path="media/sfx/graphic.wav",
+        path="media/sfx/evidence.wav",
         file_exists=True,
         peak_s=0.1,
         length_s=0.5,
         lufs=-20.0,
     )
-    return SoundEffectSource(level_db=-14, takes={story_render_plan.ROLE_GRAPHIC: take})
+    return SoundEffectSource(level_db=-14, takes={story_render_plan.ROLE_EVIDENCE: take})
 
 
 def _moment(frame: int, ref: str) -> tuple[int, int, str, str, str, str]:
-    return (frame, 1, story_render_plan.ROLE_GRAPHIC, "graphic_shot", ref, "s1")
+    return (frame, 0, story_render_plan.ROLE_EVIDENCE, "evidence_shot", ref, "s1")
 
 
 def _entry(windows: list[tuple[float, float]], window_start: int = 0) -> dict[str, Any]:
@@ -217,6 +217,7 @@ def test_shift_of_a_key_without_duck() -> None:
 
 
 def _raw_effects(**extra: Any) -> dict[str, Any]:
+    # A key frozen before SND-007, with the per-project graphic sound in `entries`.
     return {
         "level_db": -14.0,
         "takes": {"graphic": 7},
@@ -291,7 +292,7 @@ _REASON = "The mix of the sound effects changed since this video was made."
 
 def _recorded(constants: dict[str, Any]) -> dict[str, Any]:
     return {
-        "sound_effects": {"level_db": -14.0, "takes": {"graphic": 7}},
+        "sound_effects": {"level_db": -14.0, "takes": {"evidence": 7}},
         "constants": constants,
     }
 

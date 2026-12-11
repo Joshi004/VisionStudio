@@ -27,6 +27,14 @@ lane of its own, so it neither blocks nor is blocked by the accents (its ding is
 tick at the end of a draw or grow, and a count's ding, take an accent's place only when one is
 free; takes are dealt in the order the cues play; the level of a fallback is the wanted role's.
 
+**Across a video** (SND-007) `plan_many` plans several graphics placed in story time at once: one
+density budget and one round robin per role over all of them, so a shot graphic and an overlay that
+overlap compete as one. Each graphic still picks its own beat events, from its own beats. A
+graphic is heard only while it is on screen (`GraphicMotion.window` and `hidden`), nothing sounds
+in a sound bite (`blocked`), and the evidence sounds hold their accent places (`extra`). A graphic
+with no motion events gets one soft tick on its first frame (SD-8). `plan_sounds` is `plan_many`
+of one graphic at time 0.
+
 Every number is a named constant: they are the spike's, tuned by eye on ten graphics, and are
 starting values for SND-008 to tune. When one changes, `PLAN_VERSION` goes up, and every stored
 preview says it is out of date.
@@ -37,13 +45,16 @@ Pure: no I/O, no clock. The same events, beats, kit and seed always give the sam
 from __future__ import annotations
 
 import random
-from collections import defaultdict
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections import Counter, defaultdict
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
 # Raised whenever a rule or a number below changes: stored previews then read as out of date.
 PLAN_VERSION: Final = 1
+# Raised whenever the way a video's graphics are planned together changes (SND-007): renders
+# made before then read as out of date.
+RENDER_PLAN_VERSION: Final = 1
 
 # --- Roles and levels (B.6) --------------------------------------------------------------------
 
@@ -124,6 +135,14 @@ LIST_MAX_STEPS: Final = 6
 # No accent or swish within this long of one already kept.
 ACCENT_SPACING_S: Final = 0.25
 
+# --- In a video (SND-007) ----------------------------------------------------------------------
+
+# A graphic with no motion events (not traced yet, or not a generated component) gets one tick on
+# its first frame, this much softer than a tick (SD-8), so no graphic is silent by accident.
+FALLBACK_TICK_DB: Final = -3.0
+# An accent landing this long or less before a sound bite starts would ring into it: silent too.
+BITE_MARGIN_S: Final = 0.25
+
 # --- Takes (B.6) -------------------------------------------------------------------------------
 
 # A take is never one of the last this many of its role.
@@ -191,7 +210,9 @@ class Cue:
     """One sound: a kit take at a time, with its level against the role's, its pitch and fit.
 
     `role` is the role played; `wanted` the role the event asked for when the kit fell back.
-    `part` says which sound of its event it is: `main`, `end_tick`, `count_tick` or `ding`.
+    `part` says which sound of its event it is: `main`, `end_tick`, `count_tick`, `ding`, or
+    `fallback` (the tick of a graphic without events, whose `event` is -1). `graphic` is the key of
+    the graphic it belongs to in a video plan (`plan_many`), None in one graphic's plan.
     """
 
     at_s: float
@@ -203,6 +224,7 @@ class Cue:
     event: int
     part: str
     wanted: str | None = None
+    graphic: int | None = None
 
     def out(self) -> dict[str, Any]:
         return {
@@ -215,6 +237,7 @@ class Cue:
             "event": self.event,
             "part": self.part,
             "fit": self.fit.out(),
+            **({"graphic": self.graphic} if self.graphic is not None else {}),
         }
 
 
@@ -223,7 +246,8 @@ class Decision:
     """What became of one event: its sounds, or the reason it is silent.
 
     `reason` is a short code (`silent_kind`, `loop`, `small`, `short_move`, `list_build`,
-    `list_tail`, `no_takes`, `density`, `one_texture`, `one_count`); `detail` says it in words.
+    `list_tail`, `no_takes`, `density`, `one_texture`, `one_count`, and in a video `off_screen`
+    and `sound_bite`); `detail` says it in words.
     `beat` is the beat this event answers when it is that beat's beat event (SD-12).
     """
 
@@ -272,6 +296,71 @@ class SoundPlan:
         }
 
 
+@dataclass(frozen=True)
+class GraphicMotion:
+    """One graphic placed in a video, for `plan_many`.
+
+    `key` names it in the cues (the `shot_graphic` id). `motion` is its stored `motion_events`, or
+    None when it has none: it then gets one soft tick on its first frame (SD-8). `beats` are on its
+    own clock, as in `plan_sounds`. `offset_s` is the story time of its first frame. Its sounds
+    play only while it is on screen: inside `window` (story seconds, None for always) and outside
+    every `hidden` span (covered by an overlay, or another drawing of it showing).
+    """
+
+    key: int
+    motion: Mapping[str, Any] | None
+    beats: Mapping[str, int] = field(default_factory=dict)
+    offset_s: float = 0.0
+    window: tuple[float, float] | None = None
+    hidden: tuple[tuple[float, float], ...] = ()
+
+    def visible(self, at_s: float) -> bool:
+        if self.window is not None and not (self.window[0] - 1e-9 <= at_s < self.window[1] - 1e-9):
+            return False
+        return not any(start - 1e-9 <= at_s < end - 1e-9 for start, end in self.hidden)
+
+    def visible_until(self, at_s: float) -> float | None:
+        """When the graphic stops being visible after `at_s`, or None when it never does."""
+        ends = [self.window[1]] if self.window is not None else []
+        ends += [start for start, _ in self.hidden if start > at_s]
+        return min(ends) if ends else None
+
+
+@dataclass(frozen=True)
+class GraphicDecisions:
+    """What became of the events of one graphic of a video plan. A graphic without events has one
+    decision, for its fallback tick, with `event` -1 (`fallback` is then true)."""
+
+    key: int
+    decisions: tuple[Decision, ...]
+    fallback: bool
+
+
+@dataclass(frozen=True)
+class VideoPlan:
+    """The cues of several graphics planned together (SND-007), each cue naming its graphic."""
+
+    cues: tuple[Cue, ...]
+    graphics: tuple[GraphicDecisions, ...]
+    fallbacks: Mapping[str, str]
+    missing: tuple[str, ...]
+
+    @property
+    def silent(self) -> dict[str, int]:
+        """The number of silent events for each reason."""
+        counts = Counter(
+            decision.reason
+            for graphic in self.graphics
+            for decision in graphic.decisions
+            if decision.reason is not None
+        )
+        return dict(sorted(counts.items()))
+
+    @property
+    def fallback_ticks(self) -> int:
+        return sum(1 for cue in self.cues if cue.part == "fallback")
+
+
 # --- Candidates --------------------------------------------------------------------------------
 
 
@@ -300,6 +389,8 @@ class _Candidate:
     main: _Sound
     # The time the main sound takes in its lane: a moment for an accent, a span otherwise.
     span: tuple[float, float]
+    # The sync frame in story seconds: the order among events of the same size.
+    sync_s: float = 0.0
     # Extra sounds that take an accent's place only when one is free (an end tick, a ding).
     extras: list[_Sound] = field(default_factory=list)
     # Extra sounds of the event's own lane (a count's ticks).
@@ -340,11 +431,14 @@ def _round(value: float, digits: int = 4) -> float:
 
 
 class _Planner:
-    def __init__(self, motion: Mapping[str, Any], beats: Mapping[str, int]) -> None:
+    def __init__(
+        self, motion: Mapping[str, Any], beats: Mapping[str, int], offset_s: float = 0.0
+    ) -> None:
         events = motion.get("events")
         self.events: list[dict[str, Any]] = (
             [e for e in events if isinstance(e, dict)] if isinstance(events, list) else []
         )
+        self.offset_s = offset_s
         self.fps = max(_int(motion.get("fps"), 24), 1)
         width, height = _int(motion.get("width")), _int(motion.get("height"))
         self.short_side = float(min(width, height)) if width > 0 and height > 0 else 1080.0
@@ -359,7 +453,7 @@ class _Planner:
         self.groups = dict(groups)
 
     def seconds(self, frame: float) -> float:
-        return frame / self.fps
+        return self.offset_s + frame / self.fps
 
     # --- Steps 1 to 3: eligibility, role and level, list builds ---------------------------------
 
@@ -391,6 +485,7 @@ class _Planner:
             lane=lane,
             main=main,
             span=(main.at_s, main.at_s),
+            sync_s=self.seconds(_int(event.get("sync"))),
         )
 
     def _group(self, event: dict[str, Any]) -> list[int]:
@@ -568,9 +663,112 @@ def plan_sounds(
     role to its kept take ids, oldest first (`sound_kit.kept_takes`). `seed` makes the plan's
     choices repeatable: the same project always sounds the same (SD-5).
     """
-    planner = _Planner(motion, beats)
-    labels = [str(event.get("label", "")) for event in planner.events]
+    cues, decisions, fallbacks, missing = _plan(
+        [GraphicMotion(key=0, motion=motion, beats=beats)], kit, seed, (), (), named=False
+    )
+    return SoundPlan(
+        cues=tuple(cues),
+        decisions=decisions[0],
+        fallbacks=fallbacks,
+        missing=missing,
+    )
 
+
+def plan_many(
+    graphics: Sequence[GraphicMotion],
+    kit: Mapping[str, Sequence[int]],
+    seed: int,
+    *,
+    blocked: Sequence[tuple[float, float]] = (),
+    extra: Sequence[float] = (),
+) -> VideoPlan:
+    """The sound plan of several graphics placed in a video (SND-007, §3.4).
+
+    One density budget and one round robin per role run over every graphic, in story time: every
+    graphic's beat events first, then the rest, largest first. `blocked` are the story spans where
+    nothing may sound (sound bites); `extra` the story times of the other sound effects (evidence),
+    which hold their accent places and are not cues. Each cue names its graphic's key.
+    """
+    cues, decisions, fallbacks, missing = _plan(graphics, kit, seed, blocked, extra, named=True)
+    return VideoPlan(
+        cues=tuple(cues),
+        graphics=tuple(
+            GraphicDecisions(
+                key=graphic.key,
+                decisions=found,
+                fallback=graphic.motion is None,
+            )
+            for graphic, found in zip(graphics, decisions, strict=True)
+        ),
+        fallbacks=fallbacks,
+        missing=missing,
+    )
+
+
+# A candidate's identity across graphics: (its graphic's place in the list, its event index). The
+# fallback tick of a graphic without events has index -1; an evidence sound's place has graphic -1.
+_Key = tuple[int, int]
+
+_OFF_SCREEN: Final = _Silence("off_screen", "Not on screen then: covered, cut, or after it ends.")
+_IN_BITE: Final = _Silence("sound_bite", "Inside a sound bite: sound bites stay free of effects.")
+
+
+def _fallback(graphic: GraphicMotion) -> _Candidate:
+    """The soft tick on the first frame of a graphic without events (SD-8)."""
+    at_s = graphic.offset_s
+    main = _Sound("tick", at_s, FALLBACK_TICK_DB, Fit("peak"), "fallback")
+    return _Candidate(
+        index=-1,
+        sig=0.0,
+        start=0,
+        sync=0,
+        label="the first frame of a graphic without motion events",
+        lane="accent",
+        main=main,
+        span=(at_s, at_s),
+        sync_s=at_s,
+    )
+
+
+def _in_bite(start: float, end: float, blocked: Sequence[tuple[float, float]]) -> bool:
+    return any(start < b_end and end + BITE_MARGIN_S > b_start for b_start, b_end in blocked)
+
+
+def _screen(
+    graphic: GraphicMotion,
+    found: _Candidate,
+    blocked: Sequence[tuple[float, float]],
+) -> _Candidate | _Silence:
+    """In a video: a candidate off screen or in a sound bite is silent; a texture is cut where its
+    graphic stops being visible, and extra sounds off screen or in a bite are dropped."""
+    if not graphic.visible(found.span[0]):
+        return _OFF_SCREEN
+    if _in_bite(found.span[0], found.span[1], blocked):
+        return _IN_BITE
+    if found.lane == "texture" and found.main.fit.anchor == "start":
+        until = graphic.visible_until(found.span[0])
+        if until is not None and until < found.span[1]:
+            length = max(until - found.span[0], TEXTURE_MIN_S)
+            found.main = replace(found.main, fit=replace(found.main.fit, length_s=_round(length)))
+            found.span = (found.span[0], found.span[0] + length)
+
+    def keeps(sound: _Sound) -> bool:
+        return graphic.visible(sound.at_s) and not _in_bite(sound.at_s, sound.at_s, blocked)
+
+    found.extras = [sound for sound in found.extras if keeps(sound)]
+    found.roll = [sound for sound in found.roll if keeps(sound)]
+    return found
+
+
+def _plan(
+    graphics: Sequence[GraphicMotion],
+    kit: Mapping[str, Sequence[int]],
+    seed: int,
+    blocked: Sequence[tuple[float, float]],
+    extra: Sequence[float],
+    *,
+    named: bool,
+) -> tuple[list[Cue], list[tuple[Decision, ...]], dict[str, str], tuple[str, ...]]:
     # The role played for each wanted role, or None when the kit cannot give it.
     played: dict[str, str | None] = {}
     fallbacks: dict[str, str] = {}
@@ -594,126 +792,174 @@ def plan_sounds(
             fallbacks[role] = found
         return found
 
-    silences: dict[int, _Silence] = {}
-    candidates: dict[int, _Candidate] = {}
-    for index in range(len(planner.events)):
-        found = planner.candidate(index)
-        if isinstance(found, _Silence):
-            silences[index] = found
-        elif resolve(found.main.role) is None:
-            use(found.main.role)
-            silences[index] = _Silence(
-                "no_takes", f"The kit has no kept {found.main.role} takes yet."
-            )
+    in_video = named
+    labels: dict[_Key, str] = {}
+    keys_of: list[list[_Key]] = []
+    silences: dict[_Key, _Silence] = {}
+    candidates: dict[_Key, _Candidate] = {}
+    beat_events: dict[_Key, str] = {}
+    for g, graphic in enumerate(graphics):
+        local: dict[int, _Candidate] = {}
+        planner: _Planner | None = None
+        if graphic.motion is None:
+            found_all: list[tuple[int, _Candidate | _Silence]] = [(-1, _fallback(graphic))]
         else:
-            candidates[index] = found
+            planner = _Planner(graphic.motion, graphic.beats, graphic.offset_s)
+            found_all = [(i, planner.candidate(i)) for i in range(len(planner.events))]
+        keys_of.append([(g, index) for index, _ in found_all])
+        for index, found in found_all:
+            key = (g, index)
+            labels[key] = (
+                str(planner.events[index].get("label", ""))
+                if planner is not None
+                else found.label
+                if isinstance(found, _Candidate)
+                else ""
+            )
+            if isinstance(found, _Candidate) and in_video:
+                found = _screen(graphic, found, blocked)
+            if isinstance(found, _Silence):
+                silences[key] = found
+            elif resolve(found.main.role) is None:
+                use(found.main.role)
+                silences[key] = _Silence(
+                    "no_takes", f"The kit has no kept {found.main.role} takes yet."
+                )
+            else:
+                candidates[key] = found
+                local[index] = found
+        if planner is not None:
+            for beat, index in planner.beat_events(local).items():
+                beat_events[(g, index)] = beat
 
-    beat_of = planner.beat_events(candidates)
-    beat_events = {index: beat for beat, index in beat_of.items()}
-    first = sorted(
-        {index for index in beat_of.values()},
-        key=lambda i: (-candidates[i].sig, candidates[i].sync, i),
-    )
-    rest = sorted(
-        (i for i in candidates if i not in beat_events),
-        key=lambda i: (-candidates[i].sig, candidates[i].sync, i),
-    )
+    def rank(key: _Key) -> tuple[float, float, _Key]:
+        return (-candidates[key].sig, candidates[key].sync_s, key)
+
+    first = sorted(beat_events, key=rank)
+    rest = sorted((key for key in candidates if key not in beat_events), key=rank)
 
     lanes = _Lanes()
-    kept: dict[int, list[_Sound]] = {}
-    for index in [*first, *rest]:
-        candidate = candidates[index]
+    for n, at_s in enumerate(sorted(extra)):
+        lanes.accents.append((at_s, (-1, n)))
+
+    def near(owner: _Key) -> str:
+        if owner[0] < 0:
+            return f"Within {round(ACCENT_SPACING_S * 1000)} ms of an evidence sound."
+        return (
+            f"Within {round(ACCENT_SPACING_S * 1000)} ms of the sound of "
+            f"“{labels[owner]}”, kept before it."
+        )
+
+    kept: dict[_Key, list[_Sound]] = {}
+    for key in [*first, *rest]:
+        candidate = candidates[key]
         sounds: list[_Sound] = []
         if candidate.lane == "accent":
             owner = lanes.accent_clash(candidate.main.at_s)
             if owner is not None:
-                silences[index] = _Silence(
-                    "density",
-                    f"Within {round(ACCENT_SPACING_S * 1000)} ms of the sound of "
-                    f"“{labels[owner]}”, kept before it.",
-                )
+                silences[key] = _Silence("density", near(owner))
                 continue
-            lanes.accents.append((candidate.main.at_s, index))
+            lanes.accents.append((candidate.main.at_s, key))
             sounds.append(candidate.main)
         elif candidate.lane == "texture":
             owner = _Lanes.span_clash(lanes.textures, candidate.span)
             if owner is not None:
-                silences[index] = _Silence(
+                silences[key] = _Silence(
                     "one_texture", f"One texture at a time: “{labels[owner]}” plays then."
                 )
                 continue
-            lanes.textures.append((*candidate.span, index))
+            lanes.textures.append((*candidate.span, key))
             sounds.append(candidate.main)
         else:
             owner = _Lanes.span_clash(lanes.counts, candidate.span)
             if owner is not None:
-                silences[index] = _Silence(
+                silences[key] = _Silence(
                     "one_count", f"One count at a time: “{labels[owner]}” counts then."
                 )
                 continue
-            lanes.counts.append((*candidate.span, index))
+            lanes.counts.append((*candidate.span, key))
             if use("tick") is not None:
                 sounds.extend(candidate.roll)
             # The ding takes an accent's place only when one is free.
-            if lanes.accent_clash(candidate.main.at_s) is None and use("ding") is not None:
-                lanes.accents.append((candidate.main.at_s, index))
+            if (
+                lanes.accent_clash(candidate.main.at_s) is None
+                and (not in_video or graphics[key[0]].visible(candidate.main.at_s))
+                and use("ding") is not None
+            ):
+                lanes.accents.append((candidate.main.at_s, key))
                 sounds.append(candidate.main)
             if not sounds:
-                silences[index] = _Silence("no_takes", "The kit has no kept tick takes yet.")
+                silences[key] = _Silence("no_takes", "The kit has no kept tick takes yet.")
                 continue
-        for extra in candidate.extras:
-            if lanes.accent_clash(extra.at_s) is None and use(extra.role) is not None:
-                lanes.accents.append((extra.at_s, index))
-                sounds.append(extra)
+        for extra_sound in candidate.extras:
+            if lanes.accent_clash(extra_sound.at_s) is None and use(extra_sound.role) is not None:
+                lanes.accents.append((extra_sound.at_s, key))
+                sounds.append(extra_sound)
         use(candidate.main.role)
-        kept[index] = sounds
+        kept[key] = sounds
 
-    cues = _deal(kept, played, kit, seed)
-    by_event: dict[int, list[Cue]] = defaultdict(list)
-    for cue in cues:
-        by_event[cue.event].append(cue)
-    decisions = []
-    for index in range(len(planner.events)):
-        silence = silences.get(index)
-        sounds: tuple[tuple[str, int, str], ...] = ()
-        if silence is None:
-            sounds = tuple((cue.role, cue.take_id, cue.part) for cue in by_event[index])
-        decisions.append(
-            Decision(
-                event=index,
-                sounds=sounds,
-                reason=silence.reason if silence is not None else None,
-                detail=silence.detail if silence is not None else None,
-                beat=beat_events.get(index),
+    cues = _deal(
+        kept,
+        played,
+        kit,
+        seed,
+        (lambda g: graphics[g].key) if named else (lambda g: None),
+    )
+    by_key: dict[_Key, list[Cue]] = defaultdict(list)
+    for (g, _), cue in cues:
+        by_key[(g, cue.event)].append(cue)
+    decisions: list[tuple[Decision, ...]] = []
+    for keys in keys_of:
+        found_decisions = []
+        for key in keys:
+            silence = silences.get(key)
+            sounds_out: tuple[tuple[str, int, str], ...] = ()
+            if silence is None:
+                sounds_out = tuple((cue.role, cue.take_id, cue.part) for cue in by_key[key])
+            found_decisions.append(
+                Decision(
+                    event=key[1],
+                    sounds=sounds_out,
+                    reason=silence.reason if silence is not None else None,
+                    detail=silence.detail if silence is not None else None,
+                    beat=beat_events.get(key),
+                )
             )
-        )
-    return SoundPlan(
-        cues=tuple(cues),
-        decisions=tuple(decisions),
-        fallbacks=dict(sorted(fallbacks.items())),
-        missing=tuple(sorted(missing)),
+        decisions.append(tuple(found_decisions))
+    return (
+        [cue for _, cue in cues],
+        decisions,
+        dict(sorted(fallbacks.items())),
+        tuple(sorted(missing)),
     )
 
 
-_PART_ORDER: Final[Mapping[str, int]] = {"count_tick": 0, "main": 1, "ding": 2, "end_tick": 3}
+_PART_ORDER: Final[Mapping[str, int]] = {
+    "count_tick": 0,
+    "main": 1,
+    "fallback": 1,
+    "ding": 2,
+    "end_tick": 3,
+}
 
 
 def _deal(
-    kept: Mapping[int, list[_Sound]],
+    kept: Mapping[_Key, list[_Sound]],
     played: Mapping[str, str | None],
     kit: Mapping[str, Sequence[int]],
     seed: int,
-) -> list[Cue]:
+    graphic_of: Callable[[int], int | None],
+) -> list[tuple[_Key, Cue]]:
     """Step 5: a take for every sound, in the order they play. Each role deals round robin from
     its takes, never one of its last ROUND_ROBIN_AVOID, with a little pitch and level jitter."""
     rng = random.Random(seed)
     ordered = sorted(
-        ((sound, index) for index, sounds in kept.items() for sound in sounds),
+        ((sound, key) for key, sounds in kept.items() for sound in sounds),
         key=lambda item: (item[0].at_s, item[1], _PART_ORDER.get(item[0].part, 9)),
     )
     recent: dict[str, list[int]] = defaultdict(list)
-    cues: list[Cue] = []
-    for sound, index in ordered:
+    cues: list[tuple[_Key, Cue]] = []
+    for sound, key in ordered:
         role = played.get(sound.role)
         takes = list(kit.get(role, ())) if role is not None else []
         if role is None or not takes:
@@ -728,16 +974,20 @@ def _deal(
         gain = ROLE_OFFSET_DB[sound.role] + sound.gain_db
         gain += rng.uniform(-LEVEL_JITTER_DB, LEVEL_JITTER_DB)
         cues.append(
-            Cue(
-                at_s=_round(max(sound.at_s, 0.0)),
-                role=role,
-                take_id=take_id,
-                gain_db=_round(gain, 2),
-                cents=_round(cents, 1),
-                fit=sound.fit,
-                event=index,
-                part=sound.part,
-                wanted=sound.role if role != sound.role else None,
+            (
+                key,
+                Cue(
+                    at_s=_round(max(sound.at_s, 0.0)),
+                    role=role,
+                    take_id=take_id,
+                    gain_db=_round(gain, 2),
+                    cents=_round(cents, 1),
+                    fit=sound.fit,
+                    event=key[1],
+                    part=sound.part,
+                    wanted=sound.role if role != sound.role else None,
+                    graphic=graphic_of(key[0]),
+                ),
             )
         )
     return cues

@@ -162,6 +162,11 @@ def plan_of(row: Row, resolved: Any, now: PreviewContext) -> graphic_sound_plan.
     )
 
 
+# Raised whenever the way a preview's sounds are mixed changes: stored previews then read as out
+# of date. 2: the thumps skip the high-pass (SND-007).
+MIX_VERSION: Final = 2
+
+
 def stored_value(
     row: Row,
     plan: graphic_sound_plan.SoundPlan,
@@ -176,6 +181,7 @@ def stored_value(
     """The `sound_plan` stored with a preview: the plan, and what it was made from."""
     return {
         **plan.out(),
+        "mix_version": MIX_VERSION,
         "events_version": events_version,
         "video": video,
         "kit": now.kit_signature,
@@ -205,6 +211,8 @@ def preview_state(row: Row, now: PreviewContext | None) -> PreviewState:
     reason: str | None = None
     if plan.get("plan_version") != graphic_sound_plan.PLAN_VERSION:
         reason = "The sound rules changed since this preview was made."
+    elif plan.get("mix_version", 1) != MIX_VERSION:
+        reason = "The mix of the sounds changed since this preview was made."
     elif plan.get("events_version") != row.events_version:
         reason = "The motion events were worked out again since this preview was made."
     elif plan.get("video") != row.media_path:

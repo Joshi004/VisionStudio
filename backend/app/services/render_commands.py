@@ -946,6 +946,9 @@ class LaneSound:
     bite_ducks: tuple[BiteDuck, ...] = ()
     # Only a continuous explainer's sound whose cue has a post has these (EXM-005).
     rises: tuple[Rise, ...] = ()
+    # Set for a raw track (SND-007: the graphics' sounds built in numpy): the file is mono 32-bit
+    # float little-endian samples at this rate, with no header.
+    raw_rate: int | None = None
 
 
 def _lane_chain(sound: LaneSound, total_samples: int) -> list[str]:
@@ -1054,6 +1057,8 @@ def music_lane_args(
     for number, sound in enumerate(sounds):
         if sound.length_samples < 1:
             raise ValueError("A placed sound needs at least one sample.")
+        if sound.raw_rate is not None:
+            inputs += ["-f", "f32le", "-ar", str(sound.raw_rate), "-ac", "1"]
         inputs += ["-i", file_input(sound.path)]
         label = f"s{number}"
         steps.append(f"[{number}:a:0]" + ",".join(_lane_chain(sound, total_samples)) + f"[{label}]")

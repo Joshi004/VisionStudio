@@ -37,6 +37,7 @@ changes nothing in a render that has started.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Final, Literal
 
@@ -63,6 +64,7 @@ from app.services import (
     cut_planning_writer,
     evidence_clips,
     footage_clips,
+    graphic_sound_plan,
     graphic_theme,
     graphic_traces,
     graphics_resolve,
@@ -689,23 +691,22 @@ def _evidence_overlays(
     return cards, lines
 
 
-def _graphic_beats(inputs: object) -> tuple[tuple[str, float], ...]:
-    """The beats of an attempt's resolved brief (`inputs.resolved.beats`, GRX-005) as `(id,
-    seconds from the clip's first frame)`, in order of time. Empty when it has none it can read.
+def _graphic_beats(inputs: object) -> tuple[tuple[str, int], ...]:
+    """The beats of an attempt's resolved brief (`inputs.resolved.beats`, GRX-005) as `(id, frame
+    on the clip's own clock)`, in order of time. Empty when it has none it can read.
     """
     resolved = inputs.get("resolved") if isinstance(inputs, dict) else None
-    if not isinstance(resolved, dict):
-        return ()
-    beats, fps = resolved.get("beats"), resolved.get("fps")
-    if not isinstance(beats, dict) or isinstance(fps, bool) or not isinstance(fps, int) or fps < 1:
-        return ()
-    found: list[tuple[str, float]] = []
-    for beat_id, beat in beats.items():
-        frame = beat.get("frame") if isinstance(beat, dict) else None
-        if isinstance(frame, bool) or not isinstance(frame, int) or frame < 0:
-            continue
-        found.append((str(beat_id), frame / fps))
-    return tuple(sorted(found, key=lambda item: (item[1], item[0])))
+    found = graphic_traces.beats_of(resolved)
+    return tuple(sorted(found.items(), key=lambda item: (item[1], item[0])))
+
+
+def _motion_of(row: ShotGraphic) -> tuple[dict[str, Any] | None, int | None]:
+    """An attempt's motion events and their rules' version (SND-003), or None for both when it has
+    none to plan from (`graphic_sound_preview.has_events`)."""
+    value = row.motion_events
+    if not isinstance(value, dict) or "error" in value or not isinstance(value.get("events"), list):
+        return None, None
+    return value, row.events_version
 
 
 def _graphic_source(used: shot_graphics.UsedVideo | None) -> story_render_plan.GraphicSource | None:
@@ -720,6 +721,7 @@ def _attempt_source(
     row = attempt.row
     if row.media_path is None:
         return None
+    motion, events_version = _motion_of(row)
     return story_render_plan.GraphicSource(
         graphic_id=row.id,
         engine=engine,
@@ -728,6 +730,8 @@ def _attempt_source(
         frame_count=row.frame_count,
         file_exists=file_exists(row.media_path),
         beats=_graphic_beats(row.inputs),
+        motion=motion,
+        events_version=events_version,
     )
 
 
@@ -1303,15 +1307,27 @@ def mix_constant_reasons(
     return []
 
 
+def graphic_events_now(rows: Iterable[ShotGraphic]) -> dict[int, int | None]:
+    """The events version of each attempt a render would play (SND-007), None for one without
+    events, by the attempt's id: what `sound_effect_reasons` compares a render's plan with."""
+    return {row.id: _motion_of(row)[1] for row in rows}
+
+
 def sound_effect_reasons(
-    recorded: dict[str, Any], source: story_render_plan.SoundEffectSource | None
+    recorded: dict[str, Any],
+    source: story_render_plan.SoundEffectSource | None,
+    events_now: Mapping[int, int | None] | None = None,
 ) -> list[str]:
     """Why the sound effects of a render (EXM-007) no longer match: the switch was turned on or
-    off, a sound has another selected take now, the level setting changed, or beat sounds were
-    turned on or off or made softer or louder (GRX-005), or the lane is mixed another way now
-    (SND-001: its duck and filters, from the recorded constants; a render made before SND-001 has
-    none, so it reads as out of date once). `source` is what the next render would use, or None
-    when it would have none.
+    off, the evidence sound has another selected take now, the level setting changed, or the lane
+    is mixed another way now (SND-001: its duck and filters, from the recorded constants; a render
+    made before SND-001 has none, so it reads as out of date once).
+
+    The graphic sounds (SND-007): a render made before they were planned from the graphics' motion
+    is out of date once; so is one whose plan rules, kit or level changed, or one that played a
+    graphic whose motion events changed or became ready since (`events_now`, by attempt id, from
+    `graphic_events_now`; a graphic it does not hold is not compared). `source` is what the next
+    render would use, or None when it would have none.
     """
     used = (
         recorded.get("sound_effects") if isinstance(recorded.get("sound_effects"), dict) else None
@@ -1325,23 +1341,32 @@ def sound_effect_reasons(
     reasons: list[str] = []
     then = used.get("takes") if isinstance(used.get("takes"), dict) else {}
     now = {role: take.take_id if take is not None else None for role, take in source.takes.items()}
-    for role in sorted({*then, *now}):
+    graphic = used.get("graphic") if isinstance(used.get("graphic"), dict) else None
+    if story_render_plan.ROLE_GRAPHIC in then or "beat_offset_db" in used:
+        reasons.append(
+            "The graphic sounds are now planned from each graphic's motion since this video was "
+            "made."
+        )
+    for role in sorted({*then, *now} - {story_render_plan.ROLE_GRAPHIC}):
         if then.get(role) != now.get(role):
             reasons.append(f"The {role} sound effect changed since this video was made.")
     if used.get("level_db") != float(source.level_db):
         reasons.append("The level of the sound effects changed since this video was made.")
-    beats_then = used.get("beat_offset_db")
-    beats_now = float(source.beat_offset_db) if source.beat_offset_db is not None else None
-    if beats_then is None and beats_now is not None:
-        reasons.append(
-            "Sounds on the graphics' beats have been switched on since this video was made."
-        )
-    elif beats_then is not None and beats_now is None:
-        reasons.append(
-            "Sounds on the graphics' beats have been switched off since this video was made."
-        )
-    elif beats_then != beats_now:
-        reasons.append("The level of the beat sounds changed since this video was made.")
+    if graphic is not None:
+        if graphic.get("plan_version") != graphic_sound_plan.PLAN_VERSION or graphic.get(
+            "render_plan_version"
+        ) != (graphic_sound_plan.RENDER_PLAN_VERSION):
+            reasons.append("The rules of the graphic sounds changed since this video was made.")
+        if graphic.get("kit") != source.kit_signature:
+            reasons.append("The sound kit changed since this video was made.")
+        events_then = graphic.get("events") if isinstance(graphic.get("events"), dict) else {}
+        for graphic_id, version in (events_now or {}).items():
+            key = str(graphic_id)
+            if key in events_then and events_then[key] != version:
+                reasons.append(
+                    "A graphic's motion events changed or became ready since this video was made."
+                )
+                break
     constants = recorded.get("constants") if isinstance(recorded.get("constants"), dict) else {}
     if any(
         constants.get(key) != value
@@ -1455,7 +1480,13 @@ def _render_reasons(
     reasons.extend(split_reasons(recorded, splits or {}))
     reasons.extend(footage_reasons(recorded, footage or {}))
     reasons.extend(music_reasons(recorded, *music))
-    reasons.extend(sound_effect_reasons(recorded, sound_effects))
+    reasons.extend(
+        sound_effect_reasons(
+            recorded,
+            sound_effects,
+            graphic_events_now(played_graphics(graphics or {}, overlays or {})),
+        )
+    )
     reasons.extend(caption_reasons(recorded, music[0]))
     reasons.extend(callout_reasons(recorded, callouts, wanted=callouts_wanted(music[0])))
     return reasons
