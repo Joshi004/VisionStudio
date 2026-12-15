@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from . import RELATIONS, STATUSES, TIERS, TOOL_NAME, TOOL_VERSION
-from .rounds import Described, Refused, Round, check_described
+from .rounds import Described, Lead, Refused, Round, check_described
 
 
 def _add_round(parser: argparse.ArgumentParser) -> None:
@@ -135,9 +135,46 @@ def build_parser() -> argparse.ArgumentParser:
         help="what was tried and why it was not used (repeat for each attempt)",
     )
 
-    remove = commands.add_parser("remove", help="remove one piece of evidence and its files")
+    lead = commands.add_parser(
+        "lead",
+        help="hand a chart to the footage side: a chart, graph or table that shows the claim",
+        description=(
+            "Records a chart lead in the claim's result: the page or PDF, the words that name "
+            "the chart there, and why it reads better than the text. It changes no evidence and "
+            "no status. The visuals pass turns each lead into a footage mark."
+        ),
+    )
+    _add_round(lead)
+    _add_claim(lead)
+    lead.add_argument("--lead", required=True, help="the lead id: l1, l2 or l3")
+    lead.add_argument("--url", required=True, help="the page or PDF the chart is on")
+    lead.add_argument(
+        "--figure",
+        required=True,
+        help="the words that name the chart on the page, as written there (title or caption)",
+    )
+    lead.add_argument("--page", type=int, help="for a PDF: the page of the chart (from 1)")
+    lead.add_argument(
+        "--image-url",
+        dest="image_url",
+        help="the chart's own picture address, when it is a PNG, JPEG or WebP image",
+    )
+    lead.add_argument(
+        "--words",
+        help="the claim's words the chart goes under, copied from the claim (default: all)",
+    )
+    lead.add_argument(
+        "--why", required=True, help="one line: what the chart shows and why it reads better"
+    )
+
+    remove = commands.add_parser(
+        "remove", help="remove one piece of evidence and its files, or one chart lead"
+    )
     _add_round(remove)
-    _add_claim(remove, evidence=True)
+    _add_claim(remove)
+    target = remove.add_mutually_exclusive_group(required=True)
+    target.add_argument("--evidence", help="the evidence id, for example e1")
+    target.add_argument("--lead", help="the lead id, for example l1")
 
     validate = commands.add_parser("validate", help="check every result of the round")
     _add_round(validate)
@@ -251,8 +288,31 @@ def _run_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_lead(args: argparse.Namespace) -> int:
+    rnd = Round(Path(args.round))
+    result = rnd.store_lead(
+        args.claim,
+        Lead(
+            lead_id=args.lead,
+            url=args.url,
+            figure=args.figure,
+            why=args.why,
+            page=args.page,
+            image_url=args.image_url,
+            words=args.words,
+        ),
+    )
+    print(f"OK: saved lead {args.lead} of claim {args.claim} ({len(result['leads'])} lead(s)).")
+    print("  The claim's evidence and status are unchanged. Report the claim as usual.")
+    return 0
+
+
 def _run_remove(args: argparse.Namespace) -> int:
     rnd = Round(Path(args.round))
+    if args.lead is not None:
+        rnd.remove_lead(args.claim, args.lead)
+        print(f"OK: removed lead {args.lead} of claim {args.claim}.")
+        return 0
     result = rnd.remove_evidence(args.claim, args.evidence)
     print(f"OK: removed {args.evidence} of claim {args.claim}.")
     if result["status"] is None:
@@ -294,6 +354,7 @@ _COMMANDS = {
     "pdf": _run_pdf,
     "video": _run_video,
     "report": _run_report,
+    "lead": _run_lead,
     "remove": _run_remove,
     "validate": _run_validate,
     "draw": _run_draw,

@@ -103,6 +103,15 @@ _VIEWPORTS: Final = {
 # How far a PDF picture's shape may be from the page's.
 PDF_ASPECT_TOLERANCE: Final = 0.01
 
+# What the focus rectangles of a page or PDF hold (the capture tool's `focus_kind`, version 3).
+# Left out or `text`: the lines of the focus words. `figure`: one box around a chart, a table or a
+# picture, which the clip frames whole and outlines. A figure box covers at least this share of
+# the picture.
+FOCUS_TEXT: Final = "text"
+FOCUS_FIGURE: Final = "figure"
+FOCUS_KINDS: Final = (FOCUS_TEXT, FOCUS_FIGURE)
+FIGURE_MIN_AREA: Final = 0.01
+
 LIMITS: Final = {
     **TEXT_LIMITS,
     "what_it_shows": 1000,
@@ -513,6 +522,8 @@ def _check_piece(
     else:
         values["page"] = capture.get("page") if kind == "pdf" else None
         values["rects"] = _rounded_rects(capture.get("focus_rects"))
+        if capture.get("focus_kind") == FOCUS_FIGURE:
+            values["focus_kind"] = FOCUS_FIGURE
     piece = PieceCheck(
         piece_id=piece_id,
         usable=usable,
@@ -977,9 +988,13 @@ def _check_focus(
     a refusal)."""
     rects = capture.get("focus_rects")
     focus_text = capture.get("focus_text")
+    focus_kind = capture.get("focus_kind", FOCUS_TEXT)
     if kind == "image":
-        if rects or focus_text is not None:
+        if rects or focus_text is not None or "focus_kind" in capture:
             problem("An image has no focus.")
+        return False
+    if focus_kind not in FOCUS_KINDS:
+        problem(f"focus_kind must be one of {', '.join(FOCUS_KINDS)}, or left out.")
         return False
     if not isinstance(rects, list):
         problem("focus_rects must be a list (empty when no focus was asked).")
@@ -987,6 +1002,19 @@ def _check_focus(
     if len(rects) > MAX_RECTS:
         problem(f"{len(rects)} focus rectangles, the limit is {MAX_RECTS}.")
         return False
+    if focus_kind == FOCUS_FIGURE:
+        if len(rects) != 1:
+            problem("A figure focus is exactly one rectangle.")
+            return False
+        box = rects[0]
+        if (
+            isinstance(box, list)
+            and len(box) == 4
+            and all(_is_number(value) for value in box)
+            and box[2] * box[3] < FIGURE_MIN_AREA
+        ):
+            problem(f"The figure box covers under {FIGURE_MIN_AREA:.0%} of the picture.")
+            return False
     valid = True
     for number, rect in enumerate(rects, start=1):
         if not (
@@ -1055,6 +1083,9 @@ def _tidy_still(capture: dict[str, Any], kind: str, size: tuple[int, int]) -> di
         )
         text = capture.get("focus_text")
         tidy["focus_text"] = " ".join(text.split()) if isinstance(text, str) and rects else None
+        # Only a figure focus stores its kind, so the capture of a text focus is as before.
+        if capture.get("focus_kind") == FOCUS_FIGURE and rects:
+            tidy["focus_kind"] = FOCUS_FIGURE
     return tidy
 
 
@@ -1225,6 +1256,9 @@ def _item_key(mark_id: str, *, values: dict[str, Any], unusable_id: str | None) 
         "rects": values.get("rects"),
         "files": [hashes.get(slot) for slot in slots],
     }
+    # Only a figure focus is in the key, so the key of every text-focus piece is as before.
+    if values.get("focus_kind") == FOCUS_FIGURE:
+        payload["focus_kind"] = FOCUS_FIGURE
     if unusable_id is not None:
         payload["unusable"] = unusable_id
     text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)

@@ -25,7 +25,7 @@ from ..pdf import (
 )
 from ..rounds import sha256_of
 from ..text import compact_copy, nearest_text, normalise_with_map
-from . import MAX_IMAGE_PIXELS, PDF_LONG_SIDE_PX
+from . import FOCUS_FIGURE, MAX_IMAGE_PIXELS, PDF_LONG_SIDE_PX
 from .page import check_focus_length
 from .rounds import Captured, Described, FootageRound, Refused, file_names, piece_entry
 
@@ -49,11 +49,29 @@ def capture_pdf_page(
     page_number: int,
     focus: str | None,
     described: Described,
+    figure: str | None = None,
+    region: tuple[float, float, float, float] | None = None,
 ) -> Captured:
-    """Render page `page_number` whole, and find `focus` on it when given."""
+    """Render page `page_number` whole, and find `focus` on it when given.
+
+    With `figure` (words on the page that name a chart, a table or a picture) and `region` (the
+    box around it, fractions of the page), the focus is that one box. A PDF gives no box of its
+    own for a figure, so `region` is needed: capture the page first, look at it, then give it.
+    """
     rnd.mark(mark_id)
     rnd.check_room(mark_id, piece_id)
-    wanted = check_focus_length(focus) if focus is not None else None
+    if focus is not None and figure is not None:
+        raise Refused("Give --focus (words) or --figure (a chart), not both.")
+    if figure is not None and region is None:
+        raise Refused(
+            "pdf --figure needs --region L,T,R,B, the box around the chart as fractions of the "
+            "page. Capture the page first (with --focus on the chart's title, or no focus), look "
+            "at the picture, then capture again with the same piece id, --figure and --region."
+        )
+    if region is not None and figure is None:
+        raise Refused("--region needs --figure: the words that name the chart in the region.")
+    words = figure if figure is not None else focus
+    wanted = check_focus_length(words) if words is not None else None
     data, final_url = _read_source(url, file, source_url)
     original_url = url if url is not None else (source_url or "")
     document = open_pdf(data)
@@ -69,6 +87,7 @@ def capture_pdf_page(
             final_url=final_url,
             index=page_number - 1,
             wanted=wanted,
+            region=region,
             described=described,
         )
     finally:
@@ -84,6 +103,7 @@ def _capture(
     final_url: str,
     index: int,
     wanted: str | None,
+    region: tuple[float, float, float, float] | None,
     described: Described,
 ) -> Captured:
     raw = page_text(document, index)
@@ -124,6 +144,16 @@ def _capture(
             focus_text = (
                 literal if found.line_hyphens == "keep" and "\ufffe" not in literal else wanted
             )
+            if region is not None:
+                left, top, right, bottom = region
+                focus_rects = [
+                    [
+                        round(left, 6),
+                        round(top, 6),
+                        round(right - left, 6),
+                        round(bottom - top, 6),
+                    ]
+                ]
         scale = render_scale(page_w, page_h)
         image = page.render(scale=scale).to_pil().convert("RGB")
         title = (document.get_metadata_value("Title") or "").strip()
@@ -139,7 +169,7 @@ def _capture(
         names["text_copy"]: copy_text.encode("utf-8"),
         names["source_copy"]: data,
     }
-    capture = {
+    capture: dict[str, Any] = {
         "image": names["image"],
         "image_px": [image.width, image.height],
         "page": index + 1,
@@ -150,10 +180,18 @@ def _capture(
         "focus_rects": focus_rects,
         "sha256": {name: sha256_of(content) for name, content in files.items()},
     }
-    notes.append(
-        f"Captured page {index + 1}, image {image.width}x{image.height}, "
-        f"{len(focus_rects)} focus line{'s' if len(focus_rects) != 1 else ''}."
-    )
+    if region is not None:
+        capture["focus_kind"] = FOCUS_FIGURE
+        notes.append(
+            f"Captured page {index + 1}, image {image.width}x{image.height}, figure box "
+            f"L,T,R,B = {','.join(f'{value:.3f}' for value in region)}. Run `draw` and look at "
+            "it: the box must hold the whole chart and little else."
+        )
+    else:
+        notes.append(
+            f"Captured page {index + 1}, image {image.width}x{image.height}, "
+            f"{len(focus_rects)} focus line{'s' if len(focus_rects) != 1 else ''}."
+        )
     entry = piece_entry(
         piece_id=piece_id,
         kind="pdf",

@@ -329,6 +329,7 @@ def _still_plan(plan: _Plan, world: tuple[int, int]) -> footage_clip_layout.Stil
             world, frame, plan.framing, fps=plan.fps, frames=plan.frames
         )
     rects = footage_clip_layout.focus_rects(plan.capture, world[0], world[1])
+    figure = footage_clip_layout.is_figure(plan.capture)
     if plan.kind == footage_clips.KIND_PAGE:
         return footage_clip_layout.page_plan(
             world,
@@ -338,8 +339,11 @@ def _still_plan(plan: _Plan, world: tuple[int, int]) -> footage_clip_layout.Stil
             fps=plan.fps,
             frames=plan.frames,
             address=footage_clip_layout.address_of(plan.source),
+            figure=figure,
         )
-    return footage_clip_layout.pdf_plan(world, frame, rects, fps=plan.fps, frames=plan.frames)
+    return footage_clip_layout.pdf_plan(
+        world, frame, rects, fps=plan.fps, frames=plan.frames, figure=figure
+    )
 
 
 async def _draw_still(

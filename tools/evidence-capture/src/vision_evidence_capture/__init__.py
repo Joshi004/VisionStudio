@@ -9,7 +9,11 @@ from typing import Final
 TOOL_NAME: Final = "vision-evidence-capture"
 # Version 2 (SB-003) adds the `video` command and the `video` kind.
 # Version 3 (CNT-004) adds strips to web captures.
-TOOL_VERSION: Final = "3"
+# Version 4 adds chart leads (`lead`): charts the footage side should show.
+TOOL_VERSION: Final = "4"
+
+# A claim lists at most this many chart leads (`l1` to `l3`).
+MAX_LEADS: Final = 3
 
 RESULT_SCHEMA: Final = "vision.evidence.result"
 RESULT_VERSION: Final = 1

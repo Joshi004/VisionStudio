@@ -22,6 +22,7 @@ from . import (
     LICENCES,
     MAX_CAPTIONS_BYTES,
     MAX_IMAGE_BYTES,
+    MAX_LEADS,
     MAX_PDF_BYTES,
     MAX_RECTS,
     MAX_TEXT_BYTES,
@@ -38,7 +39,16 @@ from . import (
     TOOL_NAMES,
 )
 from .pdf import find_in_text, open_pdf, page_text
-from .rounds import DATE_TEXT, EVIDENCE_ID, Refused, Round, capture_file, strip_name
+from .rounds import (
+    DATE_TEXT,
+    EVIDENCE_ID,
+    LEAD_ID,
+    Refused,
+    Round,
+    capture_file,
+    strip_name,
+    words_in,
+)
 from .text import normalise, normalise_with_map
 from .video import LINE_MAX_CHARS, media_problems, probe_video
 from .youtube import (
@@ -179,12 +189,56 @@ def _validate_claim(rnd: Round, claim_id: str, report: Report) -> None:
     ):
         claim.warn("status contradicted but no evidence contradicts the claim.")
 
+    leads = _check_leads(rnd, claim_id, result, claim)
+    if leads:
+        sources.append(f"+{leads} chart lead{'s' if leads != 1 else ''}")
+
     for path in sorted(folder.iterdir()):
         if path.is_symlink():
             claim.problem(f"{path.name} is a link. Links are never allowed in a claim folder.")
         elif path.name not in named and not path.name.startswith("."):
             claim.warn(f"{path.name} is not used by the result and will be ignored.")
     report.rows.append((claim_id, str(status), ", ".join(sources)))
+
+
+def _check_leads(rnd: Round, claim_id: str, result: dict[str, Any], claim: _Claim) -> int:
+    """The chart leads of a claim (`lead`): their shape, ids and words. Returns how many."""
+    leads = result.get("leads")
+    if leads is None:
+        return 0
+    if not isinstance(leads, list):
+        claim.problem("leads must be a list.")
+        return 0
+    if len(leads) > MAX_LEADS:
+        claim.problem(f"{len(leads)} chart leads, the limit is {MAX_LEADS}.")
+    claim_text = str(rnd.claim(claim_id).get("text", ""))
+    seen: set[str] = set()
+    for position, lead in enumerate(leads, start=1):
+        if not isinstance(lead, dict):
+            claim.problem(f"chart lead #{position} is not an object.")
+            continue
+        lead_id = lead.get("id")
+        label = f"chart lead {lead_id}" if isinstance(lead_id, str) else f"chart lead #{position}"
+        if not isinstance(lead_id, str) or not LEAD_ID.match(lead_id) or lead_id in seen:
+            claim.problem(f"{label}: the id is not l1 to l{MAX_LEADS}, or is used twice.")
+        else:
+            seen.add(lead_id)
+        for key in ("url", "image_url"):
+            value = lead.get(key)
+            if value is None and key == "image_url":
+                continue
+            if not isinstance(value, str) or not value.lower().startswith(("http://", "https://")):
+                claim.problem(f"{label}: {key} must start with http:// or https://.")
+        for key in ("figure", "why", "words"):
+            if not _is_text(lead.get(key)):
+                claim.problem(f"{label}: {key} is empty.")
+        words = lead.get("words")
+        if _is_text(words) and not words_in(claim_text, str(words)):
+            claim.problem(f"{label}: words are not whole words of the claim's text.")
+        page = lead.get("page")
+        if page is not None and (not isinstance(page, int) or isinstance(page, bool) or page < 1):
+            claim.problem(f"{label}: page must be a page number from 1, or null.")
+    return len(leads)
 
 
 def _is_text(value: object, *, allow_empty: bool = False) -> bool:

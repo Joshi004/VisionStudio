@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { AbsoluteFill, Img, useCurrentFrame } from "remotion";
 
 import { cameraAt, clamp, Highlights, placeFor, sweepBands, useBlobUrl } from "../shared/camera";
-import type { Box } from "../shared/camera";
+import type { Box, Place } from "../shared/camera";
 import type { GraphicInput } from "../types";
 import { readFootage } from "./props";
 import type { FootageResolved } from "./props";
@@ -14,7 +14,8 @@ import type { FootageResolved } from "./props";
 // - `image`: a photo that fills the frame, or is fitted over a blurred, darkened copy of itself,
 //   with a slow zoom of the whole frame.
 // - `page`: a web page in a browser window with its address; the camera scrolls from the top of the
-//   page to the focus, zooms in, and the highlight sweeps over the focus words.
+//   page to the focus, zooms in, and the highlight sweeps over the focus words. A figure focus
+//   (`focus_kind` `figure`, a chart or a table) is framed whole and outlined instead of swept.
 // - `pdf`: one page of a PDF on the plain background, with a zoom to the focus and its highlight.
 //
 // There is no sound and no badge: the credit line is a caption (FTG-006). Every pixel depends only
@@ -26,6 +27,36 @@ const ADDRESS_BACKGROUND = "#14181F";
 const ADDRESS_TEXT = "#C9D1DC";
 const PAGE_BACKGROUND = "#FFFFFF";
 const DOTS = ["#FF5F57", "#FEBC2E", "#28C840"];
+
+// A figure's outline: its thickness and corner radius as shares of the clip's height, and the room
+// it leaves around the figure in output pixels.
+const FIGURE_LINE_SHARE = 0.004;
+const FIGURE_RADIUS_SHARE = 0.008;
+const FIGURE_ROOM_PX = 6;
+
+// The outline of a figure focus: a rounded frame in the accent colour that fades in and closes
+// around the chart as the sweep runs (`share` 0 to 1).
+function FigureFrame(props: { rect: Box; share: number; place: Place; accent: string; height: number }) {
+  if (props.share <= 0) return null;
+  const box = props.place(props.rect);
+  const line = Math.max(3, Math.round(props.height * FIGURE_LINE_SHARE));
+  const grow = FIGURE_ROOM_PX + (1 - props.share) * line * 4;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: box.left - grow,
+        top: box.top - grow,
+        width: box.width + 2 * grow,
+        height: box.height + 2 * grow,
+        border: `${line}px solid ${props.accent}`,
+        borderRadius: Math.round(props.height * FIGURE_RADIUS_SHARE),
+        opacity: props.share,
+        boxSizing: "border-box",
+      }}
+    />
+  );
+}
 
 const boxStyle = (box: Box) => ({
   position: "absolute" as const,
@@ -85,7 +116,11 @@ function CameraMode({ resolved, url, height }: { resolved: FootageResolved; url:
         />
       )}
       <Img src={url} style={place(world)} />
-      <Highlights bands={bands} place={place} accent={accent} height={height} />
+      {resolved.focus_kind === "figure" && resolved.rects[0] ? (
+        <FigureFrame rect={resolved.rects[0]} share={sweep} place={place} accent={accent} height={height} />
+      ) : (
+        <Highlights bands={bands} place={place} accent={accent} height={height} />
+      )}
     </>
   );
 

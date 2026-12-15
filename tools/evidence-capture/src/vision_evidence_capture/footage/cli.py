@@ -24,6 +24,15 @@ from . import (
 )
 from .rounds import Described, FootageRound, Refused, check_described
 
+_FIGURE_HELP = (
+    "words on the page that name a chart, a table or a picture (its title, caption or a label): "
+    "the camera frames that figure whole instead of sweeping over words"
+)
+_REGION_HELP = (
+    "the box around the figure, as fractions of the captured picture: left,top,right,bottom "
+    "(needs --figure; needed for a PDF)"
+)
+
 
 def _add_round(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
@@ -95,6 +104,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_piece(page)
     page.add_argument("--url", required=True)
     page.add_argument("--focus", help="the words on the page the script talks about")
+    page.add_argument("--figure", help=_FIGURE_HELP)
+    page.add_argument("--region", metavar="L,T,R,B", help=_REGION_HELP)
     _add_described(page)
 
     pdf = commands.add_parser("pdf", help="capture one page of a PDF")
@@ -105,6 +116,8 @@ def build_parser() -> argparse.ArgumentParser:
     pdf.add_argument("--source-url", dest="source_url", help="where the --file came from")
     pdf.add_argument("--page", type=int, required=True, help="the page (from 1)")
     pdf.add_argument("--focus", help="the words on the page the script talks about")
+    pdf.add_argument("--figure", help=_FIGURE_HELP)
+    pdf.add_argument("--region", metavar="L,T,R,B", help=_REGION_HELP)
     _add_described(pdf)
 
     scan = commands.add_parser(
@@ -177,7 +190,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     validate = commands.add_parser("validate", help="check every result of the round")
     _add_round(validate)
+
+    draw = commands.add_parser(
+        "draw", help="write a picture of a page or PDF piece with its focus drawn on it"
+    )
+    _add_round(draw)
+    _add_piece(draw)
     return parser
+
+
+def _region(args: argparse.Namespace) -> tuple[float, float, float, float] | None:
+    from .figure import parse_region
+
+    return parse_region(args.region) if args.region is not None else None
 
 
 def _described(args: argparse.Namespace) -> Described:
@@ -238,6 +263,8 @@ def _run_page(args: argparse.Namespace) -> int:
         url=args.url,
         focus=args.focus,
         described=described,
+        figure=args.figure,
+        region=_region(args),
     )
     rnd.store_piece(args.mark, captured.entry, captured.files)
     _saved(args.mark, args.piece, captured.notes)
@@ -259,6 +286,8 @@ def _run_pdf(args: argparse.Namespace) -> int:
         page_number=args.page,
         focus=args.focus,
         described=described,
+        figure=args.figure,
+        region=_region(args),
     )
     rnd.store_piece(args.mark, captured.entry, captured.files)
     _saved(args.mark, args.piece, captured.notes)
@@ -355,6 +384,17 @@ def _run_validate(args: argparse.Namespace) -> int:
     return 1
 
 
+def _run_draw(args: argparse.Namespace) -> int:
+    from .draw import draw_focus
+
+    rnd = FootageRound(Path(args.round))
+    rnd.mark(args.mark)
+    path = draw_focus(rnd, args.mark, args.piece)
+    print(f"OK: wrote {path}")
+    print("  Read it with the file reading tool: the red box is what the camera zooms to.")
+    return 0
+
+
 _COMMANDS = {
     "image": _run_image,
     "page": _run_page,
@@ -364,6 +404,7 @@ _COMMANDS = {
     "report": _run_report,
     "remove": _run_remove,
     "validate": _run_validate,
+    "draw": _run_draw,
 }
 
 

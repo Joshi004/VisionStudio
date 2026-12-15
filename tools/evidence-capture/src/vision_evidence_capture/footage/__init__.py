@@ -9,8 +9,9 @@ result are fixed in `Footage_broll_implementation_phases.md` (§4.3, §4.5, §4.
 from typing import Final
 
 TOOL_NAME: Final = "vision-footage-capture"
-# Version 2 (FTG-009) adds `scan`, `scan --fine` and `clip` and the `video` kind.
-TOOL_VERSION: Final = "2"
+# Version 2 (FTG-009) adds `scan`, `scan --fine` and `clip` and the `video` kind. Version 3 adds
+# the figure focus of `page` and `pdf` (`--figure`, `--region`) and `draw`.
+TOOL_VERSION: Final = "3"
 
 BRIEF_SCHEMA: Final = "vision.footage.brief"
 BRIEF_VERSION: Final = 1
@@ -39,6 +40,26 @@ LOW_RES_LONG_SIDE: Final = 1280
 PAGE_HEIGHTS: Final = 4
 # A PDF page is rendered with its longer side at this many pixels (never more than the pixel cap).
 PDF_LONG_SIDE_PX: Final = 4096
+
+# --- The focus of a page or a PDF page ------------------------------------------------------------
+#
+# `focus_kind` says what the focus rectangles hold. Left out (or `text`): the lines of the focus
+# words, swept by the highlight. `figure`: one box around a chart, a table or a picture, which the
+# camera frames whole and the render outlines. The app keeps the same values
+# (`backend/app/services/footage_checks.py`).
+FOCUS_TEXT: Final = "text"
+FOCUS_FIGURE: Final = "figure"
+FOCUS_KINDS: Final = (FOCUS_TEXT, FOCUS_FIGURE)
+# A figure box covers at least this share of the picture's area, so it is never a word or an icon.
+FIGURE_MIN_AREA: Final = 0.01
+# The smallest element the page search takes for a figure, in CSS pixels.
+FIGURE_MIN_W_PX: Final = 120
+FIGURE_MIN_H_PX: Final = 80
+# The caption words are joined to the figure's box only when they are this close to it, as a share
+# of the figure's height. A title further away is left out of the box.
+FIGURE_CAPTION_REACH: Final = 0.6
+# How many parents of the figure words the page search climbs to find the figure.
+FIGURE_SEARCH_DEPTH: Final = 6
 
 # --- YouTube scans and clips (§4.7, FTG-009) ---------------------------------------------------
 

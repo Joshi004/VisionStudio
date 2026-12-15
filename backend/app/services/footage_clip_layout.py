@@ -47,6 +47,10 @@ PDF_IDLE_ZOOM: Final = 1.08
 # The page is never shown larger than this many times the width of its first screen, however short
 # the focus is (a short quote is not blown up into a blur).
 PAGE_MAX_ZOOM: Final = 3.0
+# A figure focus (a chart, a table or a picture, `capture.focus_kind` `figure`) is framed with
+# this much room on every side, as a share of its longer side, and outlined instead of swept.
+FIGURE_PAD_SHARE: Final = 0.04
+FOCUS_FIGURE: Final = "figure"
 # A page with no focus scrolls down by this many screens, or to the end of the page.
 PAGE_IDLE_SCROLL_SCREENS: Final = 0.8
 # The title bar of the browser window and its corners, as shares of the frame's shorter side.
@@ -115,6 +119,8 @@ class StillPlan:
     rects: tuple[Box, ...]
     timeline: Timeline | None
     window: Window | None
+    # The focus is one box around a figure: framed whole and outlined, not swept.
+    figure: bool = False
 
     @property
     def max_density(self) -> float:
@@ -165,6 +171,15 @@ def focus_rects(capture: Any, image_w: int, image_h: int) -> list[Box]:
             continue
         found.append((x * image_w, y * image_h, w * image_w, h * image_h))
     return found[:MAX_RECTS]
+
+
+def is_figure(capture: Any) -> bool:
+    """True when the focus of a page or PDF is one box around a figure (`focus_kind` `figure`)."""
+    return isinstance(capture, dict) and capture.get("focus_kind") == FOCUS_FIGURE
+
+
+def _figure_pad(box: Box) -> float:
+    return FIGURE_PAD_SHARE * max(box[2], box[3])
 
 
 def viewport_of(capture: Any, frame: tuple[int, int]) -> tuple[float, float]:
@@ -297,8 +312,10 @@ def page_plan(
     fps: int,
     frames: int,
     address: str,
+    figure: bool = False,
 ) -> StillPlan:
-    """A web page in a browser window: the window, the cameras and the moves."""
+    """A web page in a browser window: the window, the cameras and the moves. A `figure` focus is
+    framed whole with a little room (`FIGURE_PAD_SHARE`) instead of the room of quote lines."""
     image_w, image_h = image_px
     window = _page_window(frame, viewport[0] / viewport[1], address)
     view: Box = (
@@ -310,8 +327,9 @@ def page_plan(
     aspect = view[2] / view[3]
     start: Box = (0.0, 0.0, float(image_w), image_w / aspect)
     if rects:
-        pad = evidence_clip_layout.QUOTE_PAD_LINES * float(statistics.median(r[3] for r in rects))
         quote = _union(rects)
+        line_height = float(statistics.median(r[3] for r in rects))
+        pad = _figure_pad(quote) if figure else evidence_clip_layout.QUOTE_PAD_LINES * line_height
         wanted_w = max(quote[2] + 2 * pad, (quote[3] + 2 * pad) * aspect)
         cam_w = max(wanted_w, view[2] / evidence_clip_layout.MAX_ZOOM, image_w / PAGE_MAX_ZOOM)
         cam_w = min(cam_w, float(image_w))
@@ -344,6 +362,7 @@ def page_plan(
         rects=tuple(rects),
         timeline=_timeline(frames, fps, bool(rects)),
         window=window,
+        figure=figure and bool(rects),
     )
 
 
@@ -354,8 +373,10 @@ def pdf_plan(
     *,
     fps: int,
     frames: int,
+    figure: bool = False,
 ) -> StillPlan:
-    """One page of a PDF, whole on the stage, with a zoom to the focus."""
+    """One page of a PDF, whole on the stage, with a zoom to the focus. A `figure` focus is framed
+    whole with a little room (`FIGURE_PAD_SHARE`)."""
     image_w, image_h = image_px
     width, height = frame
     stage = _stage(frame)
@@ -366,7 +387,18 @@ def pdf_plan(
         return (centre_x - stage_cx / zoom, centre_y - stage_cy / zoom, width / zoom, height / zoom)
 
     start = camera(zoom0, image_w / 2, image_h / 2)
-    if rects:
+    if rects and figure:
+        box = _union(rects)
+        pad = _figure_pad(box)
+        zoom = min(
+            stage[2] / (box[2] + 2 * pad),
+            stage[3] / (box[3] + 2 * pad),
+            evidence_clip_layout.MAX_ZOOM,
+        )
+        end = camera(zoom, box[0] + box[2] / 2, box[1] + box[3] / 2)
+        if zoom <= zoom0:
+            end = start
+    elif rects:
         geometry = evidence_clip_layout.Geometry(image_w, image_h, list(rects), None)
         end, zoom = evidence_clip_layout.end_camera(geometry, width, height, stage)
         if zoom <= zoom0:
@@ -391,6 +423,7 @@ def pdf_plan(
         rects=tuple(rects),
         timeline=_timeline(frames, fps, bool(rects)),
         window=None,
+        figure=figure and bool(rects),
     )
 
 
@@ -457,6 +490,9 @@ def resolved_for(
     resolved["start"] = _list(plan.start)
     resolved["end"] = _list(plan.end)
     resolved["rects"] = [_list(rect) for rect in plan.rects]
+    # Only a figure focus has this key, so every other clip's look is as before.
+    if plan.figure:
+        resolved["focus_kind"] = FOCUS_FIGURE
     resolved["timeline"] = {
         "zoom_start": plan.timeline.zoom_start,
         "zoom_end": plan.timeline.zoom_end,

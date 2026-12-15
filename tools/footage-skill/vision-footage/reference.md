@@ -62,6 +62,7 @@ TOOL page --mark f5 --piece p1 --url "https://example.com/blog/post" \
 - If the words are not found, the message lists the nearest text of the page: use the exact words from the list and run the command again.
 - **A focus lower on the page than the 4 captured screens is refused**, with the screen it is on. Use another page, a part of the page that is higher up (a different heading or an anchor link), or capture without `--focus`.
 - No `--focus` is fine when the whole page is the point: it then scrolls slowly.
+- For a chart, a graph or a table, use `--figure` instead of `--focus` (next section).
 - A page with a login wall, a paywall or a bot check: report that source as an attempt (or `blocked` if it was the only right source).
 
 ## `pdf`: one page of a PDF
@@ -77,6 +78,49 @@ TOOL pdf --mark f4 --piece p1 --url "https://example.com/reports/annual-2025.pdf
 - `--url` and `--page N` (counted from 1) are required. `--focus` is optional. Do not use `--file`: you have no way to download a file.
 - The picture is the **whole page**. Words you give in `--focus` are highlighted. A scanned PDF with no text layer is accepted with no `--focus`.
 - Find the page and the words by reading the PDF text with the fetch tool first. If a focus is refused, the message lists the nearest text of that page.
+- For a chart, a graph or a table on the page, use `--figure` with `--region` (next section).
+
+## Charts: `--figure`, `--region` and `draw`
+
+A chart is framed whole: the camera zooms until the chart fills the screen, and an outline closes around it instead of a highlight sweeping over words. `--figure` replaces `--focus` (never both).
+
+**On a web page:**
+
+```
+TOOL page --mark f6 --piece p1 --url "https://bench.example.org/results" \
+  --figure "Accuracy (%) by model, November 2026" \
+  --tier official --publisher "Example Bench" \
+  --what-it-shows "The benchmark's bar chart of accuracy by model; the Qwen4 bar reads 18.9%." \
+  --same-event yes --on-screen-text none
+TOOL draw --mark f6 --piece p1
+```
+
+- `--figure` is words **in the page's text** that name the chart: its title, caption, the heading just above it, or a table's header. Words drawn inside the chart's picture (SVG, canvas, image) are not page text and are not found; use the caption or heading.
+- The tool finds the words, then the nearest chart-like element (a figure, an image, an SVG, a canvas, a table, a video), and frames it with the words when they sit right above or below it. It prints the box as `L,T,R,B`.
+- If no chart is found near the words, it prints a `WARNING` and keeps an ordinary focus on the words. Look at the page picture, then capture again with the same piece id and `--region`.
+- `--region L,T,R,B` gives the box yourself: the left, top, right and bottom edges as fractions (0 to 1) of the captured picture (`results/<mark>/pN.png`, the page from its top). It also needs `--figure`. The box must cover at least 1% of the picture.
+- The chart must be within the 4 captured screens. A chart lower down is refused, as a focus is.
+
+**On a PDF page** a PDF gives no box for a chart, so `--region` is needed:
+
+```
+TOOL pdf --mark f7 --piece p1 --url "https://example.com/report-2026.pdf" --page 7 \
+  --focus "Figure 2. Annual sales, 2020-2025" \
+  --tier official --publisher "Example Corp" --what-it-shows "..." --same-event unknown --on-screen-text none
+TOOL draw --mark f7 --piece p1
+TOOL pdf --mark f7 --piece p1 --url "https://example.com/report-2026.pdf" --page 7 \
+  --figure "Figure 2. Annual sales, 2020-2025" --region 0.08,0.21,0.92,0.55 \
+  --tier official --publisher "Example Corp" \
+  --what-it-shows "The report's line chart of annual sales, 2020 to 2025; it about doubles." \
+  --same-event unknown --on-screen-text none
+TOOL draw --mark f7 --piece p1
+```
+
+The first capture is only to see the page: look at the picture `draw` writes, read where the chart is, then capture again with the same piece id, `--figure` and `--region`.
+
+**`draw`** writes the piece's picture with its focus drawn in red to the system temporary folder and prints the file's path. **Always read it** after a figure capture: the red box must hold the whole chart (title, axes, labels, legend) and little else. If it does not, capture again with `--region`.
+
+**A chart that is an image** (PNG, JPEG or WebP) can also be taken with `image --url <the chart's own address>`: the chart alone, full screen, with no page around it. Prefer `page --figure`: the browser window and its address show where the chart comes from. Use `image` when the page capture fails, and only when the picture is sharp (1280 pixels or more on its longer side).
 
 ## YouTube: `scan`, `scan --fine`, `clip`
 
@@ -180,7 +224,7 @@ TOOL report --mark f6 --status not_found --summary "Nothing usable was found." \
 TOOL validate
 ```
 
-It prints a row per mark (status and pieces), then `WARNING` and `PROBLEM` lines, and ends with `Checks passed` or the number of problems. Exit code `0` only when there are no problems. Fix each problem and run it again. Run it last, before you finish. It checks the shape of every result, that every file is one the tool wrote and has not been changed, the types and sizes of the pictures and videos (a video with sound, or a `use` outside its `window`, is a problem), and that every focus box lies inside its picture.
+It prints a row per mark (status and pieces), then `WARNING` and `PROBLEM` lines, and ends with `Checks passed` or the number of problems. Exit code `0` only when there are no problems. Fix each problem and run it again. Run it last, before you finish. It checks the shape of every result, that every file is one the tool wrote and has not been changed, the types and sizes of the pictures and videos (a video with sound, or a `use` outside its `window`, is a problem), and that every focus box lies inside its picture (a figure focus is one box covering at least 1% of the picture).
 
 ## Worked examples (invented names)
 

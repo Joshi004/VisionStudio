@@ -19,6 +19,7 @@ from . import (
     BRIEF_SCHEMAS,
     BRIEF_VERSIONS,
     KINDS,
+    MAX_LEADS,
     RELATIONS,
     RESULT_SCHEMA,
     RESULT_VERSION,
@@ -31,6 +32,7 @@ from . import (
 
 CLAIM_ID: Final = re.compile(r"^c\d+$")
 EVIDENCE_ID: Final = re.compile(r"^e\d{1,2}$")
+LEAD_ID: Final = re.compile(rf"^l[1-{MAX_LEADS}]$")
 DATE_TEXT: Final = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PLAIN_NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 # The strip of a web piece with one partner (CNT-004): `<piece>-strip-<partner>.png`.
@@ -46,6 +48,8 @@ TEXT_LIMITS: Final = {
     "summary": 1500,
     "attempt": 500,
     "url": 2000,
+    "figure": 300,
+    "why": 300,
 }
 MAX_ATTEMPTS: Final = 40
 
@@ -450,6 +454,96 @@ class Round:
         result["summary"] = text
         self.save_result(claim_id, result)
         return result
+
+    # --- Chart leads ------------------------------------------------------------------------
+
+    def store_lead(self, claim_id: str, lead: Lead) -> dict[str, Any]:
+        """Add a chart lead to the claim, or replace the one with the same id. The status, the
+        evidence and the attempts are not touched. Returns the saved result."""
+        entry = lead_entry(lead, str(self.claim(claim_id).get("text", "")))
+        result = self.result_or_new(claim_id)
+        leads = [item for item in result.get("leads", []) if isinstance(item, dict)]
+        position = next((i for i, item in enumerate(leads) if item.get("id") == entry["id"]), None)
+        if position is None:
+            if len(leads) >= MAX_LEADS:
+                raise Refused(
+                    f"Claim {claim_id} already has {MAX_LEADS} leads. Replace one by using its id."
+                )
+            leads.append(entry)
+        else:
+            leads[position] = entry
+        result["leads"] = sorted(leads, key=lambda item: str(item.get("id")))
+        self.save_result(claim_id, result)
+        return result
+
+    def remove_lead(self, claim_id: str, lead_id: str) -> dict[str, Any]:
+        result = self.load_result(claim_id)
+        leads = (result or {}).get("leads", [])
+        if result is None or not any(item.get("id") == lead_id for item in leads):
+            raise Refused(f"Claim {claim_id} has no lead {lead_id}.")
+        kept = [item for item in leads if item.get("id") != lead_id]
+        if kept:
+            result["leads"] = kept
+        else:
+            del result["leads"]
+        self.save_result(claim_id, result)
+        return result
+
+
+@dataclass(frozen=True)
+class Lead:
+    """A chart the footage side should show for a claim: the page or PDF it is on, the words
+    that name it there, and why it reads better than the text. The tool only checks the values.
+    """
+
+    lead_id: str
+    url: str
+    figure: str
+    why: str
+    page: int | None = None
+    image_url: str | None = None
+    words: str | None = None
+
+
+def _check_url(label: str, value: str | None) -> str | None:
+    url = _clean(label, value, TEXT_LIMITS["url"])
+    if url is not None and not url.lower().startswith(("http://", "https://")):
+        raise Refused(f"{label} must start with http:// or https://.")
+    return url
+
+
+def words_in(text: str, words: str) -> bool:
+    """True when `words` are whole words of `text` (spaces compared loosely)."""
+    wanted = " ".join(words.split())
+    pattern = r"(?<!\w)" + r"\s+".join(re.escape(part) for part in wanted.split(" ")) + r"(?!\w)"
+    return bool(wanted) and re.search(pattern, text) is not None
+
+
+def lead_entry(lead: Lead, claim_text: str) -> dict[str, Any]:
+    """The lead as it is stored, after checking it."""
+    if not LEAD_ID.match(lead.lead_id):
+        raise Refused(f"The lead id must be l1 to l{MAX_LEADS}.")
+    url = _check_url("url", lead.url)
+    if url is None:
+        raise Refused("url is required.")
+    words = _clean("words", lead.words, len(claim_text) + 1) if lead.words else None
+    if words is not None and not words_in(claim_text, words):
+        raise Refused(
+            "--words must be whole words of the claim's text, copied from it: "
+            f"{claim_text!r}. Leave it out to use all of them."
+        )
+    if lead.page is not None and lead.page < 1:
+        raise Refused("--page counts from 1.")
+    return {
+        "id": lead.lead_id,
+        "url": url,
+        "page": lead.page,
+        "image_url": _check_url("image_url", lead.image_url),
+        "figure": _clean("figure", lead.figure, TEXT_LIMITS["figure"], required=True),
+        "words": words or " ".join(claim_text.split()),
+        "why": _clean("why", lead.why, TEXT_LIMITS["why"], required=True),
+        "found_at": now_utc_text(),
+    }
 
 
 def _write_atomic(path: Path, data: bytes) -> None:

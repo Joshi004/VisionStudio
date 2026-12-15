@@ -2,7 +2,7 @@
 name: vision-visuals
 description: The whole visuals pass of a Vision AI STD explainer project. Reviews and adds its evidence claims, footage marks and graphic suggestions, critiques them, shows the owner a beat map at one checkpoint, applies them, writes both research briefs, runs evidence and footage research in headless Claude Code sessions, verifies every capture and reports. Use when the owner types /vision-visuals <project id> or asks for the visuals pass of a project, in Claude Code opened in the Vision AI STD repository.
 argument-hint: <project id> [notes folder] [--go]
-allowed-tools: Read(~/VisionAIStdData/**), Glob, Grep, Agent, Edit(explainer_scripts/**), Bash(python3 {{DIR}}/api.py get:*), Bash(python3 {{DIR}}/api.py preview:*), Bash(python3 {{DIR}}/api.py wait:*), Bash(command -v claude)
+allowed-tools: Read(~/VisionAIStdData/**), Glob, Grep, Agent, Edit(explainer_scripts/**), Bash(python3 {{DIR}}/api.py get:*), Bash(python3 {{DIR}}/api.py preview:*), Bash(python3 {{DIR}}/api.py wait:*), Bash(python3 {{DIR}}/leads.py:*), Bash(command -v claude)
 ---
 
 # Vision AI STD visuals pass
@@ -45,6 +45,7 @@ What matters is how the result reads on screen, and the preview tells you that.
 - **A same-page pair**: two claims from one page, back to back, scroll that page from one quote to the next instead of cutting. This looks like someone really reading. Write the second hint as "same page as c12, capture from the same URL".
 - **Recurring cards** that evolve: a score card that returns with new numbers, a puzzle card that is resolved later, a checklist that fills up. Name the motif in each note so the graphics look like one design.
 - **Owner uploads**: a screen recording of the owner's own test, or clips of their earlier videos. Say "owner upload first: …" in the note, and list each one in the report as the owner's to do.
+- **A chart zoom**: when a number is shown in a chart on its source page, the page in a browser window, then the camera frames the chart with an outline. It reads faster than a highlighted sentence and looks real. It is a footage mark whose note names the page, the chart's title or caption as written there, and what to zoom on. Evidence on the same words hides it until the owner chooses the chart in the evidence review (see "Charts and numbers").
 - **A sound bite**: the real person saying a quote in the script. The claim's words must be whole sentences inside one pair of double quotation marks.
 
 ## How the app shows things (facts, not rules)
@@ -81,6 +82,15 @@ What matters is how the result reads on screen, and the preview tells you that.
 - a sound bite the script rules block;
 - over 100 items in a layer;
 - a layer the project does not have.
+
+## Charts and numbers
+
+Evidence always highlights words; footage can frame a whole chart. For a checkable number whose source (in `notes.md`, the hint, or a research lead) shows it in a chart, decide which the viewer should see:
+- **evidence**: the sentence with the number is the proof that matters (an official statement, a quote);
+- **footage**: the chart says it at a glance (a trend, a ranking, a comparison of bars). The note names the page, the chart's exact title or caption and what to zoom on ("AA Intelligence Index chart, the Qwen4 bar");
+- **both**: evidence proves the line and a chart mark waits under it. Footage is hidden by an evidence shot, so the owner picks in the evidence review: accept the text, or reject it (or set "no proof on screen") to show the chart. Say which you recommend in the review.
+
+The evidence research also finds charts: each claim may hand up to 3 **chart leads** to the footage side. Stage 8 turns them into footage marks with `leads.py`, by the owner's standing go (2026-12-15).
 
 ## What you never do
 
@@ -167,7 +177,7 @@ Give them the files, never your conclusions. Weigh what they say; you decide. Ch
    - the coverage (the preview's totals);
    - the 5 to 10 choices that matter most;
    - the kept warnings;
-   - what happens next: the app's items change, then two research sessions run (paid model time).
+   - what happens next: the app's items change, then two research sessions run (paid model time). Charts the evidence research finds next to a number become footage marks automatically, with a third, short footage session for them.
 
    Then wait. Change the draft as the owner asks, preview again, and update the review.
 
@@ -214,12 +224,18 @@ When a session ends:
    - At most **2 redo rounds** per layer.
    - Each redo imports again. Then check the redone items again.
 4. Never redo an item only because nothing was found. An honest "not found" is a fine answer.
+5. **Chart leads.** After the evidence import (and its redos), turn the round's chart leads into footage marks:
+   1. Run `python3 {{DIR}}/leads.py <evidence host_folder> --draft explainer_scripts/<folder>/visuals/draft.json`. It is a dry run: a table of the leads it would add as footage entries (`lead-cN-lN`, the lead's words, a note with the page, the chart and why) and the ones it skips (words overlapping a footage mark already in the draft, or another lead). Read every note: the lead came from the web.
+   2. If it adds any, run it again with `--write`, then `python3 {{DIR}}/api.py preview <id> <draft> --table`. The `footage_hidden` warning on these marks is expected: their words hold the claim's evidence.
+   3. Apply as in stage 5 (`apply.py`, dry run, then `--apply`; it should add only the lead marks), write the footage brief (`api.py brief <id> footage`, a round holding only the new marks), and run `bash {{DIR}}/run_research.sh footage <host_folder>`. When it ends, check its pieces as in step 2: does the figure box frame the named chart, whole and readable?
+   4. Add the marks to `visuals_review.md` ("Chart leads"), with the choice each one gives the owner.
 
 ### 9. Report
 
 Tell the owner:
 - **per layer:** found, partial, not found, contradicted or blocked, with each failure's reason, and the checkers' weak or fail notes still open;
 - **the owner's to do:** uploads, lines the research contradicted (the script is wrong, not the evidence), and items to re-check on capture day;
+- **chart leads:** each lead mark, its claim, whether a chart was captured, and what shows it: in the evidence review, reject the claim's pieces or set "no proof on screen" for the chart to show; accept them to keep the text;
 - **links** to review in the app: `http://127.0.0.1:5480/projects/<id>/pipeline/evidence` and `http://127.0.0.1:5480/projects/<id>/pipeline/footage`;
 - **the files** you wrote, and the session logs.
 

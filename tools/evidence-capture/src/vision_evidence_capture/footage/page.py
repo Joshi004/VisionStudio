@@ -46,7 +46,8 @@ from ..web import (
     _Viewport,
     viewport_for,
 )
-from . import PAGE_HEIGHTS
+from . import FOCUS_FIGURE, PAGE_HEIGHTS
+from .figure import FIND_FIGURE_JS, check_area, clip_to, region_rect, with_caption
 from .rounds import Captured, Described, FootageRound, Refused, file_names, piece_entry
 
 
@@ -91,12 +92,24 @@ def capture_page(
     url: str,
     focus: str | None,
     described: Described,
+    figure: str | None = None,
+    region: tuple[float, float, float, float] | None = None,
 ) -> Captured:
-    """Open `url`, and make the picture of the page from its top, its text and the focus lines."""
+    """Open `url`, and make the picture of the page from its top, its text and the focus lines.
+
+    With `figure` (words that name a chart, a table or a picture), the focus is one box around
+    that figure: the one `region` gives (fractions of the picture), or the one found on the page
+    next to the words.
+    """
     started = time.monotonic()
     rnd.mark(mark_id)
     rnd.check_room(mark_id, piece_id)
-    wanted = check_focus_length(focus) if focus is not None else None
+    if focus is not None and figure is not None:
+        raise Refused("Give --focus (words) or --figure (a chart), not both.")
+    if region is not None and figure is None:
+        raise Refused("--region needs --figure: the words that name the chart in the region.")
+    words = figure if figure is not None else focus
+    wanted = check_focus_length(words) if words is not None else None
     check_url(url)
     viewport = viewport_for(rnd.orientation)
     network = _Network()
@@ -125,7 +138,9 @@ def capture_page(
                 piece_id=piece_id,
                 url=url,
                 wanted=wanted,
-                focus=focus,
+                focus=words,
+                figure=figure is not None,
+                region=region,
                 described=described,
                 viewport=viewport,
             )
@@ -144,10 +159,13 @@ def _capture_in_page(
     url: str,
     wanted: str | None,
     focus: str | None,
+    figure: bool,
+    region: tuple[float, float, float, float] | None,
     described: Described,
     viewport: _Viewport,
 ) -> Captured:
     notes: list[str] = []
+    figure_box: Rect | None = None
     response = page.goto(url, wait_until="load")
     if response is None:
         raise Refused("The page gave no answer.")
@@ -218,7 +236,12 @@ def _capture_in_page(
         _check_visible(rects, viewport)
         scroll_y = float(page.evaluate("window.scrollY"))
         measured = merge_lines([(r["x"], r["y"] + scroll_y, r["w"], r["h"]) for r in rects])
-        check_focus_inside(measured, height, viewport.height, doc_height)
+        if figure:
+            figure_box = _figure_box(
+                page, span[0], measured, region, scroll_y, viewport, height, doc_height, notes
+            )
+        else:
+            check_focus_inside(measured, height, viewport.height, doc_height)
         focus_lines = [
             pad_inside(line, RECT_PAD_PX, RECT_PAD_PX, viewport.width, height) for line in measured
         ]
@@ -262,11 +285,22 @@ def _capture_in_page(
         "device_scale": viewport.device_scale,
         "text_copy": names["text_copy"],
         "focus_text": " ".join(raw_text[span[0] : span[1]].split()) if span is not None else None,
-        "focus_rects": to_fractions(focus_lines, viewport.width, height),
+        "focus_rects": to_fractions(
+            [figure_box] if figure_box is not None else focus_lines, viewport.width, height
+        ),
         "sha256": {name: sha256_of(data) for name, data in files.items()},
     }
+    if figure_box is not None:
+        capture["focus_kind"] = FOCUS_FIGURE
     if focus is None:
         notes.append(f"Captured the page, image {expected[0]}x{expected[1]}, no focus.")
+    elif figure_box is not None:
+        left, top, w, h = to_fractions([figure_box], viewport.width, height)[0]
+        notes.append(
+            f"Captured the page, image {expected[0]}x{expected[1]}, figure box "
+            f"L,T,R,B = {left:.3f},{top:.3f},{left + w:.3f},{top + h:.3f}. Run `draw` and look "
+            "at it: the box must hold the whole chart and little else."
+        )
     else:
         notes.append(
             f"Captured the page, image {expected[0]}x{expected[1]}, "
@@ -282,3 +316,43 @@ def _capture_in_page(
         capture=capture,
     )
     return Captured(entry=entry, files=files, notes=notes)
+
+
+def _figure_box(
+    page: Page,
+    start: int,
+    caption: list[Rect],
+    region: tuple[float, float, float, float] | None,
+    scroll_y: float,
+    viewport: _Viewport,
+    height: int,
+    doc_height: float,
+    notes: list[str],
+) -> Rect | None:
+    """The box of the figure, in CSS pixels from the top of the page: the `region` given, or the
+    chart-like element next to the figure words, with the words when they are close to it. None
+    (a text focus, with a warning in the notes) when the page has no such element there."""
+    if region is not None:
+        box = region_rect(region, viewport.width, height)
+        notes.append("The figure box is the --region given.")
+        return box
+    found = page.evaluate(FIND_FIGURE_JS, [start])
+    if found:
+        element: Rect = (found["x"], found["y"] + scroll_y, found["w"], found["h"])
+        box = with_caption(element, caption)
+        check_focus_inside([box], height, viewport.height, doc_height)
+        box = clip_to(box, viewport.width, height)
+        try:
+            check_area(box[2] * box[3] / (viewport.width * height))
+        except Refused:
+            box = None
+        if box is not None:
+            notes.append(f"Framed the <{found['tag']}> next to the figure words.")
+            return box
+    check_focus_inside(caption, height, viewport.height, doc_height)
+    notes.append(
+        "WARNING: no chart, table or picture was found next to the figure words, so the focus is "
+        "their text lines. Look at the page picture and capture again with the same piece id and "
+        "--region L,T,R,B around the chart."
+    )
+    return None

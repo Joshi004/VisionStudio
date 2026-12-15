@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 SOURCE_DIR="${SCRIPT_DIR}/${SKILL_NAME}"
 SKILLS_DIR="${HOME}/.claude/skills"
 TARGET_DIR="${SKILLS_DIR}/${SKILL_NAME}"
-FILES="SKILL.md reference.md api.py apply.py run_research.sh"
+FILES="SKILL.md reference.md api.py apply.py leads.py run_research.sh"
 
 fail() {
   echo "ERROR: $1" >&2
@@ -63,7 +63,7 @@ if grep -q '{{DIR}}' "${BUILD_DIR}"/*; then
   fail "A {{DIR}} placeholder was left in the copy."
 fi
 bash -n "${BUILD_DIR}/run_research.sh" || fail "run_research.sh does not parse."
-for name in api.py apply.py; do
+for name in api.py apply.py leads.py; do
   python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "${BUILD_DIR}/${name}" \
     || fail "${name} does not parse."
 done

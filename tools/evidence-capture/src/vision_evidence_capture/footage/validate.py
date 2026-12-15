@@ -33,6 +33,10 @@ from ..web import LANDSCAPE_VIEWPORT, PORTRAIT_VIEWPORT
 from . import (
     CLIP_MAX_S,
     CLIP_MIN_S,
+    FIGURE_MIN_AREA,
+    FOCUS_FIGURE,
+    FOCUS_KINDS,
+    FOCUS_TEXT,
     KINDS,
     LOW_RES_LONG_SIDE,
     LOW_RES_SHORT_SIDE,
@@ -521,10 +525,27 @@ def _check_focus(
     no focus."""
     rects = capture.get("focus_rects")
     focus_text = capture.get("focus_text")
+    focus_kind = capture.get("focus_kind", FOCUS_TEXT)
     if kind == "image":
-        if rects or focus_text is not None:
+        if rects or focus_text is not None or "focus_kind" in capture:
             problem("an image has no focus.")
         return
+    if focus_kind not in FOCUS_KINDS:
+        problem(f"focus_kind must be one of {', '.join(FOCUS_KINDS)} (or left out).")
+        return
+    if focus_kind == FOCUS_FIGURE and isinstance(rects, list):
+        if len(rects) != 1:
+            problem("a figure focus is exactly one rectangle.")
+        elif (
+            isinstance(rects[0], list)
+            and len(rects[0]) == 4
+            and all(_is_number(value) for value in rects[0])
+            and rects[0][2] * rects[0][3] < FIGURE_MIN_AREA
+        ):
+            problem(
+                f"the figure box covers {rects[0][2] * rects[0][3]:.1%} of the picture, under "
+                f"{FIGURE_MIN_AREA:.0%}."
+            )
     if not isinstance(rects, list):
         problem("focus_rects must be a list (empty when no focus was asked).")
         return

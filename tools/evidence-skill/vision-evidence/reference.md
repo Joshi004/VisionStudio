@@ -12,6 +12,7 @@ The tool writes the whole `result.json`. You never edit it.
 - Evidence ids are `e1`, `e2`, `e3`: one per piece of evidence of a claim, at most `rules.max_evidence_per_claim`.
 - Running `web`, `pdf` or `video` with an id that already exists **replaces** that piece of evidence. Use this to retry with better words.
 - `TOOL remove --claim c1 --evidence e2` removes a piece of evidence and its files. The claim's status is then unset, so run `report` again.
+- Chart lead ids are `l1`, `l2`, `l3` (see `lead`). Running `lead` with an id that already exists replaces that lead. `TOOL remove --claim c1 --lead l1` removes one.
 
 ## `web`: a quote on a web page
 
@@ -131,13 +132,27 @@ TOOL report --claim c3 --status not_found --summary "Nothing usable was found." 
 - `--attempt WHAT OUTCOME` can be repeated. Both values are text. **Attempts are added each time you run `report`**, so do not repeat an attempt you already reported.
 - Run it for every claim, also those with evidence.
 
+## `lead`: hand a chart to the footage side
+
+```
+TOOL lead --claim c4 --lead l1 --url "https://example.org/report" \
+  --figure "Figure 3: Accuracy by model, 2026" \
+  --why "Bar chart, one bar per model; the Model X bar is 18.9%."
+```
+
+- Required: `--claim`, `--lead`, `--url`, `--figure`, `--why`.
+- Optional: `--page N` (a PDF: the chart's page, from 1), `--image-url` (the chart's own picture when it is a PNG, JPEG or WebP), `--words` (the claim's words the chart goes under, copied from the claim's `text`; left out, all of them).
+- `--figure`: words that name the chart **as text on the page**: its title, caption, the heading just above it, or a table's header row. Text drawn inside a chart picture (an SVG, a canvas, an image) is not page text. The footage researcher finds the chart from these words, so copy them exactly.
+- It writes the lead into the claim's `result.json` (`leads`). It never changes the evidence, the attempts or the status. Run `report` as usual. Validate checks the leads too.
+- Why: evidence must show highlighted words. A chart is shown as footage instead, where the camera zooms to the whole chart and outlines it. The visuals pass turns every lead into a footage mark; the owner then chooses at review whether the viewer sees the highlighted words or the chart.
+
 ## `validate`: check the whole round
 
 ```
 TOOL validate
 ```
 
-It prints a row per claim (status and sources), then `WARNING` and `PROBLEM` lines, and ends with `Checks passed` or the number of problems. Exit code `0` only when there are no problems. Fix each problem and run it again. Run it last, before you finish.
+It prints a row per claim (status, sources and `+N chart leads`), then `WARNING` and `PROBLEM` lines, and ends with `Checks passed` or the number of problems. Exit code `0` only when there are no problems. Fix each problem and run it again. Run it last, before you finish.
 
 ## `draw` (optional)
 
@@ -170,6 +185,27 @@ TOOL pdf --claim c1 --evidence e1 --url "https://example.com/annual-report-2025.
   --relation supports --tier primary --publisher "Example Corp" \
   --what-it-says "The company's own report gives 12% revenue growth for 2025." --published 2026-02-14
 TOOL report --claim c1 --status found --summary "Example Corp's annual report states 12% revenue growth, as claimed."
+```
+
+**The number is in the text and in a chart, found plus a lead.** Claim `c3`: "Qwen4 scores 18.9% on the benchmark". The page says it in a sentence and draws it in a bar chart titled "Accuracy (%)".
+
+```
+TOOL web --claim c3 --evidence e1 --url "https://bench.example.org/results" \
+  --quote "Qwen4 reaches 18.9% accuracy, ahead of Gemma at 18.4%." \
+  --relation supports --tier primary --publisher "Example Bench" \
+  --what-it-says "The benchmark's own page gives Qwen4 18.9%."
+TOOL lead --claim c3 --lead l1 --url "https://bench.example.org/results" \
+  --figure "Accuracy (%)" --why "Bar chart of all models; the Qwen4 bar is 18.9%, Gemma 18.4% beside it."
+TOOL report --claim c3 --status found --summary "The benchmark page states 18.9% for Qwen4; its bar chart shows it too (lead l1)."
+```
+
+**The number is only in a chart, not found plus a lead.** Claim `c9`: "sales doubled since 2020". No sentence says it; a line chart on page 7 of the report shows it.
+
+```
+TOOL lead --claim c9 --lead l1 --url "https://example.com/report-2026.pdf" --page 7 \
+  --figure "Figure 2. Annual sales, 2020-2025" --why "Line chart: 2020 at 40, 2025 at 81, so about double."
+TOOL report --claim c9 --status not_found --summary "No sentence states it; the report's Figure 2 shows sales about doubling (lead l1)." \
+  --attempt "https://example.com/report-2026.pdf" "the number is only in a chart, lead l1 hands it to footage"
 ```
 
 **A person's words in an article (web), found.** Claim `c2`: "she said the plan was a mistake".

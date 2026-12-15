@@ -26,6 +26,8 @@ export type FootageResolved = {
   end: Box | null;
   image_px: [number, number];
   rects: Box[];
+  // `figure`: the focus is one box around a chart, a table or a picture, outlined instead of swept.
+  focus_kind: "text" | "figure";
   timeline: {
     zoom_start: number;
     zoom_end: number;
@@ -126,6 +128,7 @@ export function readFootage(props: GraphicInput): Footage {
     end: null,
     image_px: [finite(sizeRaw[0], "image_px"), finite(sizeRaw[1], "image_px")],
     rects: [],
+    focus_kind: "text",
     timeline: null,
     window: null,
   };
@@ -183,6 +186,12 @@ export function readFootage(props: GraphicInput): Footage {
   resolved.end = box(raw["end"], "end camera");
   resolved.rects = rects.map((entry, index) => box(entry, `focus line ${index + 1}`));
   resolved.timeline = timeline;
+  if (raw["focus_kind"] === "figure") {
+    if (resolved.rects.length !== 1) throw new Error("A footage clip's figure focus is one box.");
+    resolved.focus_kind = "figure";
+  } else if (raw["focus_kind"] !== undefined && raw["focus_kind"] !== "text") {
+    throw new Error("The footage clip's focus_kind must be text or figure.");
+  }
 
   if (mode === "page") {
     const windowRaw = record(raw["window"], "window");
