@@ -204,6 +204,9 @@ function CreateProjectForm({ onClose }: { onClose: () => void }) {
   const [evidence, setEvidence] = useState(initial.evidence);
   const [soundEffects, setSoundEffects] = useState(initial.soundEffects);
   const [footage, setFootage] = useState(initial.footage);
+  // Not remembered from the last project (VIS-001): every new project starts with GLM off,
+  // because each ask is a paid call.
+  const [aiSuggestions, setAiSuggestions] = useState(false);
   const [name, setName] = useState("");
 
   // A saved outfit is only kept while it is still one of the presenter's saved outfits.
@@ -289,6 +292,8 @@ function CreateProjectForm({ onClose }: { onClose: () => void }) {
         sound_effects: explainer && voiceTrack === "continuous" ? soundEffects : undefined,
         // Only a continuous explainer can have footage; any other project leaves it out.
         footage: explainer && voiceTrack === "continuous" ? footage : undefined,
+        // Only a continuous explainer can ask GLM for suggestions; any other project is off.
+        ai_suggestions: explainer && voiceTrack === "continuous" ? aiSuggestions : false,
       },
       {
         onSuccess: (project) => {
@@ -546,6 +551,14 @@ function CreateProjectForm({ onClose }: { onClose: () => void }) {
                 description="A soft sound at every graphic and every piece of evidence, made once for the project: you listen to the takes and choose. It only plays in projects with graphics or evidence. You can change it later in the project settings."
                 checked={soundEffects}
                 onChange={(event) => setSoundEffects(event.currentTarget.checked)}
+              />
+            )}
+            {voiceTrack === "continuous" && (
+              <Switch
+                label="AI suggestions"
+                description="Ask GLM to propose evidence claims, footage marks and graphics before you review them. Each ask is a paid call. Off, the visuals are marked by the visuals agent and by you. You can change it later in the project settings."
+                checked={aiSuggestions}
+                onChange={(event) => setAiSuggestions(event.currentTarget.checked)}
               />
             )}
             <Stack gap="xs">

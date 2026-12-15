@@ -119,8 +119,10 @@ WRITE_DEDUPE_KEY: Final = "graphic_key"
 RENDER_DEDUPE_KEY: Final = "shot_graphic_id"
 
 FPS: Final = graphics_lab.FPS
-# What the motion service draws at most (`motion/src/server/schema.ts`).
-MAX_FRAMES: Final = 720
+# What the motion service draws at most (`motion/src/server/schema.ts`): 180 s (VIS-004; 720
+# before). A graphic shot is far shorter (`cut_planning_writer.MAX_SHOT_S`); an overlay whose words
+# run on across a scene cut can be long.
+MAX_FRAMES: Final = graphics_resolve.MAX_FRAMES
 # The `timing.source` of a resolved brief made from the take's own word times.
 TIMING_TAKE: Final = "take"
 

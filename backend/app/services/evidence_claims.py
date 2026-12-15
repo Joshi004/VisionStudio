@@ -555,6 +555,9 @@ async def start_suggest(session: AsyncSession, project: Project) -> Job:
     reason = blocked_reason(project)
     if reason is not None:
         raise EvidenceClaimsError(reason)
+    if not project.ai_suggestions:
+        # VIS-001 (VA-4): GLM is asked only when the project has AI suggestions on.
+        raise EvidenceClaimsError(projects.AI_SUGGESTIONS_OFF_MESSAGE)
     assert project.script_text is not None
     row = await latest(session, project.id)
     job, _created = await store.create_job(

@@ -19,12 +19,20 @@ export type FootageResolved = {
   darken: number;
   // A page or a PDF: the part of the frame the world is drawn in, the camera at the first frame and
   // after the move, the focus lines in the world, and the frames of the move and of the highlight.
+  // A `landed` clip (VIS-002, a short one with a focus) has the same two cameras and no sweep: the
+  // highlight is drawn from the first frame.
   view: Box | null;
   start: Box | null;
   end: Box | null;
   image_px: [number, number];
   rects: Box[];
-  timeline: { zoom_start: number; zoom_end: number; sweep_start: number | null; sweep_end: number | null } | null;
+  timeline: {
+    zoom_start: number;
+    zoom_end: number;
+    sweep_start: number | null;
+    sweep_end: number | null;
+    landed: boolean;
+  } | null;
   // A page: the browser window it is drawn in.
   window: { box: Box; bar_height: number; radius: number; address: string } | null;
 };
@@ -141,12 +149,18 @@ export function readFootage(props: GraphicInput): Footage {
   const line = record(raw["timeline"], "timeline");
   const sweepStart = line["sweep_start"];
   const sweepEnd = line["sweep_end"];
-  const focused = sweepStart !== null && sweepStart !== undefined;
+  const landed = line["landed"] === true;
+  const swept = sweepStart !== null && sweepStart !== undefined;
+  if (landed && swept) {
+    throw new Error("A landed footage clip has no highlight sweep.");
+  }
+  const focused = landed || swept;
   const timeline = {
     zoom_start: whole(line["zoom_start"], "timeline.zoom_start"),
     zoom_end: whole(line["zoom_end"], "timeline.zoom_end"),
-    sweep_start: focused ? whole(sweepStart, "timeline.sweep_start") : null,
-    sweep_end: focused ? whole(sweepEnd, "timeline.sweep_end") : null,
+    sweep_start: swept ? whole(sweepStart, "timeline.sweep_start") : null,
+    sweep_end: swept ? whole(sweepEnd, "timeline.sweep_end") : null,
+    landed,
   };
   if (timeline.zoom_start < 0 || timeline.zoom_end <= timeline.zoom_start || timeline.zoom_end > props.frames) {
     throw new Error("The footage clip's camera move does not fit its length.");

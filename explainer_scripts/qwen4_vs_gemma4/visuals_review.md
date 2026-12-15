@@ -31,7 +31,9 @@ These cards come back and change, so the video feels designed, not assembled:
 6. **The 24GB card bar:** g18 (Gemma fits), then g19 (Qwen4 fills it).
 7. **The series checklist:** g27 (9 questions, then an empty 10th slot).
 
-## Rules this pass followed (keep them)
+## Rules this pass followed (dropped since)
+
+On 2026-12-14 the owner dropped these as rules: they are defaults the agent weighs per video, and the app no longer has the minimum lengths or the scene-cut split behind rules 3 and 4. They are kept here as the record of why this pass chose what it did. The current guidance is the `vision-visuals` skill (`tools/visuals-skill/`).
 
 1. **Never put evidence and a graphic on the same words.** That splits the screen 50/50. GLM's p1, p2 and p6 overlapped evidence.
 2. **No two graphics back to back.** Put a presenter line, footage or evidence between them. The tightest gap is g18, then "Qwen4 promises 1 million tokens." (5 words of presenter), then g19.
@@ -197,6 +199,6 @@ Added by this review:
 - **Unproven on screen, on purpose:**
   - "Qwen4 promises 1 million tokens": 5 words between 2 graphics, too short for evidence. The last video already proved it.
   - "8 months younger": g14 shows the dates.
-- **The story is still over the length limit:** about 690 s against 600. `notes.md` lists the optional cuts. The cuts touch f22 ("That's question 2…"), the GPQA presenter line, f27 (the German leak) and the c11 paragraph. If you cut, delete those marks too, then re-run the overlap check.
-- **If the story is edited,** re-run the overlap check: no evidence inside a graphic, no graphics touching, nothing crossing a paragraph break. The script that made this pass ran that check before writing.
+- **The story is still over the length limit:** about 690 s against 600. `notes.md` lists the optional cuts. The cuts touch f22 ("That's question 2…"), the GPQA presenter line, f27 (the German leak) and the c11 paragraph. If you cut, delete those marks too, then re-run the visuals preview.
+- **If the story is edited,** re-run the visuals preview (`GET /api/projects/{id}/visuals-preview`, or `/vision-visuals`) and read its errors and warnings.
 - **Don't add AI B-roll back.** If a stretch looks bare once scenes exist, prefer one more footage mark (a named page) over B-roll.

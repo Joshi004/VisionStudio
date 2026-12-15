@@ -630,6 +630,9 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
   const canEvidence = project.voice_track === "continuous" && project.evidence;
   const canGraphic = project.voice_track === "continuous" && project.graphics;
   const canFootage = project.voice_track === "continuous" && project.footage;
+  // GLM is asked only when the project has AI suggestions on (VIS-001). Its earlier proposals
+  // still show and can be kept or dropped either way.
+  const askGlm = project.ai_suggestions;
 
   const claimsQuery = useEvidenceClaims(project.id, canEvidence);
   const mark = useMarkEvidenceClaim(project.id);
@@ -1051,7 +1054,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
               showFootage={canFootage}
             />
             <Group gap="xs">
-              {canEvidence && (
+              {askGlm && canEvidence && (
                 <>
                   {claimsQuery.isLoading && <Loader size="xs" />}
                   <Button
@@ -1070,7 +1073,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                   </Button>
                 </>
               )}
-              {canGraphic && (
+              {askGlm && canGraphic && (
                 <>
                   {proposalsQuery.isLoading && <Loader size="xs" />}
                   <Button
@@ -1091,7 +1094,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                   </Button>
                 </>
               )}
-              {canFootage && (
+              {askGlm && canFootage && (
                 <>
                   {footageQuery.isLoading && <Loader size="xs" />}
                   <Button
@@ -1357,14 +1360,17 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
         </>
       )}
 
-      {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-      {job?.status === "failed" && (
+      {/* With AI suggestions off, an old GLM failure is not shown; a running job still is. */}
+      {job && job.status !== "succeeded" && (askGlm || asking) && <JobStatusBadge job={job} />}
+      {askGlm && job?.status === "failed" && (
         <Alert color="red" title="The last request to GLM failed">
           {job.error ?? "The job failed."}
         </Alert>
       )}
-      {graphicsJob && graphicsJob.status !== "succeeded" && <JobStatusBadge job={graphicsJob} />}
-      {graphicsJob?.status === "failed" && (
+      {graphicsJob && graphicsJob.status !== "succeeded" && (askGlm || askingGraphics) && (
+        <JobStatusBadge job={graphicsJob} />
+      )}
+      {askGlm && graphicsJob?.status === "failed" && (
         <Alert color="red" title="The last request to GLM for graphics failed">
           {graphicsJob.error ?? "The job failed."}
         </Alert>
@@ -1384,8 +1390,10 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
           {describeError(decideProposal.error)}
         </Alert>
       )}
-      {footageJob && footageJob.status !== "succeeded" && <JobStatusBadge job={footageJob} />}
-      {footageJob?.status === "failed" && (
+      {footageJob && footageJob.status !== "succeeded" && (askGlm || askingFootage) && (
+        <JobStatusBadge job={footageJob} />
+      )}
+      {askGlm && footageJob?.status === "failed" && (
         <Alert color="red" title="The last request to GLM for footage failed">
           {footageJob.error ?? "The job failed."}
         </Alert>

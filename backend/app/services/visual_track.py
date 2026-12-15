@@ -34,7 +34,8 @@ it continues (CNT-003): its clip starts on its lead's last picture and scrolls t
 A transition starts on the first frame of the incoming picture and lasts `TRANSITION_S`, at most a
 third of the incoming picture, and never past the end of the shot it starts in. An incoming picture
 shorter than `MIN_INCOMING_S` gets none, and neither does one whose transition would be shorter
-than `MIN_TRANSITION_FRAMES` once shortened.
+than `MIN_TRANSITION_FRAMES` once shortened. Two pieces of footage in a row where either is
+shorter than `FAST_FOOTAGE_S` (a fast montage, VIS-002) are cut plainly too.
 
 Pure: no I/O, no clock. Frames are the story frames of the timeline entries.
 """
@@ -84,6 +85,9 @@ TRANSITION_S: Final = 10 / 24
 MIN_INCOMING_S: Final = 12 / 24
 # A move shorter than this reads as a jump, so it is left out.
 MIN_TRANSITION_FRAMES: Final = 4
+# Two pieces of footage in a row where either is shorter than this (a fast montage, VIS-002)
+# are cut plainly: a move on every cut would blur the rhythm.
+FAST_FOOTAGE_S: Final = 1.0
 
 
 @dataclass(frozen=True)
@@ -302,11 +306,19 @@ def transitions(
     edges = edges or {}
     default = round(TRANSITION_S * fps)
     min_incoming = round(MIN_INCOMING_S * fps)
+    fast_footage = round(FAST_FOOTAGE_S * fps)
+    footage_layers = frozenset(FOOTAGE_LAYERS.values())
     found: list[Transition] = []
     for before, after in zip(track, track[1:], strict=False):
         if not (before.artificial and after.artificial) or before.end_frame != after.start_frame:
             continue
         if after.frames < min_incoming:
+            continue
+        if (
+            before.layer in footage_layers
+            and after.layer in footage_layers
+            and min(before.frames, after.frames) < fast_footage
+        ):
             continue
         frame = after.start_frame
         shot_end = next((end for start, end in shot_spans if start <= frame < end), frame)

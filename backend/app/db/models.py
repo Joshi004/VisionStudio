@@ -128,6 +128,11 @@ class Project(Base):
     # for every project that existed. Only a continuous explainer can have it on. Can be changed
     # at any time: switching it off deletes nothing, the footage is only ignored.
     footage: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    # VIS-001 (VA-4). Whether GLM is asked for evidence claims, footage marks and graphic
+    # proposals (paid calls). Off by default and for every project that existed: the visuals are
+    # decided by the visuals agent. Only a continuous explainer can have it on. Switching it off
+    # deletes nothing: proposals already made stay and can still be kept or dropped.
+    ai_suggestions: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     # SCN-002. The scene the owner pushed to the front of the GPU server's queue (its id in the
     # scene discovery). Its clips are sent with the most urgent priority. NULL: none is pushed.
     pushed_scene_id: Mapped[str | None] = mapped_column(default=None)

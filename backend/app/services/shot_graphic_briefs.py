@@ -214,39 +214,122 @@ class _OverlayMaterial:
     context_sha256: str
     take_id: int
     timing_id: int
+    # A joined overlay's parts in the later scenes (VIS-004), as its brief records them: each
+    # scene, its words and the take and timing they are read from. Empty for any other overlay.
+    parts: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
+class _LaterTake:
+    """The part of a joined overlay in a later scene (VIS-004), with that scene's take."""
+
+    part: graphic_overlays.Part
+    clock: take_timings.TakeClock
+    take_map: TakeMap
 
 
 def _overlay_material(
-    overlay: graphic_overlays.Overlay, clock: take_timings.TakeClock, take_map: TakeMap
+    overlay: graphic_overlays.Overlay,
+    clock: take_timings.TakeClock,
+    take_map: TakeMap,
+    later: tuple[_LaterTake, ...] = (),
 ) -> _OverlayMaterial | None:
     """The words, the context and the hashes of one overlay, or None when its words are not in
     the take or its start cannot be placed in it. `clock` must be ready (no `blocked_reason`).
     The words are timed from the overlay's own start, so the clip's clock needs no shift.
+
+    A joined overlay (VIS-004) reads its words on from the takes of the later scenes in `later`
+    (each ready): a later scene's words are timed from the overlay's start by the part's
+    `offset_s`, and its sentences follow the scene's own in the context.
     """
     assert clock.audio is not None and clock.timing is not None
-    if not 1 <= overlay.first_word <= overlay.last_word <= len(clock.words):
+    home_last = overlay.last_word if not later else len(clock.words)
+    if not 1 <= overlay.first_word <= home_last <= len(clock.words):
+        return None
+    if len(later) != len(overlay.parts):
         return None
     try:
         start_take_s = take_map.to_take(overlay.start_s)
     except TakeMapError:
         return None
+    words = list(clock.words)
     spans = [
         {"unit_id": span.unit_id, "first_word": span.first_word, "last_word": span.last_word}
         for span in clock.spans
     ]
+    timed = shot_graphic_brief_writer.timed_words(
+        clock.words, overlay.first_word, home_last, start_take_s, take_map
+    )
+    parts: list[dict[str, Any]] = []
+    for entry in later:
+        part, part_clock = entry.part, entry.clock
+        assert part_clock.audio is not None and part_clock.timing is not None
+        if not 1 <= part.first_word <= part.last_word <= len(part_clock.words):
+            return None
+        if part.word_offset != len(words):
+            return None
+        # The unit ids of two scenes may be the same: the later scene's are told apart.
+        spans.extend(
+            {
+                "unit_id": f"{part.scene_id}:{span.unit_id}",
+                "first_word": span.first_word + part.word_offset,
+                "last_word": span.last_word + part.word_offset,
+            }
+            for span in part_clock.spans
+        )
+        words.extend(part_clock.words)
+        timed.extend(
+            {
+                "text": str(word["text"]),
+                "start": round(
+                    max(0.0, part.offset_s + entry.take_map.place_s(float(word["start"]))), 3
+                ),
+                "end": round(
+                    max(0.0, part.offset_s + entry.take_map.place_s(float(word["end"]))), 3
+                ),
+            }
+            for word in part_clock.words[part.first_word - 1 : part.last_word]
+        )
+        parts.append(
+            {
+                "scene_id": part.scene_id,
+                "first_word": part.first_word,
+                "last_word": part.last_word,
+                "take_id": part_clock.audio.id,
+                "timing_id": part_clock.timing.id,
+            }
+        )
+    if later and overlay.last_word != later[-1].part.word_offset + later[-1].part.last_word:
+        return None
     context = shot_graphic_brief_writer.context_of(
-        clock.words, spans, overlay.first_word, overlay.last_word
+        words, spans, overlay.first_word, overlay.last_word
     )
     return _OverlayMaterial(
         overlay=overlay,
-        words=shot_graphic_brief_writer.timed_words(
-            clock.words, overlay.first_word, overlay.last_word, start_take_s, take_map
-        ),
+        words=timed,
         context=context,
         context_sha256=shot_graphic_brief_writer.context_sha256(context.text),
         take_id=clock.audio.id,
         timing_id=clock.timing.id,
+        parts=tuple(parts),
     )
+
+
+def _later_takes(
+    loaded: _Loaded, overlay: graphic_overlays.Overlay
+) -> tuple[_LaterTake, ...] | str:
+    """The takes of the later scenes a joined overlay runs on into (VIS-004), or why one cannot
+    be read now. Empty for any other overlay."""
+    later: list[_LaterTake] = []
+    for part in overlay.parts:
+        plan = loaded.plan_by_scene.get(part.scene_id)
+        clock = loaded.clocks.get(part.scene_id)
+        if plan is None or clock is None:
+            return take_timings.NOT_MADE_REASON
+        if clock.blocked_reason is not None:
+            return clock.blocked_reason
+        later.append(_LaterTake(part, clock, _map_of(plan)))
+    return tuple(later)
 
 
 def _refusal(loaded: _Loaded, scene_id: str) -> str | None:
@@ -585,6 +668,8 @@ def _overlay_saved_inputs(
             "start_s": overlay.start_s,
             "end_s": overlay.end_s,
             "text": overlay.text,
+            # Only a joined overlay (VIS-004) has this key.
+            **({"parts": list(material.parts)} if material.parts else {}),
         },
         "words": material.words,
         "context": {
@@ -611,7 +696,10 @@ def _ready_overlay(
         raise ShotGraphicBriefError(refusal)
     overlay = _find_overlay(loaded, scene_id, overlay_id)
     plan = loaded.plan_by_scene[scene_id]
-    material = _overlay_material(overlay, loaded.clocks[scene_id], _map_of(plan))
+    later = _later_takes(loaded, overlay)
+    if isinstance(later, str):
+        raise ShotGraphicBriefError(later)
+    material = _overlay_material(overlay, loaded.clocks[scene_id], _map_of(plan), later)
     if material is None:
         raise ShotGraphicBriefError(
             "The words of this graphic are not in the scene's take. Check the suggestion."
@@ -969,6 +1057,13 @@ def _overlay_out_of_date_reasons(
     recorded_note = recorded.get("note") if isinstance(recorded, dict) else None
     if (recorded_note or "") != (overlay.note or ""):
         reasons.append("Your note on this graphic changed.")
+    # A brief of an overlay that was not joined recorded no parts (VIS-004).
+    recorded_parts = recorded.get("parts") if isinstance(recorded, dict) else None
+    if (recorded_parts or []) != list(material.parts):
+        reasons.append(
+            "The take of a scene this graphic runs on into was made or timed again, or its words "
+            "there changed, since this brief was written."
+        )
     reasons.extend(
         _source_reasons(
             inputs,
@@ -1074,9 +1169,10 @@ def _overlay_entries(
         row = rows.get(shot_key(scene_id, overlay.overlay_id))
         job = jobs.get(overlay_job_key(scene_id, overlay.overlay_id))
         active = job is not None and job.status in store.ACTIVE_STATUSES
+        later = _later_takes(loaded, overlay)
         material = (
-            _overlay_material(overlay, clock, _map_of(plan))
-            if clock is not None and clock.blocked_reason is None
+            _overlay_material(overlay, clock, _map_of(plan), later)
+            if clock is not None and clock.blocked_reason is None and not isinstance(later, str)
             else None
         )
         reasons = _overlay_out_of_date_reasons(row, material) if row is not None else []
@@ -1088,7 +1184,8 @@ def _overlay_entries(
             status = "out_of_date" if reasons else "ready"
         elif failure is not None:
             status = "failed"
-        blocked = refusal
+        # A joined overlay also reads the takes of the scenes it runs on into (VIS-004).
+        blocked = refusal or (later if isinstance(later, str) else None)
         if blocked is None and active:
             blocked = BEING_WRITTEN_MESSAGE
         entries.append(

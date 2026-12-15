@@ -29,8 +29,9 @@ MAX_TOKENS: Final = 24_000
 
 # A graphic is drawn over about a sentence or two, never a paragraph.
 PHRASE_MAX_CHARS: Final = 300
-# A graphic is shown for about 3 seconds at least (`graphic_overlays.MIN_S`), which is about this
-# many spoken words.
+# GLM proposes phrases of at least this many spoken words (about 3 seconds). An overlay has had no
+# shortest length since VIS-003: a one-word flash is the visuals agent's or the owner's mark, and
+# GLM is asked only when the project has AI suggestions on (VIS-001).
 PHRASE_MIN_WORDS: Final = 6
 REASON_MAX_CHARS: Final = 300
 # At most one proposal for every this many words of the story (never fewer than one).

@@ -70,8 +70,9 @@ JOB_TYPE: Final = "write_footage_brief"
 
 BRIEF_SCHEMA: Final = "vision.footage.brief"
 BRIEF_VERSION: Final = 1
-# What the agent may keep for one mark, and how long a video piece may be (§4.5 `rules`).
-MAX_PIECES_PER_MARK: Final = 3
+# What the agent may keep for one mark (9 since VIS-002, for a fast montage; the import ceiling),
+# and how long a video piece may be (§4.5 `rules`).
+MAX_PIECES_PER_MARK: Final = 9
 CLIP_MIN_S: Final = 2
 CLIP_MAX_S: Final = 15
 # Words a second, for a mark whose words have no timing yet (§4.5 `needed_s`).

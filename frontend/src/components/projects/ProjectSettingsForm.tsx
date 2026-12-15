@@ -295,6 +295,16 @@ export function ProjectSettingsForm({
                     Switching footage off deletes nothing: what was marked, researched and reviewed
                     is kept, and counts again when you switch it back on.
                   </Text>
+                  <Switch
+                    label="AI suggestions"
+                    description="Ask GLM to propose evidence claims, footage marks and graphics. Each ask is a paid call."
+                    checked={draft.ai_suggestions}
+                    onChange={(event) => edit("ai_suggestions", event.currentTarget.checked)}
+                  />
+                  <Text size="xs" c="dimmed">
+                    When off, a run skips those three steps and GLM is never asked: the visuals are
+                    marked by the visuals agent and by you. What GLM already proposed is kept.
+                  </Text>
                 </>
               )}
             </Stack>

@@ -175,6 +175,12 @@ class SceneEntry:
     # current and the scene has suggestions.
     overlays: tuple[graphic_overlays.Overlay, ...] = ()
     unplaced_overlays: tuple[graphic_overlays.Unplaced, ...] = ()
+    # The overlays of the scenes before whose words run on into this one (VIS-004), each with its
+    # part here, and the suggestions whose words run on across one of this scene's cuts but are
+    # drawn as two graphics, with why. A joined overlay is in `overlays` of the scene where its
+    # words start, and runs on past that scene's end.
+    carried_overlays: tuple[graphic_overlays.Carried, ...] = ()
+    overlay_notes: tuple[graphic_overlays.CutNote, ...] = ()
     # Where an overlay and evidence share the screen (OVL-007, TRN-003): the split stretches of
     # this scene and the overlays that meet evidence but are drawn full screen over it. The cards
     # a stretch shows only in its split are no longer in `cards` (a card also shown alone stays),
@@ -188,6 +194,10 @@ class SceneEntry:
     footage: tuple[footage_placement.PlacedPiece, ...] = ()
     unplaced_footage: tuple[footage_placement.Unplaced, ...] = ()
     footage_notes: tuple[footage_placement.PieceNote, ...] = ()
+    # The pieces placed in a scene before that are on screen in this one (VIS-005): a mark's run
+    # across a scene cut is placed as one in the scene where its words start, and its pieces go on
+    # past that scene's end.
+    carried_footage: tuple[footage_placement.CarriedPiece, ...] = ()
     # The presenter, B-roll and graphic shots that footage, graphic overlays and split stretches
     # cover from their first frame to their last (FTG-016). Worked out on read; empty unless the
     # plan is current. Whether such a shot is left out of the H3 chain also depends on its having
@@ -277,6 +287,8 @@ class _Loaded:
     # The footage marks that have pieces to show (FTG-004), in story order. Empty unless the
     # project has footage on. A plan never depends on them: they are placed on read.
     footage: list[footage_decisions.ShownFootageMark] = field(default_factory=list)
+    # The project's frame rate: footage is placed down to one frame a piece (VIS-002).
+    fps: int = 24
 
 
 EVIDENCE_FIRST_MESSAGE: Final = (
@@ -352,6 +364,7 @@ async def _load(session: AsyncSession, project: Project) -> _Loaded:
         callouts=callouts,
         soundbites=soundbites,
         footage=await footage_decisions.shown_marks(session, project),
+        fps=project.fps,
     )
 
 
@@ -1455,7 +1468,7 @@ def _graphic_overlays(
     return placement.overlays, tuple(unplaced) + placement.unplaced
 
 
-def _footage(
+def _footage_runs(
     loaded: _Loaded,
     item: dict[str, Any],
     row: ShotPlan | None,
@@ -1463,20 +1476,29 @@ def _footage(
     clock: take_timings.TakeClock | None,
     overlays: tuple[graphic_overlays.Overlay, ...],
     stretches: tuple[split_stretches.Stretch, ...],
-) -> footage_placement.Placement:
-    """The footage of a scene with a current cut plan (FTG-004): where each piece the owner chose
-    to show on a footage mark goes on the scene's timeline, the marks that got none, and the pieces
-    left out or cut short. Each run of words of a mark that no sound bite replaces is placed by
-    `footage_placement.place_footage`, from the cut times of its words, the way the shots are.
-    Nothing for any other scene, and nothing without footage to show.
+    carried: tuple[graphic_overlays.Carried, ...] = (),
+) -> tuple[footage_placement.SceneRuns, list[footage_placement.Unplaced]]:
+    """What the footage of a scene with a current cut plan (FTG-004) is placed from, and the marks
+    whose words are all a sound bite's. Each run of words of a mark that no sound bite replaces is
+    one `footage_placement.Wanted`, from the cut times of its words, the way the shots are. The
+    runs are placed for all scenes together (`footage_placement.place_story`), so a mark's runs
+    across a scene cut are one (VIS-005). A scene without footage to show is not current here.
     """
-    nothing = footage_placement.Placement(pieces=(), unplaced=(), notes=())
+    nothing = footage_placement.SceneRuns(
+        scene_id=str(item["id"]),
+        current=False,
+        total_s=timeline.total_s if timeline is not None else 0.0,
+        word_count=len(clock.words) if clock is not None else 0,
+        story_start=int(item.get("start", 0)),
+        story_end=int(item.get("end", 0)),
+        wanted=(),
+    )
     if not loaded.footage or row is None or timeline is None or clock is None:
-        return nothing
+        return nothing, []
     words = clock.words
     take_map = timeline.take_map
     if not words or take_map is None or not cut_planning_writer.is_cut_plan(row.content):
-        return nothing
+        return nothing, []
     bites = _soundbite_words(loaded, item, words)
     marks = {mark.id: mark for mark in loaded.footage}
     entries = [
@@ -1546,16 +1568,27 @@ def _footage(
         )
         for span in timeline.shots
     ]
-    # Footage never covers a graphic overlay or a split stretch (FT-12).
-    blocked = [(overlay.start_s, overlay.end_s) for overlay in overlays] + [
-        (stretch.start_s, stretch.end_s) for stretch in stretches
-    ]
-    pauses = _pauses(words, take_map)
-    placement = footage_placement.place_footage(wanted, slots, blocked, pauses, timeline.total_s)
-    return footage_placement.Placement(
-        pieces=placement.pieces,
-        unplaced=tuple(unplaced) + placement.unplaced,
-        notes=placement.notes,
+    # Footage never covers a graphic overlay or a split stretch (FT-12), nor the part of an
+    # overlay from the scene before (VIS-004).
+    blocked = (
+        [(overlay.start_s, overlay.end_s) for overlay in overlays]
+        + [(stretch.start_s, stretch.end_s) for stretch in stretches]
+        + [(entry.part.start_s, entry.part.end_s) for entry in carried]
+    )
+    return (
+        footage_placement.SceneRuns(
+            scene_id=scene_id,
+            current=True,
+            total_s=timeline.total_s,
+            word_count=len(words),
+            story_start=int(item.get("start", 0)),
+            story_end=int(item.get("end", 0)),
+            wanted=tuple(wanted),
+            slots=tuple(slots),
+            blocked=tuple(blocked),
+            pauses=tuple(_pauses(words, take_map)),
+        ),
+        unplaced,
     )
 
 
@@ -1975,6 +2008,72 @@ def hidden_shot_ids(
     return frozenset(hidden)
 
 
+@dataclass(frozen=True)
+class _FirstPass:
+    """What `_build` works out for a scene before the overlays are joined across scene cuts."""
+
+    scene: speech_synthesis.SceneAudio
+    story_start: float | None
+    row: ShotPlan | None
+    job: Job | None
+    active: bool
+    status: Status
+    reasons: list[str]
+    blocked_reason: str | None
+    timeline: scene_timeline.SceneTimeline | None
+    cards: tuple[evidence_cards.Card, ...]
+    unplaced_cards: tuple[evidence_cards.Unplaced, ...]
+    source_lines: tuple[evidence_source_lines.SourceLine, ...]
+    splits: dict[str, tuple[str, ...]]
+    overlays: tuple[graphic_overlays.Overlay, ...]
+    unplaced_overlays: tuple[graphic_overlays.Unplaced, ...]
+    found: split_stretches.Found
+
+
+def _join_overlays(loaded: _Loaded, firsts: list[_FirstPass]) -> list[graphic_overlays.Joined]:
+    """Each scene's overlays with those whose words run on across a scene cut joined (VIS-004,
+    `graphic_overlays.join_at_cuts`). A scene counts as current when its plan is current and its
+    overlays could be placed: a cut plan, a timeline and the take's words."""
+    spans = {
+        str(entry["id"]): (int(entry["start"]), int(entry["end"]))
+        for entry in loaded.suggestions
+        if isinstance(entry.get("start"), int) and isinstance(entry.get("end"), int)
+    }
+    cuts: list[graphic_overlays.SceneCut] = []
+    for first in firsts:
+        item = first.scene.scene.item
+        clock = loaded.clocks.get(item["id"])
+        current = (
+            first.status == "planned"
+            and first.row is not None
+            and cut_planning_writer.is_cut_plan(first.row.content)
+            and first.timeline is not None
+            and clock is not None
+            and bool(clock.words)
+        )
+        scene_id = str(item["id"])
+        locked = frozenset(
+            f"{scene_id}/{segment.source_id}"
+            for stretch in first.found.stretches
+            for segment in stretch.graphics
+        ) | frozenset(refused.overlay_key for refused in first.found.refused)
+        cuts.append(
+            graphic_overlays.SceneCut(
+                scene_id=scene_id,
+                current=current,
+                total_s=first.timeline.total_s if first.timeline is not None else 0.0,
+                word_count=len(clock.words) if clock is not None else 0,
+                story_start=int(item.get("start", 0)),
+                story_end=int(item.get("end", 0)),
+                overlays=first.overlays,
+                locked=locked,
+            )
+        )
+    if not spans:
+        return [graphic_overlays.Joined(cut.overlays, (), (), ()) for cut in cuts]
+    return graphic_overlays.join_at_cuts(cuts, spans)
+
+
 async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> ShotPlansState:
     jobs = await _newest_jobs(session, project.id)
     rows = await _newest_rows(session, project.id)
@@ -1996,7 +2095,9 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
         [timeline.total_s if timeline is not None else None for timeline in timelines.values()]
     )
 
-    entries: list[SceneEntry] = []
+    # Each scene's evidence and overlays first, so that the overlays whose words run on across a
+    # scene cut can be joined (VIS-004) before the footage and the hidden shots are worked out.
+    firsts: list[_FirstPass] = []
     for scene, story_start in zip(loaded.audio.scenes, starts, strict=True):
         item = scene.scene.item
         row = rows.get(item["id"])
@@ -2019,7 +2120,6 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
         if blocked_reason is None and active:
             blocked_reason = "The shots are already being planned."
         timeline = timelines[item["id"]]
-        generation_blocked = _generation_refusal(status, active, timeline)
         cards, unplaced_cards, source_lines = (
             _evidence_overlays(loaded, item, row, timeline, loaded.clocks.get(item["id"]))
             if status == "planned"
@@ -2047,26 +2147,75 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
             stretched = {shot_id for stretch in found.stretches for shot_id in stretch.shot_ids}
             cards = tuple(card for card in cards if card.card_id not in absorbed)
             splits = {key: value for key, value in splits.items() if key not in stretched}
-        footage = (
-            _footage(
-                loaded,
-                item,
-                row,
-                timeline,
-                loaded.clocks.get(item["id"]),
-                overlays,
-                found.stretches,
+        firsts.append(
+            _FirstPass(
+                scene=scene,
+                story_start=story_start,
+                row=row,
+                job=job,
+                active=active,
+                status=status,
+                reasons=reasons,
+                blocked_reason=blocked_reason,
+                timeline=timeline,
+                cards=cards,
+                unplaced_cards=unplaced_cards,
+                source_lines=source_lines,
+                splits=splits,
+                overlays=overlays,
+                unplaced_overlays=unplaced_overlays,
+                found=found,
             )
-            if status == "planned"
-            else footage_placement.Placement(pieces=(), unplaced=(), notes=())
         )
+    joined = _join_overlays(loaded, firsts)
+
+    # The footage of every scene, placed together so that a mark's runs across a scene cut are one
+    # (VIS-005).
+    runs = [
+        _footage_runs(
+            loaded,
+            first.scene.scene.item,
+            first.row,
+            first.timeline,
+            loaded.clocks.get(first.scene.scene.item["id"]),
+            after_join.overlays,
+            first.found.stretches,
+            after_join.carried,
+        )
+        if first.status == "planned"
+        else _footage_runs(loaded, first.scene.scene.item, None, None, None, (), ())
+        for first, after_join in zip(firsts, joined, strict=True)
+    ]
+    placed = footage_placement.place_story(
+        [scene_runs for scene_runs, _ in runs],
+        {mark.id: (mark.start, mark.end) for mark in loaded.footage},
+        loaded.fps,
+    )
+
+    entries: list[SceneEntry] = []
+    for first, after_join, (_, sound_bites), story_footage in zip(
+        firsts, joined, runs, placed, strict=True
+    ):
+        item = first.scene.scene.item
+        row, timeline, status = first.row, first.timeline, first.status
+        overlays = after_join.overlays
+        carried = after_join.carried
+        found = first.found
+        footage = footage_placement.Placement(
+            pieces=story_footage.placement.pieces,
+            unplaced=tuple(sound_bites) + story_footage.placement.unplaced,
+            notes=story_footage.placement.notes,
+        )
+        carried_footage = story_footage.carried
         hidden = (
             hidden_shot_ids(
                 timeline,
                 row.content["shots"],
                 [
                     *((piece.start_s, piece.end_s) for piece in footage.pieces),
+                    *((entry.carry.start_s, entry.carry.end_s) for entry in carried_footage),
                     *((overlay.start_s, overlay.end_s) for overlay in overlays),
+                    *((entry.part.start_s, entry.part.end_s) for entry in carried),
                     *((stretch.start_s, stretch.end_s) for stretch in found.stretches),
                 ],
             )
@@ -2075,32 +2224,36 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
             and cut_planning_writer.is_cut_plan(row.content)
             else frozenset()
         )
+        generation_blocked = _generation_refusal(status, first.active, timeline)
         entries.append(
             SceneEntry(
                 item=item,
                 status=status,
-                reasons=reasons,
+                reasons=first.reasons,
                 row=row,
-                job=job,
-                can_run=blocked_reason is None,
-                blocked_reason=blocked_reason,
+                job=first.job,
+                can_run=first.blocked_reason is None,
+                blocked_reason=first.blocked_reason,
                 timeline=timeline,
-                story_start_s=story_start,
-                replan_attempt=_replan_attempt(row, job, active),
+                story_start_s=first.story_start,
+                replan_attempt=_replan_attempt(row, first.job, first.active),
                 generation_ready=generation_blocked is None,
                 generation_blocked_reason=generation_blocked,
-                cards=cards,
-                unplaced_cards=unplaced_cards,
-                source_lines=source_lines,
-                splits=splits,
+                cards=first.cards,
+                unplaced_cards=first.unplaced_cards,
+                source_lines=first.source_lines,
+                splits=first.splits,
                 overlays=overlays,
-                unplaced_overlays=unplaced_overlays,
+                unplaced_overlays=first.unplaced_overlays + after_join.waiting,
                 stretches=found.stretches,
                 refused_stretches=found.refused,
                 footage=footage.pieces,
                 unplaced_footage=footage.unplaced,
                 footage_notes=footage.notes,
                 hidden_shot_ids=hidden,
+                carried_overlays=carried,
+                overlay_notes=after_join.notes,
+                carried_footage=carried_footage,
             )
         )
     policy = loaded.policy

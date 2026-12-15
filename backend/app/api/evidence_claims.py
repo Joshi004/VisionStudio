@@ -135,7 +135,7 @@ class EvidenceMarkIn(BaseModel):
     end: StrictInt = Field(ge=0, le=_MAX_INT)
     # The words as the owner saw them in the saved story: a stale page is refused.
     text: StrictStr = Field(max_length=500)
-    hint: StrictStr = Field(default="", max_length=1000)
+    hint: StrictStr = Field(default="", max_length=claims_service.HINT_MAX_CHARS)
     # Left out: "number" when the words say a number, otherwise "statement".
     kind_hint: Kind | None = None
 
@@ -144,7 +144,7 @@ class EvidenceClaimEditIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Left out: not changed.
-    hint: StrictStr | None = Field(default=None, max_length=1000)
+    hint: StrictStr | None = Field(default=None, max_length=claims_service.HINT_MAX_CHARS)
     kind_hint: Kind | None = None
     # Only for a proposal of GLM.
     kept: StrictBool | None = None

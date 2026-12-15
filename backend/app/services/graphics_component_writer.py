@@ -109,6 +109,15 @@ inside the safe area and above the caption area. A moving background in the them
 light, a fine grain and a vignette. Do not paint an opaque background over the whole frame; \
 draw only your content on top of it."""
 
+# Only for a graphic shorter than `SHORT_S` (VIS-003: an overlay now lasts exactly its words, so a
+# one-word graphic can be a few frames). Longer graphics get exactly the instructions they had.
+SHORT_S: Final = 1.5
+_SHORT: Final = """\
+A FLASH. This graphic is on screen for only {frames} frames, less than {short_s} seconds. It \
+must be readable from its first frame: draw every part already in place, or let it enter within \
+the first 3 frames, and never start a movement that cannot finish before the last frame. No \
+build-up and no second step: one number, one word or one short heading, large."""
+
 # Only for an overlay that is drawn both in a panel beside its evidence and full screen while it
 # is alone (TRN-005): the same code is drawn at both sizes.
 _TWO_SIZES: Final = """\
@@ -271,6 +280,9 @@ def _instructions(resolved: dict[str, Any], full: dict[str, Any] | None = None) 
     parts = list(_PARTS)
     if full is not None:
         parts.insert(parts.index(_THIS_GRAPHIC) + 1, _TWO_SIZES)
+    if int(resolved["frames"]) < round(SHORT_S * int(resolved["fps"])):
+        parts.insert(parts.index(_THIS_GRAPHIC) + 1, _SHORT)
+        values["short_s"] = f"{SHORT_S:g}"
     text = "\n\n".join(parts)
     for key, value in values.items():
         text = text.replace("{" + key + "}", value)

@@ -410,6 +410,9 @@ class GraphicOverlay:
     full_path: str | None = None
     full_clip_frames: int = 0
     moves: tuple[OverlayShapeMove, ...] = ()
+    # The clip frame laid on `start_frame`: 0, except for the part of a joined overlay in a scene
+    # rendered without the scene where its words start (VIS-004).
+    clip_offset: int = 0
 
 
 @dataclass(frozen=True)
@@ -430,6 +433,9 @@ class FootageOverlay:
     end_ms: int
     credit: str | None = None
     kind: str | None = None
+    # The clip frame laid on `start_frame`: 0, except for the part of a piece of a scene before in
+    # a render of a later scene alone (VIS-005).
+    clip_offset: int = 0
 
 
 @dataclass(frozen=True)
@@ -1007,12 +1013,18 @@ def _parse_graphic_overlays(raw: dict[str, Any], total_frames: int) -> tuple[Gra
         ):
             raise RenderFailed(_CHANGED_MESSAGE)
         start, frames, source_frames, clip_frames, x, y = (value or 0 for value in numbers)
+        # Only the part of a joined overlay laid without its start has an offset (VIS-004); its
+        # `source_frames` count the frames before it too.
+        clip_offset = _whole(entry.get("clip_offset", 0))
         # One source frame short is allowed, as for a shot (the render repeats the last frame).
         if (
             start < 0
             or frames < 1
             or clip_frames < source_frames - 1
             or start + frames > total_frames
+            or clip_offset is None
+            or clip_offset < 0
+            or (clip_offset > 0 and "pieces" in entry)
         ):
             raise RenderFailed(_CHANGED_MESSAGE)
         pieces = _parse_overlay_pieces(entry.get("pieces", []), start, frames)
@@ -1036,6 +1048,7 @@ def _parse_graphic_overlays(raw: dict[str, Any], total_frames: int) -> tuple[Gra
                 full_path,
                 full_clip_frames,
                 moves,
+                clip_offset,
             )
         )
     return tuple(overlays)
@@ -1166,6 +1179,9 @@ def _parse_footage_overlays(raw: dict[str, Any], total_frames: int) -> tuple[Foo
         start, frames, source_frames, clip_frames, x, y, start_ms, end_ms = (
             value or 0 for value in numbers
         )
+        # Only the part of a piece of a scene before has an offset (VIS-005); its `source_frames`
+        # count the frames before it too.
+        clip_offset = _whole(entry.get("clip_offset", 0))
         # One source frame short is allowed, as for a shot (the render repeats the last frame).
         if (
             start < 0
@@ -1173,11 +1189,24 @@ def _parse_footage_overlays(raw: dict[str, Any], total_frames: int) -> tuple[Foo
             or clip_frames < source_frames - 1
             or start + frames > total_frames
             or end_ms <= start_ms
+            or clip_offset is None
+            or clip_offset < 0
         ):
             raise RenderFailed(_CHANGED_MESSAGE)
         found.append(
             FootageOverlay(
-                footage_id, path, start, frames, clip_frames, x, y, start_ms, end_ms, credit, kind
+                footage_id,
+                path,
+                start,
+                frames,
+                clip_frames,
+                x,
+                y,
+                start_ms,
+                end_ms,
+                credit,
+                kind,
+                clip_offset,
             )
         )
     return tuple(found)
@@ -2312,14 +2341,49 @@ async def probe_split_evidence(storage: Storage, piece: SplitEvidence) -> Path:
     return path
 
 
-def _with_footage_credits(timeline: Timeline) -> tuple[caption_ass.SourceLineEvent, ...]:
-    """The source lines of the evidence and the credit line of each piece of footage that has
-    one (FTG-006), in the order they start. Without footage this is the timeline's own lines."""
-    credits = tuple(
-        caption_ass.SourceLineEvent(piece.start_ms, piece.end_ms, piece.credit)
-        for piece in timeline.footage_overlays
-        if piece.credit
+def _footage_part(piece: FootageOverlay) -> str:
+    """The part of a mark a piece of footage is in: its key is `{part}:{item_key}` (FTG-004)."""
+    return piece.footage_id.rsplit(":", 1)[0]
+
+
+def _joined_credit(credits: Sequence[str]) -> str:
+    """The credits of a montage as one line (VIS-002), each label once, the sources in the order
+    they are shown: "Photo: Reuters, AP · Video: CNBC". A credit without a label stays whole."""
+    sources: dict[str, list[str]] = {}
+    for credit in credits:
+        label, found, source = credit.partition(": ")
+        key, name = (label, source) if found else ("", credit)
+        names = sources.setdefault(key, [])
+        if name not in names:
+            names.append(name)
+    return " \u00b7 ".join(
+        f"{label}: {', '.join(names)}" if label else ", ".join(names)
+        for label, names in sources.items()
     )
+
+
+def _with_footage_credits(timeline: Timeline) -> tuple[caption_ass.SourceLineEvent, ...]:
+    """The source lines of the evidence and the credit lines of the footage (FTG-006), in the
+    order they start. The pieces of one part of a mark (a montage) have one line from the first
+    credited piece to the last (VIS-002), so it does not blink at every cut. Without footage this
+    is the timeline's own lines."""
+    credits: list[caption_ass.SourceLineEvent] = []
+    group: list[FootageOverlay] = []
+
+    def close() -> None:
+        named = [piece for piece in group if piece.credit]
+        if named:
+            text = _joined_credit([piece.credit for piece in named if piece.credit])
+            credits.append(caption_ass.SourceLineEvent(named[0].start_ms, named[-1].end_ms, text))
+        group.clear()
+
+    for piece in sorted(timeline.footage_overlays, key=lambda piece: piece.start_ms):
+        if group and (
+            _footage_part(piece) != _footage_part(group[-1]) or piece.start_ms != group[-1].end_ms
+        ):
+            close()
+        group.append(piece)
+    close()
     if not credits:
         return timeline.source_lines
     return tuple(sorted((*timeline.source_lines, *credits), key=lambda line: line.start_ms))
@@ -2487,7 +2551,11 @@ def card_overlays(
             high = min(end, card.start_frame + card.frames)
             if high <= low:
                 continue
-            offset = card.clip_offset if isinstance(card, LaidPiece) else 0
+            offset = (
+                card.clip_offset
+                if isinstance(card, (LaidPiece, GraphicOverlay, FootageOverlay))
+                else 0
+            )
             move = card.move if isinstance(card, LaidPiece) else None
             overlays.append(
                 render_commands.Overlay(

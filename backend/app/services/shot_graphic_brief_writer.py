@@ -211,6 +211,9 @@ The beats follow the order of the words: a later beat never starts before an ear
 - "shows" says in words what appears or moves at that moment. "refs" lists the ids of the facts \
 or derived values the beat shows.
 - Use between 1 and 8 beats. Fewer, clearer beats are better.
+- When the SHOT WORDS take less than about 1.5 seconds to say, the graphic is a flash: one beat \
+on the first words, and one thing the viewer reads at a glance (a "kpi" with one number, or a \
+"statement" of a word or a few). Nothing builds up.
 
 DO NOT write any text that appears on screen (titles, labels, captions). Other programs write \
 it. "visual_brief" describes in plain words what the viewer sees and how it moves.

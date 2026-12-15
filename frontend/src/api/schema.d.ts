@@ -1046,6 +1046,24 @@ export interface paths {
         patch: operations["decide_graphic_proposal_api_projects__project_id__graphic_proposals__proposal_id__patch"];
         trace?: never;
     };
+    "/api/projects/{project_id}/visuals-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Visuals Preview */
+        get: operations["get_visuals_preview_api_projects__project_id__visuals_preview_get"];
+        put?: never;
+        /** Preview Visuals Draft */
+        post: operations["preview_visuals_draft_api_projects__project_id__visuals_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/footage-files": {
         parameters: {
             query?: never;
@@ -9601,6 +9619,70 @@ export interface components {
             /** Resumed From */
             resumed_from: number;
         };
+        /** DraftClaimIn */
+        DraftClaimIn: {
+            /** Id */
+            id?: string | null;
+            /** Start */
+            start?: number | null;
+            /** End */
+            end?: number | null;
+            /** Text */
+            text: string;
+            /**
+             * Hint
+             * @default
+             */
+            hint: string;
+            /**
+             * Want
+             * @default evidence
+             * @enum {string}
+             */
+            want: "evidence" | "soundbite";
+            /** Speaker */
+            speaker?: string | null;
+        };
+        /** DraftGraphicIn */
+        DraftGraphicIn: {
+            /** Id */
+            id?: string | null;
+            /** Start */
+            start?: number | null;
+            /** End */
+            end?: number | null;
+            /** Text */
+            text: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** DraftMarkIn */
+        DraftMarkIn: {
+            /** Id */
+            id?: string | null;
+            /** Start */
+            start?: number | null;
+            /** End */
+            end?: number | null;
+            /** Text */
+            text: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Kind Hint
+             * @default any
+             * @enum {string}
+             */
+            kind_hint: "any" | "video" | "photo" | "page";
+            /** Pieces */
+            pieces?: number | null;
+        };
         /** DrawIn */
         DrawIn: {
             /** Prompt Id */
@@ -16162,6 +16244,11 @@ export interface components {
             sound_effects?: boolean | null;
             /** Footage */
             footage?: boolean | null;
+            /**
+             * Ai Suggestions
+             * @default false
+             */
+            ai_suggestions: boolean;
             /** Presenter Staging */
             presenter_staging?: string | null;
             /** Presenter Outfit */
@@ -16289,6 +16376,8 @@ export interface components {
             sound_effects: boolean;
             /** Footage */
             footage: boolean;
+            /** Ai Suggestions */
+            ai_suggestions: boolean;
             /** Graphic Suggestions */
             graphic_suggestions: components["schemas"]["GraphicSuggestionOut"][];
             story_length: components["schemas"]["StoryLengthOut"];
@@ -16382,6 +16471,8 @@ export interface components {
             sound_effects?: boolean | null;
             /** Footage */
             footage?: boolean | null;
+            /** Ai Suggestions */
+            ai_suggestions?: boolean | null;
             /** Presenter Staging */
             presenter_staging?: string | null;
             /** Presenter Outfit */
@@ -22265,6 +22356,107 @@ export interface components {
             /** Distinctive Features */
             distinctive_features: string;
         };
+        /** VisualsDraftIn */
+        VisualsDraftIn: {
+            /** Evidence */
+            evidence?: components["schemas"]["DraftClaimIn"][] | null;
+            /** Footage */
+            footage?: components["schemas"]["DraftMarkIn"][] | null;
+            /** Graphics */
+            graphics?: components["schemas"]["DraftGraphicIn"][] | null;
+        };
+        /** VisualsEntryOut */
+        VisualsEntryOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "evidence" | "soundbite" | "footage" | "graphic" | "presenter";
+            /** Id */
+            id: string | null;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Text */
+            text: string;
+            /** Words */
+            words: number;
+            /** Start S */
+            start_s: number;
+            /** End S */
+            end_s: number;
+            /** Length S */
+            length_s: number;
+            /** Shown S */
+            shown_s: number;
+            /** Estimated */
+            estimated: boolean;
+            /** Note */
+            note: string;
+            /** Speaker */
+            speaker: string | null;
+            /** Kind Hint */
+            kind_hint: string | null;
+            /** Pieces */
+            pieces: number | null;
+            /** Undecided */
+            undecided: boolean;
+            /** Shares */
+            shares: string[];
+        };
+        /** VisualsPreviewOut */
+        VisualsPreviewOut: {
+            /** Entries */
+            entries: components["schemas"]["VisualsEntryOut"][];
+            /** Warnings */
+            warnings: components["schemas"]["VisualsProblemOut"][];
+            /** Errors */
+            errors: components["schemas"]["VisualsProblemOut"][];
+            totals: components["schemas"]["VisualsTotalsOut"];
+            /** Words Per Second */
+            words_per_second: number;
+            /** Draft */
+            draft: string[];
+        };
+        /** VisualsProblemOut */
+        VisualsProblemOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Ids */
+            ids: string[];
+        };
+        /** VisualsTotalsOut */
+        VisualsTotalsOut: {
+            /** Words */
+            words: number;
+            /** Story S */
+            story_s: number;
+            /** Estimated */
+            estimated: boolean;
+            /** Evidence Words */
+            evidence_words: number;
+            /** Soundbite Words */
+            soundbite_words: number;
+            /** Footage Words */
+            footage_words: number;
+            /** Graphic Words */
+            graphic_words: number;
+            /** Presenter Words */
+            presenter_words: number;
+            /** Evidence S */
+            evidence_s: number;
+            /** Soundbite S */
+            soundbite_s: number;
+            /** Footage S */
+            footage_s: number;
+            /** Graphic S */
+            graphic_s: number;
+            /** Presenter S */
+            presenter_s: number;
+        };
         /** VoiceBrief */
         VoiceBrief: {
             /** Id */
@@ -25378,6 +25570,90 @@ export interface operations {
                 };
             };
             /** @description The project has no graphics, the story is not saved, or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_visuals_preview_api_projects__project_id__visuals_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualsPreviewOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The story is not saved. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_visuals_draft_api_projects__project_id__visuals_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisualsDraftIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualsPreviewOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The story is not saved. */
             422: {
                 headers: {
                     [name: string]: unknown;

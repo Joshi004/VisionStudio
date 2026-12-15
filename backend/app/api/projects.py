@@ -81,6 +81,9 @@ class ProjectCreate(BaseModel):
     # The footage layer (FTG-001). Left out, a continuous explainer gets it on and every other
     # project off. Asking for it on any other project is refused.
     footage: StrictBool | None = None
+    # Whether GLM is asked for evidence claims, footage marks and graphic proposals (VIS-001).
+    # Off unless sent on; asking for it on any project but a continuous explainer is refused.
+    ai_suggestions: StrictBool = False
     # How an explainer's presenter is placed and moves on camera. Only for an explainer.
     presenter_staging: StrictStr | None = None
     # What an explainer's presenter wears. Only for an explainer.
@@ -130,6 +133,9 @@ class ProjectUpdate(BaseModel):
     # Whether a continuous explainer has footage (FTG-001). Can be changed at any time; switching
     # it off deletes nothing.
     footage: StrictBool | None = None
+    # Whether GLM is asked for evidence claims, footage marks and graphic proposals (VIS-001).
+    # Can be changed at any time on a continuous explainer; switching it off deletes nothing.
+    ai_suggestions: StrictBool | None = None
     # How an explainer's presenter is placed and moves on camera. Null or blank clears it.
     presenter_staging: StrictStr | None = None
     # What an explainer's presenter wears. Null or blank clears it.
@@ -243,6 +249,8 @@ class ProjectDetail(BaseModel):
     sound_effects: bool
     # Whether a continuous explainer has footage (FTG-001). Off for every other project.
     footage: bool
+    # Whether GLM is asked for evidence claims, footage marks and graphic proposals (VIS-001).
+    ai_suggestions: bool
     # The words of the story the owner suggests a graphic for, in story order. Empty when none.
     graphic_suggestions: list[GraphicSuggestionOut]
     story_length: StoryLengthOut
@@ -333,6 +341,7 @@ async def _detail(session: AsyncSession, project: Project) -> ProjectDetail:
         evidence=project.evidence,
         sound_effects=project.sound_effects,
         footage=project.footage,
+        ai_suggestions=project.ai_suggestions,
         graphic_suggestions=_graphic_suggestions(project),
         story_length=StoryLengthOut(
             word_count=length.word_count,
@@ -407,6 +416,7 @@ async def create_project(body: ProjectCreate, session: SessionDep) -> ProjectDet
             evidence=body.evidence,
             sound_effects=body.sound_effects,
             footage=body.footage,
+            ai_suggestions=body.ai_suggestions,
         )
     except projects_service.ProjectValidationError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc

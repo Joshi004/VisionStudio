@@ -11,7 +11,9 @@ Reviewed on 12 December 2026, after GLM's first pass. These notes are for whoeve
 - **A recurring "claims card"** (g7, g8, g14) holds the countdown together: 4 slots, slot 4 locked, then a recap with a verdict per claim.
 - Coverage is about 145 words of evidence, 90 of footage and 270 of graphics, out of 865. The presenter has about 360, almost all of them hooks and opinions.
 
-## Rules this pass followed (keep them)
+## Rules this pass followed (dropped since)
+
+On 2026-12-14 the owner dropped these as rules: they are defaults the agent weighs per video, and the app no longer has the minimum lengths or the scene-cut split behind rules 3 and 4. They are kept here as the record of why this pass chose what it did. The current guidance is the `vision-visuals` skill (`tools/visuals-skill/`).
 
 1. **Never put evidence and a graphic on the same words.** An overlay that meets evidence splits the screen 50/50. GLM's first pass did this 5 times (p3/c3+c4, p4/c5+c6, p5/c7–c9, p6/c11+c12, p7/c16).
 2. **No two graphics back to back.** Put a presenter line, footage or evidence between them.
@@ -120,5 +122,5 @@ Added by this review: evidence c18 to c24, footage f7 to f12, graphics g1 to g4,
 - **Re-check on capture day** (the hints say so): c2 (Qwen4 still has no AA-LCR score?) and c17 (issue #15 still open and labelled "enhancement"?). If either changed, the script line is wrong, not just the evidence.
 - **f2 is short** ("CEO of Techsergy.", 3 words). It runs on over "We help companies…", which is fine. Widen it only if the footage gets dropped as too short.
 - **g6** is about 7 words and may run about 0.3 s into "Same name. 58% bigger." That's over the presenter, so no split.
-- **If the story is edited**, re-run the overlap check: no evidence inside a graphic, no graphics touching, nothing crossing a paragraph break. The script that made this pass did that check before writing.
+- **If the story is edited**, re-run the visuals preview (`GET /api/projects/{id}/visuals-preview`, or `/vision-visuals`) and read its errors and warnings.
 - **Don't add AI B-roll back.** If a stretch looks bare once scenes exist, prefer one more footage mark (a named page) over B-roll.

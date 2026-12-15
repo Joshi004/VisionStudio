@@ -64,8 +64,10 @@ function CameraMode({ resolved, url, height }: { resolved: FootageResolved; url:
   const camera = cameraAt(frame, start!, end!, timeline!.zoom_start, timeline!.zoom_end);
   const place = placeFor(camera, view![2]);
   const world: Box = [0, 0, resolved.image_px[0], resolved.image_px[1]];
-  const sweep =
-    timeline!.sweep_start === null || timeline!.sweep_end === null
+  // A landed clip (VIS-002) shows its highlight whole from the first frame.
+  const sweep = timeline!.landed
+    ? 1
+    : timeline!.sweep_start === null || timeline!.sweep_end === null
       ? 0
       : clamp((frame - timeline!.sweep_start) / (timeline!.sweep_end - timeline!.sweep_start), 0, 1);
   const bands = sweepBands(resolved.rects, sweep);

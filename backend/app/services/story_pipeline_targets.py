@@ -1817,6 +1817,15 @@ async def _call_graphic_theme(session: AsyncSession, project: Project, options: 
 # --- The evidence claims (EVD-002) ------------------------------------------------------------
 
 
+def _ai_suggestions_off() -> StepView:
+    """A GLM proposal step of a project with AI suggestions off (VIS-001): done, with a board note
+    that says why, so a run reports it as skipped and no call is made."""
+    return StepView(
+        [Target(PROJECT_KEY, "", True)],
+        board_notes=["AI suggestions are off, so GLM is not asked."],
+    )
+
+
 async def _evaluate_evidence_claims(
     session: AsyncSession, project: Project, options: RunOptions
 ) -> StepView:
@@ -1824,6 +1833,10 @@ async def _evaluate_evidence_claims(
     # step has one target that is already done, so a run reports it as skipped and no call is made.
     if not evidence_claims.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
+    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the step is done (skipped)
+    # and the evidence claims are the visuals agent's and the owner's.
+    if not project.ai_suggestions:
+        return _ai_suggestions_off()
     state = await evidence_claims.state(session, project)
     # GLM is asked once by a run, when it has never answered for the project. Asking again is
     # the owner's click, because it is a paid call. The owner's marks are never replaced here.
@@ -1879,6 +1892,10 @@ async def _evaluate_footage_marks(
     # step has one target that is already done, so a run reports it as skipped and no call is made.
     if not footage_marks.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
+    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the step is done (skipped)
+    # and the footage marks are the visuals agent's and the owner's.
+    if not project.ai_suggestions:
+        return _ai_suggestions_off()
     state = await footage_marks.state(session, project)
     # GLM is asked once by a run, when it has never answered for the project. Asking again is the
     # owner's click, because it is a paid call. The owner's marks are never replaced here.
@@ -1905,6 +1922,10 @@ async def _evaluate_graphic_suggestions(
     # step has one target that is already done, so a run reports it as skipped and no call is made.
     if not graphic_proposals.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
+    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the step is done (skipped)
+    # and the graphic proposals are the visuals agent's and the owner's.
+    if not project.ai_suggestions:
+        return _ai_suggestions_off()
     state = await graphic_proposals.state(session, project)
     # GLM is asked once by a run, when it has never answered for the project. Asking again is the
     # owner's click, because it is a paid call. Nothing the owner decided is replaced here.
@@ -2229,8 +2250,10 @@ async def _start_shot_plans(
 
 def _overlay_notes(plans: shot_plans.ShotPlansState) -> list[str]:
     """One note for each suggestion that got no graphic (OVL-003): "Scene 2: 'the words' gets no
-    graphic: <reason>", and one for each graphic that meets evidence but cannot be drawn beside it
-    (OVL-007). Not a failure of a step, so it is a note. Pure.
+    graphic: <reason>" (a part that waits for the scene beside it too, VIS-004), one for each
+    graphic that meets evidence but cannot be drawn beside it (OVL-007), and one for each
+    suggestion across a scene cut drawn as two graphics (VIS-004). Not a failure of a step, so it
+    is a note. Pure.
     """
     notes = [
         f"{_scene_label(entry.item)}: '{missing.text}' gets no graphic: {missing.message}"
@@ -2242,6 +2265,12 @@ def _overlay_notes(plans: shot_plans.ShotPlansState) -> list[str]:
         f"{refused.message}"
         for entry in plans.entries
         for refused in entry.refused_stretches
+    )
+    # Words across a scene cut drawn as two graphics (VIS-004).
+    notes.extend(
+        f"{_scene_label(entry.item)}: '{note.text}': {note.message}"
+        for entry in plans.entries
+        for note in entry.overlay_notes
     )
     return notes
 

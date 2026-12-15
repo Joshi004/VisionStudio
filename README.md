@@ -178,6 +178,30 @@ How far the rules can be enforced differs:
 
 The agent should never write a file itself: only the capture tool writes, and only inside `results/`.
 
+## The visuals skill
+
+`tools/visuals-skill/vision-visuals/` does a whole visuals pass of an explainer in Claude Code. In order, it:
+1. reviews and adds the evidence claims, footage marks and graphic suggestions;
+2. has two subagents critique them;
+3. writes `explainer_scripts/<folder>/visuals_review.md` and stops for your go;
+4. applies the items;
+5. writes both research briefs;
+6. runs the evidence and footage research in headless Claude Code sessions in the round folders;
+7. checks every capture, and redoes failures twice at most;
+8. reports.
+
+You review every piece in the app, as before. See `Visuals_agent_implementation_phases.md` (VIS-007).
+
+Install it once. The research skills it starts need their own install scripts, `tools/evidence-skill/install.sh` and `tools/footage-skill/install.sh`.
+
+```bash
+tools/visuals-skill/install.sh
+```
+
+Then open Claude Code in this repository and type `/vision-visuals <project id>`.
+
+The research sessions need the `claude` command on the PATH, or `CLAUDE_BIN` set to its full path. Without it, the skill stops after the briefs and gives you the round folders to run by hand.
+
 ## Where the data lives
 
 The database is always on the named volume `vision-ai-std_data`:

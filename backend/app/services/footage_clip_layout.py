@@ -57,17 +57,23 @@ ADDRESS_MAX_CHARS: Final = 70
 LANDSCAPE_VIEWPORT: Final = (1280.0, 720.0)
 PORTRAIT_VIEWPORT: Final = (360.0, 640.0)
 MAX_RECTS: Final = evidence_clip_layout.MAX_RECTS
+# A page or PDF clip this short or shorter does not move (VIS-002): a scroll, a zoom and a
+# highlight squeezed into a fast montage only jump.
+LAND_S: Final = 1.2
 
 
 @dataclass(frozen=True)
 class Timeline:
     """Frames of the camera's move and the highlight. `sweep_*` are None with no focus. With no
-    focus the camera moves over the whole clip."""
+    focus the camera moves over the whole clip. A `landed` clip (VIS-002, a short page or PDF with
+    a focus) holds on the focus with the highlight already drawn: its cameras are the same and it
+    has no sweep."""
 
     zoom_start: int
     zoom_end: int
     sweep_start: int | None
     sweep_end: int | None
+    landed: bool = False
 
 
 @dataclass(frozen=True)
@@ -236,7 +242,15 @@ def _stage(frame: tuple[int, int]) -> Box:
     )
 
 
+def lands(frames: int, fps: int) -> bool:
+    """Whether a page or PDF clip of `frames` frames is too short for a move (VIS-002): it holds
+    still instead, on its focus with the highlight drawn, or on its first framing without one."""
+    return frames <= round(LAND_S * fps)
+
+
 def _timeline(frames: int, fps: int, focused: bool) -> Timeline:
+    if lands(frames, fps):
+        return Timeline(0, max(1, frames - 1), None, None, landed=focused)
     if not focused:
         return Timeline(0, max(1, frames - 1), None, None)
     parts = evidence_clip_layout.timeline(frames, fps)
@@ -312,6 +326,10 @@ def page_plan(
     else:
         scroll = min(start[3] * PAGE_IDLE_SCROLL_SCREENS, max(0.0, image_h - start[3]))
         end = (0.0, scroll, start[2], start[3])
+    if lands(frames, fps):
+        # Held still: on the focus, or on the top of the page.
+        start = end if rects else start
+        end = start
     return StillPlan(
         mode=MODE_PAGE,
         width=frame[0],
@@ -355,6 +373,10 @@ def pdf_plan(
             end = start
     else:
         end = camera(zoom0 * PDF_IDLE_ZOOM, image_w / 2, image_h / 2)
+    if lands(frames, fps):
+        # Held still: on the focus, or on the whole page.
+        start = end if rects else start
+        end = start
     return StillPlan(
         mode=MODE_PDF,
         width=width,
@@ -440,6 +462,8 @@ def resolved_for(
         "zoom_end": plan.timeline.zoom_end,
         "sweep_start": plan.timeline.sweep_start,
         "sweep_end": plan.timeline.sweep_end,
+        # Only a landed clip has this key, so every other clip's look is as before.
+        **({"landed": True} if plan.timeline.landed else {}),
     }
     if plan.window is not None:
         resolved["window"] = {

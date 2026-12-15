@@ -33,12 +33,16 @@ Run `ls` and read `brief/footage.json`. It gives:
 
 - `project.today`: today's date. Read "now" and "this year" against it, not against your own idea of the date.
 - `project.orientation` and `project.language`: for your information. The tool picks the screen size itself.
-- `rules.max_pieces_per_mark`: the most pieces one mark may keep (normally 3).
+- `rules.max_pieces_per_mark`: the most pieces one mark may keep (normally 9).
 - `rules.clip_seconds`: how long the part to use of a video may be (`min` 2, `max` 15).
 - `rules.preferred_domains` and `rules.blocked_domains`: prefer the first, never use the second.
 - `marks`: each has `id` (for example `f3`), `origin` (`owner` or `ai`), `text` (the words the footage goes under), `sentence`, `context`, `note` (what to show; it can be empty on an owner's mark, then work from the sentence), `kind_hint` (`any`, `video`, `photo` or `page`) and `needed_s` (how many seconds the words take).
 
-The `note` is the owner's instruction. Follow it. `kind_hint` is a hint, not an order: if a `video` mark has no usable video but a good official photo, a photo is fine, and you say so in the summary. `needed_s` is how much footage the mark wants: a piece of the video is 2 to 15 seconds, so for a long `needed_s` keep more than one piece (for example two shots of the same event), up to `rules.max_pieces_per_mark`. A still piece (a photo, a page, a PDF page) can fill any time.
+The `note` is the owner's instruction. Follow it. `kind_hint` is a hint, not an order: if a `video` mark has no usable video but a good official photo, a photo is fine, and you say so in the summary. `needed_s` is how long the words take, and the footage is on screen exactly that long, however short. The pieces the owner keeps on a mark share that time evenly, in the order the owner shows them. So:
+
+- **One piece** is right for most marks. A still piece (a photo, a page, a PDF page) can fill any time. A piece of a video is 2 to 15 seconds, so for a long `needed_s` keep more than one (for example two shots of the same event).
+- **A fast sequence** is right when the note asks for one: five faces as five names are said, headlines one after another, the same thing seen in several places. Keep one piece for each thing the note lists, numbered in the order the words name them (`p1` first) and saying in `--what-it-shows` which one it is, up to `rules.max_pieces_per_mark`. Each one may be on screen for well under a second, so choose pictures that read at a glance: one clear face, one big headline, no small print.
+- Short marks are fine. Never pad a short mark with pieces the note did not ask for.
 
 If a `results/` folder already holds work, run `TOOL validate` first. A mark whose result passes can be left alone. Do the marks that are missing or listed as a problem.
 

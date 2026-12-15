@@ -75,6 +75,7 @@ from app.api import (
     story_voices,
     thumbnails,
     video_lab,
+    visuals_preview,
     voice_lab,
     voice_recordings,
     youtube,
@@ -96,6 +97,7 @@ api_router.include_router(evidence.router, tags=["evidence"])
 api_router.include_router(footage.router, tags=["footage"])
 api_router.include_router(footage_marks.router, tags=["footage-marks"])
 api_router.include_router(graphic_proposals.router, tags=["graphic-proposals"])
+api_router.include_router(visuals_preview.router, tags=["visuals-preview"])
 api_router.include_router(footage_files.router, tags=["footage-files"])
 api_router.include_router(footage_review.router, tags=["footage-review"])
 api_router.include_router(graphic_theme.router, tags=["graphic-theme"])

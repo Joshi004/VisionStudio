@@ -64,6 +64,7 @@ from app.services import (
     cut_planning_writer,
     evidence_clips,
     footage_clips,
+    graphic_overlays,
     graphic_sound_plan,
     graphic_theme,
     graphic_traces,
@@ -438,7 +439,7 @@ def played_graphics(
         if used is not None and scene_id in (None, scene):
             rows.append(used.attempt.row)
     for (scene, _overlay), entry in overlays.items():
-        if scene_id not in (None, scene):
+        if scene_id is not None and scene != scene_id and not shown_in(entry.overlay, scene_id):
             continue
         if entry.used is not None:
             rows.append(entry.used.attempt.row)
@@ -484,7 +485,7 @@ def _footage_sources(
     scene_id: str, footage: dict[tuple[str, str], footage_clips.PieceClipEntry]
 ) -> list[story_render_plan.FootageSource]:
     """The footage placed over the shots of a scene, for the render plan (FTG-006), in the order
-    it starts."""
+    it starts, with the pieces of the scenes before that are on screen in it (VIS-005)."""
     sources = [
         story_render_plan.FootageSource(
             placed_key=entry.placed_key,
@@ -499,6 +500,23 @@ def _footage_sources(
         for (scene, _key), entry in footage.items()
         if scene == scene_id
     ]
+    for (scene, _key), entry in footage.items():
+        carry = entry.piece.carry_in(scene_id)
+        if carry is None:
+            continue
+        sources.append(
+            story_render_plan.FootageSource(
+                placed_key=entry.placed_key,
+                mark_id=entry.piece.mark_id,
+                item_key=entry.piece.item_key,
+                kind=entry.piece.kind,
+                start_s=round(carry.start_s - carry.offset_s, 3),
+                end_s=carry.end_s,
+                credit=footage_clips.credit_line(entry.item) if entry.item is not None else None,
+                clip=_footage_clip_source(entry),
+                home_scene_id=scene,
+            )
+        )
     return sorted(sources, key=lambda source: (source.start_s, source.placed_key))
 
 
@@ -741,13 +759,34 @@ def _overlay_sources(
     panel: tuple[int, int, int, int],
     frame_size: tuple[int, int],
 ) -> list[story_render_plan.OverlaySource]:
-    """The graphic overlays of a scene for the render plan (OVL-005), in the order they start."""
+    """The graphic overlays of a scene for the render plan (OVL-005), in the order they start,
+    with the parts of the joined overlays of the scenes before that run on into it (VIS-004)."""
     sources = [
         _overlay_source(entry, panel, frame_size)
         for (scene, _id), entry in overlays.items()
         if scene == scene_id
     ]
+    for (scene, _id), entry in overlays.items():
+        part = entry.overlay.part_in(scene_id) if entry.overlay is not None else None
+        if part is None:
+            continue
+        sources.append(
+            story_render_plan.OverlaySource(
+                overlay_id=entry.overlay.overlay_id,
+                text=entry.overlay.text,
+                start_s=round(part.start_s - part.offset_s, 3),
+                end_s=part.end_s,
+                graphic=_graphic_source(entry.used),
+                home_scene_id=scene,
+            )
+        )
     return sorted(sources, key=lambda source: source.start_s)
+
+
+def shown_in(overlay: graphic_overlays.Overlay | None, scene_id: str) -> bool:
+    """Whether a render of scene `scene_id` shows this overlay: it is the scene's own, or a joined
+    overlay of a scene before runs on into it (VIS-004)."""
+    return overlay is not None and (overlay.scene_id == scene_id or scene_id in overlay.reaches)
 
 
 def _graphic_background(used: shot_graphics.UsedVideo | None) -> str:
@@ -1559,7 +1598,12 @@ def overlay_reasons(
     entries = recorded.get("graphic_overlays")
     then = [entry for entry in entries or [] if isinstance(entry, dict)]
     if scene_id is not None:
-        then = [entry for entry in then if entry.get("scene_id") == scene_id]
+        # The part of a joined overlay of a scene before (VIS-004) was laid in this scene's render.
+        then = [
+            entry
+            for entry in then
+            if entry.get("scene_id") == scene_id or entry.get("shown_in") == scene_id
+        ]
     reasons: list[str] = []
     seen: set[tuple[str, str]] = set()
     for entry in then:
@@ -1593,7 +1637,7 @@ def overlay_reasons(
     for key, now in overlays.items():
         if key in seen or now.used is None or now.overlay is None:
             continue
-        if scene_id is not None and key[0] != scene_id:
+        if scene_id is not None and not shown_in(now.overlay, scene_id):
             continue
         reasons.append(f"A graphic over '{now.overlay.text}' was added since this video was made.")
     return reasons
@@ -1646,7 +1690,12 @@ def footage_reasons(
     entries = recorded.get("footage_overlays")
     then = [entry for entry in entries or [] if isinstance(entry, dict)]
     if scene_id is not None:
-        then = [entry for entry in then if entry.get("scene_id") == scene_id]
+        # A piece of a scene before (VIS-005) was laid in this scene's render too.
+        then = [
+            entry
+            for entry in then
+            if entry.get("scene_id") == scene_id or entry.get("shown_in") == scene_id
+        ]
     reasons: list[str] = []
     seen: set[tuple[str, str]] = set()
     for entry in then:
@@ -1663,7 +1712,7 @@ def footage_reasons(
     for key, now in footage.items():
         if key in seen or not now.done:
             continue
-        if scene_id is not None and key[0] != scene_id:
+        if scene_id is not None and key[0] != scene_id and scene_id not in now.piece.reaches:
             continue
         reasons.append("Footage was added since this video was made.")
     return reasons

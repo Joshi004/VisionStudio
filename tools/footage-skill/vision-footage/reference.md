@@ -9,7 +9,7 @@ The tool writes the whole `result.json`. You never edit it.
 ## Ids
 
 - Mark ids come from the brief (`f1`, `f2`, ...). Use only those.
-- Piece ids are `p1`, `p2`, `p3`, ... one per piece of a mark, at most `rules.max_pieces_per_mark`.
+- Piece ids are `p1`, `p2`, `p3`, ... one per piece of a mark, at most `rules.max_pieces_per_mark` (up to `p9`). For a sequence, number them in the order the words name them (`p1` first).
 - Running `image`, `page`, `pdf` or `clip` with a piece id that already exists **replaces** that piece. Use this to retry with a better moment or picture.
 - `TOOL remove --mark f1 --piece p2` removes a piece and its files. If no piece is left, the mark's status is unset, so run `report` again.
 - Times are `MM:SS`, `H:MM:SS` or seconds, with up to three decimals: `2:21.5`, `1:02:03`, `141.5`.

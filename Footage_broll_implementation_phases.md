@@ -219,7 +219,7 @@ Marks are stored like claims: versions of a list (`source` `manual` or `ai`), ea
     "language": "en"
   },
   "rules": {
-    "max_pieces_per_mark": 3,
+    "max_pieces_per_mark": 9,
     "clip_seconds": {"min": 2, "max": 15},
     "preferred_domains": [],
     "blocked_domains": []
@@ -346,11 +346,17 @@ A failure in checks 1 to 4 makes that piece unusable, and the review shows why.
 Starting values, to tune by eye.
 
 - **Runs.** For each mark that has pieces to show, one run per scene its words are in, from the middle of the pause before its first word to the middle of the pause after its last, on the scene's timeline through `TakeMap`, the way graphic overlays are placed.
+- **Whole across a scene cut** (VIS-005, owner 2026-12-14, `Visuals_agent_implementation_phases.md` §4.3; before, each scene's run started again from the first piece). A scene cut is the planner's boundary, not the owner's. So a mark's run that ends on a scene's last word and its run that starts on the next scene's first word are placed as **one run**, in the scene where the words start (`footage_placement.place_story`), when both scenes' plans are current. A mark over a whole scene joins on both sides.
+  - The next scene's words, drawn shots, overlays and pauses are laid after the scene's end on its timeline, and the cut is one more pause a piece boundary may move to.
+  - The pieces go on in order across the cut, and one piece may play on across it. Their keys count the words on across the takes (`{scene A}/{first}-{last}:{item_key}`, `last` past A's word count).
+  - A piece that reaches into the next scene is carried there (`SceneEntry.carried_footage`): that scene's own footage stays off it, and the shots it covers whole are hidden.
+  - The full render lays the pieces once. A render of the next scene alone lays their part there, with a crossing clip played from the frame it has reached (`clip_offset`).
+  - When the other scene is not current, each scene's run is placed on its own, as before. Clips are drawn locally, so nothing waits.
 - **What it may cover.** Only presenter and B-roll shots (FT-12). The time of a drawn shot (graphic, evidence, sound bite), a graphic overlay or a split stretch is cut out of the run; when that leaves several parts, each is its own run.
-- **At least `MIN_S` (2.0 s).** A shorter run grows after its last word, up to the next thing it may not cover or the end of the scene, and then starts up to `MAX_LEAD_S` (1.0 s) earlier. With no room it is not placed, and the board says why.
-- **Several pieces in a run** (a montage). The pieces shown are played one after another in the owner's order, with plain cuts. The run is shared out evenly; a video piece gets at most its `use` length, and the time it cannot fill goes to the still pieces after it. Each piece is on screen for at least `MIN_PIECE_S` (1.5 s); pieces that do not fit are left out, the last first, with a note. A boundary between two pieces moves to the middle of the nearest pause between words when one is within 0.5 s.
+- **No shortest footage** (VIS-002, owner 2026-12-14, `Visuals_agent_implementation_phases.md`; this replaced `MIN_S` 2.0 s, `MAX_LEAD_S` 1.0 s and `MIN_PIECE_S` 1.5 s). A run is on screen exactly as long as its words, however short, and every piece shown on the mark plays: a fast montage of names or headlines is the visuals agent's and the owner's choice. The only limit is physical: a piece is on screen for at least one frame at the project's frame rate (plus 2 ms for rounding). A part too short for one frame is not placed (`no_room`); a part too short for a frame per piece shows its first pieces and the others get a `left_out` note.
+- **Several pieces in a run** (a montage). The pieces shown are played one after another in the owner's order. The run is shared out evenly; a video piece gets at most its `use` length, and the time it cannot fill goes to the other pieces. The parts of one mark in a scene share its pieces in order, in proportion to their lengths, at least one each; with more parts than pieces, one each, going round the list. A boundary between two pieces moves to the middle of the nearest pause between words when one is within 0.5 s and a quarter of the even share, keeping every piece at least half the even share. Two pieces in a row where either is under 1 s are cut plainly (no transition), a page or PDF clip of 1.2 s or less holds still (on its focus with the highlight drawn), and a montage part has one credit line.
 - **Not enough footage.** When the pieces together are shorter than the run (only video pieces, all short), the run ends when they end and the shot under it shows again.
-- **A still piece** (image, page, PDF) is on screen for at most `MAX_PIECE_FRAMES` (720 frames at 24 fps, 30 s), the backend's cap on a drawn clip (the motion service itself allows 4320 frames). A run of one still piece that is longer is cut at 30 s, with a note.
+- **A still piece** (image, page, PDF) is on screen for at most 720 frames at 24 fps (30 s; `footage_placement._STILL_MAX_FRAMES`, kept when VIS-004 raised the graphics' cap to the motion service's 4320). A run of one still piece that is longer is cut at 30 s, with a note.
 - **Keys.** A run is `{scene_id}/{first}-{last}`: the scene and the run's first and last word in the take, counted from 1, like an overlay. A placed piece is `{run}:{item_key}`. The same words and the same piece keep the same key, so a clip is not drawn again when other marks change.
 - **Worked out on read**, for a scene whose plan is current, from the plan, the timeline, the marks and the pieces shown now. Nothing is stored for the placement.
 
@@ -635,11 +641,11 @@ Planning in FTG-001 decides the names and the exact split. Footage needs:
   - `services/story_pipeline_targets.py`: `_footage_notes`, returned as the warnings of the `footage_marks` step. FTG-005 moves them to `footage_clips`.
 - **Planning decided:**
   - **Run cut by something footage may not cover:** the blocked time is the drawn shots (graphic, evidence, sound bite), graphic overlays and split stretches. Each part left is placed on its own, and a graphic overlay wins over footage on the same words.
-  - **Pieces across the parts of one mark in a scene:** a shared cursor. The next part starts at the piece after the last one shown and wraps; a new scene starts again from the first piece. A part shows only as many pieces as fit at 1.5 s each, and the rest get a `left_out` note.
+  - **Pieces across the parts of one mark in a scene** (superseded by VIS-002, which shares the pieces in proportion to the parts' lengths and drops the 1.5 s and 2 s minimums): a shared cursor. The next part starts at the piece after the last one shown and wraps; a new scene starts again from the first piece. A part shows only as many pieces as fit at 1.5 s each, and the rest get a `left_out` note.
   - **Sharing a part's time:** water-filling (even shares, a video capped at its `use`, a still at `STILL_MAX_S`, unused time shared among the others). **Deviation from §4.9:** the section says the time a video cannot fill goes "to the still pieces after it"; water-filling gives it to every piece that can still use it, in any order. §4.9 should be read that way.
   - **A still piece's cap** is 29.917 s (718 frames at 24 fps), not 30 s: the clip has one spare frame and rounding both ends to the frame grid may add one, and a drawn clip may not pass 720 frames.
   - **Run of one word:** dropped (`one_word`) only when the mark lost its other words to a sound bite or to something footage may not cover. A one-word mark the owner chose is placed.
-  - **Boundaries between pieces** move to the nearest pause middle within 0.5 s when both pieces keep at least 1.5 s and stay within their caps.
+  - **Boundaries between pieces** move to the nearest pause middle within 0.5 s when both pieces keep at least 1.5 s and stay within their caps (VIS-002: within a quarter of the even share too, and keeping half of it).
   - **Board notes** are on the `footage_marks` step for now.
 - **Checked** on throwaway code and a throwaway database (no paid call, the real app was not touched; the scripts were removed):
   - `place_footage` sample cases: a run over presenter and B-roll shots; a run cut in two by an evidence shot (the second part continues with the next piece and wraps); a run entirely on a sound bite; a short run that grows after its words and one that starts early at the end of a scene; no room between graphic shots; a montage of two 3 s videos and an image over 10 s (second boundary moved to a pause, 5.95 s); a piece left out; a boundary moved to a pause; a mark across two scenes (each starts at the first piece); a 40 s run of one still (cut at 29.917 s with `cut_short`); one word left beside an overlay; an overlay covering all the words; two marks side by side.
@@ -1201,7 +1207,7 @@ Follow §7 of `Evidence_layer_implementation_phases.md`: when a phase changes st
 | ID | Question | Default until answered |
 |----|----------|------------------------|
 | Q-F1 | Is footage on by default for a new continuous explainer? | Yes, like evidence (FT-3). |
-| Q-F2 | The shortest run and the shortest piece of a montage. | `MIN_S` 2.0 s and `MIN_PIECE_S` 1.5 s; tuned in FTG-013. |
+| Q-F2 | The shortest run and the shortest piece of a montage. | **Answered (owner, 2026-12-14):** none. The footage is exactly as long as its words and every piece is shown, down to one frame (VIS-002). |
 | Q-F3 | Portrait framing of a landscape video. | Fitted over a blurred copy; a crop is the owner's choice. |
 | Q-F4 | Callouts over a page or PDF piece. | Dropped (FT-13). |
 | Q-F5 | May footage cover the planner's own graphic shot? | No (FT-12). |

@@ -107,7 +107,7 @@ class FootageMarkIn(BaseModel):
     end: StrictInt = Field(ge=0, le=_MAX_INT)
     # The words as the owner saw them in the saved story: a stale page is refused.
     text: StrictStr = Field(max_length=500)
-    note: StrictStr = Field(default="", max_length=1000)
+    note: StrictStr = Field(default="", max_length=marks_service.NOTE_MAX_CHARS)
     # Left out: "any".
     kind_hint: Kind | None = None
 
@@ -116,7 +116,7 @@ class FootageMarkEditIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Left out: not changed.
-    note: StrictStr | None = Field(default=None, max_length=1000)
+    note: StrictStr | None = Field(default=None, max_length=marks_service.NOTE_MAX_CHARS)
     kind_hint: Kind | None = None
     # Only for a proposal of GLM.
     kept: StrictBool | None = None

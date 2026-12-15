@@ -501,6 +501,12 @@ class OverlaySource:
     pieces: tuple[OverlayPiece, ...] = ()
     # The full-screen drawing its `full` pieces show (TRN-005), drawn for the same span.
     full: GraphicSource | None = None
+    # Set for the part of a joined overlay (VIS-004) in a later scene: the scene where its words
+    # start, which it belongs to. `start_s` is then where its clip's first frame falls on this
+    # scene's timeline (before 0), and `end_s` where its part here ends. A render that has the
+    # scene where it starts lays it from there and leaves this part out; a render of this scene
+    # alone lays it from the scene's first frame, with its clip played from that point on.
+    home_scene_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -574,6 +580,11 @@ class FootageSource:
     end_s: float
     credit: str | None
     clip: FootageClipSource | None
+    # Set for a piece placed in a scene before (VIS-005), as `OverlaySource.home_scene_id`: the
+    # scene it belongs to. `start_s` is then where its clip's first frame falls on this scene's
+    # timeline (before 0 when it runs on across the cut). A render that has that scene lays it from
+    # there and leaves this out; a render of this scene alone lays its part here.
+    home_scene_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1125,15 +1136,13 @@ def graphic_placements(
         source = sources.get(graphic_id)
         return source.events_version if source is not None and source.motion else None
 
-    covers: dict[str, list[tuple[float, float]]] = {}
-    for overlay in overlay_entries:
-        if not overlay.get("split"):
-            covers.setdefault(overlay["scene_id"], []).append(
-                (
-                    seconds(overlay["start_frame"]),
-                    seconds(overlay["start_frame"] + overlay["frames"]),
-                )
-            )
+    # By story frames, not by scene: a joined overlay (VIS-004) covers the shots of the next
+    # scene too.
+    covers: list[tuple[float, float]] = [
+        (seconds(overlay["start_frame"]), seconds(overlay["start_frame"] + overlay["frames"]))
+        for overlay in overlay_entries
+        if not overlay.get("split")
+    ]
 
     placements: list[GraphicPlacement] = []
     for shot in shots:
@@ -1141,11 +1150,7 @@ def graphic_placements(
             continue
         start = seconds(shot["start_frame"])
         window = (start, seconds(shot["start_frame"] + shot["frames"]))
-        hidden = [
-            (low, high)
-            for low, high in covers.get(shot["scene_id"], [])
-            if low < window[1] and high > window[0]
-        ]
+        hidden = [(low, high) for low, high in covers if low < window[1] and high > window[0]]
         placements.append(
             GraphicPlacement(
                 scene_id=shot["scene_id"],
@@ -1156,8 +1161,15 @@ def graphic_placements(
             )
         )
     for overlay in overlay_entries:
-        start = seconds(overlay["start_frame"])
-        window = (start, seconds(overlay["start_frame"] + overlay["frames"]))
+        window = (
+            seconds(overlay["start_frame"]),
+            seconds(overlay["start_frame"] + overlay["frames"]),
+        )
+        # Where the clip's first frame falls: before the render's start for the part of a joined
+        # overlay laid without its start (VIS-004).
+        start = seconds(overlay["start_frame"] - overlay.get("clip_offset", 0))
+        # Its sounds are dealt with the scene it is shown in.
+        shown_in = overlay.get("shown_in", overlay["scene_id"])
         full = overlay.get("full") if isinstance(overlay.get("full"), dict) else None
         full_spans = [
             (seconds(piece["start_frame"]), seconds(piece["start_frame"] + piece["frames"]))
@@ -1166,7 +1178,7 @@ def graphic_placements(
         ]
         placements.append(
             GraphicPlacement(
-                scene_id=overlay["scene_id"],
+                scene_id=shown_in,
                 ref=overlay["id"],
                 graphic_id=overlay["graphic_id"],
                 motion=motion_of(overlay["graphic_id"], start, window, full_spans),
@@ -1176,7 +1188,7 @@ def graphic_placements(
         if full is not None and full_spans:
             placements.append(
                 GraphicPlacement(
-                    scene_id=overlay["scene_id"],
+                    scene_id=shown_in,
                     ref=f"{overlay['id']}#full",
                     graphic_id=full["graphic_id"],
                     motion=motion_of(
@@ -2209,28 +2221,42 @@ def _overlay_entries(
     *,
     placeholders: bool,
     warnings: list[dict[str, Any]],
+    first_frame: int = 0,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """The graphic overlays of the scenes as timeline entries (OVL-005), and the overlays that
     have no usable video. An overlay is laid over whatever shots it spans, so it only needs a
     frame range of the story and a video with the frames that range needs (one source frame short
     is allowed, as for a shot). In a scene render an overlay without a video is left out with a
     warning; in a full render it is returned as missing, and the plan refuses.
+
+    A joined overlay (VIS-004) runs on across the scene cut from the scene where its words start.
+    Its part in a later scene is laid only when that scene is rendered without the scene where it
+    starts: from the render's first frame (`first_frame`), with its clip played from the frame it
+    has reached there (`clip_offset`).
     """
     entries: list[dict[str, Any]] = []
     missing: list[str] = []
+    planned = {scene.scene_id for scene in scenes}
     for scene in scenes:
         if scene.story_start_s is None:
             continue
         for overlay in scene.overlays:
+            if overlay.home_scene_id is not None and overlay.home_scene_id in planned:
+                continue  # laid whole from the scene where its words start
             start_ms = _ms(scene.story_start_s + overlay.start_s)
             end_ms = _ms(scene.story_start_s + overlay.end_s)
             start_frame = frame_at(start_ms, fps)
+            clip_offset = 0
+            if overlay.home_scene_id is not None and start_frame < first_frame:
+                clip_offset = first_frame - start_frame
+                start_frame = first_frame
+                start_ms = _ms(scene.story_start_s)
             frames = min(frame_at(end_ms, fps), total_frames) - start_frame
             if frames < 1:
                 continue
             label = f"'{overlay.text}' of scene {scene.index}"
             graphic = overlay.graphic
-            needed = source_frames_needed(frames, fps)
+            needed = source_frames_needed(frames + clip_offset, fps)
             full = overlay.full
             full_used = any(piece.variant == VARIANT_FULL for piece in overlay.pieces)
             if not _usable_graphic(graphic, needed) or (
@@ -2257,10 +2283,11 @@ def _overlay_entries(
                 else []
             )
             moves = _move_entries(pieces, fps)
+            home = overlay.home_scene_id or scene.scene_id
             entries.append(
                 {
-                    "id": f"{scene.scene_id}/{overlay.overlay_id}",
-                    "scene_id": scene.scene_id,
+                    "id": f"{home}/{overlay.overlay_id}",
+                    "scene_id": home,
                     "scene_index": scene.index,
                     "overlay_id": overlay.overlay_id,
                     "text": overlay.text,
@@ -2295,6 +2322,13 @@ def _overlay_entries(
                         else {}
                     ),
                     **({"moves": moves} if moves else {}),
+                    # Only the part of a joined overlay laid without its start (VIS-004) has
+                    # these: the scene it is shown in, and the clip frame it starts with.
+                    **(
+                        {"shown_in": scene.scene_id, "clip_offset": clip_offset}
+                        if overlay.home_scene_id is not None
+                        else {}
+                    ),
                 }
             )
     return entries, missing
@@ -2505,27 +2539,41 @@ def _footage_entries(
     *,
     placeholders: bool,
     warnings: list[dict[str, Any]],
+    first_frame: int = 0,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """The footage of the scenes as timeline entries (FTG-006), and the pieces that have no usable
     clip. Like an overlay, a piece only needs a frame range of the story and a clip with the frames
     that range needs (one source frame short is allowed). In a scene render a piece without a clip
     is left out with a warning; in a full render it is returned as missing, and the plan refuses.
+
+    A piece of a mark's run across a scene cut (VIS-005) belongs to the scene where the words
+    start and may run on past its end. In a render of a later scene without that one, its part is
+    laid from the render's first frame, with its clip played from the frame it has reached there
+    (`clip_offset`), as for a joined graphic overlay.
     """
     entries: list[dict[str, Any]] = []
     missing: list[str] = []
+    planned = {scene.scene_id for scene in scenes}
     for scene in scenes:
         if scene.story_start_s is None:
             continue
         for piece in scene.footage:
+            if piece.home_scene_id is not None and piece.home_scene_id in planned:
+                continue  # laid whole from the scene where its words start
             start_ms = _ms(scene.story_start_s + piece.start_s)
             end_ms = _ms(scene.story_start_s + piece.end_s)
             start_frame = frame_at(start_ms, fps)
+            clip_offset = 0
+            if piece.home_scene_id is not None and start_frame < first_frame:
+                clip_offset = first_frame - start_frame
+                start_frame = first_frame
+                start_ms = _ms(scene.story_start_s)
             frames = min(frame_at(end_ms, fps), total_frames) - start_frame
             if frames < 1:
                 continue
             label = f"for {piece.mark_id} in scene {scene.index}"
             clip = piece.clip
-            needed = source_frames_needed(frames, fps)
+            needed = source_frames_needed(frames + clip_offset, fps)
             if (
                 clip is None
                 or not clip.file_exists
@@ -2547,7 +2595,7 @@ def _footage_entries(
             entries.append(
                 {
                     "id": piece.placed_key,
-                    "scene_id": scene.scene_id,
+                    "scene_id": piece.home_scene_id or scene.scene_id,
                     "scene_index": scene.index,
                     "mark_id": piece.mark_id,
                     "item_key": piece.item_key,
@@ -2564,6 +2612,13 @@ def _footage_entries(
                     "y": 0,
                     # Only a piece with a credit has this key.
                     **({"credit": piece.credit} if piece.credit else {}),
+                    # Only the part of a piece of a scene before, laid without that scene, has
+                    # these (VIS-005): the scene it is shown in, and the clip frame it starts with.
+                    **(
+                        {"shown_in": scene.scene_id, "clip_offset": clip_offset}
+                        if piece.home_scene_id is not None
+                        else {}
+                    ),
                 }
             )
     return entries, missing
@@ -3221,7 +3276,7 @@ def _build(
     # is text on text, so a callout stays off it; over a video or a photo a callout is kept and
     # drawn as over B-roll (below).
     footage_entries, footage_missing = _footage_entries(
-        scenes, fps, cursor, placeholders=placeholders, warnings=warnings
+        scenes, fps, cursor, placeholders=placeholders, warnings=warnings, first_frame=first_frame
     )
     if footage_missing:
         raise RenderPlanError(
@@ -3249,7 +3304,7 @@ def _build(
     # The graphic overlays (OVL-005) are laid over the shots and the cards: a callout stays off
     # them too.
     overlay_entries, overlays_missing = _overlay_entries(
-        scenes, fps, cursor, placeholders=placeholders, warnings=warnings
+        scenes, fps, cursor, placeholders=placeholders, warnings=warnings, first_frame=first_frame
     )
     if overlays_missing:
         raise RenderPlanError(
