@@ -1,0 +1,550 @@
+{
+ "evidence": [
+  {
+   "id": "c1",
+   "text": "an independent referee tested Google's new open model, Gemma 4 26B, and gave it 31.",
+   "hint": "AA article 'Gemma 4: everything you need to know' (6 Apr 2026): Index chart, Gemma 4 26B A4B = 31 (not the 31B's 39). Keep the Qwen3.5 bars in frame if the chart has them: the page is reused later. Article date visible: it proves 'April'.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c35",
+   "text": "Today, on that same referee's website, the same model scores 4.",
+   "hint": "AA model page Gemma 4 26B A4B (Reasoning): Intelligence Index 4 (v5.0.2). Highlight the 4; keep model name, mode and index version visible. Not the 31B page. Splits the screen with the 31→4 score card.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c36",
+   "text": "Google hasn't changed a single one of its weights.",
+   "hint": "HF commit history of google/gemma-4-26B-A4B-it (commits/main): highlight the 2 Apr commit that uploaded the .safetensors weights. Keep the later commits (chat template, tokenizer) visible: they touch no weight file.",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c37",
+   "text": "the 2 of them know almost exactly the same amount. 18.9% for Qwen4. 18.4% for Gemma.",
+   "hint": "AA comparison Qwen4 35B A3B (Xhigh) vs Gemma 4 26B A4B (Reasoning): AA-Omniscience accuracy 18.93% vs 18.40%, variant labels in frame. One piece, both values. Accuracy only, not the Omniscience Index or hallucination rate.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c38",
+   "text": "The fair opponent is the Gemma built the same way: Gemma 4 26B A4B.",
+   "hint": "Gemma 4 model card (HF google/gemma-4-26B-A4B-it): the table row or line marking 26B A4B as Mixture-of-Experts with 3.8B active parameters. Highlight 'MoE'/'Mixture-of-Experts' and '3.8B'.",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c39",
+   "text": "Gemma stores about 26 billion parameters, a 52GB download. Qwen4 stores almost 57 billion, 114GB.",
+   "hint": "2 pieces in order: HF model pages of google/gemma-4-26B-A4B-it, then Qwen/Qwen4-35B-A3B: the sidebar 'Model size' (about 25.8B and 56.8B params). Highlight each. The GB totals are our sum, shown on the graphic beside it.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c20",
+   "text": "Most of the extra is a lookup table with 20 billion parameters, which the model consults as it writes.",
+   "hint": "Qwen4-35B-A3B model card (Hugging Face), architecture section: '…plus 20B n-gram embedding'. Highlight that phrase. Backup: HF blog post 'qwen4'. Not the file list (footage showed that).",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c21",
+   "text": "When Alibaba launched Qwen3.6, it put Gemma 4 right in its comparison tables.",
+   "hint": "Qwen3.6-35B-A3B model card (HF): benchmark table header with the Gemma4-31B and Gemma4-26B-A4B columns. Highlight those column headers.",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c40",
+   "text": "One headline read: \"Alibaba's open model Qwen3.6 leads Google's Gemma 4 across agentic coding benchmarks.\"",
+   "hint": "The Decoder (Apr 2026): the headline exactly as displayed on the page, with outlet and date. Flag it if the displayed headline differs from these words (the script's wording came from the URL).",
+   "kind_hint": "quote",
+   "want": "evidence"
+  },
+  {
+   "id": "c41",
+   "text": "And Google? Its own Gemma 4 launch tables compare Gemma only with other Gemmas.",
+   "hint": "2 pieces: Google's Gemma 4 launch table (blog.google, 2 Apr; gemma-4-table_light_Web_with_Arena.jpg), framed on the table itself, not its caption; then the Gemma 4 model card's benchmark table. Highlight the all-Gemma column headers.",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c23",
+   "text": "On its Intelligence Index, Qwen4 scores 25. Gemma 4 scores 4.",
+   "hint": "AA comparison Qwen4 35B A3B (Xhigh) vs Gemma 4 26B A4B (Reasoning): Intelligence Index chart, 25 vs 4, both bars and variant labels in one view, index version (v5.0.2) visible if possible.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c24",
+   "text": "On Terminal-Bench, tasks in a computer terminal, Qwen4 scores 21.2%. Gemma scores 0. On Zapier's AutomationBench, business workflows across apps, it's 57.9% against 1.9%.",
+   "kind_hint": "number",
+   "want": "evidence",
+   "hint": "AA comparison Qwen4 35B A3B (Xhigh) vs Gemma 4 26B A4B (Reasoning), same URL as c23. 2 pieces in order: 1) Terminal-Bench 4.1: Qwen4 21.2%, Gemma 0%; not Terminal-Bench Hard (13.6%) or Terminal-Bench-Science. 2) AutomationBench-AA: 57.9% vs 1.9%."
+  },
+  {
+   "id": "c25",
+   "text": "Back in April, the index was on version 4.0.",
+   "hint": "AA methodology page, Version History: the v4.0 row dated 'January 2026—June 2026'. Highlight the date range: it shows April fell in v4.0 (AA's April article names no version).",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c26",
+   "text": "Since then, it's been updated 9 times, and all 3 are gone.",
+   "hint": "AA methodology, Version History: one scrolling capture from v4.1 to v5.0.2 (9 updates after v4.0), highlighting the 3 'Removed' lines: v4.1 IFBench, v4.2 GPQA Diamond, v5.0 SciCode. If one capture can't, 3 pieces in that order.",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c27",
+   "text": "Alibaba's own model from April, Qwen3.6, scores 0 on Terminal-Bench too.",
+   "hint": "AA model page Qwen3.6 35B A3B (the reasoning variant; name it): Terminal-Bench 4.1 = 0.0%. Highlight the 0. Must be 4.1, not 4.0 or Hard. A capture from the Qwen4 vs Qwen3.6 project is fine if it shows exactly that.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c42",
+   "text": "Even in April, on the old version, Gemma 4 trailed Alibaba's models of the same size.",
+   "hint": "Same page as c1 (AA 'Gemma 4: everything you need to know', 6 Apr 2026), same URL: the Index chart. Highlight Qwen3.5 27B 42 vs Gemma 4 31B 39, and Qwen3.5 35B A3B 37 vs Gemma 4 26B A4B 31.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c28",
+   "text": "The referee said why: \"primarily due to weaker agentic performance.\"",
+   "hint": "Same page as the claim before (AA 'Gemma 4: everything you need to know', 6 Apr 2026), same URL, so it scrolls on: 'primarily due to weaker agentic performance'. Highlight the phrase inside its sentence naming the Qwen3.5 models.",
+   "kind_hint": "quote",
+   "want": "evidence"
+  },
+  {
+   "id": "c43",
+   "text": "And that 25 is Qwen4 at its highest thinking setting. With thinking switched off, it scores 14. Still far ahead.",
+   "hint": "AA Qwen4 35B A3B: Intelligence Index by setting (Xhigh 25, High 23, Low 23, Non-reasoning 14). One piece with Xhigh 25 and Non-reasoning 14 in view; highlight both.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c29",
+   "text": "A wrong answer loses points. Saying \"I don't know\" costs nothing.",
+   "hint": "AA methodology, AA-Omniscience section: 'subtracts points for hallucinated responses' and 'keeps abstentions neutral'. One piece if both fit. No point values (+1/−1) anywhere: AA gives none.",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c11",
+   "text": "In November 2025, Google pulled an earlier Gemma from its AI Studio website, after a US senator said it had made up a misconduct accusation against her.",
+   "hint": "TechCrunch, 2 Nov 2025: 'Google pulls Gemma from AI Studio after Senator Blackburn accuses model of defamation'. Headline and date, 2025 visible (an earlier Gemma). Optional 2nd piece: Google's own statement on it. Never show the allegation's details.",
+   "kind_hint": "event",
+   "want": "evidence"
+  },
+  {
+   "id": "c44",
+   "text": "Switch thinking off, and it loses half of its lead on that test.",
+   "hint": "AA, AA-Omniscience Index: Qwen4 35B A3B Xhigh +2, Qwen4 Non-reasoning −25, Gemma 4 26B A4B −52 (comparison page or Qwen4's model page). Highlight the 3 values, one piece if possible. Splits with the gap-bar graphic.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c12",
+   "text": "Gemma 4 has been downloaded more than 31 million times on Ollama alone.",
+   "hint": "ollama.com/library/gemma4: the 'Downloads' counter (31.3M on 15 Dec, all sizes). Highlight it. Re-check on capture day; if under 31M, flag it, the line is wrong.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c13",
+   "text": "Google's own 4-bit version of Gemma 4 26B is about 16GB.",
+   "hint": "Gemma 4 technical report (arXiv 2607.02770): the QAT Q4_0 size for 26B A4B, 16.2 GB. Highlight that cell. Backup: Google's QAT model page on Hugging Face if it shows the file size.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c31",
+   "text": "One tester reached about 53,000 tokens, and only by leaving part of the file on disk.",
+   "hint": "Atomic Chat blog 'Qwen 4 35B alternatives': ~53K context on an RTX 4090 24GB, and 'its n-gram table stays on disk, so only 23.03 GB sits on the GPU'. Highlight 53K and that line. No uncensored-model promos.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c45",
+   "text": "That tester also publishes an uncensored version of Qwen4, so treat it as one data point.",
+   "hint": "pasqualepillitteri.it news 40922 'Qwen4 35B uncensored, 17 million downloads': the headline and the line naming Atomic Chat as its publisher. Outlet visible. No download links or promo.",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c46",
+   "text": "Gemma 4's smallest models are the foundation of Gemini Nano 4, Google's built-in AI for Android.",
+   "hint": "Android Developers blog 'Announcing Gemma 4 in the AICore developer preview': 'These models are the foundation for the next generation of Gemini Nano'. Optional 2nd piece: ML Kit 'Built on Gemini Nano 4 (built on Gemma 4)'.",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c47",
+   "text": "On MCP Atlas, a tool-use test, Qwen4 scored 69%, Gemma 51%. On IFBench, the rule-following test the referee no longer counts, it flipped. Gemma 69%, Qwen4 46%.",
+   "hint": "HF discussion #133 on Qwen/Qwen4-35B-A3B, Mausbiber's results table: MCP Atlas 69.01 vs 50.7, IFBench 69.19 vs 46.22. Highlight both rows, username in frame. Splits with the tools-vs-rules graphic.",
+   "kind_hint": "number",
+   "want": "evidence"
+  },
+  {
+   "id": "c32",
+   "text": "Their verdict: Qwen for tool loops, Gemma 4 for \"rule following and user facing text.\"",
+   "hint": "HF discussion #133 on Qwen/Qwen4-35B-A3B, Mausbiber's post: 'using Qwen for tool loops and Gemma 4 (or Qwen 3.8 27B) for rule following and user facing text'. Show the whole line and the username.",
+   "kind_hint": "quote",
+   "want": "evidence"
+  },
+  {
+   "id": "c33",
+   "text": "Gemma came with Google's own terms, and many teams picked Qwen or Mistral instead.",
+   "hint": "VentureBeat (2 Apr 2026) on Gemma 4 moving to Apache 2.0: the line that teams 'often chose Mistral or Alibaba's Qwen instead'. A styled capture with the VentureBeat masthead and headline (web.archive.org copy if it renders bare).",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c48",
+   "text": "In its words: \"We heard your feedback about the need for an open source license.\"",
+   "hint": "Google's post on X (@Google, Apr 2026, status 2039736229600612767): 'We heard your feedback about the need for an open source license.' Show the post with account name and date.",
+   "kind_hint": "quote",
+   "want": "evidence"
+  },
+  {
+   "id": "c34",
+   "text": "In November, Alibaba's Qwen team reportedly committed to keeping Qwen4 open.",
+   "hint": "The original MindStudio report (3 Nov 2026?) that the Qwen team committed to keeping Qwen4 and Qwen5 open-weight; AF.net reprint only as fallback. Headline and its date; flag if the date isn't 3 Nov ('13 days later' depends on it). Not a quote.",
+   "kind_hint": "statement",
+   "want": "evidence"
+  },
+  {
+   "id": "c49",
+   "text": "13 days later, Alibaba launched its flagship, Qwen4-Max. Weights closed. API only.",
+   "hint": "TNW, 16 Nov 2026: 'Alibaba launches Qwen4-Max flagship AI model without open weights'. Headline and date; highlight 'without open weights'.",
+   "kind_hint": "event",
+   "want": "evidence"
+  },
+  {
+   "id": "c50",
+   "text": "The small one did come out open, 18 days after that.",
+   "hint": "HF model card Qwen/Qwen4-35B-A3B: the license tag 'apache-2.0' and the 4 Dec 2026 release date (card text or first commit). Highlight both. Splits with the license-lanes graphic.",
+   "kind_hint": "event",
+   "want": "evidence"
+  }
+ ],
+ "footage": [
+  {
+   "id": "f13",
+   "text": "The model now beating it, 25 to 4, is Alibaba's brand new Qwen4.",
+   "note": "Qwen4's launch (4 Dec 2026): the Alibaba Qwen launch post on X, else the huggingface.co/blog/qwen4 post header. Keep the post date visible: it backs 'December 4th'. No benchmark chart: the numbers come later.",
+   "kind_hint": "any"
+  },
+  {
+   "id": "f30",
+   "text": "techsergy help companies choose AI models, and fine-tune their own.",
+   "note": "Screens of techsergy.com (the presenter's company): the home page, then the services on choosing and fine-tuning AI models. A slow scroll, 1 or 2 pieces.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f32",
+   "text": "If you run AI on your own hardware, these 2 are probably on your shortlist too.",
+   "note": "ollama.com/library (or HF models sorted by trending) with gemma4 and qwen4 both visible in the list. A slow scroll. Breaks up the presenter's intro.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f14",
+   "text": "Gemma 4 is Google's family of free, downloadable models, built from the same research as Gemini.",
+   "note": "Gemma 4 launch, 2 Apr 2026: a few seconds of Google's official Gemma 4 announcement video; else the blog.google post, dateline (2 Apr) and 'Built from the same world-class research and technology as Gemini 3' in view.",
+   "kind_hint": "any"
+  },
+  {
+   "id": "f15",
+   "text": "Qwen4 is from Alibaba. Its first open model arrived on December 4th, and so far it's the only one: Qwen4-35B-A3B.",
+   "note": "2 pieces in order: 1) real photo of Alibaba's Hangzhou campus or an Alibaba Cloud sign (short); 2) huggingface.co/Qwen searched for 'Qwen4', listing only Qwen4-35B-A3B and its FP8 copy (proves 'the only one').",
+   "kind_hint": "any",
+   "pieces": 2
+  },
+  {
+   "id": "f17",
+   "text": "We counted the parameters in the official files, the same way for both.",
+   "note": "Hugging Face 'Files and versions' tabs of google/gemma-4-26B-A4B-it and Qwen/Qwen4-35B-A3B showing the .safetensors shards. One piece per repo, Gemma first. This is where we counted.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f18",
+   "text": "That's question 7 from my architecture video: where do the parameters live?",
+   "note": "The owner's own Qwen4 architecture video (project 94, Qwen4Architecture) at the moment question 7, 'Where do the parameters live?', is on screen. Else its title card or thumbnail.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f33",
+   "text": "Now, Qwen4. We searched its model card and the Hugging Face launch post for the word Gemma. 0 results.",
+   "note": "Owner upload first: a screen recording of Ctrl+F 'Gemma' on both pages, ending on the 0/0 count. Else 2 pieces: the Qwen4-35B-A3B model card, then huggingface.co/blog/qwen4, each with the find bar on 'Gemma'.",
+   "kind_hint": "video",
+   "pieces": 2
+  },
+  {
+   "id": "f20",
+   "text": "Let's go to the referee: Artificial Analysis, which runs the same tests on every model itself.",
+   "note": "artificialanalysis.ai home page or Intelligence Index leaderboard, a slow scroll; first time the referee is named, so show the brand. Don't land on the Qwen4 vs Gemma chart: the evidence after shows it.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f21",
+   "text": "Long tasks, many steps, real tools.",
+   "note": "A real agent at work: a short screen recording of an AI agent running commands in a terminal, from Terminal-Bench (tbench.ai) or a similar public demo. Real terminal output, not a stock 'hacker' clip.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f22",
+   "text": "That's question 2 on my list: which version of the test, and when?",
+   "note": "The owner's own Kimi vs GLM video at the moment question 2, 'Which version of the test, and when?', is on screen (GLM 51→32). Else its title card or thumbnail.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f23",
+   "text": "Now, back to that knowledge test, AA-Omniscience. Same knowledge, remember? 18.9% and 18.4%.",
+   "note": "Artificial Analysis AA-Omniscience page or leaderboard, the test's name clearly visible. Opens the honesty chapter. Don't land on the Qwen4 vs Gemma rates: a graphic shows them.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f31",
+   "text": "it says so about 80% of the time. Gemma 4, about 14%.",
+   "note": "",
+   "kind_hint": "any"
+  },
+  {
+   "id": "f34",
+   "text": "Remember the luggage? Here's where you pay for it.",
+   "note": "Owner upload first: the owner's own GPU or rig, or nvidia-smi on a 24GB card. Else a real product photo of a 24GB consumer card (e.g. RTX 4090, NVIDIA's own page). Opens the 'your machine' chapter.",
+   "kind_hint": "any"
+  },
+  {
+   "id": "f25",
+   "text": "One Hugging Face user, Mausbiber, ran both on the same machine and published the results.",
+   "note": "HF discussion #133 on Qwen/Qwen4-35B-A3B by Mausbiber: title and opening post with username and hardware (2× RTX 5060 Ti), scroll to the results table. Don't land on the quote: evidence shows it later.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f26",
+   "text": "So we ran our own test. The same document, the UN's Universal Declaration of Human Rights, in English, Chinese and Hindi.",
+   "note": "Owner upload first: a screen recording of tokenizer_test.py running, ending on the Hindi 3,324 / 2,094. Then the UDHR in English, Chinese and Hindi (OHCHR translation pages or eric-muller/udhr), 1 quick page each. 4 pieces in this order.",
+   "kind_hint": "any",
+   "pieces": 4
+  },
+  {
+   "id": "f27",
+   "text": "And as my last video showed, Qwen4 slips Chinese into German answers, in 5 to 11% of them.",
+   "note": "Owner upload first: the owner's Qwen4 vs Qwen3.6 video (project 96, QwenUpgrade) at the German-leak segment. Else GitHub QwenLM/Qwen4 issue #15, scrolled to the 5% (thinking off) and 11% (thinking on) figures.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f35",
+   "text": "Then in April, Google moved Gemma 4 to Apache 2.0.",
+   "note": "ai.google.dev Gemma 4 license page (or the Gemma 4 model card's License line) showing 'Apache 2.0'. Slow scroll or a still with the heading. Google's own page, not news.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f36",
+   "text": "Give away the small model. Sell the big one.",
+   "note": "4 pieces in this order: HF page google/gemma-4-26B-A4B-it, HF page Qwen/Qwen4-35B-A3B, the Gemini API pricing page, Qwen4-Max pricing on Alibaba Cloud Model Studio. Under a second each, hard cuts.",
+   "kind_hint": "page",
+   "pieces": 4
+  },
+  {
+   "id": "f28",
+   "text": "Arena's public chat and vision boards haven't ranked Qwen4 yet.",
+   "note": "2 pieces: Arena's Text board, then its Vision board, each with its date; Qwen4 absent from both. If lmarena.ai refuses the capture, use Wayback snapshots from this week. Re-check on capture day.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f29",
+   "text": "In my earlier videos, I gave you 9 questions to ask about any AI comparison.",
+   "note": "Montage of the owner's earlier videos in this series (title cards or thumbnails), in release order: Kimi vs GLM, Qwen4 architecture, Qwen4 vs Qwen3.6. 1 to 2 s each.",
+   "kind_hint": "video",
+   "pieces": 3
+  }
+ ],
+ "graphics": [
+  {
+   "id": "g1",
+   "text": "Today, on that same referee's website, the same model scores 4.",
+   "note": "Motif 1, the score card 'Gemma 4 26B A4B': Intelligence Index falls 31 (Apr) → 4 (now) like a cliff, tag −87%. Split with AA's page showing 4. Source 'Artificial Analysis, 6 Apr / 13 Dec 2026'. Returns twice later."
+  },
+  {
+   "id": "g2",
+   "text": "Same knowledge. Completely different scores.",
+   "note": "Motif 2, the puzzle card: 2 pairs of bars. 'Knowledge (AA-Omniscience)' 18.9 vs 18.4, almost equal; 'Intelligence Index' 25 vs 4. Qwen4 and Gemma 4 colours. A '?' lands as it ends; the presenter asks the question. Source: Artificial Analysis."
+  },
+  {
+   "id": "g3",
+   "text": "You'll know which of the 2 fits your machine, and which fits your job.",
+   "note": "Roadmap: 2 tiles appear as said, 'Your machine' (GPU icon), 'Your job' (tools icon); a 3rd tile sits locked with '?'. Don't write 'honesty': the presenter reveals it. The verdict cards reuse these tiles."
+  },
+  {
+   "id": "g4",
+   "text": "It came out on April 2nd, and now comes in 5 sizes, from small models that run on a phone up to 31 billion parameters.",
+   "note": "Gemma 4 family on a size scale: E2B, E4B (phone icon), 12B (tag '3 Jun'), 26B A4B, 31B. Launch stamp '2 Apr 2026'. Softly highlight 26B A4B, our fighter. Source: Google blog."
+  },
+  {
+   "id": "g5",
+   "text": "Both are mixture-of-experts models. Instead of running the whole model for every token, they wake up a few specialist parts, called experts.",
+   "note": "Mixture of experts in one animation: a token enters a router, a grid of many expert blocks, only a few light up and process it, the rest stay dark. Label 'experts'. No numbers yet."
+  },
+  {
+   "id": "n_8mo",
+   "text": "Qwen4 is 8 months younger.",
+   "note": "Motif, the timeline (plant): 2 date stamps, 'Gemma 4 · 2 Apr 2026' left, 'Qwen4 · 4 Dec 2026' right, a bracket '8 months' between. Same design as the later 8-months timeline, which pays it off."
+  },
+  {
+   "id": "g6",
+   "text": "Now, look at the names. Gemma ends in A4B. Qwen4 ends in A3B. That's how many parameters each one uses per token, 4 billion against 3.",
+   "note": "Name decoder: 'Gemma 4 26B A4B' and 'Qwen4-35B-A3B' typed out; 'A4B' and 'A3B' highlight and unfold to 'Active: 4 billion' / 'Active: 3 billion'. Gemma's engine icon looks bigger. Ends on '?'."
+  },
+  {
+   "id": "g7",
+   "text": "Each one uses about 3.8 billion per token. Qwen4 actually uses slightly more. The names just count differently.",
+   "note": "Engine match: the 2 engine icons become identical; counters run to 3.82B (Gemma) and 3.83B (Qwen4) active per token. Tag 'our count from the official files' (HF's Qwen4 blog also says ~3.8B active). 'A4B/A3B' get a strike-through."
+  },
+  {
+   "id": "g8",
+   "text": "Gemma stores about 26 billion parameters, a 52GB download. Qwen4 stores almost 57 billion, 114GB. Most of the extra is a lookup table with 20 billion parameters, which the model consults as it writes.",
+   "note": "Luggage, split with HF's 'Model size' pages, then the Qwen4 card: 2 identical engines; Gemma tows a suitcase '26B · 52GB', Qwen4 a trailer '57B · 114GB' (BF16, our sum of file sizes). On 'lookup table' a crate lands: '20B lookup table'."
+  },
+  {
+   "id": "g9",
+   "text": "Google's model card lists 17 tests. Alibaba's launch chart lists 12. They overlap on exactly 1.",
+   "note": "2 columns of test tiles: Gemma 4 card 17, Qwen4 launch chart 12. Lines search for matches; exactly 1 links, marked '?'. Don't name it (revealed later as GPQA). Label 'our count: Gemma 4 model card vs Qwen4 score.png, 13 Dec'."
+  },
+  {
+   "id": "o_g10",
+   "text": "On its Intelligence Index, Qwen4 scores 25. Gemma 4 scores 4.",
+   "note": "Split with AA's Index chart: the puzzle card's Index bars alone, Qwen4 25 towering over Gemma 4's 4, Qwen4 and Gemma colours. Source: Artificial Analysis, Index v5.0.2."
+  },
+  {
+   "id": "o_g11",
+   "text": "On Terminal-Bench, tasks in a computer terminal, Qwen4 scores 21.2%. Gemma scores 0. On Zapier's AutomationBench, business workflows across apps, it's 57.9% against 1.9%.",
+   "note": "Split with AA's charts: 2 pairs of bars build as said, Terminal-Bench 4.1 Qwen4 21.2% vs Gemma 0%, then AutomationBench 57.9% vs 1.9%. Gemma's bars barely show. Source: Artificial Analysis."
+  },
+  {
+   "id": "g10",
+   "text": "It leaned on tests where the model gives a single answer, like GPQA Diamond, SciCode and IFBench.",
+   "note": "'Index v4.0 · April' column: tiles fill in, GPQA Diamond, SciCode, IFBench highlighted, label 'one answer each: a quiz'. Other v4.0 tests faded. Source: AA methodology. The next evidence strikes all 3."
+  },
+  {
+   "id": "n_g11",
+   "text": "Even GPQA, the 1 test Google and Alibaba overlap on. Version 5 arrived on October 27th, and it leans on jobs instead: the 2 I just showed you, plus AA-Briefcase and FrontierCode.",
+   "note": "Opens on the 17-vs-12 tiles: the '?' tile now reads 'GPQA Diamond' and is struck out. Then quiz vs job: faded 'v4.0 · April' tiles beside 'v5 · 27 Oct': Terminal-Bench, AutomationBench, AA-Briefcase, FrontierCode fill in. Source: AA."
+  },
+  {
+   "id": "g12",
+   "text": "Gemma 4 scored 31 on the old version. 4 on the new one.",
+   "note": "The 31 → 4 score card returns, now with versions under each score: 'Index v4.0: 31', 'Index v5: 4'. A 'weights unchanged' padlock sits between them. Source: Artificial Analysis."
+  },
+  {
+   "id": "o_g16",
+   "text": "And that 25 is Qwen4 at its highest thinking setting. With thinking switched off, it scores 14.",
+   "note": "Split with AA's settings: Qwen4's Index bar at 25 (thinking on, Xhigh) drops to 14 as a switch flips off; Gemma 4's 4 stays as a faint line for scale, 'still far ahead'. Source: Artificial Analysis."
+  },
+  {
+   "id": "g14",
+   "text": "So here's what really happened in those 8 months. What counts as smart changed.",
+   "note": "The timeline from the '8 months' plant returns: 2 Apr → 4 Dec 2026, Gemma 4 left, Qwen4 right; index updates tick by (v4.1 Jun, v4.2/4.3 Sep, v5 27 Oct). Bracket '8 months'. A label slides from 'answering' to 'doing'."
+  },
+  {
+   "id": "g15",
+   "text": "That's how 2 models can know the same amount, and score 25 and 4.",
+   "note": "The cold-open puzzle card, resolved: knowledge bars 18.9 / 18.4 now labelled 'answering', Index bars 25 / 4 labelled 'doing'. The '?' becomes a tick. Source: Artificial Analysis."
+  },
+  {
+   "id": "o_g19",
+   "text": "18.9% and 18.4%.",
+   "note": "The puzzle card's knowledge bars return small and fast: 18.9% (Qwen4) and 18.4% (Gemma 4), almost equal, label 'AA-Omniscience accuracy'. Same style as the cold-open puzzle card."
+  },
+  {
+   "id": "o_g20",
+   "text": "it says so about 80% of the time. Gemma 4, about 14%. The rest of the time, it answers anyway,",
+   "note": "Two meters 'says \"I don't know\"': Qwen4 fills to 80%, Gemma 4 to 14%; on 'answers anyway' the rest of each bar turns red. Qwen4 and Gemma colours. Source: Artificial Analysis, AA-Omniscience."
+  },
+  {
+   "id": "g16",
+   "text": "Picture 2 students who know exactly the same material. One leaves the answer blank when they don't know. The other fills almost every blank with a confident guess.",
+   "note": "2 exam sheets, same questions. Student A answers where sure and leaves blanks marked 'I don't know'. Student B fills every blank; red crosses land on the guesses. At the end, labels 'Qwen4' (A) and 'Gemma 4' (B)."
+  },
+  {
+   "id": "g17",
+   "text": "Qwen4's honesty comes partly from thinking. Switch thinking off, and it loses half of its lead on that test.",
+   "note": "One gap bar, 'Qwen4's lead on the AA-Omniscience Index (right answers minus wrong guesses)'. A thinking switch flips off and the bar halves. Small '54 → 27'. Split with AA's values. Label 'our arithmetic from Artificial Analysis'."
+  },
+  {
+   "id": "g18",
+   "text": "On a 24GB graphics card, that leaves room for its full 256,000 token context window.",
+   "note": "Motif, the 24GB card bar: Gemma 4 26B at 4 bits 16.2GB + full 256K context ~5.6GB = fits, green tick. Label 'our arithmetic: weights + context, before runtime overhead'. Small source '256K: Gemma 4 model card'."
+  },
+  {
+   "id": "g19",
+   "text": "Qwen4 promises 1 million tokens. But even at 4 bits, with its lookup table left out, the rest fills almost all of a 24GB card.",
+   "note": "Same 24GB card bar: a '1M tokens' badge (source: Qwen4 model card) tries to fit; Qwen4 at 4 bits, lookup table in system memory, ~22GB fills almost all of it, a sliver left; the badge greys out. Label 'our arithmetic, ~4.8 bits'."
+  },
+  {
+   "id": "n_arith",
+   "text": "But our own arithmetic agrees.",
+   "note": "The 24GB card bar a 3rd time, one move: a '53K tokens' marker slides off the card's edge into 'system memory'. Label 'our arithmetic'."
+  },
+  {
+   "id": "g20",
+   "text": "On MCP Atlas, a tool-use test, Qwen4 scored 69%, Gemma 51%. On IFBench, the rule-following test the referee no longer counts, it flipped. Gemma 69%, Qwen4 46%.",
+   "note": "Split with Mausbiber's real table. Tools vs rules, paired bars: MCP Atlas (tool use) Qwen4 69 vs Gemma 51; then IFBench (rule following) flips, Gemma 69 vs Qwen4 46. IFBench tag 'not in AA's Index'. Source: one user, self-reported."
+  },
+  {
+   "id": "o_g26",
+   "text": "Their verdict: Qwen for tool loops, Gemma 4 for \"rule following and user facing text.\"",
+   "note": "Split with Mausbiber's post: a 2-row card, 'Qwen4 → tool loops', 'Gemma 4 → rule following, user-facing text'. Small 'Mausbiber, HF discussion #133, one user'."
+  },
+  {
+   "id": "g21",
+   "text": "Models read text as tokens, and every model cuts text up differently.",
+   "note": "Tokenizer explainer: one short Hindi phrase (Devanagari, rendered correctly) cut into coloured token chunks by 2 tokenizers, giving different chunk counts. Labels 'Gemma 4' and 'Qwen4'."
+  },
+  {
+   "id": "g22",
+   "text": "English: a tie. Chinese: Qwen4 needs about 16% fewer tokens. Hindi: Qwen4 needs about 1.6 times as many. 3,324 tokens against Gemma's 2,094.",
+   "note": "Our UDHR test, tokens Gemma vs Qwen4: English 1,559/1,571 (tie); Chinese 1,496/1,252 (−16%); Hindi 2,094/3,324 (1.6×), Hindi highlighted. Source: 'our test, tokenizer_test.py, 13 Dec 2026'."
+  },
+  {
+   "id": "g23",
+   "text": "Until this year, most Qwen models had the friendlier license: Apache 2.0, use it for almost anything.",
+   "note": "2 lanes, 'Qwen' and 'Gemma'. Qwen lane: green badge 'Apache 2.0 · use it for almost anything'. Gemma lane: grey badge 'Gemma Terms of Use'. Marker 'until 2026'."
+  },
+  {
+   "id": "g24",
+   "text": "The small one did come out open, 18 days after that. The one we've been looking at.",
+   "note": "The 2 license lanes return, split with the Qwen4 card: Gemma lane turns green 'Apache 2.0 · Apr 2026'; Qwen lane: 3 Nov 'pledge (reported)' → 16 Nov 'Qwen4-Max: closed' → 4 Dec 'Qwen4-35B-A3B: open', 'this video'. The lanes meet."
+  },
+  {
+   "id": "n_v1",
+   "text": "agents, coding tools, automations, anything with many steps.",
+   "note": "Verdict card 'Choose Qwen4 if… it does things' (Qwen colour, roadmap tile style): rows fill as said, agents, coding tools, automations, many steps. Header 'as of mid-December 2026'."
+  },
+  {
+   "id": "n_v2",
+   "text": "Run it on a Mac with 48GB or more, a 24GB graphics card with plenty of system memory, or through the API.",
+   "note": "The Qwen4 verdict card returns with a 'Run it on' row: Mac 48GB+, 24GB card + system memory, API, as said; the 'a confident wrong answer would hurt' row is already ticked above."
+  },
+  {
+   "id": "n_v3",
+   "text": "writing, support, following strict rules. Choose it for Hindi, for a single 24GB card or less, or for a phone.",
+   "note": "Verdict card 'Choose Gemma 4 if… it talks to people' (Gemma colour), same layout as the Qwen4 card: writing, support, strict rules; then Hindi, a single 24GB card or less, a phone."
+  },
+  {
+   "id": "g27",
+   "text": "From who ran the test, to compared with what? This video adds a 10th.",
+   "note": "Series checklist: 9 questions tick by fast (1 'Who ran the test?' … 9 'Compared with what?'), then an empty 10th slot appears and pulses. Don't fill it: the presenter says 'Smart at what?' next."
+  },
+  {
+   "id": "o_g34",
+   "text": "Smart at what?",
+   "note": "The series checklist's empty 10th slot fills: '10 · Smart at what?', a stamp-like write-in. Same design as the checklist before it."
+  }
+ ]
+}

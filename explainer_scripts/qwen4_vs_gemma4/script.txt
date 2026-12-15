@@ -8,7 +8,7 @@ Same knowledge. Completely different scores. How can both be true?
 
 By the end of this video, you'll know. You'll know which of the 2 fits your machine, and which fits your job. And you'll see the difference I'd worry about most if I put either one in front of real users. It isn't intelligence. It's honesty.
 
-My name is Naresh Joshi, and I help companies choose AI models, and fine-tune their own. And a wrong pick here doesn't show up on a leaderboard. It shows up in production. If you run AI on your own hardware, these 2 are probably on your shortlist too.
+My name is Naresh Joshi, and we at techsergy help companies choose AI models, and fine-tune their own. And a wrong pick here doesn't show up on a leaderboard. It shows up in production. If you run AI on your own hardware, these 2 are probably on your shortlist too.
 
 So, let's meet them.
 
@@ -36,7 +36,7 @@ In April, one of them did. When Alibaba launched Qwen3.6, it put Gemma 4 right i
 
 Now, Qwen4. We searched its model card and the Hugging Face launch post for the word Gemma. 0 results.
 
-And Google? Every Gemma 4 benchmark table compares Gemma only with other Gemmas. Google's model card lists 17 tests. Alibaba's launch chart lists 12. They overlap on exactly 1.
+And Google? Its own Gemma 4 launch tables compare Gemma only with other Gemmas. Google's model card lists 17 tests. Alibaba's launch chart lists 12. They overlap on exactly 1.
 
 So nobody's going to stage this fight for us. Let's go to the referee: Artificial Analysis, which runs the same tests on every model itself. On its Intelligence Index, Qwen4 scores 25. Gemma 4 scores 4.
 
@@ -66,15 +66,15 @@ Picture 2 students who know exactly the same material. One leaves the answer bla
 
 This isn't just a test score. In November 2025, Google pulled an earlier Gemma from its AI Studio website, after a US senator said it had made up a misconduct accusation against her. A different model, but the same kind of failure.
 
-One catch. Qwen4's honesty comes partly from thinking. Switch thinking off, and it loses half of that lead.
+One catch. Qwen4's honesty comes partly from thinking. Switch thinking off, and it loses half of its lead on that test.
 
-So, Qwen4 wins? On the scoreboard, clearly. And yet, Gemma 4 has been pulled more than 31 million times on Ollama alone. So what does the scoreboard miss?
+So, Qwen4 wins? On the scoreboard, clearly. And yet, Gemma 4 has been downloaded more than 31 million times on Ollama alone. So what does the scoreboard miss?
 
 You don't run a scoreboard. You run a computer.
 
 Remember the luggage? Here's where you pay for it. Google's own 4-bit version of Gemma 4 26B is about 16GB. On a 24GB graphics card, that leaves room for its full 256,000 token context window.
 
-Qwen4 promises 1 million tokens. But at 4 bits, the model alone fills almost all of a 24GB card. One tester reached about 53,000 tokens, and only by moving part of the model into system memory. That tester also publishes an uncensored version of Qwen4, so treat it as one data point. But our own arithmetic agrees.
+Qwen4 promises 1 million tokens. But even at 4 bits, with its lookup table left out, the rest fills almost all of a 24GB card. One tester reached about 53,000 tokens, and only by leaving part of the file on disk. That tester also publishes an uncensored version of Qwen4, so treat it as one data point. But our own arithmetic agrees.
 
 A 1 million token window that doesn't fit on your card is just a number on the box.
 
@@ -90,7 +90,7 @@ And as my last video showed, Qwen4 slips Chinese into German answers, in 5 to 11
 
 So why does any of this matter beyond your own machine? Because these 2 companies just met in the middle.
 
-Until this year, Qwen had the friendlier license: Apache 2.0, use it for almost anything. Gemma came with Google's own terms, and many teams picked Qwen instead. Then in April, Google moved Gemma 4 to Apache 2.0. In its words: "We heard your feedback about the need for an open source license."
+Until this year, most Qwen models had the friendlier license: Apache 2.0, use it for almost anything. Gemma came with Google's own terms, and many teams picked Qwen or Mistral instead. Then in April, Google moved Gemma 4 to Apache 2.0. In its words: "We heard your feedback about the need for an open source license."
 
 In November, Alibaba's Qwen team reportedly committed to keeping Qwen4 open. 13 days later, Alibaba launched its flagship, Qwen4-Max. Weights closed. API only. The small one did come out open, 18 days after that. The one we've been looking at.
 
@@ -98,11 +98,11 @@ So now both companies play the same game. Give away the small model. Sell the bi
 
 So here's my verdict, as of mid-December 2026.
 
-Choose Qwen4 if your model has to do things: agents, coding tools, automations, anything with many steps. Choose it when a confident wrong answer would hurt you. Run it on a Mac with 32GB or more, a 24GB graphics card with plenty of system memory, or through the API.
+Choose Qwen4 if your model has to do things: agents, coding tools, automations, anything with many steps. Choose it when a confident wrong answer would hurt you. Run it on a Mac with 48GB or more, a 24GB graphics card with plenty of system memory, or through the API.
 
 Choose Gemma 4 if your model talks to people: writing, support, following strict rules. Choose it for Hindi, for a single 24GB card or less, or for a phone. Just give it the facts it needs in the prompt, because when it doesn't know, it guesses.
 
-And for everyday chat and images? Honestly, nobody knows yet. Arena, the biggest public voting board, hasn't ranked Qwen4 there yet.
+And for everyday chat and images? Honestly, nobody knows yet. Arena's public chat and vision boards haven't ranked Qwen4 yet.
 
 In my earlier videos, I gave you 9 questions to ask about any AI comparison. From who ran the test, to compared with what? This video adds a 10th.
 
