@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+
+import { MEDIA_GROUP_ATTRIBUTE } from "../../mediaCoordinator";
 
 type UseSyncedVideosInput = {
   fps: number;
@@ -104,9 +106,17 @@ export function useSyncedVideos({
     }
   }, []);
 
-  const registerAudio = useCallback((element: HTMLAudioElement | null) => {
-    audio.current = element;
-  }, []);
+  // The videos and the voice play together: the media coordinator must not pause one when
+  // another starts.
+  const group = useId();
+
+  const registerAudio = useCallback(
+    (element: HTMLAudioElement | null) => {
+      element?.setAttribute(MEDIA_GROUP_ATTRIBUTE, group);
+      audio.current = element;
+    },
+    [group],
+  );
 
   const applySound = useCallback(() => {
     for (const [key, element] of elements.current) {
@@ -125,6 +135,7 @@ export function useSyncedVideos({
           if (element === null) {
             elements.current.delete(key);
           } else {
+            element.setAttribute(MEDIA_GROUP_ATTRIBUTE, group);
             element.muted = key !== latest.current.heardKey;
             elements.current.set(key, element);
           }
@@ -133,7 +144,7 @@ export function useSyncedVideos({
       }
       return callback;
     },
-    [],
+    [group],
   );
 
   const pauseAll = useCallback(() => {

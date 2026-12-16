@@ -3,6 +3,7 @@ import { Alert, Paper, ScrollArea, Stack, Text } from "@mantine/core";
 import { describeError } from "../../api/errors";
 import { FloatingWindow } from "../common/FloatingWindow";
 import { ReadingText } from "./ReadingText";
+import { DISCARD_RECORDING } from "./recordingPrompts";
 import { VoiceRecorder } from "./VoiceRecorder";
 
 type SceneRecordingModalProps = {
@@ -44,6 +45,7 @@ export function SceneRecordingModal({
       title={`Record ${sceneTitle}`}
       storageKey="recording-window-scene"
       closable={!sending}
+      confirmClose={DISCARD_RECORDING}
     >
       <Stack gap="md">
         <Text size="sm" c="dimmed">

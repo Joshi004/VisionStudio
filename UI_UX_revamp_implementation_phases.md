@@ -1000,7 +1000,7 @@ type ReviewAdapter<Item> = {
   - a **sticky save bar** appears at the bottom of the viewport as soon as something changed: "Unsaved changes · [Discard] [Save]";
   - **when Save cannot be pressed, it says why**, in a tooltip and a list of what is missing;
   - errors appear at the field when the check runs in the browser, or when the server's `detail` names a field.
-- **Leave guard** (`useUnsavedChanges(dirty)`): React Router's `useBlocker` plus `beforeunload`. It covers:
+- **Leave guard** (`useUnsavedChanges(dirty)`, `hooks/useUnsavedChanges.ts`, since UX-001): React Router's `useBlocker` plus `beforeunload`. A router has only one blocker, so editors register in a small store and one `UnsavedChangesGuard` in the layout does the asking; a part that closes on its own (a scene, a window) provides a scope, and closing it asks only about what is inside. It covers:
   - changing step, collapsing a scene, and closing a drawer or modal with changes;
   - a recorder holding a take.
 - **View, then edit.**
@@ -1117,11 +1117,11 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 ## 5. Phase overview
 
-**Progress snapshot:** nothing started yet. Ready now: UX-001, UX-002 and UX-003.
+**Progress snapshot:** UX-001 completed. Ready now: UX-002 and UX-003.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
-| UX-001 | Stop losing work | frontend | builder | none | Not Started |
+| UX-001 | Stop losing work | frontend | builder | none | Completed |
 | UX-002 | Live updates and page titles | frontend | builder | none | Not Started |
 | UX-003 | Theme, type and dark mode | frontend + tool | builder; **owner approves the look** | none | Not Started |
 | UX-004 | Icons and the UI kit | frontend | builder | UX-003 | Not Started |
@@ -1209,7 +1209,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-001 — Stop losing work
 
-**Status:** Not Started
+**Status:** Completed (2026-12-17)
 
 **Objective.** Fix what loses the owner's work or deletes things without asking, before anything changes how the app looks. These are small fixes in today's components. Nothing is restyled.
 
@@ -1278,17 +1278,55 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Recording: the Escape guard, the close confirmation, the Record again confirmation
-- [ ] Review-point choices kept
-- [ ] YouTube declarations per render; the Draft again guard
-- [ ] `useUnsavedChanges` on the story, brief, scene and YouTube draft editors
-- [ ] Footage Delete file… and Reject; the files-list confirmation; the sound kit Drop confirmation
-- [ ] `redoingAngle`, Music Reject colour, the Copy button
-- [ ] One player at a time
-- [ ] Stop asks first
-- [ ] Standard checks; how each fix was checked
+- [x] Recording: the Escape guard, the close confirmation, the Record again confirmation
+- [x] Review-point choices kept
+- [x] YouTube declarations per render; the Draft again guard
+- [x] `useUnsavedChanges` on the story, brief, scene and YouTube draft editors
+- [x] Footage Delete file… and Reject; the files-list confirmation; the sound kit Drop confirmation
+- [x] `redoingAngle`, Music Reject colour, the Copy button
+- [x] One player at a time
+- [x] Stop asks first
+- [x] Standard checks; how each fix was checked
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (all frontend, no backend change, no new package).*
+- **Confirmations, plain Mantine for now.** `components/common/confirm.ts` (`askConfirm(options): Promise<boolean>`, `ConfirmOptions` with `title`, `body`, `confirmLabel`, `cancelLabel`, `destructive`) and `components/common/ConfirmDialogHost.tsx`, mounted once in `main.tsx` (z-index 1000, above the floating recording windows). A red question starts with focus on the safe button. UX-005 replaces it with `confirmAction` on `@mantine/modals`.
+- **Leave guard.** `hooks/useUnsavedChanges.ts`: `useUnsavedChanges(dirty, prompt?)`, `useUnsavedDraft(draft)` (dirty while the draft differs from its first value), scopes (`UnsavedScopeContext`, `useNewUnsavedScope(kind)`, `useScopeHasUnsavedChanges`, `hasUnsavedChanges(within)`, `hasUnsavedChangesInSiblings`, `confirmDiscardChanges(within)`), `DISCARD_CHANGES`. A router allows only one blocker (react-router warns "A router only supports one blocker at a time"), so editors only register in a small store and one `components/common/UnsavedChangesGuard.tsx` in `AppLayout` runs `useBlocker` (blocks a change of path or search, Back included) and `beforeunload`. Applied to `StoryEditor` (`StoryDraft`), `BriefEditorModal` (X and Escape ask; Cancel discards on purpose), `YouTubeDraftEditor`, and the editors that open inside a scene: `ShotDefinitionEditor`, `ShotPromptEditor` (shot prompts and takes), `ShotReferencesEditor`, plus `ShotPlanEditor` (same family, its row has its own toggle).
+- **Scenes.** `SceneSection` gives its content a `"scene"` scope: hiding a scene with a changed editor asks, and so does opening another scene of the same list (one scene open at a time closes it). `CollapsiblePanel` (classic view) gives each panel its own scope, so scenes of different panels do not count as siblings, and its Close asks too.
+- **Recording.** `VoiceRecorder` registers "recording or holding an unsent take" with the guard (prompt `DISCARD_RECORDING` in `story/recordingPrompts.ts`); **Record again** asks with `RECORD_AGAIN` when a take waits. `FloatingWindow` gained `confirmClose`: while something inside its scope is unsaved, Escape does nothing and the close button asks "Discard this recording?" (**Keep recording** / **Discard**, red). Used by `FullRecordingModal` and `SceneRecordingModal`; `PatchRecordingModal` (a Mantine Modal) does the same with `closeOnEscape`/`closeOnClickOutside` off while it holds a take.
+- **Review points.** `story/reviewChoices.ts`: a module store keyed by `reviewChoicesKey(projectId, runJobId, reviewKey, sceneId)`; `ReviewPointPanel` takes `choicesKey`, and `onContinue(rejected, done)` clears the entry once the continue (or scene answer) succeeds. The choices live for the tab (a reload starts from "everything approved").
+- **YouTube.** The declarations are kept per render (`renderKey`: `render-N`, or `rendering-<job id>` for the render being made); another render starts at the defaults and shows "Your answers were for another render, so they are back to the defaults for this one." **Draft again** with unsaved edits asks ("Discard your edits and draft again?"); switching the render with edits asks; the editor is keyed by render and version; `YouTubeDraftEditor` reports "not dirty" when it unmounts (a stale `dirty` could block Upload).
+- **Deleting.** `story/footageDelete.ts` `confirmDeleteOwnFootage({kind, credit, markText})`. Footage review, "Shown on video": the owner's file has **Delete file…** (light red) with "Delete your video? Your video, credited to "…", comes off the mark "…" and out of the video…"; an agent's piece has **Reject**. The owner's file list (`FootageFilesSection`, inside `FootageMarkCard`, now given `markText`) has the same **Delete file…** and question. Sound kit **Drop** asks "Delete take 40 and its file? … This cannot be undone." (**Delete take**, red).
+- **Small bugs.** `CharacterImagesPanel` and `LookStateImagesPanel` pass `redoingAngle` only to the row whose look is being redone. Music **Reject** is `variant="light" color="red"`. `CopyLine` in `EvidencePanel` and `FootagePanel` (same bug) gives the text `flex: 1` and the button `flexShrink: 0`.
+- **One player at a time.** `src/mediaCoordinator.ts` (`installMediaCoordinator()` in `main.tsx`, `MEDIA_GROUP_ATTRIBUTE`): a capturing document `play` listener pauses every other playing `audio`/`video` unless both carry the same `data-media-group`. `graphicsLab/useSyncedVideos.ts` tags its videos and voice with a `useId()` group, so the graphics lab and the project graphics step keep playing together.
+- **Stop asks.** `story/stopRun.ts` `STOP_RUN`: "Stop the run? The run ends here and the jobs it queued that have not started are cancelled. A job already working finishes, and everything made so far is kept." (**Keep running** / **Stop the run**, red), from what `POST /api/jobs/{id}/cancel` does for a pipeline run (`cancel_queued_children`). Used by the four Stop buttons of `BoardHeader` and the one in `StoryPipelinePanel`.
+
+*Planning decides, settled.*
+- Review-point choices: the default, a small store keyed by project, run and review point (and scene), cleared when the run continues.
+- Stop wording: from the cancel endpoint, as above. Stop is red because it ends the run and cancels queued work.
+- Owner delegated: decided the footage files list's **Remove** becomes **Delete file…** (red) like the review's, because it is the same endpoint and the same loss; one label for one action (§4.11 "Delete…").
+- Owner delegated: decided the confirmations go through one small imperative helper now (`askConfirm`) rather than per-panel Modals, so UX-005 swaps one implementation.
+- Owner delegated: decided the review-point check reaches a review point for free by faking the two GET responses in the browser (below), instead of waiting for a real run.
+
+*Done differently.*
+- The plan says the footage **Remove** "deletes the owner's file". The backend (`footage_files.remove_file` → `footage_decisions.remove_item`) rejects the file and takes it off the mark; the stored file stays on disk. The app offers no way back, so the UI treats it as a delete; the question says the file "comes off the mark and out of the video. To use it again, add the file again", not that it is erased.
+- Audio made with `new Audio()` outside the page (`VoicePreviewButton`) is not seen by the coordinator; UX-008's media kit covers it.
+- Also guarded (same mechanism, small): the YouTube render switch, the classic view's panel Close, `ShotPlanEditor`.
+
+*How each fix was checked* (Playwright, Chromium, project 98 unless named; scripts and logs in `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-001/` — `check_record.py`, `check_editors.py`, `check_rest.py`, `checks/*_log.txt`). In `check_rest.py` every non-GET API request is aborted in the browser, so nothing reached the server; the other two scripts made no write (logged). Before the fixes, each bug was confirmed from the code at the lines the plan names and, for the Copy button, in the "before" screenshot (`before/evidence.png`, "Co|").
+- Recording, with `--use-fake-device-for-media-stream` on project 98's "Record the whole video" window (its reading texts were already made; no job started): Escape while recording and with an unsent take leaves the window open; the close button asks; **Keep recording** keeps it; **Record again** asks and **Keep this take** keeps it; opening another step asks and **Keep recording** stays; **Discard** closes; with nothing recorded Escape still closes at once. Nothing was sent.
+- Editors: the story (Write tab), a graphic brief (graphic briefs step) and a shot definition inside a scene: with no change, leaving/Escape/hiding does not ask; with a change, opening another step, Back, Escape, X, hiding the scene and opening another scene all ask; **Keep editing** keeps the text; **Discard changes** goes on. Nothing was saved.
+- Review points: the board and story-pipeline GETs were faked in the browser to show a run waiting at "images" with two targets; Reject on one, **Show** opened Draw the characters, coming back kept Reject and "Remake 1 rejected and review again".
+- Stop: on the same faked run, both Stop buttons (board header and run panel) ask; **Keep running** sends no cancel.
+- YouTube, project 91 (three renders): Made for kids Yes on render 3, render 2 shows No and the reset line, back on render 3 Yes is kept; **Draft again** with an edited title asks and **Keep editing** keeps it; leaving the step asks; after **Undo changes** leaving does not ask. Nothing was saved or started.
+- Deleting, project 92 (the only project with an owner file): footage review and the mark's file list both show **Delete file…** and a question naming the video, its credit and the mark; Cancel pressed. Sound kit Drop asks, naming take 40; Cancel pressed. Nothing was deleted.
+- Redo: project 100's look-and-state images, with its one look duplicated in the browser into two rows: pressing one Redo (request held, then aborted in the browser) spins exactly one button (before: both rows' same angle).
+- Music Reject computes red (`rgb(201, 42, 42)` on light red). Both evidence Copy buttons are 60 px wide and not clipped.
+- Players: on Music takes (48 players) and Speech (16), starting a second player pauses the first. On the graphics step, a running unrelated voice is paused when a graphic's Play starts, and that graphic's video and voice (one `data-media-group`) both play.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass; `docker compose up --build -d frontend`, every service healthy; no console errors on the touched pages; the classic view, Projects, Activity, Settings and the Lab open.
+
+*Screenshots.* Before: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-001/before/`. After: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-001/after/`. Checks: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-001/checks/`.
 
 ---
 
@@ -3025,6 +3063,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | Date | Phase | Event | Notes |
 |---|---|---|---|
 | 2026-12-17 | — | Document written | From an audit of `frontend/src` and screenshots of every page on projects 94 and 98. |
+| 2026-12-17 | UX-001 | Completed | Leave guard (`useUnsavedChanges`), recording guards, kept review-point choices, YouTube answers per render, named delete confirmations, Stop asks, one player at a time, and three small bugs fixed. |
 
 ---
 

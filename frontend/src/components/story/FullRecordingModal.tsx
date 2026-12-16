@@ -12,6 +12,7 @@ import { describeError } from "../../api/errors";
 import type { FullScript } from "../../api/voiceRecordings";
 import { FloatingWindow } from "../common/FloatingWindow";
 import { ReadingText } from "./ReadingText";
+import { DISCARD_RECORDING } from "./recordingPrompts";
 import { VoiceRecorder } from "./VoiceRecorder";
 
 type FullRecordingModalProps = {
@@ -49,6 +50,7 @@ export function FullRecordingModal({
       storageKey="recording-window-full"
       width={760}
       closable={!sending}
+      confirmClose={DISCARD_RECORDING}
     >
       <Stack gap="md">
         <Text size="sm" c="dimmed">

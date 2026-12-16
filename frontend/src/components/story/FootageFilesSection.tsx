@@ -24,6 +24,7 @@ import {
   useUploadFootageFile,
   type FootageFile,
 } from "../../api/footageFiles";
+import { confirmDeleteOwnFootage } from "./footageDelete";
 import { FootagePreview } from "./FootagePreview";
 
 /** The most files of the owner's one mark holds (the server enforces it). */
@@ -36,6 +37,8 @@ type Props = {
   markId: string;
   /** The files shown on this mark, in the order shown. */
   files: FootageFile[];
+  /** The marked words, so a delete can say which mark the file leaves. */
+  markText: string;
 };
 
 /** A small picture of a file: the photo itself, or the first frame of a video's strip. */
@@ -206,7 +209,7 @@ function FileRow({
           )}
           {file.status === "failed" && (
             <Text size="xs" c="red">
-              {file.error ?? "The file could not be made ready."} Remove it and add it again.
+              {file.error ?? "The file could not be made ready."} Delete it and add it again.
             </Text>
           )}
         </Stack>
@@ -229,8 +232,14 @@ function FileRow({
           >
             Down
           </Button>
-          <Button size="compact-xs" variant="default" disabled={disabled} onClick={onRemove}>
-            Remove
+          <Button
+            size="compact-xs"
+            variant="light"
+            color="red"
+            disabled={disabled}
+            onClick={onRemove}
+          >
+            Delete file…
           </Button>
         </Group>
       </Group>
@@ -260,7 +269,7 @@ function FileRow({
  * the order they are shown in, and for a video choose where it starts and ends. A file is
  * accepted when it is added.
  */
-export function FootageFilesSection({ projectId, markId, files }: Props) {
+export function FootageFilesSection({ projectId, markId, files, markText }: Props) {
   const upload = useUploadFootageFile(projectId);
   const remove = useRemoveFootageFile(projectId);
   const reorder = useReorderFootageFiles(projectId);
@@ -304,10 +313,18 @@ export function FootageFilesSection({ projectId, markId, files }: Props) {
           last={index === files.length - 1}
           disabled={pending}
           onMove={(direction) => move(index, direction)}
-          onRemove={() => {
-            resetErrors();
-            remove.mutate(file.item_key);
-          }}
+          onRemove={() =>
+            void confirmDeleteOwnFootage({
+              kind: file.kind,
+              credit: file.credit,
+              markText,
+            }).then((confirmed) => {
+              if (confirmed) {
+                resetErrors();
+                remove.mutate(file.item_key);
+              }
+            })
+          }
           onUse={(startS, endS) => {
             resetErrors();
             setUse.mutate({ itemKey: file.item_key, startS, endS });

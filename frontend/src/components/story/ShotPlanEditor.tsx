@@ -15,6 +15,7 @@ import {
 import type { SceneEventsContent } from "../../api/sceneEvents";
 import type { SpeechUnitsContent } from "../../api/speechUnits";
 import type { Shot, ShotInput, ShotPlanContent } from "../../api/shotPlans";
+import { useUnsavedDraft } from "../../hooks/useUnsavedChanges";
 import { EditorActions } from "./editorParts";
 import { SHOT_TYPE, SHOT_TYPES, eventText, unitText } from "./shotPlanFormat";
 
@@ -86,6 +87,8 @@ export function ShotPlanEditor({
   onCancel,
 }: ShotPlanEditorProps) {
   const [shots, setShots] = useState<ShotDraft[]>(initial.shots.map(toDraft));
+  // Leaving the page with changes asks first (UX-001).
+  useUnsavedDraft(shots);
 
   const eventOptions = (events?.events ?? []).map((event) => ({
     value: event.id,

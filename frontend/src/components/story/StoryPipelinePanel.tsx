@@ -34,9 +34,12 @@ import { useProject, useUpdateProject } from "../../api/projects";
 import { useScenes } from "../../api/scenes";
 import { useStaleness } from "../../api/staleness";
 import { formatDateTime } from "../../format";
+import { askConfirm } from "../common/confirm";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { PipelineLaneList } from "./PipelineLaneList";
 import { ReviewPointPanel } from "./ReviewPointPanel";
+import { reviewChoicesKey } from "./reviewChoices";
+import { STOP_RUN } from "./stopRun";
 
 type StoryPipelinePanelProps = {
   projectId: number;
@@ -153,7 +156,10 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
     );
   }
 
-  function stopRun(jobId: number) {
+  async function stopRun(jobId: number) {
+    if (!(await askConfirm(STOP_RUN))) {
+      return;
+    }
     stop.mutate(jobId, {
       onSettled: () =>
         void queryClient.invalidateQueries({
@@ -225,7 +231,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
             <Button
               color="red"
               variant="light"
-              onClick={() => stopRun(run.job_id)}
+              onClick={() => void stopRun(run.job_id)}
               loading={stop.isPending}
               style={{ flexShrink: 0 }}
             >
@@ -486,8 +492,11 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
             {run.review_at != null && data?.review != null && (
               <ReviewPointPanel
                 review={data.review}
+                choicesKey={reviewChoicesKey(projectId, run.job_id, data.review.key)}
                 isPending={resume.isPending}
-                onContinue={(rejected) => resume.mutate(rejected)}
+                onContinue={(rejected, done) =>
+                  resume.mutate(rejected, { onSuccess: done })
+                }
               />
             )}
 
@@ -495,10 +504,14 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
               <ReviewPointPanel
                 key={`${item.scene.id}/${item.key}`}
                 review={item}
+                choicesKey={reviewChoicesKey(projectId, run.job_id, item.key, item.scene.id)}
                 sceneLabel={`${item.scene.index !== null ? `scene ${item.scene.index}: ` : ""}${item.scene.title}`}
                 isPending={answerScene.isPending}
-                onContinue={(rejected) =>
-                  answerScene.mutate({ sceneId: item.scene.id, rejected })
+                onContinue={(rejected, done) =>
+                  answerScene.mutate(
+                    { sceneId: item.scene.id, rejected },
+                    { onSuccess: done },
+                  )
                 }
               />
             ))}

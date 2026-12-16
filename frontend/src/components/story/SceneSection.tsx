@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
 import { Badge, Button, Group, Loader, Stack, Text } from "@mantine/core";
 
+import {
+  DISCARD_CHANGES,
+  UnsavedScopeContext,
+  confirmDiscardChanges,
+  hasUnsavedChangesInSiblings,
+  useNewUnsavedScope,
+} from "../../hooks/useUnsavedChanges";
+import { askConfirm } from "../common/confirm";
 import { RunSceneButton } from "./RunSceneButton";
 
 type SceneSectionProps = {
@@ -28,7 +36,8 @@ type SceneSectionProps = {
 /**
  * One scene of a shot list. It is closed until it is opened, and a closed scene renders no
  * shots at all (they are not even loaded), only its title and the counts in `badges`. A page
- * keeps one scene open at a time.
+ * keeps one scene open at a time. Closing a scene with an editor that holds unsaved changes asks
+ * first, and so does opening another scene of the same list, which closes it (UX-001).
  */
 export function SceneSection({
   index,
@@ -43,6 +52,17 @@ export function SceneSection({
   noun = "shots",
   children,
 }: SceneSectionProps) {
+  const scope = useNewUnsavedScope("scene");
+
+  const toggle = async () => {
+    const keep = opened
+      ? !(await confirmDiscardChanges(scope))
+      : hasUnsavedChangesInSiblings(scope) && !(await askConfirm(DISCARD_CHANGES));
+    if (!keep) {
+      onToggle();
+    }
+  };
+
   return (
     <Stack gap={6}>
       <Group align="flex-start" wrap="nowrap" gap="sm">
@@ -59,7 +79,7 @@ export function SceneSection({
             <Text
               size="sm"
               fw={500}
-              onClick={onToggle}
+              onClick={() => void toggle()}
               style={{ cursor: "pointer" }}
             >
               {title}
@@ -81,7 +101,7 @@ export function SceneSection({
             size="compact-sm"
             variant="subtle"
             aria-expanded={opened}
-            onClick={onToggle}
+            onClick={() => void toggle()}
           >
             {opened ? `Hide ${noun}` : `Show ${noun}`}
           </Button>
@@ -89,7 +109,9 @@ export function SceneSection({
       </Group>
       {opened && (
         <Stack gap="sm" ml={48}>
-          {loading ? <Loader size="sm" /> : children}
+          <UnsavedScopeContext value={scope}>
+            {loading ? <Loader size="sm" /> : children}
+          </UnsavedScopeContext>
         </Stack>
       )}
     </Stack>

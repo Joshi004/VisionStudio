@@ -310,7 +310,12 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
               }
             }}
             onRedo={(lookId, angle) => redo.mutate({ lookId, angle })}
-            redoingAngle={redo.isPending ? (redo.variables?.angle ?? null) : null}
+            // Only the row and the angle being made again show it.
+            redoingAngle={
+              redo.isPending && item.look !== null && redo.variables?.lookId === item.look.id
+                ? redo.variables.angle
+                : null
+            }
           />
         ))}
       </Stack>

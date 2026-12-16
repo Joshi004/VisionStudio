@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Button, Group, Stack, Text } from "@mantine/core";
 
 import type { ShotReferenceManifest } from "../../api/shotReferences";
+import { useUnsavedDraft } from "../../hooks/useUnsavedChanges";
 import { H3_MAX_REFERENCES } from "../videoLab/videoLabView";
 import { EditorActions } from "./editorParts";
 import { PromptHoverCard } from "./PromptHoverCard";
@@ -78,6 +79,8 @@ export function ShotReferencesEditor({
   const [chosen, setChosen] = useState<number[]>(
     manifest.references.map((picture) => picture.lab_image_id),
   );
+  // Closing the scene or leaving the page with changes asks first (UX-001).
+  useUnsavedDraft(chosen);
 
   // The chosen pictures are looked up first, so one that is no longer in the catalog still shows.
   const pictures = new Map<number, Picture>(

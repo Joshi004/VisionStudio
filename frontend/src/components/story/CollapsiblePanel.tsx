@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 import { Button, Group, Paper, Stack, Text } from "@mantine/core";
 
+import {
+  UnsavedScopeContext,
+  confirmDiscardChanges,
+  useNewUnsavedScope,
+} from "../../hooks/useUnsavedChanges";
 import { useProjectPanels } from "./projectPanels";
 
 type CollapsiblePanelProps = {
@@ -14,11 +19,14 @@ type CollapsiblePanelProps = {
 
 /**
  * A stage panel that is rendered only while it is open. Closed, it is one line, and the panel
- * inside makes no request and does not poll.
+ * inside makes no request and does not poll. Closing it with an editor that holds unsaved
+ * changes asks first.
  */
 export function CollapsiblePanel({ panelKey, title, anchorId, children }: CollapsiblePanelProps) {
   const { isOpen, setOpen } = useProjectPanels();
   const open = isOpen(panelKey);
+  // The scenes inside replace each other only within this panel.
+  const scope = useNewUnsavedScope();
 
   if (!open) {
     return (
@@ -36,11 +44,19 @@ export function CollapsiblePanel({ panelKey, title, anchorId, children }: Collap
   return (
     <Stack id={anchorId} gap={4}>
       <Group justify="flex-end">
-        <Button variant="subtle" size="compact-xs" onClick={() => setOpen(panelKey, false)}>
+        <Button
+          variant="subtle"
+          size="compact-xs"
+          onClick={() =>
+            void confirmDiscardChanges(scope).then(
+              (close) => close && setOpen(panelKey, false),
+            )
+          }
+        >
           Close {title}
         </Button>
       </Group>
-      {children}
+      <UnsavedScopeContext value={scope}>{children}</UnsavedScopeContext>
     </Stack>
   );
 }

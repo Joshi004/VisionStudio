@@ -142,7 +142,8 @@ function ImportReport({ report }: { report: FootageImport }) {
 function CopyLine({ label, value }: { label: string; value: string }) {
   return (
     <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
-      <Stack gap={2} style={{ minWidth: 0 }}>
+      {/* The text takes the room left; the button keeps its own width (it was clipped). */}
+      <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
         <Text size="xs" c="dimmed">
           {label}
         </Text>
@@ -152,7 +153,7 @@ function CopyLine({ label, value }: { label: string; value: string }) {
       </Stack>
       <CopyButton value={value}>
         {({ copied, copy }) => (
-          <Button size="xs" variant="light" onClick={copy}>
+          <Button size="xs" variant="light" onClick={copy} style={{ flexShrink: 0 }}>
             {copied ? "Copied" : "Copy"}
           </Button>
         )}

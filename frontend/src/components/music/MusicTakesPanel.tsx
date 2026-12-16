@@ -581,7 +581,7 @@ function TakeCard({
           )}
           {canReject && (
             <Button
-              variant="default"
+              variant="light"
               size="xs"
               color="red"
               disabled={busy}

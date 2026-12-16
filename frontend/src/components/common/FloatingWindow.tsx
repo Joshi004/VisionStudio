@@ -7,6 +7,13 @@ import {
 } from "react";
 import { CloseButton, Group, Paper, Portal, Text } from "@mantine/core";
 
+import {
+  UnsavedScopeContext,
+  useNewUnsavedScope,
+  useScopeHasUnsavedChanges,
+} from "../../hooks/useUnsavedChanges";
+import { askConfirm, type ConfirmOptions } from "./confirm";
+
 type Position = { x: number; y: number };
 
 type FloatingWindowProps = {
@@ -20,6 +27,12 @@ type FloatingWindowProps = {
   width?: number;
   /** False while the window must not be closed (a recording is being sent). */
   closable?: boolean;
+  /**
+   * Asked before the window closes while something inside it holds unsaved work
+   * (`useUnsavedChanges`, for example a recording that was not sent). Escape does not close the
+   * window then. Without it the window closes at once.
+   */
+  confirmClose?: ConfirmOptions;
 };
 
 const DEFAULT_WIDTH = 640;
@@ -89,7 +102,10 @@ function OpenWindow({
   storageKey,
   width = DEFAULT_WIDTH,
   closable = true,
+  confirmClose,
 }: FloatingWindowProps) {
+  const scope = useNewUnsavedScope();
+  const holding = useScopeHasUnsavedChanges(scope) && confirmClose !== undefined;
   const windowWidth = Math.min(width, window.innerWidth);
   const [position, setPosition] = useState<Position>(() =>
     clamp(
@@ -118,8 +134,9 @@ function OpenWindow({
     return () => window.removeEventListener("resize", keepOnScreen);
   }, [width]);
 
+  // Escape never throws away work: with something unsaved inside, only the close button closes.
   useEffect(() => {
-    if (!closable) {
+    if (!closable || holding) {
       return;
     }
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -129,7 +146,19 @@ function OpenWindow({
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [closable, onClose]);
+  }, [closable, holding, onClose]);
+
+  const requestClose = () => {
+    if (!holding || confirmClose === undefined) {
+      onClose();
+      return;
+    }
+    void askConfirm(confirmClose).then((discard) => {
+      if (discard) {
+        onClose();
+      }
+    });
+  };
 
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -210,12 +239,12 @@ function OpenWindow({
               aria-label="Close"
               // The button must close the window, not start a drag.
               onPointerDown={(event) => event.stopPropagation()}
-              onClick={onClose}
+              onClick={requestClose}
             />
           )}
         </Group>
         <div style={{ padding: "var(--mantine-spacing-md)", overflowY: "auto" }}>
-          {children}
+          <UnsavedScopeContext value={scope}>{children}</UnsavedScopeContext>
         </div>
       </Paper>
     </Portal>

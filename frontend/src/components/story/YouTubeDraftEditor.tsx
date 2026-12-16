@@ -13,6 +13,7 @@ import {
 
 import { describeError } from "../../api/errors";
 import type { YouTubeDraft } from "../../api/youtube";
+import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import {
   DESCRIPTION_MAX_BYTES,
   HASHTAGS_MAX,
@@ -49,7 +50,8 @@ type YouTubeDraftEditorProps = {
 /**
  * The title, the description, the hashtags and the tags of a draft, with YouTube's limits shown as the
  * owner types. Saving adds a version written by the owner; a draft that breaks a limit cannot be
- * saved. The panel remounts it with the draft's version as the key, so a new version starts clean.
+ * saved. The panel remounts it with the render and the draft's version as the key, so a new version
+ * starts clean; Draft again asks first when there are edits.
  */
 export function YouTubeDraftEditor({
   draft,
@@ -73,6 +75,10 @@ export function YouTubeDraftEditor({
   useEffect(() => {
     onDirtyChange(changed);
   }, [changed, onDirtyChange]);
+  // Gone, it holds no edits any more.
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+  // Leaving the page with edits that are not saved asks first (UX-001).
+  useUnsavedChanges(changed);
 
   const problems = draftProblems({ title, description, hashtags, tags });
   const tagChars = tagsLength(tags);

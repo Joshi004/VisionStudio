@@ -303,7 +303,12 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
             busy={busy}
             onMake={() => make(entry)}
             onRedo={(lookId, angle) => redo.mutate({ lookId, angle })}
-            redoingAngle={redo.isPending ? (redo.variables?.angle ?? null) : null}
+            // Only the row and the angle being made again show it.
+            redoingAngle={
+              redo.isPending && entry.look !== null && redo.variables?.lookId === entry.look.id
+                ? redo.variables.angle
+                : null
+            }
           />
         ))}
       </Stack>

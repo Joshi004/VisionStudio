@@ -13,6 +13,13 @@ import {
 
 import { describeError } from "../../api/errors";
 import type { PatchRegion } from "../../api/voiceRecordings";
+import {
+  UnsavedScopeContext,
+  useNewUnsavedScope,
+  useScopeHasUnsavedChanges,
+} from "../../hooks/useUnsavedChanges";
+import { askConfirm } from "../common/confirm";
+import { DISCARD_RECORDING } from "./recordingPrompts";
 import { VoiceRecorder } from "./VoiceRecorder";
 
 type PatchRecordingModalProps = {
@@ -49,84 +56,102 @@ export function PatchRecordingModal({
   onSend,
   onUpload,
 }: PatchRecordingModalProps) {
+  // While a take is being recorded or waits to be sent, Escape and a click outside do nothing,
+  // and the close button asks first (UX-001).
+  const scope = useNewUnsavedScope();
+  const holding = useScopeHasUnsavedChanges(scope);
+  const requestClose = () => {
+    if (!holding) {
+      onClose();
+      return;
+    }
+    void askConfirm(DISCARD_RECORDING).then((discard) => {
+      if (discard) {
+        onClose();
+      }
+    });
+  };
+
   return (
     <Modal
       opened={opened}
-      onClose={onClose}
+      onClose={requestClose}
       title={`Record ${title} again`}
       size="xl"
-      closeOnClickOutside={!sending}
-      closeOnEscape={!sending}
+      closeOnClickOutside={!sending && !holding}
+      closeOnEscape={!sending && !holding}
       withCloseButton={!sending}
     >
-      <Stack gap="md">
-        <Text size="sm" c="dimmed">
-          Read only the highlighted words, word for word, in the same place and
-          with the same microphone as the rest. Pause clearly at every pause
-          sign, and leave a short silence before the first word and after the
-          last. The grey text is only there to show where it fits.
-        </Text>
-        <VoiceRecorder busy={sending} onSend={onSend} />
-        <Group>
-          <FileButton
-            onChange={(file) => {
-              if (file !== null) {
-                onUpload(file);
-              }
-            }}
-            accept={RECORDING_ACCEPT}
-          >
-            {(props) => (
-              <Button
-                {...props}
-                size="compact-sm"
-                variant="default"
-                loading={sending}
-              >
-                Upload a file instead
-              </Button>
-            )}
-          </FileButton>
-        </Group>
-        {error !== null && error !== undefined && (
-          <Alert color="red" title="Could not use the recording">
-            {describeError(error)}
-          </Alert>
-        )}
-        <Paper withBorder p="md" radius="sm">
-          <Stack gap="xs">
-            {region.before_context !== "" && (
-              <Text size="md" c="dimmed">
-                …{region.before_context}
-              </Text>
-            )}
-            {region.parts.map((part, position) => (
-              <Fragment key={position}>
-                {position > 0 && (
-                  <Divider label="Pause" labelPosition="center" my="xs" />
-                )}
-                <Text
-                  size="lg"
-                  fw={600}
-                  style={{
-                    whiteSpace: "pre-wrap",
-                    background: "var(--mantine-color-yellow-light)",
-                    padding: "2px 6px",
-                    borderRadius: 4,
-                  }}
+      <UnsavedScopeContext value={scope}>
+        <Stack gap="md">
+          <Text size="sm" c="dimmed">
+            Read only the highlighted words, word for word, in the same place and
+            with the same microphone as the rest. Pause clearly at every pause
+            sign, and leave a short silence before the first word and after the
+            last. The grey text is only there to show where it fits.
+          </Text>
+          <VoiceRecorder busy={sending} onSend={onSend} />
+          <Group>
+            <FileButton
+              onChange={(file) => {
+                if (file !== null) {
+                  onUpload(file);
+                }
+              }}
+              accept={RECORDING_ACCEPT}
+            >
+              {(props) => (
+                <Button
+                  {...props}
+                  size="compact-sm"
+                  variant="default"
+                  loading={sending}
                 >
-                  {part}
+                  Upload a file instead
+                </Button>
+              )}
+            </FileButton>
+          </Group>
+          {error !== null && error !== undefined && (
+            <Alert color="red" title="Could not use the recording">
+              {describeError(error)}
+            </Alert>
+          )}
+          <Paper withBorder p="md" radius="sm">
+            <Stack gap="xs">
+              {region.before_context !== "" && (
+                <Text size="md" c="dimmed">
+                  …{region.before_context}
                 </Text>
-              </Fragment>
-            ))}
-            {region.after_context !== "" && (
-              <Text size="md" c="dimmed">
-                {region.after_context}…
-              </Text>
-            )}
-          </Stack>
-        </Paper>
-      </Stack>
+              )}
+              {region.parts.map((part, position) => (
+                <Fragment key={position}>
+                  {position > 0 && (
+                    <Divider label="Pause" labelPosition="center" my="xs" />
+                  )}
+                  <Text
+                    size="lg"
+                    fw={600}
+                    style={{
+                      whiteSpace: "pre-wrap",
+                      background: "var(--mantine-color-yellow-light)",
+                      padding: "2px 6px",
+                      borderRadius: 4,
+                    }}
+                  >
+                    {part}
+                  </Text>
+                </Fragment>
+              ))}
+              {region.after_context !== "" && (
+                <Text size="md" c="dimmed">
+                  {region.after_context}…
+                </Text>
+              )}
+            </Stack>
+          </Paper>
+        </Stack>
+      </UnsavedScopeContext>
     </Modal>
   );
 }

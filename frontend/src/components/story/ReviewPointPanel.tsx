@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   Alert,
   Anchor,
@@ -11,16 +10,23 @@ import {
 
 import type { PipelineReview, RejectedTarget } from "../../api/storyPipeline";
 import { useProjectPanels } from "./projectPanels";
+import { clearReviewChoices, useReviewChoices } from "./reviewChoices";
 
 type ReviewPointPanelProps = {
   review: PipelineReview;
   isPending: boolean;
-  onContinue: (rejected: RejectedTarget[]) => void;
+  /** Continues the run; `done` is called once it has, and forgets the choices made here. */
+  onContinue: (rejected: RejectedTarget[], done: () => void) => void;
   /**
    * The scene this review is for (SCN-010). A review point held scene by scene shows each scene
    * its own review: the run goes on for the other scenes while this one waits.
    */
   sceneLabel?: string;
+  /**
+   * Where the choices are kept while the panel is away (`reviewChoices`): one key per project,
+   * run and review point, and scene (`reviewChoicesKey`).
+   */
+  choicesKey: string;
 };
 
 /** One answer per target: the step and the target make its key. */
@@ -46,8 +52,9 @@ export function ReviewPointPanel({
   isPending,
   onContinue,
   sceneLabel,
+  choicesKey,
 }: ReviewPointPanelProps) {
-  const [rejected, setRejected] = useState<Record<string, boolean>>({});
+  const [rejected, setChoice] = useReviewChoices(choicesKey);
   const { openPanel } = useProjectPanels();
 
   function showStep(stepKey: string) {
@@ -63,10 +70,7 @@ export function ReviewPointPanel({
   );
 
   function answer(step: string, target: string, reject: boolean) {
-    setRejected((current) => ({
-      ...current,
-      [answerKey(step, target)]: reject,
-    }));
+    setChoice(answerKey(step, target), reject);
   }
 
   return (
@@ -141,7 +145,9 @@ export function ReviewPointPanel({
         <Group>
           <Button
             size="xs"
-            onClick={() => onContinue(rejectedTargets)}
+            onClick={() =>
+              onContinue(rejectedTargets, () => clearReviewChoices(choicesKey))
+            }
             loading={isPending}
           >
             {rejectedTargets.length === 0

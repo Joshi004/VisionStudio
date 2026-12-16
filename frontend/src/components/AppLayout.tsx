@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation } from "react-router";
 import { useRefreshAll } from "../hooks/useRefreshAll";
 import { BackendStatus } from "./BackendStatus";
 import { GpuBanner } from "./GpuBanner";
+import { UnsavedChangesGuard } from "./common/UnsavedChangesGuard";
 
 const NAV_ITEMS = [
   { label: "Projects", to: "/projects" },
@@ -53,6 +54,7 @@ export function AppLayout() {
         />
       </AppShell.Navbar>
       <AppShell.Main>
+        <UnsavedChangesGuard />
         <GpuBanner />
         <Outlet />
       </AppShell.Main>

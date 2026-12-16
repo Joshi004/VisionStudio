@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Stack, Text, Textarea } from "@mantine/core";
 
 import type { ShotPromptContent } from "../../api/shotPrompts";
+import { useUnsavedDraft } from "../../hooks/useUnsavedChanges";
 import { EditorActions } from "./editorParts";
 import { PromptLegend } from "./PromptLegend";
 
@@ -91,6 +92,8 @@ export function ShotPromptEditor({
   const [pieces, setPieces] = useState<Record<string, string>>({
     ...prompt.pieces,
   });
+  // Closing the scene or leaving the page with changes asks first (UX-001).
+  useUnsavedDraft(pieces);
   const canSave = Object.values(pieces).every((text) => text.trim() !== "");
   const trimmed = () =>
     Object.fromEntries(

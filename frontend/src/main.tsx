@@ -6,6 +6,8 @@ import { RouterProvider } from "react-router/dom";
 
 import "@mantine/core/styles.css";
 
+import { ConfirmDialogHost } from "./components/common/ConfirmDialogHost";
+import { installMediaCoordinator } from "./mediaCoordinator";
 import { queryClient } from "./queryClient";
 import { router } from "./router";
 
@@ -14,11 +16,14 @@ if (!rootElement) {
   throw new Error("Root element #root not found");
 }
 
+installMediaCoordinator();
+
 createRoot(rootElement).render(
   <StrictMode>
     <MantineProvider>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
+        <ConfirmDialogHost />
       </QueryClientProvider>
     </MantineProvider>
   </StrictMode>,

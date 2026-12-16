@@ -36,6 +36,7 @@ import {
 } from "../../api/footageReview";
 import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
 import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
+import { confirmDeleteOwnFootage } from "./footageDelete";
 import { DecidedDivider, DecidedLine, DecisionSummary, MovedNote } from "./DecisionReview";
 import { HighlightedImage } from "./EvidenceReview";
 import { markDetail, useDecisionFolds } from "./decisionGroups";
@@ -700,14 +701,34 @@ function MarkReview({
                 >
                   Down
                 </Button>
-                <Button
-                  size="compact-xs"
-                  variant="default"
-                  disabled={disabled}
-                  onClick={() => onRemoveShown(piece)}
-                >
-                  Remove
-                </Button>
+                {piece.origin === "owner" ? (
+                  // The owner's own file leaves the mark for good: it asks, and names the file.
+                  <Button
+                    size="compact-xs"
+                    variant="light"
+                    color="red"
+                    disabled={disabled}
+                    onClick={() =>
+                      void confirmDeleteOwnFootage({
+                        kind: piece.kind,
+                        credit: piece.credit,
+                        markText: mark.text,
+                      }).then((confirmed) => confirmed && onRemoveShown(piece))
+                    }
+                  >
+                    Delete file…
+                  </Button>
+                ) : (
+                  // An agent's piece is only rejected: it stays in the list below.
+                  <Button
+                    size="compact-xs"
+                    variant="default"
+                    disabled={disabled}
+                    onClick={() => onRemoveShown(piece)}
+                  >
+                    Reject
+                  </Button>
+                )}
               </Group>
               {/* The agent's pieces are played in their cards below; the owner's files have none. */}
               {piece.origin === "owner" && piece.usable && (

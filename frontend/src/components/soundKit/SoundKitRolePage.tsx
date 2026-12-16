@@ -26,6 +26,7 @@ import {
   type KitTake,
   type SoundKit,
 } from "../../api/soundKit";
+import { askConfirm } from "../common/confirm";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import {
   SOURCE_STATUS,
@@ -335,7 +336,14 @@ function TakeCard({ take }: { take: KitTake }) {
             variant="default"
             color="red"
             title="Deletes the take and its file for good."
-            onClick={() => drop.mutate(take.id)}
+            onClick={() =>
+              void askConfirm({
+                title: `Delete take ${take.id} and its file?`,
+                body: `Take ${take.id}, hit ${take.hit_index + 1}, and its sound file are deleted. This cannot be undone.`,
+                confirmLabel: "Delete take",
+                destructive: true,
+              }).then((confirmed) => confirmed && drop.mutate(take.id))
+            }
             loading={busy}
           >
             Drop

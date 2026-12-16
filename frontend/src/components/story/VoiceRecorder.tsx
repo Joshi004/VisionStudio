@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 
+import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
+import { askConfirm } from "../common/confirm";
+import { DISCARD_RECORDING, RECORD_AGAIN } from "./recordingPrompts";
+
 type VoiceRecorderProps = {
   /** True while a recording is being sent: nothing can be recorded or sent then. */
   busy: boolean;
@@ -36,7 +40,8 @@ function formatTime(seconds: number): string {
  * Records the voice from the microphone: Record, Stop, listen back, Record again or Send
  * (REC-003). It only makes the audio; the page that uses it says what to read and sends the
  * file. The microphone is released as soon as the recording stops, and when this component goes
- * away.
+ * away. While it records or holds a take that was not sent, leaving the page or closing its
+ * window asks first (UX-001), and so does Record again.
  */
 export function VoiceRecorder({ busy, onSend }: VoiceRecorderProps) {
   const [recording, setRecording] = useState(false);
@@ -47,6 +52,8 @@ export function VoiceRecorder({ busy, onSend }: VoiceRecorderProps) {
   const stream = useRef<MediaStream | null>(null);
   const timer = useRef<number | null>(null);
   const clipUrl = useRef<string | null>(null);
+
+  useUnsavedChanges(recording || clip !== null, DISCARD_RECORDING);
 
   function releaseMicrophone() {
     stream.current?.getTracks().forEach((track) => track.stop());
@@ -149,6 +156,13 @@ export function VoiceRecorder({ busy, onSend }: VoiceRecorderProps) {
     setRecording(true);
   }
 
+  async function recordAgain() {
+    if (clip !== null && !(await askConfirm(RECORD_AGAIN))) {
+      return;
+    }
+    await start();
+  }
+
   function stop() {
     if (recorder.current?.state === "recording") {
       recorder.current.stop();
@@ -182,7 +196,7 @@ export function VoiceRecorder({ busy, onSend }: VoiceRecorderProps) {
             <Button
               variant="default"
               disabled={busy}
-              onClick={() => void start()}
+              onClick={() => void recordAgain()}
             >
               Record again
             </Button>

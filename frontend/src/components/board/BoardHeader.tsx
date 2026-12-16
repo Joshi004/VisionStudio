@@ -6,6 +6,8 @@ import { describeError } from "../../api/errors";
 import { useCancelJob } from "../../api/jobs";
 import { pipelineBoardKey, type PipelineBoard } from "../../api/pipelineBoard";
 import { useContinueStoryPipeline } from "../../api/storyPipeline";
+import { askConfirm } from "../common/confirm";
+import { STOP_RUN } from "../story/stopRun";
 
 type BoardHeaderProps = {
   projectId: number;
@@ -50,8 +52,8 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
     void queryClient.invalidateQueries({ queryKey: pipelineBoardKey(projectId) });
   }
 
-  function stopRun() {
-    if (run !== null) {
+  async function stopRun() {
+    if (run !== null && (await askConfirm(STOP_RUN))) {
       stop.mutate(run.job_id, { onSettled: refreshBoard });
     }
   }
@@ -79,7 +81,7 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
         }
       }
       actions = (
-        <Button color="red" variant="light" onClick={stopRun} loading={stop.isPending}>
+        <Button color="red" variant="light" onClick={() => void stopRun()} loading={stop.isPending}>
           Stop
         </Button>
       );
@@ -92,7 +94,7 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
           <Button onClick={() => resume.mutate([], { onSettled: refreshBoard })} loading={resume.isPending}>
             Continue
           </Button>
-          <Button color="red" variant="light" onClick={stopRun} loading={stop.isPending}>
+          <Button color="red" variant="light" onClick={() => void stopRun()} loading={stop.isPending}>
             Stop
           </Button>
         </Group>
@@ -114,7 +116,7 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
           >
             Continue
           </Button>
-          <Button color="red" variant="light" onClick={stopRun} loading={stop.isPending}>
+          <Button color="red" variant="light" onClick={() => void stopRun()} loading={stop.isPending}>
             Stop
           </Button>
         </Group>
@@ -126,7 +128,7 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
       actions = (
         <Group gap="xs">
           <Button onClick={() => onOpenStep("run")}>Open review</Button>
-          <Button color="red" variant="light" onClick={stopRun} loading={stop.isPending}>
+          <Button color="red" variant="light" onClick={() => void stopRun()} loading={stop.isPending}>
             Stop
           </Button>
         </Group>

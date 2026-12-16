@@ -18,6 +18,8 @@ import {
 
 import { useSaveManualBrief } from "../../api/graphicBriefs";
 import type { GraphicShotBrief } from "../../api/graphicBriefs";
+import { DISCARD_CHANGES, useUnsavedDraft } from "../../hooks/useUnsavedChanges";
+import { askConfirm } from "../common/confirm";
 import { KIND_LABELS, OP_LABELS } from "../graphicsLab/graphicsLabView";
 import {
   BRIEF_LIMITS,
@@ -83,7 +85,23 @@ export function BriefEditorModal({
   onCancel,
 }: BriefEditorModalProps) {
   const [draft, setDraft] = useState<BriefDraft>(() => toDraft(brief));
+  const changed = useUnsavedDraft(draft);
   const problem = draftProblem(draft);
+  // X and Escape ask first when something changed (UX-001). Cancel discards on purpose.
+  const requestClose = () => {
+    if (saving) {
+      return;
+    }
+    if (!changed) {
+      onCancel();
+      return;
+    }
+    void askConfirm(DISCARD_CHANGES).then((discard) => {
+      if (discard) {
+        onCancel();
+      }
+    });
+  };
   const factOptions = draft.facts.map((fact) => ({
     value: fact.id,
     label: fact.label.trim() ? `${fact.id} · ${fact.label}` : fact.id,
@@ -115,7 +133,7 @@ export function BriefEditorModal({
   return (
     <Modal
       opened
-      onClose={saving ? () => undefined : onCancel}
+      onClose={requestClose}
       title={`Edit the brief of ${label} (from v${brief.version})`}
       size="xl"
       closeOnClickOutside={false}

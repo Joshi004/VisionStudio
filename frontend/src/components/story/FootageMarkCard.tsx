@@ -136,7 +136,12 @@ export function FootageMarkCard({
           </Group>
         )}
         {!dropped && !mark.words_changed && (
-          <FootageFilesSection projectId={projectId} markId={mark.id} files={files} />
+          <FootageFilesSection
+            projectId={projectId}
+            markId={mark.id}
+            files={files}
+            markText={mark.text}
+          />
         )}
       </Stack>
     </Paper>

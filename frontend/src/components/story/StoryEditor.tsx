@@ -3,6 +3,7 @@ import { Alert, Button, Group, Paper, Stack, Tabs, Text, Textarea, Title } from 
 
 import { describeError } from "../../api/errors";
 import { useUpdateProject, type ProjectDetail } from "../../api/projects";
+import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { StoryMarkup } from "./StoryMarkup";
 import { countWords, estimateSeconds, formatDuration } from "./storyLength";
 
@@ -40,6 +41,8 @@ function StoryDraft({
   useEffect(() => {
     onUnsavedChange(!unchanged);
   }, [unchanged, onUnsavedChange]);
+  // Opening another step or page with a changed story asks first (UX-001).
+  useUnsavedChanges(!unchanged);
 
   const words = countWords(draft);
   const seconds = estimateSeconds(words, wordsPerMinute);

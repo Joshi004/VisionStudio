@@ -39,6 +39,8 @@ import {
   type YouTubeUpload,
 } from "../../api/youtube";
 import { formatBytes, formatDateTime } from "../../format";
+import { DISCARD_CHANGES } from "../../hooks/useUnsavedChanges";
+import { askConfirm, type ConfirmOptions } from "../common/confirm";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { YouTubeDraftEditor } from "./YouTubeDraftEditor";
 import { YouTubeThumbnailsSection } from "./YouTubeThumbnailsSection";
@@ -55,15 +57,38 @@ const PRIVACY_OPTIONS: { value: YouTubePrivacy; label: string }[] = [
 
 type Answer = "yes" | "no";
 
-/** The owner's answers to the two declarations, for one version of the draft. */
-type Answers = { version: number | null; kids: Answer; synthetic: Answer };
+/**
+ * The owner's answers to the two declarations, for one render (UX-001): a new version of the
+ * draft keeps them, another render starts again at the defaults. `render` is `renderKey`'s value.
+ */
+type Answers = { render: string | null; kids: Answer; synthetic: Answer };
 
 // The declarations start at "Made for kids: No" and "Contains realistic AI content: Yes" (F-2).
-// The owner can change either one; a new version of the draft starts at these again.
+// The owner can change either one; another render starts at these again.
 const DEFAULT_ANSWERS: Answers = {
-  version: null,
+  render: null,
   kids: "no",
   synthetic: "yes",
+};
+
+/** Which render the panel shows: its number, or the render being made now. */
+function renderKey(panel: YouTubePanel | undefined): string | null {
+  if (panel === undefined) {
+    return null;
+  }
+  if (panel.render_number !== null) {
+    return `render-${panel.render_number}`;
+  }
+  return panel.rendering !== null ? `rendering-${panel.rendering.job_id}` : null;
+}
+
+/** Asked before Draft again replaces a draft that has edits that are not saved. */
+const DRAFT_AGAIN_UNSAVED: ConfirmOptions = {
+  title: "Discard your edits and draft again?",
+  body: "Your changes to the title, description, hashtags or tags are not saved. The new draft replaces them in the editor.",
+  confirmLabel: "Discard edits and draft again",
+  cancelLabel: "Keep editing",
+  destructive: true,
 };
 
 // The Select's value for the render that is being made now (the others are render numbers).
@@ -120,15 +145,22 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
   const hasSomethingToPublish =
     data !== undefined && (data.renders.length > 0 || rendering !== null);
 
-  // A new version of the draft starts again at the defaults.
+  // The answers belong to the render they were given for: another render starts again at the
+  // defaults, and a line says so when the owner had changed them.
+  const shownRender = renderKey(data);
   const current: Answers =
-    draft !== null && answers.version === draft.version
+    shownRender !== null && answers.render === shownRender
       ? answers
       : DEFAULT_ANSWERS;
+  const answersReset =
+    answers.render !== null &&
+    answers.render !== shownRender &&
+    (answers.kids !== DEFAULT_ANSWERS.kids ||
+      answers.synthetic !== DEFAULT_ANSWERS.synthetic);
   const answer = (patch: Partial<Answers>) =>
     setAnswers({
       ...current,
-      version: draft?.version ?? null,
+      render: shownRender,
       ...patch,
     });
 
@@ -145,7 +177,14 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
       { onSuccess: () => setNote("") },
     );
   };
-  const pressDraft = () => {
+  const pressDraft = async () => {
+    if (dirty) {
+      // The new version replaces the editor's content: ask before edits are thrown away.
+      if (await askConfirm(DRAFT_AGAIN_UNSAVED)) {
+        startDraft();
+      }
+      return;
+    }
     if (draft?.source === "manual") {
       setConfirmOwn(true);
     } else {
@@ -270,7 +309,11 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
                     ? null
                     : String(data.render_number)
               }
-              onChange={(value) => {
+              onChange={async (value) => {
+                // Another render has its own draft: edits to this one would be lost.
+                if (dirty && !(await askConfirm(DISCARD_CHANGES))) {
+                  return;
+                }
                 if (value === RENDERING_VALUE) {
                   // Back to the default, which is the render being made.
                   setRenderNumber(null);
@@ -354,7 +397,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
             )}
             <Group>
               <Button
-                onClick={pressDraft}
+                onClick={() => void pressDraft()}
                 loading={draftRun.isPending || writing}
                 disabled={isLoading || isError || blocked !== null}
               >
@@ -394,7 +437,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
             )}
             {draft && (
               <YouTubeDraftEditor
-                key={draft.version}
+                key={`${shownRender}-${draft.version}`}
                 draft={draft}
                 busy={writing}
                 saving={save.isPending}
@@ -420,6 +463,12 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
         <Paper withBorder p="md" radius="md">
           <Stack gap="md">
             <Title order={5}>Before uploading</Title>
+            {answersReset && (
+              <Text size="xs" c="dimmed">
+                Your answers were for another render, so they are back to the
+                defaults for this one.
+              </Text>
+            )}
             <Declaration
               label="Made for kids"
               question="Is this video made for children as its main audience? (YouTube asks this for every video.)"

@@ -18,6 +18,7 @@ import type {
   ShotInnerPlace,
   ShotStaging,
 } from "../../api/shotDefinitions";
+import { useUnsavedDraft } from "../../hooks/useUnsavedChanges";
 import { EditorActions, StringListInput } from "./editorParts";
 
 type ShotDefinitionEditorProps = {
@@ -264,6 +265,8 @@ export function ShotDefinitionEditor({
   onCancel,
 }: ShotDefinitionEditorProps) {
   const [draft, setDraft] = useState<Draft>(toDraft(initial));
+  // Closing the scene or leaving the page with changes asks first (UX-001).
+  useUnsavedDraft(draft);
   const [adding, setAdding] = useState<string | null>(null);
 
   const change = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
