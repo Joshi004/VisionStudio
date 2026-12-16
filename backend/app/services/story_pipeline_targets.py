@@ -2023,6 +2023,15 @@ async def _evaluate_evidence(
     # later keeps the rows and ignores them.
     if not evidence_claims.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
+    # VIS-009: while the evidence waits for the visuals pass, "no claims" does not mean done.
+    if visuals_pass.waits(project, "evidence"):
+        return StepView(
+            [
+                Target(
+                    PROJECT_KEY, "", False, awaiting=visuals_pass.awaiting_text(project, "evidence")
+                )
+            ]
+        )
     state = await evidence_rounds.state(session, project)
     # Done: no claim to prove, or the newest round has the claims that count now and is reviewed.
     done = evidence_rounds.is_done(state)
@@ -2067,6 +2076,15 @@ async def _evaluate_footage(
     # off later keeps the rows and ignores them.
     if not footage_marks.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
+    # VIS-009: while the footage waits for the visuals pass, "no marks" does not mean done.
+    if visuals_pass.waits(project, "footage"):
+        return StepView(
+            [
+                Target(
+                    PROJECT_KEY, "", False, awaiting=visuals_pass.awaiting_text(project, "footage")
+                )
+            ]
+        )
     state = await footage_rounds.state(session, project)
     # Done: no mark counts, or every mark that counts has footage, a reviewed round or "no
     # footage here".

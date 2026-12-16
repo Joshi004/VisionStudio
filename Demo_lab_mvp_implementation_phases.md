@@ -764,11 +764,11 @@ All under `/api/` of the lab's backend, reached through the lab's nginx. Plannin
 
 ## 5. Phase overview
 
-**Progress snapshot:** Completed: none. In progress: none. Ready next: CL-001.
+**Progress snapshot:** Completed: none. In progress: CL-001 (built; waiting for the owner step and the compose checks). Ready next: CL-002 once CL-001 is done.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
-| CL-001 | The Demo lab service | backend + frontend + compose | builder; **owner creates the data folder** | none | Not Started |
+| CL-001 | The Demo lab service | backend + frontend + compose | builder; **owner creates the data folder** | none | In Progress |
 | CL-002 | The engine's data and the legal family | backend | builder | CL-001 | Not Started |
 | CL-003 | Test set screens | frontend + page endpoints | builder; **owner approves the test set** | CL-002 | Not Started |
 | CL-004 | Provider, prices and the worker | backend | builder | CL-002 | Not Started |
@@ -808,7 +808,7 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 
 ### CL-001 — The Demo lab service
 
-**Status:** Not Started
+**Status:** In Progress. The code is built and its checks pass. Waiting for the owner step (the data folder and the two `.env` lines), then the compose checks.
 
 **Objective.** `demo-lab/` exists with a running backend and frontend, its own database and data folder, started with Vision AI STD and opened from Vision's sidebar. There are no features yet.
 
@@ -854,11 +854,11 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 - The standard checks (§4.15) pass.
 
 **Completion checklist.**
-- [ ] Backend skeleton, config, DB, Alembic `0001`, outbound copy, health
-- [ ] Frontend shell, nginx, `gen:api`
-- [ ] `demo-lab/compose.yml`, root include, `.env.example`
-- [ ] Vision sidebar link
-- [ ] README, DATABASE.md
+- [x] Backend skeleton, config, DB, Alembic `0001`, outbound copy, health
+- [x] Frontend shell, nginx, `gen:api`
+- [x] `demo-lab/compose.yml`, root include, `.env.example`
+- [x] Vision sidebar link
+- [x] README, DATABASE.md
 - [ ] Owner created the folder; standard checks
 
 **Completion notes.** —
@@ -1239,7 +1239,7 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 | Q-C4 | Each model's context window on Bitdeer | Checked in CL-002; longer contracts are left out. |
 | Q-C5 | Which video gets the results? | The follow-up to the DeepSeek 1214 short. |
 | Q-C6 | The lab's port and data folder | `5490` and `~/VisionAIStdData/demo-lab/`. |
-| Q-C7 | Does the root compose include the lab, or does `.env` list its compose file? | Settled in CL-001. |
+| Q-C7 | Does the root compose include the lab, or does `.env` list its compose file? | **Settled (CL-001):** the root `docker-compose.yml` has `include: [demo-lab/compose.yml]`. |
 
 ### 7.2 Risks
 
@@ -1263,3 +1263,4 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 | 2026-12-16 | — | Document written | As a standalone command-line tool. |
 | 2026-12-17 | — | Revised | Moved into the app, with screens for the proof and the calculations. |
 | 2026-12-17 | — | Revised | Made a separate service in this repository (`demo-lab/`): own backend, frontend, database and containers; the same tables for every task family; linked to Vision AI STD only by a sidebar link and the video pack. Phases renumbered CL-001 to CL-010. |
+| 2026-12-17 | CL-001 | Started | Plan approved. Built the backend, frontend, compose include and sidebar link; backend and frontend checks pass. Waiting for the owner step. |

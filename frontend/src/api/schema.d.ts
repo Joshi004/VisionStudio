@@ -9642,6 +9642,8 @@ export interface components {
             want: "evidence" | "soundbite";
             /** Speaker */
             speaker?: string | null;
+            /** Kind Hint */
+            kind_hint?: ("number" | "quote" | "statement" | "event" | "other") | null;
         };
         /** DraftGraphicIn */
         DraftGraphicIn: {

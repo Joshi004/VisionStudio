@@ -108,3 +108,19 @@ async def test_only_a_continuous_explainer_decides_its_visuals(
         project = _project(voice_track="per_scene")
         with pytest.raises(projects.ProjectValidationError, match="continuous voice"):
             await projects.update_project(session, project, {"evidence_decided": True})
+
+
+@pytest.mark.parametrize(
+    ("layer", "evaluate"),
+    [
+        ("evidence", story_pipeline_targets._evaluate_evidence),
+        ("footage", story_pipeline_targets._evaluate_footage),
+    ],
+)
+async def test_the_gathering_step_waits_too_instead_of_counting_nothing_as_done(
+    layer: str, evaluate: Any
+) -> None:
+    view = await evaluate(cast(AsyncSession, None), _project(), story_pipeline.RunOptions())
+    [target] = view.targets
+    assert not target.done
+    assert target.awaiting == visuals_pass.awaiting_text(_project(), cast(Any, layer))

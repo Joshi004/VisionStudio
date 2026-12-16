@@ -1,4 +1,8 @@
 name: vision-ai-std
+# The Demo lab (demo-lab/, CL-001): its own backend, frontend, database and data folder. Included
+# here so `docker compose up` starts both apps. Nothing below depends on it.
+include:
+  - demo-lab/compose.yml
 services:
   backend:
     build: ./backend

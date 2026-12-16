@@ -12,6 +12,11 @@ const NAV_ITEMS = [
   { label: "Settings", to: "/settings" },
 ];
 
+// The Demo lab (demo-lab/), a separate app opened in its own tab. Built from the host this page
+// was opened on, so localhost stays localhost. Change the port together with DEMO_LAB_PORT.
+const DEMO_LAB_PORT = 5490;
+const DEMO_LAB_URL = `${window.location.protocol}//${window.location.hostname}:${DEMO_LAB_PORT}`;
+
 export function AppLayout() {
   const location = useLocation();
   const { refresh, isRefreshing } = useRefreshAll();
@@ -39,6 +44,13 @@ export function AppLayout() {
             active={location.pathname.startsWith(item.to)}
           />
         ))}
+        <NavLink
+          component="a"
+          href={DEMO_LAB_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          label="Demo ↗"
+        />
       </AppShell.Navbar>
       <AppShell.Main>
         <GpuBanner />

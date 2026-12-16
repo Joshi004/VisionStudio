@@ -1,0 +1,54 @@
+# The Demo lab's two services (Demo_lab_mvp_implementation_phases.md CL-001).
+# The root docker-compose.yml includes this file, so `docker compose up` in the repository starts
+# Vision AI STD and the lab together. To start or stop only the lab, from the repository root:
+#   docker compose up -d demo-backend demo-frontend
+#   docker compose stop demo-frontend demo-backend
+# Variables come from the repository's .env (DEMO_LAB_PORT, DEMO_LAB_DATA_DIR, the keys).
+services:
+  demo-backend:
+    build: ./backend
+    # Only the variables the lab needs, by name: it never gets the rest of .env (CD-7).
+    environment:
+      DEMO_LAB_DB: /db/demo_lab.db
+      DEMO_LAB_DATA: /data
+      DEMO_LAB_DATA_HOST_DIR: ${DEMO_LAB_DATA_DIR}
+      BITDEEP_API_KEY: ${BITDEEP_API_KEY:-}
+    volumes:
+      - demo_lab_db:/db
+      # `create_host_path: false` makes Docker refuse to start when the folder is missing,
+      # instead of quietly creating an empty one (CD-6).
+      - type: bind
+        source: ${DEMO_LAB_DATA_DIR:?Set DEMO_LAB_DATA_DIR in .env (see .env.example)}
+        target: /data
+        bind: {create_host_path: false}
+    # Its own network: the internet (model APIs, the CUAD download), but no Vision container.
+    networks: [demo_lab]
+    restart: unless-stopped
+    # The health check is in backend/Dockerfile (GET /api/health/live).
+  demo-frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:${DEMO_LAB_PORT:-5490}:80"]
+    environment:
+      LAB_URL: http://localhost:${DEMO_LAB_PORT:-5490}
+    # The data folder, read-only, served at /files/.
+    volumes:
+      - type: bind
+        source: ${DEMO_LAB_DATA_DIR:?Set DEMO_LAB_DATA_DIR in .env (see .env.example)}
+        target: /data
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [demo_lab]
+    depends_on:
+      demo-backend: {condition: service_healthy}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+networks:
+  demo_lab:
+volumes:
+  # Named explicitly, so it is the same volume however the lab is started.
+  demo_lab_db:
+    name: demo_lab_db
