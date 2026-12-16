@@ -1,0 +1,3199 @@
+# Vision AI STD — UI and UX Revamp: Implementation Phases
+
+**In one line:** turn a frontend that works but feels assembled into a calm, professional production tool. That means one visual language in light and dark, a project workspace that shows where everything stands, review screens built for speed with bulk decisions and the keyboard, and feedback that says what happened without walls of text.
+
+- **Written** 2026-12-17 from:
+  - a full audit of `frontend/src` (about 68,000 lines of UI code, not counting the generated `api/schema.d.ts`);
+  - screenshots of every page of the running app, on projects 94 and 98 (both explainers), at 1440 × 900 and 1100 × 800.
+- **Mostly frontend.** The few backend changes are listed in §4.18 and named in their phases. Each one follows the conventions of `Implementation_phases.md` §3.4.
+- **Builds on:**
+  - `Performance_and_Pipeline_Board_analysis.md`: the board, the activity revision, and the storyboard idea of §5.6 that was never built.
+  - `Review_usability_implementation_phases.md` (REV-001 to REV-011): search by the spoken words, the reviewed-graphics fold, and undecided-first evidence and footage. These are kept and moved into the new review screen.
+- **Git** stays read-only for whoever builds this. The owner commits.
+
+---
+
+## How to use this document
+
+1. Take the first phase in §6 whose status is **Not Started** and whose dependencies are **Completed**. Phases on different tracks can be built at the same time (§5).
+2. **Plan it.** Read the phase, §3 Decisions, the parts of §4 Design it names, and the **Completion notes** of the phases it depends on. Settle every **Planning decides** item in the plan.
+3. **Take the "before" screenshots** of the pages the phase touches with the screenshot set (§4.19). Before UX-003 exists, use any read-only Playwright script that follows §4.19.
+4. **Build it.** Check every item under **Done when**, tick the checklist as you go, and write the **Completion notes**. They must give:
+   - the real names of components, hooks, files and any endpoint;
+   - every "Planning decides" item and how it was settled;
+   - anything done differently from Scope;
+   - the paths of the before and after screenshots.
+5. Update the phase's **Status** line, its row in §5, and add a line to Appendix A.
+
+A phase marked **Owner** is run by the owner. A phase with an **Owner checkpoint** stops at that point until the owner has answered.
+
+| Status | Meaning |
+|---|---|
+| Not Started | No work yet. |
+| In Progress | A plan exists and building has started. |
+| Blocked | It cannot go on. The Status line says why and what it waits for. |
+| Completed | Checklist ticked, every "Done when" item checked, Completion notes written. |
+| Deferred | Postponed by the owner. |
+
+If a check fails and the fix is outside the phase, mark it **Blocked**: do not quietly widen the scope. If a phase changes something in §4, update §4 too.
+
+**Paid work.** No paid model call and no remote-server job during building or checking, unless the owner says so first. A reversible decision made on a real project during a check (accept, reject, mark reviewed, use this take) is undone afterwards, and the Completion notes say so.
+
+---
+
+## Contents
+
+1. [Goal](#1-goal)
+2. [What exists today](#2-what-exists-today)
+3. [Decisions](#3-decisions)
+4. [Design](#4-design)
+5. [Phase overview](#5-phase-overview)
+6. [Phases](#6-phases)
+7. [Open questions and risks](#7-open-questions-and-risks)
+- [Appendix A: Progress log](#appendix-a-progress-log)
+- [Appendix B: Screen inventory](#appendix-b-screen-inventory)
+- [Appendix C: Words, today and target](#appendix-c-words-today-and-target)
+
+---
+
+## 1. Goal
+
+When the revamp is done, the owner:
+
+1. **Sees a tool that looks made, not assembled.**
+   - One theme in light and dark, with real typography and icons.
+   - Even spacing, and colour that always means something.
+   - No all-capital badges, no default blue on everything, no engineering text in the header.
+2. **Knows where a project stands at a glance.** Opening a project shows:
+   - progress by stage;
+   - what needs them;
+   - what is running;
+   - what is out of date, with one action to bring it up to date.
+3. **Decides many things at once.** Every list of similar things can be filtered, searched, multi-selected and acted on in bulk:
+   - graphics, evidence pieces, footage moments, clip takes, music takes;
+   - proposals, out-of-date items;
+   - scenes, characters, jobs.
+
+   Paid work shows its count and cost before it starts, and reversible decisions can be undone.
+4. **Reviews at speed.** Graphics, evidence, footage, clips and music are reviewed in one review screen:
+   - big media;
+   - keyboard decisions;
+   - automatic move to the next item;
+   - versions compared side by side.
+5. **Sees the work, not the manual.**
+   - A step's work is visible in the first screen.
+   - Help text is one line, with the rest behind an ⓘ.
+   - Technical details (seeds, tokens, fingerprints, passed checks) are behind **Details**.
+6. **Gets feedback where they are.**
+   - Success and failure appear as a toast and on the item itself.
+   - Open steps update while a run goes on.
+   - Nothing says "Press Refresh".
+7. **Never loses work by accident.**
+   - Unsaved edits are guarded.
+   - A recording cannot vanish with Escape.
+   - Destructive and paid actions say exactly what they will do before they do it.
+8. **Finds anything fast.** A command palette (⌘K) reaches every project, step, lab and setting. Long lists stay smooth.
+
+**Not in this plan:**
+- Changing what the pipeline does, how jobs run, or the data model. The only exceptions are the backend additions in §4.18.
+- A new frontend stack. It stays React, Mantine, TanStack Query and React Router.
+- Phone or tablet layouts. The app runs on a Mac: 1280 px and wider is the target, and 1024 px must stay usable.
+- More than one user.
+- The Demo lab (`demo-lab/`). It can take the theme later (§7.1).
+
+### 1.1 Principles
+
+These settle any choice a phase leaves open.
+
+1. **Content first.** The media and the decision are the largest things on the screen.
+2. **One primary action per view.** Everything else is secondary or in a menu.
+3. **Show state, not instructions.**
+4. **Summary first, details on demand.**
+5. **Same thing, same look, same word**, everywhere.
+6. **Every list scales:** filter, search, select, bulk.
+7. **Safe by default:** confirm what destroys or costs, and offer undo where possible.
+8. **Keyboard first** for repeated work.
+9. **Quiet chrome:** borders rather than shadows, and colour only for meaning.
+
+---
+
+## 2. What exists today
+
+### 2.1 In numbers
+
+Counted in `frontend/src`, without `api/schema.d.ts`:
+
+| What | Count |
+|---|---|
+| Buttons / icon buttons / tooltips | 621 / 4 / 12 |
+| Inline alerts (of them red) | 522 (396) |
+| Spinners / skeleton loaders | 154 / 0 |
+| Dimmed hint texts (`c="dimmed"`) | 872 |
+| Inline style objects (`style={{…}}`) | 478, with 8 hard-coded hex colours |
+| Separate status label maps (`const …STATUS…`, `…STATE…`) | about 50 |
+| "Press Refresh" messages | 17 |
+| Lists with multi-select | 5, all for deleting or purging |
+| Places with keyboard shortcuts | 2 (the mark-up selection bar, the boundary cut slider) |
+| Browser tab titles | 1, the same on every page |
+| Guards against losing unsaved changes | 0 |
+
+Page height and density at 1440 × 900, project 98 (14 scenes, 42 graphics, 57 evidence clips, 51 shots), measured on the running app:
+
+| Page (step key) | Height | Buttons | Media on the page |
+|---|---|---|---|
+| Music takes (`music_generation`) | 16,100 px | 162 | 48 audio players |
+| Classic view, every panel closed | 8,800 px | 89 | none |
+| Graphics (`graphics`), 39 of 42 folded | 8,300 px | 83 | 3 videos |
+| Final render (`render`) | 7,200 px | 4 | 15 videos |
+| Publish to YouTube | 6,800 px | 49 | 4 pictures |
+| Footage review (`footage`) | 6,000 px | 24 | none visible |
+| Graphic briefs (`graphic_briefs`) | 6,000 px | 50 | none |
+| Shot plans (`shot_plans`) | 5,900 px | 72 | none |
+| Evidence review (`evidence`) | 5,800 px | 40 | none visible |
+| Speech (`speech_units`) | 5,200 px | 98 | 16 audio players, 521 badges |
+| Music lab | 9,400 px | 77 | 19 audio players |
+| Voice lab | 6,000 px | 57 | 21 audio players |
+
+### 2.2 Look and feel
+
+- **No theme at all.** `main.tsx` renders a bare `<MantineProvider>`. That means:
+  - Mantine's default blue, the system font and default sizes;
+  - no CSS file of our own;
+  - no icon set: 19 Unicode characters stand in (← ↗ ⚠ ✓ ▶ ×);
+  - light mode only.
+- **All-capital badges everywhere:** "DONE", "LANDSCAPE", "33 CLAIMS COUNT".
+- **Flat hierarchy.**
+  - Steps are stacks of bordered Papers nested up to three deep.
+  - `Title order={4}` (69 uses) heads almost every section.
+  - Nearly everything else is dimmed text.
+- **Colour carries little meaning.**
+  - Green "Done" badges fill the step list.
+  - "Out of date" is yellow on the board but orange in panels.
+  - "Next" and "Ready" share violet; "Waiting" and "Off" share grey.
+  - The Reject button is grey in evidence and red in footage.
+  - The music "Reject" never shows red, because its variant is `default` (`MusicTakesPanel.tsx:582-592`).
+- **Engineering status in the header:** "Backend OK · FFmpeg 7.1.5-0+deb13u1", as green text.
+
+### 2.3 Shell and navigation
+
+- **Sidebar:** four text links and "Demo ↗". No icons, no recent projects, no way to jump to a step.
+- **Header:** the name, the backend text, and a global **Refresh** that reloads every query (`hooks/useRefreshAll.ts`).
+- **Remote-server banners** (`GpuBanner.tsx`) are full Alerts with paragraphs, at the top of every page.
+- **No orientation aids:**
+  - every browser tab is titled "Vision AI STD";
+  - no breadcrumbs, only "← All projects" links;
+  - no search and no command palette.
+
+### 2.4 Projects
+
+- **The list** (`pages/ProjectsPage.tsx`) is a table with these columns:
+  - name and orientation;
+  - "Created", to the second;
+  - "Story: Yes/No", which is Yes on every row;
+  - a red **Delete** on every row.
+
+  It does not show the kind (all nine projects are explainers, which the list never says), a picture, progress or last activity. There is no search and no sort.
+- **New project** (`CreateProjectModal.tsx`, 665 lines) is one modal with:
+  - numbered fields 1 to 6 and several switches;
+  - a paragraph under each;
+  - several choices that "cannot be changed later".
+
+### 2.5 The project workspace (board)
+
+- **Header:**
+  - the name and an orientation badge;
+  - the sentence "Generation size 1920 x 1088. The final video is…";
+  - **Classic view** and **Project settings** buttons;
+  - a one-sentence status Paper. On project 94, with five steps out of date, it reads "Nothing running. No step can be started by hand right now." (`board/BoardHeader.tsx`).
+- **Step list** (`board/BoardStepList.tsx`):
+  - 6 "Project" items with no status. Thumbnail and Publish are listed first, although they come last.
+  - Then 47 steps under 9 plain group labels, with "DONE" on nearly every row.
+  - Each row's details are one comma string, and its reason is cut to one line.
+  - The list scrolls in its own box, `calc(100vh - 92px)`, with a sticky offset hard-coded to 76 px.
+- **Nothing selected** shows "Choose a step on the left to open it." There is no overview.
+- **Below 1200 px** both columns stack: the list box comes first, and the step starts about 990 px down the page.
+- **An open step** (`board/BoardStepDetail.tsx`) shows, in order:
+  - the board's label as a title;
+  - the backend notes as dimmed lines: 12 of them on "Generate the clips";
+  - the panel's own, differently worded title ("Draw the characters" then "Character images"; "Plan the speech" then "Speech units");
+  - the panel's own paragraph.
+- **The open step does not follow a run.** The activity revision reloads only the board (`api/pipelineBoard.ts:98-101`), and refetching on window focus is off (`queryClient.ts`). A panel refreshes only while its own data shows a running job.
+- **The classic view** (`pages/ProjectPage.tsx`) is a column of 36 collapsible panels.
+  - It is missing 8 newer panels: thumbnail, evidence, footage, graphic briefs, graphics, callout plan, graphic theme and callout graphics.
+  - It ends with a dead `StageList` where every stage reads "Available".
+
+### 2.6 Step panels
+
+- **The first screen is spent on instructions.**
+  - Hint paragraphs run 17 lines on Speech, 13 on Shot definitions, 12 on Clips and 11 on the Run.
+  - On Final render, eight long orange sentences come before the video.
+  - The work itself often starts below the fold.
+- **Errors are far from the cause.**
+  - They stack at the top of a panel (up to 11 on Clips, 21 on Mark up) under one generic title, such as "Could not generate the clips" for a failed take selection.
+  - On Graphics and Evidence they appear far from the row that failed.
+- **One busy flag per panel.** When one item works, every button on the page is disabled. This happens on Clips, Graphics, Graphic briefs, Evidence, Footage, Mark up, Out of date and Music takes.
+- **Reviewers see engineering details:**
+  - five green "FRAMES: OK / SIZE: OK / CODEC: OK…" badges;
+  - token counts, seeds and raw JSON ("What was sent");
+  - "brief v1 · attempt 1" and API fingerprints.
+- **One thing, many places.**
+  - A shot is spread over six steps: plans, definitions, references, requests, prompts and takes (`board/StepPanel.tsx`).
+  - A scene is spread over five lists, and a character over five panels.
+  - Scene views show raw ids instead of names (`SceneDefinitionView.tsx:60-96`, `SceneStagingView.tsx:32, 85-91`).
+- **Copy written for the classic page:** "Save the story above first", "open What is out of date below".
+
+### 2.7 Review and decisions
+
+- **Every item is a fully open card, about a screen tall:**
+  - 30 graphics come to about 30 screens;
+  - 17 evidence claims with about 3 pieces each come to about 50 cards;
+  - Music takes is 16,100 px.
+- **Clip takes are reviewed blind.** Only the selected take has a player (`ShotTakesPanel.tsx:868-876`). Selecting a take also stops its automatic retries (:413, :756-757).
+- **Media is small and cannot be compared.**
+  - A graphic has one version, and its tries swap in place ("v3·1", "v3·2"), never side by side.
+  - Evidence screenshots are 360 px and footage videos 240 px, with no zoom.
+- **Navigation is thin.**
+  - The only filters are All / To review (graphics) and To decide (evidence, footage).
+  - There is no status filter, no sort and no jump to a scene.
+  - "Next to review" sits in a header that scrolls away.
+- **The review is buried.** Evidence and footage review start below the research round: the folder path, the agent prompt, and an import report that lists every claim again. Footage lists its marks three times.
+- **Two different fold kits** show progress differently: "12 of 31 reviewed" (`GraphicReview.tsx`) versus "Still to decide: 4 of 17" (`DecisionReview.tsx`).
+- **Review points** (`ReviewPointPanel.tsx`):
+  - an Approve/Reject switch per target, with no preview, no "Reject all" and no note;
+  - on the board, **Show** opens another step, which throws away the choices already made (:50-57).
+
+### 2.8 Bulk actions
+
+- **Multi-select exists only to delete** projects, lab samples and library items, and to purge jobs on the remote server.
+- **Elsewhere, bulk means a header button that acts on everything:** "Generate all", "Make images for all", "Define all", "Link all", "Keep all as is". Nothing lets the owner pick some items, then:
+  - accept, reject, mark reviewed or lock them;
+  - regenerate them, with or without one note;
+  - use them anyway, accept them as they are, or keep or drop them.
+
+  This holds on every list.
+- **The API decides one item at a time.**
+  - Evidence claims, footage pieces, graphics, take selections, music takes and staleness all have per-item endpoints.
+  - Only four batch endpoints exist: link-all for characters, link-all for environments, keep-all for recording boundaries, and make-all in the graphics lab.
+  - Jobs have per-job Cancel and Resubmit, plus a bulk purge.
+
+### 2.9 Feedback, loading and errors
+
+- **Success is almost never confirmed.** "Saved" on the story is the main exception.
+- **Errors** are inline red Alerts, and 17 of them say "Press Refresh to try again".
+- **Loading** shows spinners only.
+- **Progress** is per-job badges only: no project progress and no time estimate.
+- No toasts and no undo.
+
+### 2.10 Paid, remote-server and destructive actions
+
+- **These start paid work in one click, with no count and no confirmation:**
+  - Run whole pipeline, Generate all, Generate scene, "Same prompt, new seed";
+  - Make all speech, Generate missing scenes;
+  - New try, Make callout graphics, "4 ideas, prompts and pictures";
+  - Ask GLM…, and Make again / Re-define / Redo per picture angle;
+  - Draft again, which also starts four thumbnail pictures;
+  - "Reject and rewrite" on music, and "Choose this direction" on the Music Bible.
+
+  Where a cost is stated at all, it is in a `title` hover.
+- **These destroy or change things with no confirmation:**
+  - Stop the run (4 places);
+  - unlink, changing a pinned version, removing a cast member;
+  - "Write a new round", removing a music anchor.
+  - Worst, in footage review: **Remove** deletes the owner's own uploaded file, but on an agent's piece the same label only rejects it (`FootageReview.tsx:703-710, 828-835`).
+- **Some confirmations are red although nothing is lost:** `ReplaceManualModal`, "Derive a voice".
+- **Good models to copy:**
+  - the remake dialog with a cost sentence (`RunSceneButton.tsx:114-135`);
+  - "2 paid model calls" (`RedoModal`, `redo.ts`);
+  - the YouTube upload confirmation.
+
+### 2.11 Media
+
+- **Players are native** `<audio>` (29) and `<video>` (17) at a dozen sizes: video 320, 420, 480 or 640 px; audio 420 px, full width or 32 px high. Several can play at once.
+- **Pictures are hard to judge:**
+  - environment references are cropped by `objectFit: cover`;
+  - thumbnails are 90 to 160 px, with no lightbox;
+  - prompt hover cards cover the picture after 250 ms.
+- **The best media UI is worth reusing:** the waveform and draggable cut in `BoundaryCutModal.tsx`, and the frame-accurate synced player of the graphics lab (`useSyncedVideos.ts`, `GraphicsPlaybackBar.tsx`).
+
+### 2.12 Forms and editors
+
+- **Drafts are lost silently** when the owner:
+  - opens another step (the story draft);
+  - collapses a scene (`SceneSection.tsx:90-94`);
+  - closes a modal with Escape (`BriefEditorModal.tsx:118`);
+  - presses "Draft again" on YouTube.
+
+  A whole-video recording is lost to the Escape key (`common/FloatingWindow.tsx:121-132`, `VoiceRecorder.tsx:68-88`).
+- **Save is unclear:**
+  - it is disabled without a reason (`ShotDefinitionEditor.tsx:621`, `ShotPlanEditor.tsx:248`);
+  - validation happens on the server only and shows as one Alert above Save;
+  - long forms (about 25 fields) put Save at the bottom;
+  - Save and Cancel sit on the left in forms but on the right in modals.
+- **Reordering** uses Up/Down text buttons or ← → buttons.
+- **"Save story" warns too late.** It reports that later steps went out of date only after saving (`StoryEditor.tsx:111-120`).
+
+### 2.13 Words
+
+- **About 50 status maps.**
+  - "Done" is also called Made, Recorded, Ready, Planned, Defined, Chosen, Compiled, Generated, Current and Uploaded.
+  - "Not started" has six wordings and "undecided" has four.
+- **More than 30 redo verbs**, including Redo, Retry, Make again, Re-run, Re-define, Re-plan, Re-extract, Re-stage, New try, Ask again, Write again, Draw again, Redraw and Draft again.
+- **Three different "redo with a note" dialogs:**
+  - the note is required, up to 2,000 characters;
+  - the note is optional, with a cost line;
+  - the note is required, up to 1,000 characters, with no cost line.
+- **Internal names leak into the UI:**
+  - model and tool names as everyday words: "Ask GLM…", "GLM proposals", "H3 prompts";
+  - a terminal command: "Run /vision-visuals 98";
+  - "Character Lab" on environment panels.
+
+### 2.14 The labs
+
+- **One page, nine equal tabs** (`pages/LabPage.tsx`).
+  - Two libraries (Characters, Environments) sit beside seven playgrounds (Image, Video, Voice, Music, Sound kit, Graphics, Text).
+  - Every tab stays mounted, so hidden labs keep fetching and polling.
+  - Switching tabs drops the open item from the address (`?character=`, `?run=`, `?trial=`…).
+  - Form values survive a tab switch but not a reload.
+- **Results sit under long forms.**
+  - Image, Video, Voice, Music and Graphics each put a long form first and the results below it.
+  - Video has 11 controls plus the composers.
+  - Seedream has 12 controls, including protocol-test fields such as "Extra JSON" and the name of the file field.
+- **Runs open in three different ways:**
+  - a drawer (Image);
+  - a page that replaces the tab (Graphics, Characters, Environments, Sound kit);
+  - inline cards only (Video, Voice, Music).
+- **Reviewing and keeping is missing.**
+  - Verdicts exist only in Music and the graphics lab, and bulk selection can only delete.
+  - Character takes, saved voices and library pictures cannot be deleted at all.
+  - Yet the sound kit's **Drop** deletes a take and its file for good, in one click (`soundKit/SoundKitRolePage.tsx:333-342`).
+- **Media:**
+  - pictures open as raw files in a new tab;
+  - side-by-side videos are not synced;
+  - no library, run list or library drawer has search, filters or sorting.
+- **Paid work:** more than 20 paid or remote-server buttons start in one click.
+  - The sound kit asks first: "This makes 6 calls on the GPU server", then "Make 6 calls?". The graphics trial asks too.
+  - The Image lab shows the price on the button: "Run (about $0.035)".
+- **Done well:**
+  - the Text lab: the chat list beside the thread, Enter to send, and confirmed rename and delete;
+  - the character library grid;
+  - `AdoptVersionDialog`, the only multi-select "approve" screen, which preselects sensibly.
+
+### 2.15 Activity and Settings
+
+- **Activity** (`pages/ActivityPage.tsx`):
+  - Three filters come first.
+  - Then two capacity panels and "Scheduler health" (the dispatcher loop, database connections), so the jobs table starts below the fold.
+  - The checkboxes only purge on the remote server.
+- **Settings** (`pages/SettingsPage.tsx`):
+  - 13 tabs over two rows, with number bubbles that count the settings changed from their default. Nothing explains them.
+  - Each setting has its own Save and Reset.
+  - The first tab opens on the connection test and the API fingerprints.
+
+### 2.16 Keyboard and accessibility
+
+- **Shortcuts exist in only two places:** the mark-up selection bar (E, G, B, F, Esc, with hints on the buttons) and the boundary-cut slider.
+- **Clickable things cannot take focus.** Papers, `<mark>` elements and scene titles are clickable but have no role, so the keyboard cannot reach them.
+- **Status is shown by colour alone** in timeline severity, heard-text colour, and the dashed border on graphics from an earlier brief.
+- **Screen readers and focus:** there is no live region, and focus is lost when a decided card folds away.
+
+### 2.17 What works and stays
+
+These are good, and the new design builds on them:
+- The board's idea itself: one small request, steps grouped, the open step in the address, panels loaded only when opened.
+- `DecisionReview` and `decisionGroups`: still-to-decide counts, a To decide filter, Next to decide, and a 6-second "moved to Decided · Show" note.
+- `SpokenSearch`: search by the spoken words, with "4 of 31".
+- `SelectionToolbar`'s keyboard work, with key hints on its buttons.
+- `BriefEditorModal`'s checks in the browser and its character counters.
+- `BoundaryCutModal`'s waveform and its keyboard slider.
+- The graphics playback bar: frames, beats, the safe area and the caption area.
+- The confirmations listed in §2.10, the YouTube upload progress, and the draft editor's counters and undo.
+- `FullRecordingPanel`'s "Keep all as is": the model for bulk decisions.
+- The character library's picture grid, the best-looking page today.
+- The empty state of the thumbnail studio.
+
+---
+
+## 3. Decisions
+
+| ID | Decision |
+|---|---|
+| D-1 | **Stay on Mantine 9.** Add only its official packages, at the same version as `@mantine/core`: `@mantine/notifications`, `@mantine/modals` and `@mantine/spotlight`. Add no other UI library. Any other new package needs the owner's OK, recorded in the phase's Completion notes; the candidates so far are `@tanstack/react-virtual` (UX-031) and a drag-and-drop helper (§4.15). |
+| D-2 | **Icons:** `@tabler/icons-react` only, and one icon per concept (§4.3). No Unicode characters as icons. |
+| D-3 | **Font:** Inter Variable, bundled with `@fontsource-variable/inter`. There is no CDN, so it works offline. Code, ids and paths use the system monospace font. |
+| D-4 | **Light and dark.** The app follows macOS by default, with a toggle it remembers. Media always sits on a dark, neutral **stage**, whatever the theme, so pictures and video are judged the same way. |
+| D-5 | **Styling:** theme tokens, then `theme.components` defaults, then CSS modules for shared components. No new hard-coded colours. Inline styles only for computed geometry: positions and sizes. |
+| D-6 | **One status dictionary and one verb list** (§4.11, Appendix C). A panel never defines its own status map. |
+| D-7 | **Help text moves out of the panels** into a help registry (`frontend/src/help/`), shown behind ⓘ. At most one line of description stays visible per section. |
+| D-8 | **Bulk actions start in the browser.** They loop over today's per-item endpoints: three at a time, with an outcome per item, and a Cancel. A batch endpoint is added only when a phase shows it is needed, for atomicity or speed. |
+| D-9 | **One review screen** with an adapter per kind: graphics, evidence, footage, clip takes, music takes, sound effects. Step panels keep a compact list and an **Open review** button. |
+| D-10 | **Live updates.** The open step follows the project's activity revision. No "Press Refresh" text remains, and the global Refresh moves into the top bar's menu. |
+| D-11 | **Paid, remote-server and destructive actions:** every paid or remote-server action says what it starts (the count, and the cost when it is known) and asks once. A destructive action names what goes and uses red. A confirmation that loses nothing is never red. |
+| D-12 | **The board stays the project's page** and gains an Overview. The classic view keeps working until UX-033: shared changes reach it, but it gets no new features. The owner then decides whether it is removed. |
+| D-13 | **No automated UI test suite**, as in `Implementation_phases.md` D-11. Checking means the standard checks, the screenshot set (§4.19) and the manual flows each phase lists. |
+| D-14 | **Where new UI lives:** shared UI goes in `frontend/src/ui/` (with `media/`, `review/` and `selection/` subfolders). Help texts go in `frontend/src/help/`. Domain panels stay in `frontend/src/components/`. |
+| D-15 | **Desktop only.** The main target is 1280 px and wider, and 1024 px stays usable. Below 1200 px the step list becomes a drawer. |
+| D-16 | **No half-done app between phases.** A phase that introduces a pattern adopts it where its Scope says. The other places are named in later phases, and the app works fully after every phase. |
+| D-17 | **Review state keeps its current homes.** Decisions keep using the existing endpoints and tables (`evidence_review`, `footage_decision`, `review_mark`, the take choices). The revamp adds no second record of the same decision. |
+
+---
+
+## 4. Design
+
+The sketches below are to scale only roughly. They fix what goes where, not pixel values. Values that are not given are left to Mantine's defaults once the theme of §4.1 is in place.
+
+### 4.1 Visual language
+
+**Colour.** One brand colour, cool neutrals, and fixed meanings. The values are the starting point: the owner approves or adjusts them in UX-003 on the `/dev/ui` gallery page.
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| Brand (`iris`, shade 6) | `#5B5BD6` | `#7477E4` (shade 5) | primary buttons, focus ring, links, selection, "Running" |
+| Canvas | `#F6F7F9` | `#101114` | page background behind cards |
+| Surface | `#FFFFFF` | `#17191D` | cards, panels, the rail |
+| Surface raised | `#FFFFFF` + shadow | `#1E2025` | menus, popovers, drawers, modals |
+| Surface hover | `#F1F3F5` | `#24272D` | row hover, table header |
+| Border | `#E3E6EB` | `#2B2F36` | card and input borders, dividers |
+| Border strong | `#CDD2D9` | `#3A3F48` | focused inputs, the selected card |
+| Text | `#15171C` | `#E7E9ED` | body text |
+| Text muted | `#5E6571` | `#A0A6B0` | secondary text, one-line descriptions |
+| Text faint | `#8A919C` | `#6F7682` | timestamps, counts, placeholders |
+| **Stage** | `#0B0C0E` | `#0B0C0E` | behind every picture and video, in both themes |
+
+The full `iris` ramp (shades 0 to 9): `#EEF0FF #E0E3FF #C5C9FD #A7ACF7 #8C90EE #7477E4 #5B5BD6 #4C4ABF #3F3D9E #33317D`.
+
+**Meaning colours** use Mantine's palettes: success `teal`, warning `yellow`, danger `red`, info `blue`, attention `orange`. Each status in §4.11 has exactly one of these.
+
+**Type.**
+- Inter Variable for everything, falling back to `system-ui`. `ui-monospace, SFMono-Regular, Menlo, monospace` for ids, paths, prompts and code.
+- Numbers in tables, timers, counts and timecodes use `font-variant-numeric: tabular-nums`.
+- Mantine's `fontSizes` become: `xs` 12, `sm` 13, `md` 14, `lg` 16, `xl` 18 px. **The body size is 14 px** (`md`), dense enough for a production tool.
+- Line height is 1.5 for body text and 1.3 for headings.
+
+| Role | Size / line height | Weight | Use |
+|---|---|---|---|
+| Page title | 24 / 32 | 600 | one per page: "Projects", the project's name |
+| Section title | 18 / 26 | 600 | a step's title, a settings group |
+| Card title | 15 / 22 | 600 | a card, a drawer, a modal |
+| Body | 14 / 21 | 400 | everything else |
+| Small | 13 / 19 | 400 | descriptions, table cells in dense lists |
+| Label | 12 / 16 | 600, uppercase, letter-spacing 0.04 em | group labels in the rail and the sidebar **only** |
+
+**Spacing and shape.**
+- A 4 px grid. Mantine `spacing`: `xs` 8, `sm` 12, `md` 16, `lg` 24, `xl` 32.
+- `radius`: `xs` 4, `sm` 6, `md` 8 (the default), `lg` 12 for cards, `xl` 16 for modals and drawers.
+- Shadows are light: `xs` for a hovered clickable card, `md` for menus and popovers, `lg` for modals. Dark mode leans on borders and lighter surfaces instead of shadows.
+- **Density:** controls are 32 px high (`sm`), list rows 36 px, table rows 40 px.
+- **Motion:** 120 ms for hover and press, 180 ms to expand or collapse, 220 ms for drawers, all easing out. Nothing moves when the system asks for reduced motion.
+- **Focus:** a 2 px `iris` ring, offset 2 px, shown on keyboard focus only (`:focus-visible`).
+
+### 4.2 Component defaults
+
+Set once in `theme.components`, so call sites stop repeating props.
+
+| Component | Default |
+|---|---|
+| Button | `size="sm"`, `radius="md"`, weight 500, with an icon on the left when the verb has one (§4.3). **At most one filled button per view region.** Secondary is `default`, tertiary is `subtle`. Destructive is `red`, filled only inside a confirmation. |
+| ActionIcon | `variant="subtle"`, `size="md"`. Always inside a Tooltip, and always with an `aria-label`. |
+| Badge | `variant="light"`, `size="sm"`, `radius="sm"`, **sentence case** (`tt="none"`), weight 500. Status badges come only from `StatusBadge` (§4.11). |
+| Paper / card | `withBorder`, `radius="lg"`, `p="md"`, no shadow. A clickable card gets a hover border and the `xs` shadow. **Never nest more than two levels**: use dividers and section headings inside a card. |
+| Modal | `centered`, `radius="xl"`, overlay blur 2 px. Primary button on the right, Cancel to its left. Enter confirms, Escape cancels. |
+| Drawer | from the right, `size` 440 px (the inspector) or 720 px (a run in a lab), `radius` on the inner edge. |
+| Tooltip | `withArrow`, `openDelay` 300 ms, at most 280 px wide. **Never the only place** for important information such as a cost or a reason. |
+| Tabs | underline style for page sections; `SegmentedControl` for filters with counts. |
+| Table | sticky header, `verticalSpacing="sm"`, `highlightOnHover`, tabular numbers. |
+| Alert | `variant="light"`, with an icon by colour. **Only for a state that blocks work or needs action.** Messages about what just happened are toasts (§4.12). |
+| Inputs | `size="sm"`. A description longer than one line moves into an `InfoHint` (ⓘ) next to the label. |
+| NavLink | 32 px high, an icon on the left, counts on the right. |
+| Loader | only inside buttons and small inline spots. First loads use skeletons (§4.12). |
+
+### 4.3 Icons
+
+Tabler icons, with a stroke of 1.75. Sizes: 14 px inline, 16 px in buttons, 18 px in navigation, 20 px in page headers. **One icon per concept, everywhere.** Below are the defaults; Planning in UX-004 may change a name if a better Tabler icon fits, and then updates this table.
+
+| Concept | Icon | Concept | Icon |
+|---|---|---|---|
+| Projects | `IconLayoutGrid` | Generate | `IconSparkles` |
+| Activity | `IconActivity` | Regenerate | `IconRefresh` |
+| Lab | `IconFlask` | Regenerate with a note | `IconMessagePlus` |
+| Settings | `IconSettings` | Retry | `IconRotateClockwise` |
+| Demo | `IconPresentation` | Edit | `IconPencil` |
+| Story | `IconBook2` | Accept / Reject | `IconCheck` / `IconX` |
+| Characters | `IconUsers` | Mark reviewed | `IconChecks` |
+| Environments | `IconMapPin` | Use this | `IconCircleCheck` |
+| Scenes | `IconSlideshow` | Lock / Unlock | `IconLock` / `IconLockOpen` |
+| Speech | `IconMicrophone` | Delete | `IconTrash` |
+| Music | `IconMusic` | Run / Stop / Continue | `IconPlayerPlay` / `IconPlayerStop` / `IconPlayerTrackNext` |
+| Shots | `IconVideo` | Preview | `IconEye` |
+| Graphics | `IconChartDots3` | Open review | `IconListCheck` |
+| Render | `IconMovie` | Compare | `IconLayoutColumns` |
+| Thumbnail | `IconPhoto` | Upload / Download | `IconUpload` / `IconDownload` |
+| Publish | `IconBrandYoutube` | Copy | `IconCopy` |
+| Paid call | `IconCoin` | Uses the remote server | `IconServer2` |
+| Help | `IconHelpCircle` | Keyboard shortcuts | `IconKeyboard` |
+| More actions | `IconDots` | Filter / Sort | `IconFilter` / `IconArrowsSort` |
+
+Status icons are in the §4.11 table.
+
+### 4.4 App shell
+
+```
+┌──────────────────────────────────────────────────────────────────────────────────────────────┐
+│ [logo] Vision AI STD │ Projects › Gema4VsQwen4 › Graphics      [⌘K  Search…]   [⟳ 2] [●] [◐] [?] │ top bar, 52 px
+├──────────────┬───────────────────────────────────────────────────────────────────────────────┤
+│ [▦] Projects │                                                                               │
+│ [∿] Activity │                                                                               │
+│ [⚗] Lab      │                          page content                                         │
+│ [⚙] Settings │                                                                               │
+│              │                                                                               │
+│ RECENT       │                                                                               │
+│  Gema4VsQwen4│                                                                               │
+│  DeepSeek4.1…│                                                                               │
+│  AI Simplifi…│                                                                               │
+│              │                                                                               │
+│ TOOLS        │                                                                               │
+│  Demo lab ↗  │                                                                               │
+│              │                                                                               │
+│ [«] Collapse │                                                                               │
+└──────────────┴───────────────────────────────────────────────────────────────────────────────┘
+  sidebar 232 px (64 px collapsed, remembered)
+```
+
+- **Sidebar.** Four main items with icons. **Recent:** the last five projects opened, remembered in the browser. **Tools:** the Demo lab link. A collapse toggle that the browser remembers. When collapsed, the icons show tooltips.
+- **Top bar, left:** breadcrumbs built from the route. The project crumb opens a menu of recent projects, and the step crumb opens the project's steps.
+- **Top bar, right:**
+  - **Search (⌘K)** opens the command palette (§4.5).
+  - **Jobs** shows the running and queued counts. Its popover lists the active jobs, each with its project and step, and links to Activity. Hidden when nothing is active.
+  - **System status** is a dot: green, amber or red. Its popover lists the backend, files folder, FFmpeg, database snapshot, remote server and API contract, each with its state and a link to fix it. This replaces "Backend OK · FFmpeg…" and the full-page banners.
+  - **Theme** toggles light, dark and system.
+  - **Help** opens the keyboard shortcuts and a short "About" with the app's version.
+  - **Refresh all** moves into the help menu (D-10).
+- **Banners.** A full-width banner appears only when work is blocked: the remote server is unreachable, or the API changed and jobs are waiting. It is one line plus **Details** and an action ("Review in Settings"), and it can be dismissed until the state changes. "Busy" shows only on the status dot.
+- **Page titles** in the browser tab: `Graphics · Gema4VsQwen4 — Vision AI STD`.
+
+### 4.5 Command palette and keyboard
+
+**The palette (⌘K, built on `@mantine/spotlight`)** searches:
+- projects, by name;
+- the current project's steps, each with its status icon;
+- the current project's scenes ("Scene 4 · Names, Engines and Luggage" opens that scene's workspace once UX-026 exists);
+- lab tabs, settings groups, and pages such as Activity and System;
+- **actions:**
+  - New project;
+  - Run only what is out of date (current project);
+  - Open review: graphics, evidence or footage (current project);
+  - Show failed jobs;
+  - Switch theme.
+
+Recently used entries come first.
+
+**Global keys.** These are ignored while focus is in a text field, a textarea or an editable element.
+
+| Keys | Does |
+|---|---|
+| ⌘K | Command palette |
+| ? | Keyboard shortcuts |
+| G then P / A / L / S | Go to Projects / Activity / Lab / Settings |
+| [ and ] | Previous / next step in the project |
+| / | Focus the page's search box |
+| Esc | Close the top drawer or menu, or clear the selection |
+
+**List keys** (any list with selection): J/K or ↓/↑ move, X selects, Shift+click selects a range, ⌘A selects everything the filter shows, Enter opens.
+
+**Review keys:** see §4.14.
+
+### 4.6 Projects home and new project
+
+```
+Projects                                [Search projects…] [Kind ▾] [Sort: Last activity ▾] [▦|☰]  [+ New project]
+┌───────────────────────┐ ┌───────────────────────┐ ┌───────────────────────┐ ┌───────────────────────┐
+│ ┌───────────────────┐ │ │                       │ │                       │ │                       │
+│ │   thumbnail 16:9  │ │ │                       │ │                       │ │                       │
+│ └───────────────────┘ │ │                       │ │                       │ │                       │
+│ Gema4VsQwen4      [⋯] │ │ DeepSeek4.1Flash      │ │ …                     │ │ …                     │
+│ Explainer · 16:9      │ │ Explainer · 9:16      │ │                       │ │                       │
+│ ▰▰▰▰▰▰▰▰▰▱ 46 of 47   │ │ ▰▰▰▰▰▰▰▰▰▰ Done       │ │                       │ │                       │
+│ ● 1 needs you         │ │ Rendered 13:37        │ │                       │ │                       │
+│ Updated 2 h ago       │ │ Updated yesterday     │ │                       │ │                       │
+└───────────────────────┘ └───────────────────────┘ └───────────────────────┘ └───────────────────────┘
+```
+
+- **Cards** (the default) or a **table** (the toggle is remembered). Each project shows:
+  - its picture: the chosen thumbnail, else a poster of the newest render, else the presenter's picture, else a placeholder for its kind;
+  - its kind and shape;
+  - a progress bar of steps done, and the "Needs you" count;
+  - the length of the newest render;
+  - its last activity, relative.
+- **Search** by name. **Filters:** kind, and needs you / running / done. **Sort:** last activity, name, created.
+- **⋯ menu:** Open, Settings, Delete…. Delete is no longer a red word on every row. Select mode and bulk delete stay as they are.
+- **Empty state:** a short sentence and **New project**.
+- **New project** becomes a five-step dialog: Format → Kind → Speech and voice → Visuals → Review.
+  - Orientation, kind and speech are shown as visual cards: shapes for the orientation, and a short "what you get" for each kind.
+  - A lock icon marks the choices that cannot be changed later, with that fact in its tooltip.
+  - Defaults come from the last project (`lastProjectSettings.ts`).
+  - The Review step lists every choice, with Back and **Create project**.
+- **Project settings** uses the same sections as the wizard, with a sticky save bar (§4.15).
+
+### 4.7 Project workspace
+
+```
+┌─ top bar ────────────────────────────────────────────────────────────────────────────────────────────────┐
+├─ project bar (sticky, 56 px) ─────────────────────────────────────────────────────────────────────────────┤
+│ Gema4VsQwen4  [Explainer] [16:9 · 24 fps ⓘ]     ● Idle · 46 of 47 done · 1 needs you     [▶ Run ▾]  [⋯]   │
+├─ step rail (280 px) ───────┬─ step content (fluid) ─────────────────────────────┬─ inspector (440 px) ──────┤
+│ [Search steps…]            │ step header (§4.9)                                │ opens on demand:          │
+│ (Needs you 1)(Problems 0)  │ ───────────────────────────────────────────────── │ the selected item's       │
+│ (Running 0)(Out of date 5) │ toolbar: search · filters · view · Select         │ details, versions,        │
+│ (All)                      │                                                    │ prompt, technical         │
+│ [⌂] Overview               │ content: grid, list or editor                      │                           │
+│ ▾ STORY             4/4 ✓  │                                                    │                           │
+│   ✓ Story text  1,482 words│                                                    │                           │
+│   ✓ Story Bible            │                                                    │                           │
+│ ▸ CHARACTERS        5/5 ✓  │                                                    │                           │
+│ ▸ ENVIRONMENTS      3/3 ✓  │                                                    │                           │
+│ ▾ GRAPHICS          4/6 ↻  │                                                    │                           │
+│   ↻ Make the graphics      │                                                    │                           │
+│     62 of 64 · 2 out of date                                                    │                           │
+│ ▸ RENDER            0/2 ↻  │        [ bulk bar floats here while selecting ]    │                           │
+│ ▾ PUBLISH                  │                                                    │                           │
+│   Thumbnail · YouTube      │                                                    │                           │
+└────────────────────────────┴────────────────────────────────────────────────────┴───────────────────────────┘
+```
+
+- **Project bar.** The name, kind and shape chips (size and fps in the chip's popover) and the run state:
+  - Idle, Running (with the current step and "n of m"), Paused, Waiting for you, or Reviewing.
+  - **Continue** and **Stop** appear here, and Stop asks first.
+  - **Run ▾** is a split button: Run everything, Run only what is out of date, Choose scenes…. Each opens the confirmation of §4.12 with what it will start.
+  - **⋯** holds Project settings, Classic view (until UX-033) and Delete project….
+- **Step rail.**
+  - Steps are grouped by stage. A group can collapse, and shows "done of total" with an icon for its worst status. The collapse state is remembered per project.
+  - **The steps that matter open themselves:** groups with work that needs the owner, a problem, or a running job.
+  - Rows are one line: a status icon, the label, and a right-aligned count. The details ("62 of 64 · 2 out of date") show as a second line only on rows that are not done.
+  - Filter chips with counts: Needs you, Problems, Running, Out of date, All.
+  - Search box over the step names.
+  - The project items get a live status: Story text (word count, unsaved), Cast, Out of date (count). Thumbnail and Publish move to a **Publish** group at the end. "Run the whole story" becomes the project bar's Run, plus the Overview.
+  - Keyboard: J/K move, Enter opens, [ and ] from anywhere.
+- **Responsive.**
+  - At 1200 px and wider, the rail is docked (and can collapse to 56 px icons).
+  - Below 1200 px, it is a drawer opened from the project bar.
+  - The step content never starts below the rail.
+- **Inspector.** A right-hand drawer for "this item's details": a shot, a take, a claim piece, a job. It is docked at 1440 px and wider, and overlays the content below that. Its tab and the item are in the address (`?item=…&tab=…`).
+- **Navigation keeps work.** Changing step asks before discarding an unsaved editor (§4.15).
+
+### 4.8 Overview and "Needs you"
+
+The default when a project opens (`/projects/:id`, no step selected).
+
+```
+Overview                                                                     Updated 4 s ago
+┌ Progress ───────────────────────────────────────────────────────────────────────────────────┐
+│ Story ▰▰  Characters ▰▰▰  Environments ▰▰  Scenes ▰▰▰  Speech ▰▰▰  Music ▰▰▰  Shots ▰▰▰▰  │
+│ Graphics ▰▰▱  Render ▱▱                                                                     │
+│ 41 of 47 done · 5 out of date · nothing running            [↻ Run only what is out of date] │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Needs you (3) ────────────────────────────────┐ ┌ Video ──────────────────────────────────┐
+│ ✋ Review point · after shot planning          │ │ [poster of the newest render]           │
+│    14 items to approve            [Review]    │ │ 13:37 · rendered 12 Dec, 21:40          │
+│ ⚠ 2 graphics failed               [Open]      │ │ Out of date: 2 scenes changed           │
+│ ? 4 proposals to decide           [Open]      │ │ [Open render]  [Publish]                │
+└───────────────────────────────────────────────┘ └─────────────────────────────────────────┘
+┌ Scenes ─────────────────────────────────────────────────────────────────────────────────────┐
+│ Scene                        Def Events Staging Speech Shots Clips Graphics Footage Render  │
+│ 1  The Puzzle                 ●    ●      ●       ●      ●     ●     ◐        ●       ○     │
+│ 2  Who I Am and Why…          ●    ●      ●       ●      ●     ●     ●        ●       ●     │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Recent activity ───────────────────────────────┐
+│ 21:40  Render finished · 13:37                  │
+│ 21:12  12 graphics made · 2 failed              │
+└────────────────────────────────────────────────┘
+```
+
+- **Progress:** one segment per stage, coloured by its worst status. Clicking a segment opens the stage's first step that is not done.
+- **Needs you** gathers what is spread across three places today (the board header, `StoryPipelinePanel` and `StoryMarkup`'s filter):
+  - review points and scene reviews;
+  - failures, owner steps and overwrite-consent requests;
+  - proposals to decide and items waiting for review.
+
+  Each row opens the right place: the review screen (§4.14), the step, or the run's review queue.
+- **Video:** the newest render's poster, its length and age, why it is out of date, and the open and publish actions.
+- **Scenes matrix:** one row per scene and one dot per scene-level step, with a tooltip on each dot. A cell opens that step filtered to that scene. This needs per-scene states from the backend (§4.18).
+- **Recent activity:** the project's last ten finished or failed jobs, grouped by step.
+
+### 4.9 Step anatomy and the help registry
+
+Every step uses one `StepHeader`, and the panel below it **never repeats the title**.
+
+```
+[icon] Make the graphics   [↻ Out of date]  62 of 64 · updated 3 s ago        [▶ Open review · 14]  [Make missing (2)]  [⋯]
+Each graphic is drawn as code from its brief and the project's theme.  ⓘ About this step
+▸ 12 notes   ▸ 4 warnings
+──────────────────────────────────────────────────────────────────────────────────────────────────────
+[Search the spoken words  /]   (All 64)(To review 14)(Failed 2)(Out of date 2)        [▦|☰]  [Select]
+```
+
+- **Line 1:**
+  - the board's label, which becomes the single name of the step;
+  - the status and the progress;
+  - "updated n s ago", from live updates (§4.12);
+  - **one** primary action;
+  - up to two secondary actions;
+  - **⋯** holding the rest: "Regenerate all", "Write the briefs again", version history, open the job.
+- **Line 2:** a summary of at most 100 characters, and **ⓘ About this step**. That opens a popover, or a side panel for long texts, with today's paragraph, edited for the new layout (no "above" or "below").
+- **Line 3:** the backend's `notes` and the panel's warnings as **collapsed** groups with counts.
+  - Opening them shows a short list, each line with an icon and, where it fits, a link to the item.
+  - A blocking reason is never collapsed: it shows as one Alert with its action.
+- **Toolbar:** search, filter chips with counts, view (grid or list), Select. Filters and the view are in the address, so a link reopens the same view.
+- **Help registry** (`frontend/src/help/steps.ts`, plus `help/panels.ts` for sections inside panels):
+
+  ```ts
+  export const STEP_HELP: Record<string, { summary: string; about: string }> = {
+    graphics: {
+      summary: "Each graphic is drawn as code from its brief and the project's theme.",
+      about: "…today's paragraph from GraphicsPanel.tsx, edited (Markdown)…",
+    },
+  };
+  ```
+
+  Panels take their help only from here. A step with no entry shows no ⓘ, and the registry has a check that warns about steps without one.
+
+### 4.10 Lists, selection and bulk actions
+
+**One selection model for every list of similar things.**
+- **Selecting:**
+  - A checkbox appears on hover, and on every row once anything is selected.
+  - Clicking the row still opens or focuses the item. The checkbox, or ⌘-click, toggles it.
+  - Shift-click selects a range in the order shown.
+  - The header checkbox selects everything the filter shows, and a link offers "Select all 64 in this list".
+  - Esc clears the selection.
+- **The selection survives a filter change.** The bar then says "12 selected · 3 hidden by the filter", and actions apply to all twelve after the confirmation names the count.
+- **The bulk bar** floats at the bottom centre of the content area:
+
+  ```
+  ┌───────────────────────────────────────────────────────────────────────────────────────┐
+  │  12 selected · 3 hidden   [✓ Accept] [✕ Reject] [↻ Regenerate with a note…] [⋯]   [Clear ⎋] │
+  └───────────────────────────────────────────────────────────────────────────────────────┘
+  ```
+
+  An action that cannot apply to some of the selected items says so in its tooltip ("4 of 12 have nothing to regenerate") and applies to the rest.
+- **The runner** (`runBulk`):
+  - It calls the per-item endpoint for each item, three at a time.
+  - Progress shows in one updating toast: "Accepting 7 of 12…", with **Cancel**.
+  - At the end it shows either "12 accepted · Undo", or a result dialog listing the failures with their reasons and **Retry failed**. The dialog generalises today's `BulkResultList`.
+- **Undo** is offered only where an inverse exists today (§4.14 lists them per kind). Where none exists, the action confirms first instead.
+- **Paid bulk actions** confirm with the count and the cost (§4.12) before the first call.
+- **Pending state is per item.** Panel-wide `busy` flags go: only the rows being changed show a spinner, and only their buttons are disabled.
+
+API sketch (UX-007 settles the details):
+
+```ts
+const selection = useSelection<string>({ orderedKeys });  // toggle, range, set, clear, has, count, hiddenCount
+<SelectableRow selection={selection} itemKey={key}>…</SelectableRow>
+<BulkActionBar selection={selection} actions={actions} />
+await runBulk({ verb: "Accept", items, run: (item) => accept.mutateAsync(item), concurrency: 3, undo });
+```
+
+### 4.11 Status and words
+
+**One status dictionary** (`frontend/src/ui/status.ts`), shown only through `StatusBadge` (the full form) or `StatusDot` (dense lists). Every one of today's maps (about 50) maps onto these keys.
+
+| Key | Label | Colour | Icon | Meaning |
+|---|---|---|---|---|
+| `done` | Done | teal | `IconCircleCheck` | finished and up to date |
+| `running` | Running | iris (animated) | `IconLoader2` | a job is working on it |
+| `queued` | Queued | gray | `IconClock` | waiting for a free slot |
+| `needs_you` | Needs you | orange | `IconHandStop` | the owner must act |
+| `problem` | Problem | red | `IconAlertTriangle` | a step with failures or a block |
+| `failed` | Failed | red | `IconAlertTriangle` | a job or an item failed |
+| `out_of_date` | Out of date | yellow | `IconHistory` | its inputs changed after it was made |
+| `ready` | Ready | iris, outlined | `IconPlayerPlay` | can start now |
+| `waiting` | Waiting | gray | `IconHourglass` | waits for another step |
+| `off` | Off | gray, faint | `IconCircleOff` | switched off for this project |
+| `not_started` | Not started | gray, outlined | `IconCircleDashed` | nothing made yet |
+| `to_review` | To review | iris, light | `IconEye` | waits for the owner's decision |
+| `accepted` | Accepted | teal | `IconCheck` | a piece, clip or target approved |
+| `rejected` | Rejected | red, light | `IconX` | a piece, clip or target turned down |
+| `reviewed` | Reviewed | teal, outlined | `IconChecks` | a graphic the owner looked at |
+| `changed` | Changed since review | yellow | `IconRefreshDot` | reviewed, but the thing the video uses changed |
+| `in_use` | In use | teal | `IconPin` | the take, try or version the video uses |
+| `locked` | Locked | gray | `IconLock` | kept from automatic changes |
+| `warning` | Warning | yellow | `IconAlertCircle` | usable, with a caveat |
+
+The board's backend statuses map as: `attention` to `problem`, `owner` to `needs_you`, and the rest by name.
+
+**One verb list.** Each canonical verb has one meaning. Appendix C maps today's words onto them.
+
+| Verb | Meaning |
+|---|---|
+| **Generate** | make something that does not exist yet |
+| **Regenerate** | make a new version from the same inputs |
+| **Regenerate with a note…** | the same, with a note the model follows |
+| **Retry** | run again after a failure |
+| **Edit…** | change by hand |
+| **Use this** | pick one of several versions, takes, tries or looks |
+| **Use anyway** | use something that failed a check |
+| **Lock / Unlock** | keep a pick from automatic changes |
+| **Accept / Reject** | decide on an evidence or footage piece, a sound bite, or a review target |
+| **Mark reviewed / Unmark** | graphics |
+| **Keep / Dismiss** | the model's suggestions (today "Keep / Drop" on proposals) |
+| **Suggest…** | ask the model for proposals (today "Ask GLM…"; the model is named in the tooltip) |
+| **Run / Stop / Continue** | the pipeline |
+| **Preview** | draw a quick preview video |
+| **Import** | bring a research round's results in |
+| **Delete…** | destroy something; always asks, always red |
+| **Remove** | take out of a list, with nothing destroyed; never red |
+| **Save / Discard changes** | editors; "Cancel" only closes a dialog that changed nothing |
+| **Load more** | paging |
+
+**Writing rules:**
+- Use sentence case everywhere.
+- Name what the owner sees, never the internal mechanism or the model.
+- Times use one module (`format.ts`):
+  - `m:ss` for lengths and positions;
+  - `m:ss.s` where tenths matter;
+  - ranges as `0:12–0:17`;
+  - dates relative ("2 h ago"), with the exact time on hover.
+- An error says what happened and what to do, next to the cause. **No text tells the owner to press Refresh.**
+
+### 4.12 Feedback
+
+- **Toasts** (`@mantine/notifications`):
+  - They appear at the top right, at most three at a time.
+  - Success closes itself after 4 s and is short ("12 pieces accepted"), with **Undo** when possible.
+  - An error stays until it is closed. It shows the backend's `detail` and **Retry** when the action can be repeated.
+  - Starting jobs gives one toast: "Started 12 clips · Activity".
+- **Default error handling.**
+  - A mutation with no error display of its own gets an error toast from `MutationCache`.
+  - A query that fails shows an `ErrorState`, with the message and **Retry**, where its content would be.
+  - All 17 "Press Refresh" texts go, 8 of them in the labs.
+- **Errors on the item.** An action on a row shows its failure on that row, with an icon, one line and Retry. It does not show at the top of the panel.
+- **Loading.**
+  - A first load shows a skeleton shaped like the content: rows, cards, a media frame.
+  - Reloads in the background show nothing but "updated n s ago".
+  - A button shows its own spinner while it works.
+- **Live updates (D-10).**
+  - When the project's activity revision changes, the project's **mounted** queries reload. TanStack's `invalidateQueries` reloads only active queries by default, and every project query is keyed under `["projects", id, …]`.
+  - The activity and board queries are left out, so they do not loop.
+  - When a job started in this tab ends, its toast can say so ("Graphics for scene 3 are ready · Open"). Planning in UX-005 decides whether this is worth it.
+- **Confirmations** (`@mantine/modals`, one helper):
+
+  ```ts
+  await confirmAction({
+    title: "Regenerate 5 graphics?",
+    body: "Each one gets a new try with your note. The tries already made stay.",
+    cost: { paidCalls: 5 },            // or { remoteJobs: 12, minutes: 9 } or { dollars: 0.42 }
+    confirmLabel: "Regenerate 5",
+    destructive: false,                // true: red, and the label names what is destroyed
+  });
+  ```
+
+  - **The cost line** names the count and kind: "Starts 5 paid model calls", or "Starts 12 clips on the remote server, about 9 min". It shows money when the app knows the price, as Seedream's does today.
+  - **A paid button carries the coin icon** (and a remote-server one the server icon), with the cost in its tooltip. The confirmation states it again in words.
+  - **A destructive action names its object:** "Delete 3 files", never "OK".
+  - **Undo replaces confirmation** for quick, reversible decisions: accept, reject, mark reviewed, use this.
+
+### 4.13 Media kit
+
+All in `frontend/src/ui/media/`. Every picture, video and sound in the app goes through these components.
+
+| Component | What it does | Replaces |
+|---|---|---|
+| `MediaStage` | A dark, neutral frame with the item's aspect ratio (16:9, 9:16, 1:1). Content uses `contain`, never `cover`, so nothing being judged is cropped. | the ten style constants and the 320/420/480/640 px players |
+| `VideoPlayer` | Poster; its own controls (play, timecode, frame step with ← and →, speed, loop, mute, full screen); a marker track for beats, cuts and scenes; overlays for the safe area and the caption area; keys when focused. | native `<video>` (17) |
+| `AudioPlayer` | Waveform drawn on a canvas, with peaks worked out once per URL; click to seek; a word track when timings exist; play/pause and timecode. | native `<audio>` (29) |
+| media coordinator | **Only one thing plays at a time** across the app. Starting a player pauses the others. | today several play together |
+| `ImageThumb` | Lazy, the right aspect, and a zoom affordance that opens the Lightbox. | the copied `Thumbnail` components |
+| `Lightbox` | Full screen; zoom and pan with the wheel, + and −, and dragging; previous and next; an overlay for highlight boxes (evidence); a caption; Esc closes. | "open the raw file in a new tab", the "Show context" modal |
+| `ComparePlayer` | Two to four videos or sounds on **one transport**, built from `graphicsLab/useSyncedVideos.ts` and `GraphicsPlaybackBar.tsx`. Labels, and **Use this** under each. | swapping tries in place; the unsynced video-lab and audio-video-test pairs |
+| `RangeTrimmer` | A frame strip or waveform with draggable in and out handles, a playhead, nudge keys (, and . for one frame, Shift for 0.5 s) and one save when the drag ends. | the six nudge buttons, the 0.1 s and 0.001 s number boxes, and the four sound-bite buttons |
+| `Filmstrip` | A row of versions, takes or pieces with thumbnails and status; keys 1–9 pick one. | the "v3·2" buttons and the take rows |
+| `Recorder` | A level meter, a countdown, elapsed time, and Pause. Closing while it records or holds an unsent take asks first. | `VoiceRecorder` and its three windows |
+
+**Poster frames.** The storyboard, review queues, render history and the projects page need a still for every video. The backend gets a poster endpoint (§4.18): one frame from early in the clip, cached on disk. Until it exists, `VideoPlayer` falls back to `preload="metadata"` with `#t=0.1`.
+
+### 4.14 Review workspace
+
+One full-width screen for every kind of review (D-9). It is opened from a step's **Open review**, from "Needs you", or from the palette, at `/projects/:id/review/:kind?item=…`. The step rail is hidden there, and the project bar stays.
+
+```
+Review · Graphics            14 to review · 2 changed · 48 decided       [Auto-advance ✓]  [Exit ⎋]
+┌ Queue (320 px) ─────────────────┬ Focus ─────────────────────────────────────────────┬ Details (360 px, toggle D) ┐
+│ [Search the spoken words  /]    │                                                    │ Words in their sentence    │
+│ (To review 14)(Changed 2)       │   ┌──────────────────── stage ─────────────────┐   │ Scene 3 · shot 4           │
+│ (Failed 1)(Decided 48)(All 64)  │   │                                            │   │ Brief v3 · your note       │
+│ SCENE 3 · Meet Gemma 4          │   │            video at full width             │   │ Tries  [v3·1] [v3·2]       │
+│ ☐ [thumb] "Yet on the referee…  │   │                                            │   │ Checks ✓ all passed        │
+│ ☑ [thumb] "Same knowledge…  ↻   │   └────────────────────────────────────────────┘   │ ▸ Technical                │
+│ ☐ [thumb] "The model now…   ✓   │   ▶ 0:03.12 / 0:05.00   ‹ › frame   « » beat        │                            │
+│ SCENE 4 · Names, Engines…       │   "…the same model scores 4."  (beat words lit)     │                            │
+│ ☐ [thumb] …                     │ ┌ decision bar ─────────────────────────────────────┐ │                            │
+│                                 │ │ [✓ Mark reviewed ↵] [↻ Regenerate N] [✎ Note ⇧N] │ │                            │
+│                                 │ │ [Edit brief E]                       [‹ K] [J ›] │ │                            │
+│                                 │ └───────────────────────────────────────────────────┘ │                            │
+└─────────────────────────────────┴────────────────────────────────────────────────────┴────────────────────────────┘
+                     [ 3 selected · Mark reviewed · Regenerate with one note… (3 paid calls) · Clear ⎋ ]
+```
+
+**Behaviour.**
+- **Deciding:**
+  - A decision applies at once, shows an undo toast, and moves to the next item when auto-advance is on (the default).
+  - Pending state and errors sit on the item in the queue and in the focus view.
+  - Focus never jumps to the top of the page.
+- **Settings and loading:**
+  - Overlay toggles, With sounds, auto-advance and the details panel are remembered.
+  - The next item's media loads ahead.
+- **The queue:**
+  - It is grouped by scene, filtered by chips, searched by the spoken words (today's `SpokenSearch`, with `/` to focus) and supports selection (§4.10).
+  - Filters and the current item are in the address.
+- **The end:** when the queue is empty, a summary ("14 reviewed, 2 regenerated, 1 failed") and the step's finishing action (**Review done** for evidence and footage) appear on the same screen.
+- **One progress model:** `ReviewProgress` and `FoldedRow` replace the two fold kits (`GraphicReview.tsx`, `DecisionReview.tsx` and `decisionGroups.ts`). It reads "14 to review · 2 changed · 48 decided".
+
+**Keys.**
+
+| Keys | Does |
+|---|---|
+| J / K (or ↓ / ↑) | next / previous item |
+| Space | play or pause |
+| ← / → | one frame back or forward; Shift moves one beat or 1 s |
+| Enter | the kind's main decision (mark reviewed, accept), then next |
+| A / R | accept / reject the focused piece |
+| Shift+A / X | accept every supporting piece / reject the rest (evidence) |
+| 1–9 | focus piece, take or try n |
+| N / Shift+N | regenerate / regenerate with a note |
+| E | edit (the brief, the cut) |
+| P | "No proof on screen" / "No footage here" |
+| C | compare tries or takes side by side |
+| U or ⌘Z | undo the last decision |
+| D | show or hide details |
+| / | search the queue |
+| Esc | close the topmost thing, then exit review |
+
+**Adapters.** Each kind plugs in through one interface. The phases that build each kind settle the exact types.
+
+```ts
+type ReviewAdapter<Item> = {
+  kind: "graphics" | "evidence" | "footage" | "clips" | "music" | "sounds";
+  useItems(projectId: number): { items: Item[]; isLoading: boolean; error: unknown };
+  key(item: Item): string;                          // stable; used in ?item=
+  group(item: Item): { id: string; label: string };    // the scene
+  words(item: Item): string;                        // search and the queue row
+  thumbnail(item: Item): string | null;
+  state(item: Item): "to_review" | "changed" | "decided" | "failed" | "working";
+  decisions: Decision<Item>[];                      // label, verb, key, icon, cost, run, inverse
+  Focus: ComponentType<{ item: Item }>;
+  Details?: ComponentType<{ item: Item }>;
+};
+```
+
+**The kinds, and what undo means for each.**
+
+| Kind | Focus view | Main decisions | Undo |
+|---|---|---|---|
+| Graphics (UX-017) | the video with the voice, the playback bar docked, beats lit in the words; Compare tries (C) | Mark reviewed; Regenerate; Regenerate with a note; Edit the brief; Use this try | Unmark; use the earlier try |
+| Evidence (UX-018) | the claim's words and sentence; a filmstrip of its pieces (1–9); the screenshot large with its highlight boxes, zoomable, with a context toggle | Accept, Reject, Accept all supporting, Reject the rest, No proof on screen, order of what is shown, Review done | verdict back to undecided |
+| Footage (UX-018) | the video large with `RangeTrimmer`; the frame strip as a scrubber | Accept, Reject, No footage here, the cut, order, Review done | verdict back to undecided |
+| Clips (UX-019) | the shot's takes side by side on one transport, the heard words against the line | Use this take, Use anyway, Regenerate (new seed), Regenerate with a note, Edit the prompt | use the previous take |
+| Music and sounds (UX-022) | the cue's takes on one transport, its place in the story, a waveform | Use this, Lock, Reject (with a note) | unlock; use the previous take |
+
+### 4.15 Forms and editors
+
+- **`FormShell`:**
+  - sections with headings, and fields with a label and at most one line of description; longer help goes behind ⓘ;
+  - a **sticky save bar** appears at the bottom of the viewport as soon as something changed: "Unsaved changes · [Discard] [Save]";
+  - **when Save cannot be pressed, it says why**, in a tooltip and a list of what is missing;
+  - errors appear at the field when the check runs in the browser, or when the server's `detail` names a field.
+- **Leave guard** (`useUnsavedChanges(dirty)`): React Router's `useBlocker` plus `beforeunload`. It covers:
+  - changing step, collapsing a scene, and closing a drawer or modal with changes;
+  - a recorder holding a take.
+- **View, then edit.**
+  - A section shows its content and an **Edit** button. Editing happens in place, or in the inspector for long forms.
+  - Only one editor is open per panel, which ends today's shared save state.
+- **Versions.**
+  - A `VersionMenu` ("v3 · newest ▾") lists the versions with their date and source (AI or by hand) and lets the owner open one.
+  - Text artifacts (the Story Bible, briefs, prompts) can be compared with the previous version as a diff.
+- **Readable artifacts.** Structured results show as readable sections, not raw JSON: the Story Bible, prompts, cues, "what was sent". Raw JSON stays available under **Technical**.
+- **Reordering:** Alt+↑/↓ on the focused item, plus small up and down icon buttons, in one `SortableList`. Dragging is added only if the owner agrees to a drag-and-drop package (D-1); the first phase that builds `SortableList` (UX-018) asks.
+
+### 4.16 The labs
+
+**The Lab page groups its tabs.**
+- **Libraries:** Characters, Environments, Voices (a new tab for saved voices), Sound kit.
+- **Playgrounds:** Image, Video, Voice, Music, Graphics, Text.
+
+Every tab's state lives in the address (the open item, the run, the sub-tab, the filters), and switching tabs keeps it. Only the visible tab is mounted, so hidden labs stop polling.
+
+**The playground skeleton:**
+
+```
+Image                     Try an image model by hand.  ⓘ  [Seedream ≈ $0.035 / picture]
+┌ Form (400 px, sticky) ────────┬ Runs ──────────────────────────────────────────────────────┐
+│ Model  [Qwen-Image] [Seedream] │ [Search prompts…] (Status ▾)(Model ▾)(Verdict ▾)  [▦|☰] [Select] │
+│ Prompt [                    ]  │ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐                    │
+│ Shape  [9:16 ▾]                │ │ img  │ │ img  │ │ ▶ 2:3│ │ ⟳ 2nd│ │ img  │                    │
+│ ▸ Advanced                     │ │ Good │ │      │ │      │ │ queue│ │ Bad  │                    │
+│ Presets [Portrait ▾]           │ └──────┘ └──────┘ └──────┘ └──────┘ └──────┘                    │
+│ 1 picture · about $0.035       │ [Load more]                                                     │
+│ [▶ Run]                        │                                                                 │
+└────────────────────────────────┴─────────────────────────────────────────────────────────────────┘
+       run detail: a drawer at ?run= with the full-size viewer or player, "What was sent",
+       Load into the form / Use as… / verdict / Delete, and Compare (2 to 4, synced)
+```
+
+- **Form:**
+  - Basic fields come first. Protocol and debugging fields go under **Advanced**: Seed, Steps, Guidance, Extra JSON, the image field shape, watermark.
+  - **Presets**, and values remembered in the browser.
+  - A **summary line** gives the jobs, cost and time ("3 jobs · about $0.10 · about 8 min"), and the run button confirms paid work.
+- **Runs:**
+  - one gallery of identical media cards: preview, status with queue position, verdict and quick actions;
+  - search, filters and sort;
+  - selection with bulk Delete, Set verdict, Compare and Download.
+- **One verdict control** (Good / Usable / Bad, plus a note that shows it saved) for every playground and the graphics lab. It replaces `MusicRunRating` and `GraphicsRenderVerdict`.
+
+**The library skeleton:**
+- **A library grid** with search, an archived filter and Select. Bulk archive or delete goes through one delete dialog, replacing the four delete modals.
+- **An item page** with a header of actions and tabs.
+  - A character's tabs: Overview, Looks and outfits, Takes, Audio–video tests, Usage and versions.
+  - Environments use the same template.
+- **A candidate picker:** a grid of options with **Use this**, the Lightbox and Compare. It is shared by looks, references and voice auditions.
+- **Takes and kit takes:** shown in the shared gallery, with verdicts, delete and bulk Keep / Drop. The sound kit's Drop keeps the confirmation it gets in UX-001; UX-030 makes it undoable only if the backend can keep a dropped take for a while (Planning decides).
+
+### 4.17 Activity, Settings and System
+
+- **Activity:**
+  - The jobs list comes first.
+  - Status tabs with counts: Running, Queued, Failed, All.
+  - Filter chips for project and job type, kept in the address. Times are relative.
+  - Rows can be grouped by project.
+  - Selecting jobs allows bulk **Cancel**, **Resubmit** and **Purge on the remote server**, looping over today's per-job endpoints.
+  - The job detail opens in the inspector drawer.
+- **System (new page):**
+  - the pool capacity panels;
+  - "Scheduler health";
+  - the detail behind the status dot (backend, files folder, FFmpeg, snapshots);
+  - the remote server connection test;
+  - the API contract with its fingerprints and approval.
+
+  All of these move here from Activity and Settings.
+- **Settings:**
+  - A left navigation with groups: Story and speech, Shots and clips, Music, Graphics, Language models, Image model, Limits, YouTube, Secrets, Backups.
+  - A search over setting names and descriptions.
+  - Each setting shows "Changed" with its default when it differs, and **Reset**. The bubbles on tabs become "n changed" in the navigation, explained by their tooltip.
+  - Technical settings fold under **Advanced** in their group.
+
+### 4.18 Backend changes
+
+The revamp needs few backend changes. Each follows `Implementation_phases.md` §3.4: a migration only if a table changes, `DATABASE_STRUCTURE.md` updated, and `npm run gen:api` after an API change.
+
+| # | Change | Phase | Notes |
+|---|---|---|---|
+| B-1 | **Projects list summary:** `kind`, last activity time, a picture URL, the newest render's length, and step counts (done, total, needs you, problems, out of date, running) | UX-011 | Must keep the list fast (under 300 ms for 50 projects). Planning decides how: from stored state, from a cached board summary, or one cheap call per visible card. |
+| B-2 | **Poster frames** for clips, renders, previews and footage videos | UX-008 | One frame from early in the video, made by FFmpeg on first request and cached on disk beside the media (files-folder rules apply). A read-only endpoint, with the URL added to the payloads that list videos. |
+| B-3 | **Review points:** a note on a rejection, and a preview URL on each target | UX-016 | `RejectedTarget` gains an optional `note`, which reaches the regenerated item like the feedback notes do today. Targets carry a picture or video URL when they have one. |
+| B-4 | **Per-scene step states** for the Overview's scenes matrix | UX-014 | Read-only. Built from the step adapters' targets. If it is too slow, the matrix is left out and the phase says so. |
+| B-5 | **Batch decision endpoints** (optional) | UX-017 to UX-022 | Only if the browser loop proves slow or needs to be all-or-nothing (D-8). |
+| B-6 | **Smaller pictures** for galleries (optional) | UX-031 | Resized copies cached on disk, if galleries prove heavy. |
+| B-7 | **What saving the story would make out of date** (optional) | UX-024 | A read-only preview, so "Save story" can warn before saving instead of after. |
+| B-8 | **Delete a saved voice** | UX-030 | The voice library has no delete today. It is refused while a character uses the voice, which the deletion preview says. |
+
+### 4.19 Conventions and checks for every phase
+
+- **Standard checks:**
+  - `cd frontend && npm run lint && npm run typecheck`;
+  - when the backend changed: `cd backend && uv run ruff check . && uv run ruff format --check .`, the migration applies on start, and `npm run gen:api` was run;
+  - `docker compose up --build -d` leaves every service healthy.
+- **The screenshot set** (`tools/ui-screens/`, made in UX-003):
+  - It captures a fixed list of pages (Appendix B): every main page and every step of projects 94 and 98, plus the review screens once they exist.
+  - Sizes: 1440 × 900 and 1100 × 800, in light and dark.
+  - It **only navigates and reads**: it never clicks, types or submits.
+  - It also writes the page height and the counts of buttons, alerts and media per page, so density can be compared.
+  - Each phase takes "before" and "after" sets of the pages it touches and names their folders in its Completion notes.
+  - The screenshots for this document were taken the same way: a read-only Playwright script run with the Python of `tools/evidence-capture/.venv`, where Chromium is already installed. Until UX-003 builds the tool, any script that follows these rules will do.
+- **Paid work:** none without the owner's go-ahead. Reversible decisions on a real project are undone after the check.
+- **Words:** every line a phase writes follows §4.11.
+- **Gallery:** every new shared component gets an entry on `/dev/ui`, in both themes and in its loading, empty, error and disabled states.
+- **No backend changes** outside the ones a phase names.
+- **Kept working:** the classic view keeps compiling and opening until UX-033, and the labs and the Character Lab keep working unless the phase changes them.
+- **Never** `docker compose down -v`.
+
+---
+
+## 5. Phase overview
+
+**Progress snapshot:** nothing started yet. Ready now: UX-001, UX-002 and UX-003.
+
+| Phase | Title | Kind | Who | Depends on | Status |
+|---|---|---|---|---|---|
+| UX-001 | Stop losing work | frontend | builder | none | Not Started |
+| UX-002 | Live updates and page titles | frontend | builder | none | Not Started |
+| UX-003 | Theme, type and dark mode | frontend + tool | builder; **owner approves the look** | none | Not Started |
+| UX-004 | Icons and the UI kit | frontend | builder | UX-003 | Not Started |
+| UX-005 | Feedback, confirmations and costs | frontend | builder | UX-004 | Not Started |
+| UX-006 | One vocabulary | frontend | builder | UX-005 | Not Started |
+| UX-007 | Selection and bulk actions | frontend | builder | UX-005 | Not Started |
+| UX-008 | Media kit and poster frames | frontend + backend | builder | UX-004 | Not Started |
+| UX-009 | App shell | frontend | builder | UX-002, UX-005 | Not Started |
+| UX-010 | Command palette and keyboard map | frontend | builder | UX-009 | Not Started |
+| UX-011 | Projects home | frontend + backend | builder | UX-006, UX-007, UX-008 | Not Started |
+| UX-012 | New project and project settings | frontend | builder | UX-001, UX-006 | Not Started |
+| UX-013 | Project bar and step rail | frontend | builder | UX-006, UX-009 | Not Started |
+| UX-014 | Overview and "Needs you" | frontend + backend | builder | UX-008, UX-013 | Not Started |
+| UX-015 | Step anatomy on every step | frontend | builder | UX-013 | Not Started |
+| UX-016 | Run, review points and out of date | frontend + backend | builder | UX-007, UX-008, UX-015 | Not Started |
+| UX-017 | The review screen, with graphics | frontend | builder; **owner checkpoint** | UX-007, UX-008, UX-015 | Not Started |
+| UX-018 | Evidence and footage review | frontend | builder | UX-017 | Not Started |
+| UX-019 | Shots: storyboard and takes | frontend | builder | UX-017 | Not Started |
+| UX-020 | Shots: one inspector | frontend | builder | UX-012, UX-019 | Not Started |
+| UX-021 | Speech and recording | frontend | builder | UX-007, UX-008, UX-015 | Not Started |
+| UX-022 | Music and sound | frontend | builder | UX-017 | Not Started |
+| UX-023 | Render, thumbnail and publish | frontend | builder | UX-008, UX-012, UX-015 | Not Started |
+| UX-024 | Story text and mark-up | frontend (+ optional backend) | builder | UX-007, UX-012, UX-015 | Not Started |
+| UX-025 | Characters and environments | frontend | builder | UX-007, UX-008, UX-015 | Not Started |
+| UX-026 | Scenes | frontend | builder | UX-012, UX-019 | Not Started |
+| UX-027 | Activity and System | frontend | builder | UX-007, UX-009 | Not Started |
+| UX-028 | Settings | frontend | builder | UX-009, UX-012 | Not Started |
+| UX-029 | Lab frame and playgrounds | frontend | builder | UX-007, UX-008, UX-009 | Not Started |
+| UX-030 | Lab libraries | frontend + backend | builder | UX-012, UX-029 | Not Started |
+| UX-031 | Performance | frontend (+ optional backend) | builder; **owner agrees to any new package** | UX-016 to UX-030 | Not Started |
+| UX-032 | Accessibility and keyboard | frontend | builder | UX-016 to UX-030 | Not Started |
+| UX-033 | Classic view and final sweep | frontend | builder; **owner decides the classic view** | UX-031, UX-032 | Not Started |
+| UX-034 | Owner review | **Owner** | owner; builder prepares | UX-033 | Not Started |
+
+**Milestones.** The app is complete and usable after every phase (D-16). The milestones say what the owner notices.
+
+| Milestone | Phases | After it, the owner notices |
+|---|---|---|
+| M1 Fix what hurts | UX-001, UX-002 | Nothing is lost or deleted by accident. Open steps update during a run. Each browser tab has its own title. |
+| M2 Look and kit | UX-003 to UX-008 | The new look in light and dark, icons, toasts, confirmations that state the cost, the same words everywhere, multi-select where lists already had it, and new players with posters. |
+| M3 Frame | UX-009 to UX-016 | The new shell, ⌘K, project cards, the new-project steps, the project bar and step rail, the Overview with "Needs you", one header per step, and clear run, review-point and out-of-date screens. |
+| M4 Review at speed | UX-017 to UX-023 | One review screen, driven by the keyboard, for graphics, evidence, footage, clips and music; the storyboard; the shot inspector; speech; render and publish. |
+| M5 Pre-production and app areas | UX-024 to UX-030 | Mark-up, characters, environments and scenes as workspaces; Activity, System and Settings; the labs. |
+| M6 Finish | UX-031 to UX-034 | Smooth long lists, full keyboard and screen-reader use, the classic view settled, and the owner's sign-off. |
+
+**Dependencies.** Numbers in brackets are further dependencies.
+
+```
+M1   UX-001   UX-002                       (no dependencies)
+
+M2   UX-003 ── UX-004 ──┬── UX-005 ──┬── UX-006
+                        │            └── UX-007
+                        └── UX-008
+
+M3   UX-009 (002, 005) ── UX-010
+     UX-011 (006, 007, 008)            UX-012 (001, 006)
+     UX-013 (006, 009) ──┬── UX-014 (008)
+                         └── UX-015 ── UX-016 (007, 008)
+
+M4   UX-017 (007, 008, 015) ──┬── UX-018
+                              ├── UX-019 ── UX-020 (012)
+                              └── UX-022
+     UX-021 (007, 008, 015)            UX-023 (008, 012, 015)
+
+M5   UX-024 (007, 012, 015)   UX-025 (007, 008, 015)   UX-026 (012, 019)
+     UX-027 (007, 009)        UX-028 (009, 012)        UX-029 (007, 008, 009) ── UX-030 (012)
+
+M6   UX-031, UX-032 (after M4 and M5) ── UX-033 ── UX-034
+```
+
+**Building at the same time.** These can run side by side:
+- UX-001, UX-002 and UX-003;
+- UX-006, UX-007 and UX-008;
+- UX-011 and UX-012, next to UX-013 to UX-016;
+- UX-018, UX-019 and UX-022 after UX-017, and UX-021 and UX-023 any time after UX-015;
+- each M5 phase.
+
+The exception is UX-015, which touches every step panel. While it is in progress, no other phase edits a step panel.
+
+---
+
+## 6. Phases
+
+Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`, `common/`, `jobs/`, `settings/`, `projects/`, `bulk/`, `soundKit/` and the lab folders such as `graphicsLab/`) are in `frontend/src/components/`. Backend paths start with `backend/`.
+
+### UX-001 — Stop losing work
+
+**Status:** Not Started
+
+**Objective.** Fix what loses the owner's work or deletes things without asking, before anything changes how the app looks. These are small fixes in today's components. Nothing is restyled.
+
+**Starting points.**
+- **Recording:**
+  - `components/common/FloatingWindow.tsx:121-132`: Escape closes the recording windows (`story/FullRecordingModal.tsx`, `story/SceneRecordingModal.tsx`).
+  - `story/VoiceRecorder.tsx:68-88`: when the recorder unmounts, the recording is dropped.
+  - `story/VoiceRecorder.tsx:182-188`: **Record again** throws away a take that was not sent.
+- **Review points:** `story/ReviewPointPanel.tsx:50-57`. The choices live in component state. `showStep` opens another step, and on the board that unmounts the panel (`board/BoardStepDetail.tsx`, `openPanel`).
+- **YouTube:**
+  - `story/YouTubePublishPanel.tsx:59-67, 123-133`: the two declarations go back to their defaults when the draft gets a new version.
+  - `:397`: the draft editor is keyed by the draft version, so **Draft again** wipes unsaved edits.
+- **Editors:**
+  - `story/SceneSection.tsx:90-94`: collapsing a scene unmounts an open editor.
+  - `story/BriefEditorModal.tsx:118`: X and Escape discard the draft.
+  - `story/StoryEditor.tsx`: the draft is lost when another step opens.
+- **Deleting:**
+  - `story/FootageReview.tsx:703-710, 828-835`: **Remove** deletes the owner's file on their own piece, but only rejects an agent's piece.
+  - `story/FootageFilesSection.tsx:232`: **Remove** with no confirmation.
+  - `soundKit/SoundKitRolePage.tsx:333-342`: **Drop** deletes a take and its file in one click.
+- **Small bugs:**
+  - `story/CharacterImagesPanel.tsx:306` and `story/LookStateImagesPanel.tsx:313`: one `redoingAngle` for every row.
+  - `music/MusicTakesPanel.tsx:582-592`: Reject has `variant="default"`, so it never shows red.
+  - The second **Copy** on the evidence step is clipped (`story/EvidencePanel.tsx`).
+  - `board/BoardHeader.tsx:55, 83, 96, 118, 130` and the Run panel: **Stop** cancels the run without asking.
+  - Players play over each other.
+
+**Scope.**
+- **Recording.**
+  - While recording, or while a take waits to be sent, Escape does not close the window.
+  - Closing then asks "Discard this recording?", with **Keep recording** and **Discard** (red).
+  - **Record again** asks before it throws away an unsent take.
+- **Review points.** The Approve and Reject choices survive opening another step and coming back. Planning decides where they live. The default is a small store keyed by project and review point, cleared when the run continues.
+- **YouTube.**
+  - The declarations are kept per render, not per draft version. When the render changes, a one-line notice says they were reset.
+  - **Draft again** asks first when the draft editor has unsaved edits.
+- **Unsaved drafts.** Build a minimal `useUnsavedChanges(dirty)`: React Router's `useBlocker` plus `beforeunload`. Apply it to:
+  - the story editor;
+  - the brief editor (X and Escape ask when something changed);
+  - open editors inside `SceneSection`, where collapsing a scene with a changed editor asks first;
+  - the YouTube draft editor.
+
+  UX-012 later builds `FormShell` on this hook.
+- **Deleting.**
+  - Footage review: the owner's own piece gets **Delete file…** (red), with a confirmation that names the file. An agent's piece gets **Reject**. No label covers both.
+  - The owner's footage file list: **Remove** asks first and names the file.
+  - Sound kit: **Drop** asks: "Delete this take and its file? This cannot be undone."
+- **Small bugs.**
+  - The redo spinner shows only on the row and angle being redone.
+  - Music Reject is red.
+  - The Copy button is not clipped.
+- **One player at a time.** A small media coordinator: a document-level `play` listener pauses every other audio and video element. Members of one synced group, such as the graphics lab's `useSyncedVideos`, carry the same `data-media-group` attribute and are not paused. UX-008 later moves the coordinator into the media kit.
+- **Stop asks.** "Stop the run?", with one line on what stops and what is kept. Planning words it from what the cancel endpoint does.
+
+**Out of scope.** Restyling, new screens, moving any of these controls.
+
+**Depends on.** None.
+
+**Done when.**
+- **Each bug** is shown happening before the fix and gone after it, on project 98 or a small test project. The Completion notes say how each was checked.
+- **Recording:** Escape during a recording does not lose it, and closing asks. The check uses Chromium's fake microphone (`--use-fake-device-for-media-stream`) on a test project.
+- **Review points:** opening a target and coming back keeps the choices. If no run waits at a review point, Planning finds a free way to reach one on a test project. Otherwise the check waits for the owner's next real run, and the notes say so.
+- **Editors:** leaving the story, brief or scene editor with changes asks first. Leaving without changes does not.
+- **Deleting:** no file or take is deleted without a confirmation that names it. Every check presses **Cancel**, and nothing real is deleted.
+- **Players:** starting a second player pauses the first on Music takes and on Speech. The graphics lab's synced players still play together.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Recording: the Escape guard, the close confirmation, the Record again confirmation
+- [ ] Review-point choices kept
+- [ ] YouTube declarations per render; the Draft again guard
+- [ ] `useUnsavedChanges` on the story, brief, scene and YouTube draft editors
+- [ ] Footage Delete file… and Reject; the files-list confirmation; the sound kit Drop confirmation
+- [ ] `redoingAngle`, Music Reject colour, the Copy button
+- [ ] One player at a time
+- [ ] Stop asks first
+- [ ] Standard checks; how each fix was checked
+
+**Completion notes.** —
+
+---
+
+### UX-002 — Live updates and page titles
+
+**Status:** Not Started
+
+**Objective.** The open step follows a run without anyone pressing Refresh, and every browser tab says where it is.
+
+**Starting points.**
+- `api/pipelineBoard.ts:98-101`: a change of the activity revision reloads only the board.
+- `queryClient.ts` (`staleTime: 20_000`, `refetchOnWindowFocus: false`) and `api/polling.ts`.
+- `hooks/useRefreshAll.ts` and the header's **Refresh** in `components/AppLayout.tsx`.
+- The 17 "Press Refresh" texts. Nine are outside the labs: `pages/PipelineBoardPage.tsx`, `pages/ProjectPage.tsx`, `pages/ProjectsPage.tsx`, `pages/ProjectSettingsPage.tsx`, `pages/ActivityPage.tsx`, `pages/SettingsPage.tsx`, `components/settings/`, `components/jobs/`. Eight are in the labs.
+- Every page has the same tab title.
+
+**Scope.**
+- **Project live updates.**
+  - `useProjectLiveUpdates(projectId)` is mounted once by the project page, both the board and the classic view.
+  - When the revision changes, it invalidates the queries under `["projects", id]`, apart from the activity query itself. TanStack reloads only mounted queries.
+  - It replaces the board-only reload in `usePipelineBoard`.
+- **Measure the cost** on the heaviest open step (Clips on project 94). Trigger one invalidation by hand in the browser and count the requests. Planning sets a limit; the default is at most 10 requests per revision change. Above the limit, the hook narrows what it reloads.
+- **No "Press Refresh."** Each of the 17 places shows the error and a **Try again** button that refetches the query that failed. UX-005 restyles these as `ErrorState`. The header's Refresh stays until UX-009 moves it into the help menu.
+- **Page titles.** `usePageTitle(...parts)` gives `Step · Project — Vision AI STD`. It applies to Projects, the project (Overview or the step's label), Project settings, Activity, Lab (the tab), Settings (the tab) and Not found.
+
+**Out of scope.** Any visual change. Toasts when a job finishes (UX-005 decides).
+
+**Depends on.** None.
+
+**Done when.**
+- A free change made in a second tab appears in the first tab's open step within one poll, with nothing pressed. Planning picks a change that moves the activity revision on a test project.
+- `grep -ri "press refresh"` finds nothing in `frontend/src`.
+- A revision change reloads only mounted queries. The Completion notes give the request counts measured.
+- Every page has its own tab title.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] `useProjectLiveUpdates` on the board and the classic view
+- [ ] Request counts measured and within the limit
+- [ ] The 17 "Press Refresh" texts replaced by Try again
+- [ ] `usePageTitle` on every page
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-003 — Theme, type and dark mode
+
+**Status:** Not Started
+
+**Objective.** The visual language of §4.1 and the component defaults of §4.2, as one Mantine theme in light and dark. This phase adds the font, the stage colour, a gallery page where the owner approves the look, and the screenshot tool every later phase uses.
+
+**Starting points.**
+- `main.tsx` renders a bare `<MantineProvider>`.
+- `index.html`.
+- The 8 hard-coded hex colours (`grep -rnE "#[0-9a-fA-F]{3,8}\b" frontend/src --include='*.tsx'`).
+- Fixed light colours in props: `bg="gray.0"`, `c="black"`, `"white"`.
+- `frontend/package.json`.
+- `tools/evidence-capture/.venv` (Playwright and Chromium, for the screenshot tool).
+
+**Scope.**
+- **Packages:** `@fontsource-variable/inter` (D-3).
+- **Theme** (`frontend/src/ui/theme/`):
+  - `createTheme` with `primaryColor: "iris"`, the iris and dark ramps, the fonts, `headings`, `fontSizes`, `lineHeights`, `spacing`, `radius` (`defaultRadius: "md"`) and `shadows`;
+  - the `components` defaults of §4.2, with sentence-case badges;
+  - CSS variables for canvas, surface, raised, hover, border, muted, faint and stage in both schemes, through `cssVariablesResolver`.
+- **Light and dark:**
+  - `defaultColorScheme="auto"`, with `ColorSchemeScript` in `index.html` so the page never flashes the wrong theme;
+  - a temporary theme switch in today's header (UX-009 moves it).
+- **Global CSS:** the canvas background, the `:focus-visible` ring, a `tabular-nums` class, and reduced motion.
+- **Dark mode on every page:** replace the hard-coded colours and fixed light props with tokens. Open every page of Appendix B in dark mode and fix what is unreadable.
+- **`/dev/ui` gallery:** a route that is not in the sidebar. It shows the colour ramps, surfaces, type scale, spacing, radius and every Mantine component the app uses, in light and dark. Later phases add their components to it.
+- **Screenshot tool** (`tools/ui-screens/`):
+  - The rules are those of §4.19. Read-only navigation over the page list of Appendix B, at 1440 × 900 and 1100 × 800, in light and dark (through `color_scheme` emulation).
+  - Output goes to `tools/ui-screens/out/<date>-<label>/`, which is git-ignored, with a `metrics.json` (page height, and counts of buttons, alerts, badges, media and characters).
+  - A README says how to run it.
+
+**Owner checkpoint.** The owner looks at `/dev/ui`, and at the after screenshots of Projects, the board with Graphics open, Music takes, Activity and Settings, in both themes. They approve or adjust the brand colour, the body size and the density. Any change is made before the phase completes.
+
+**Out of scope.** Icons (UX-004). Layout changes. Panel changes beyond what dark mode needs.
+
+**Depends on.** None.
+
+**Done when.**
+- The app follows the system theme. The switch works, is remembered, and causes no flash on load.
+- No hard-coded colour remains outside `ui/theme/`, except computed geometry (grep in the notes).
+- Every page in Appendix B reads well in dark mode, as the screenshot set shows.
+- No badge is in capitals.
+- The owner approved the look.
+- `tools/ui-screens` makes a full set in both themes and both sizes.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Font package; theme with tokens, ramps and component defaults
+- [ ] Light, dark and auto; no flash; temporary switch
+- [ ] Global CSS
+- [ ] Hard-coded colours replaced; dark-mode pass over every page
+- [ ] `/dev/ui` gallery
+- [ ] `tools/ui-screens` with README; first full set taken
+- [ ] Owner checkpoint answered
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-004 — Icons and the UI kit
+
+**Status:** Not Started
+
+**Objective.** Tabler icons replace every Unicode stand-in, and the small shared parts that later phases build with exist in `frontend/src/ui/`, each one shown on `/dev/ui`.
+
+**Starting points.**
+- The 19 places that use ← ↗ ⚠ ✓ ▶ × as icons.
+- `components/common/`.
+- The copied helpers, each written three times: seconds and humanised times, recording file types, and the `Thumbnail` components in the shot panels.
+- `format.ts`.
+
+**Scope.**
+- **Icons:** `@tabler/icons-react` (D-2), and `ui/icons.ts`, which names one icon per concept from §4.3 (`Icons.generate`, `Icons.paid`…). Changing a concept's icon is then one edit. The 19 Unicode icons are replaced.
+- **Kit**, in `ui/`. Each part is on `/dev/ui` with its states:
+  - `PageHeader` (title, one-line description, actions, back link) and `SectionHeader`;
+  - `InfoHint`: ⓘ with a Markdown popover;
+  - `EmptyState`: icon, sentence, action;
+  - `IconAction`: an ActionIcon with its tooltip and `aria-label` in one part;
+  - `Disclosure`: one expander, with a count, to replace the five styles over time;
+  - `KeyValueList` for technical facts;
+  - `CopyField`: a path or prompt with a copy icon, never clipped;
+  - `SplitButton`;
+  - `ShortcutHint` (Kbd);
+  - `TimeAgo`;
+  - `FilterChips` with counts;
+  - `useUrlState`, typed search parameters for filters, the open item and tabs.
+- **Helpers:** the time formats of §4.11 in `format.ts`. The copied helpers are merged into one each.
+
+**Out of scope.** Using the kit inside panels, beyond the icons and helpers. Later phases adopt it.
+
+**Depends on.** UX-003.
+
+**Done when.**
+- No Unicode character serves as an icon (grep).
+- Every kit part is on `/dev/ui`, in both themes and in the states that apply.
+- The copied helpers exist once.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Icon package, `ui/icons.ts`, 19 replacements
+- [ ] Kit parts on `/dev/ui`
+- [ ] `format.ts` time helpers; copied helpers merged
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-005 — Feedback, confirmations and costs
+
+**Status:** Not Started
+
+**Objective.** One way to say what happened, what failed, what is loading, and what an action will cost or destroy (§4.12), used across the whole app, labs included.
+
+**Starting points.**
+- 522 Alerts, 396 of them red. Most are mutation errors and "it worked" messages.
+- `api/errors.ts` (`describeError`) and `queryClient.ts`.
+- **Models to copy:**
+  - `story/RunSceneButton.tsx:114-135`;
+  - `story/RedoModal.tsx` with `story/redo.ts`;
+  - the YouTube upload confirmation (`story/YouTubePublishPanel.tsx:531-573`);
+  - the sound kit's "Make {calls}?" (`soundKit/SoundKitRolePage.tsx:200-243`).
+- **The paid one-click buttons** listed in §2.10 and §2.14.
+- **Red confirmations that lose nothing:** `ReplaceManualModal` and "Derive a voice" (`story/NarratorVoicePanel.tsx`).
+
+**Scope.**
+- **Packages:** `@mantine/notifications` and `@mantine/modals` (D-1).
+- **Toasts:** `notify.success`, `notify.error` (sticky, with Retry) and `notify.progress` (one toast that updates).
+- **Default error handling:**
+  - Every mutation error shows once: as a toast, unless the caller shows it on the item.
+  - Planning decides the mechanism, for example `MutationCache.onError` with a `meta` flag.
+- **Error, loading and empty states:**
+  - `ErrorState` (message and **Retry**);
+  - `QueryState` (skeleton, error, empty or content);
+  - skeleton shapes: rows, cards, a media frame.
+
+  They are used on the main pages: Projects, the board, Activity, Settings and the lab tabs.
+- **Confirmations:** `confirmAction` with `CostLine` (§4.12), and `PaidButton`, which carries the coin or server icon, puts the cost in its tooltip and confirms before it starts.
+- **Apply to every paid or remote-server action in the app.** Planning lists them from the mutations that start jobs or model calls, and the Completion notes give the list. Each states its count, and its price when the app knows it.
+- **Destructive actions** name what they destroy and are red. Confirmations that lose nothing are not red.
+- **Alerts become toasts.**
+  - Messages about what just happened ("Saved", "Started…", "You can leave this page") become toasts.
+  - The stacks of mutation errors at the top of panels become error toasts.
+  - Alerts remain only for states that block work (§4.2).
+- **Planning decides** whether a job started in this tab shows a toast when it ends.
+
+**Out of scope.** Errors on the item and per-item pending state: the phases that rebuild each panel add them. Restyling panels.
+
+**Depends on.** UX-004.
+
+**Done when.**
+- Every paid or remote-server action asks once, with its count and its price when known. The list is in the Completion notes, and none of them was run.
+- Every delete is red and names what it deletes. No other confirmation is red.
+- A failed mutation always shows its message exactly once, with Retry where the action can be repeated.
+- No "worked" or "started" Alert is left; those are toasts.
+- The main pages show skeletons on first load.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Packages; `notify` helpers; default mutation errors
+- [ ] `ErrorState`, `QueryState`, skeletons on the main pages
+- [ ] `confirmAction`, `CostLine`, `PaidButton`
+- [ ] Every paid and remote-server action confirmed (list in the notes)
+- [ ] Destructive and non-destructive confirmations corrected
+- [ ] Alerts that report events turned into toasts
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-006 — One vocabulary
+
+**Status:** Not Started
+
+**Objective.** The status dictionary and verb list of §4.11, everywhere: one `StatusBadge`, one word for each meaning, one "regenerate with a note" dialog, and no model names in everyday words.
+
+**Starting points.**
+- About 50 status maps (grep for `const` names with `STATUS` or `STATE`). Among them are `board/boardSteps.ts` `STATUS_DISPLAY` and `jobs/JobStatusBadge.tsx`.
+- Appendix C.
+- **Three note dialogs:** `story/FeedbackModal.tsx`, `story/RedoModal.tsx` and the music reject dialog in `music/MusicTakesPanel.tsx`.
+- "Character Lab" on environment panels: `story/EnvironmentLinksPanel.tsx:127, 149, 228` and `story/EnvironmentDefinitionsPanel.tsx:197, 319, 376, 435`.
+
+**Scope.**
+- **Status:**
+  - `ui/status.ts` with `StatusBadge`, `StatusDot` and `StatusIcon`.
+  - Every map is mapped onto it and then deleted.
+  - The board's `attention` and `owner` become `problem` and `needs_you`.
+  - Job statuses map too, and keep the "not answering" mark and the upload line.
+- **Verbs:** buttons and menu items renamed by Appendix C.
+- **One `RegenerateDialog`:** what it regenerates, a note (required or optional, by caller), the cost line, and overwrite consent where needed. It replaces the three dialogs.
+- **Names:**
+  - "Ask GLM…" becomes **Suggest…**, and the model is named in the tooltip;
+  - "GLM proposals" becomes **Suggestions**;
+  - "H3 prompts" becomes **Prompts**;
+  - "Character Lab" on environment panels becomes **Environment library**.
+- **The visuals pass:** it says what it is waiting for. The command `/vision-visuals {id}` moves behind "How to run it", with a copy button.
+- **Times:** one format, `format.ts`, everywhere.
+
+**Out of scope.** Moving help paragraphs (UX-015). Layout.
+
+**Depends on.** UX-005.
+
+**Done when.**
+- No status map remains outside `ui/status.ts`. The grep is in the notes.
+- None of the "today" words of Appendix C remains as a button or status label. The grep list is in the notes.
+- One note dialog remains.
+- Before-and-after screenshots of the step list and three panels.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] `ui/status.ts`; all maps replaced
+- [ ] Verbs renamed (Appendix C)
+- [ ] `RegenerateDialog` replaces three dialogs
+- [ ] Model and internal names removed; the visuals pass wording
+- [ ] One time format
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-007 — Selection and bulk actions
+
+**Status:** Not Started
+
+**Objective.** The selection model, bulk bar and runner of §4.10 replace today's delete-only kit wherever it is used. From then on there is one selection system, and the first real bulk decisions (Cancel and Resubmit jobs) use it.
+
+**Starting points.**
+- `hooks/useSelection.ts` (number keys only), `components/bulk/BulkSelectionBar.tsx` and `components/bulk/BulkResultList.tsx`.
+- Every place that uses them: projects, lab samples, library items, and the purge on Activity. Planning lists them all.
+- The four delete modals.
+- `story/FullRecordingPanel.tsx:442-453` ("Keep all as is"), the model for a bulk decision.
+- `jobs/JobActions.tsx:36-47`: Cancel with no confirmation.
+
+**Scope.**
+- **`ui/selection/`:**
+  - `useSelection<K>`: string or number keys, order, ranges, the hidden count;
+  - `SelectionCheckbox` and `SelectableRow`;
+  - `SelectAllHeader`, with "Select all n in this list";
+  - `BulkActionBar`: an actions prop, reasons when disabled, paid markers;
+  - `runBulk`: three at a time, a progress toast with Cancel, an outcome per item, Retry failed, and Undo when an inverse exists;
+  - `BulkResultDialog`, which generalises `BulkResultList`;
+  - one `DeleteDialog` for bulk deletes, replacing the four modals.
+- **Keys:** X, Shift-click, ⌘A and Esc. A `useListKeyboard` hook gives J/K and Enter (§4.5).
+- **Everywhere selection exists today**, it moves to the new kit with no behaviour lost. The old hook and bar are deleted.
+- **Activity:** bulk **Cancel** and **Resubmit** of the selected jobs, by looping over `/api/jobs/{id}/cancel` and `/api/jobs/{id}/resubmit`. Cancel confirms, and so does Resubmit, since it starts remote-server work.
+
+**Out of scope.** Selection on review and step lists (from UX-016 on).
+
+**Depends on.** UX-005.
+
+**Done when.**
+- The old `useSelection` and `BulkSelectionBar` are gone. Every former use works: select, range, select all and delete, with outcomes. Deletes are checked only up to the dialog, or on throwaway items made for the check.
+- On Activity, bulk Cancel works on jobs made for the check on a test project, or that the owner agrees to cancel. Resubmit is checked as far as its confirmation, unless the owner agrees.
+- A selection survives a filter change, and the bar shows the hidden count.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] `ui/selection/` kit and `runBulk`
+- [ ] Keys and `useListKeyboard`
+- [ ] Every existing selection moved; old kit deleted; one `DeleteDialog`
+- [ ] Activity bulk Cancel and Resubmit
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-008 — Media kit and poster frames
+
+**Status:** Not Started
+
+**Objective.** The players and viewers of §4.13 replace every native player and raw picture link. Every video gets a poster frame from the backend (B-2).
+
+**Starting points.**
+- `story/BoundaryCutModal.tsx` (waveform 136-170, keyboard slider 260-286).
+- `graphicsLab/useSyncedVideos.ts` and `graphicsLab/GraphicsPlaybackBar.tsx`.
+- `story/SoundbitePlayer.tsx:90-137`.
+- 29 `<audio>` and 17 `<video>`, and about ten media style constants in the labs.
+- The media coordinator from UX-001.
+- **Backend:** the routes that serve clips, renders, scene renders, previews, graphics tries and footage. Planning lists them. The README's files-folder rules apply.
+
+**Scope.**
+- **`ui/media/`:**
+  - `MediaStage`, `VideoPlayer`, `AudioPlayer` and the coordinator (moved in from UX-001);
+  - `ImageThumb` and `Lightbox` (zoom, pan, previous and next, highlight boxes);
+  - `ComparePlayer`, moved out of `graphicsLab`;
+  - `RangeTrimmer` and `Filmstrip`.
+- **The waveform:**
+  - Peaks are worked out once per URL in the browser and cached.
+  - Planning measures a 15-minute recording. If decoding it is too heavy, long files show a plain progress bar instead.
+- **Backend (B-2), poster frames:**
+  - A read-only route; Planning decides its shape.
+  - FFmpeg takes one frame from early in the video, scaled to 640 px wide, and caches it on disk beside the media. The cache key includes the source's size and modification time.
+  - `poster_url` is added to every payload that lists videos.
+  - Run `npm run gen:api`.
+- **Adopt:**
+  - Every native `<audio>` and `<video>` becomes `AudioPlayer` or `VideoPlayer` on a `MediaStage`. Each panel keeps its layout.
+  - Every picture that opens a raw file in a new tab, or the "Show context" modal, opens the `Lightbox` instead.
+
+**Out of scope.** Review layouts (UX-017 on). `Recorder` (UX-021).
+
+**Depends on.** UX-004.
+
+**Done when.**
+- No native `<audio controls>` or `<video controls>` remains outside `ui/media/` (grep).
+- Only one thing plays at a time, except members of a compare group.
+- Every video shows a poster before it plays. The second load of a poster comes from the cache.
+- Pictures open in the Lightbox, and evidence highlight boxes show there when the capture has them.
+- The waveform of a 15-minute recording does not freeze the page.
+- The standard checks pass, backend and frontend, and `gen:api` was run.
+
+**Completion checklist.**
+- [ ] `ui/media/` parts on `/dev/ui`
+- [ ] Poster route, cache, `poster_url` in payloads, `gen:api`
+- [ ] Every native player replaced; Lightbox for every picture
+- [ ] Waveform measured on a long file
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-009 — App shell
+
+**Status:** Not Started
+
+**Objective.** The shell of §4.4: a sidebar with icons and recent projects, and a top bar with breadcrumbs, search, jobs, system status, theme and help. Banners appear only when work is blocked.
+
+**Starting points.**
+- `components/AppLayout.tsx`, `components/BackendStatus.tsx`, `components/GpuBanner.tsx`, `hooks/useRefreshAll.ts`, `router.tsx`, `components/RouteError.tsx`, `pages/NotFoundPage.tsx`.
+- `/api/health`, `/api/jobs/capacity`, `/api/jobs/diagnostics`, and the jobs list for the running and queued counts.
+
+**Scope.**
+- **Sidebar:**
+  - 232 px wide, collapsing to 64 px; the state is remembered;
+  - **Recent** (the last five projects opened, kept in the browser);
+  - **Tools**, with the Demo lab link (keep `DEMO_LAB_PORT`).
+- **Top bar:**
+  - **Breadcrumbs** built from route `handle`s with `useMatches`. The project and step crumbs have menus.
+  - **Jobs** count and popover.
+  - **System status** dot and popover. It replaces the "Backend OK · FFmpeg" text and the banners that do not block work.
+  - **Theme switch**, moved from UX-003.
+  - **Help menu:** Keyboard shortcuts (filled in by UX-010), About, and **Refresh all**.
+- **One blocking banner:** one line, with **Details** and an action. It can be dismissed until the state changes.
+- **Error pages:** `RouteError` and Not found use `EmptyState`, with a way back.
+- **Content width:** the project, review and lab pages use the full width. Reading pages (Settings, project settings, forms) are capped at 960 px and centred.
+
+**Out of scope.** The command palette (UX-010). The project's own bar (UX-013).
+
+**Depends on.** UX-002, UX-005.
+
+**Done when.**
+- Every page renders in the new shell in both themes and at 1100 px.
+- The status dot shows each state the health endpoint can report. Planning decides how to reach each one safely, and the notes say how.
+- Breadcrumbs and Recent work. The Demo lab link still opens the Demo lab.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Sidebar with Recent and Tools
+- [ ] Top bar: breadcrumbs, jobs, status, theme, help
+- [ ] Blocking banner; `BackendStatus` and `GpuBanner` retired
+- [ ] Error pages; content widths
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-010 — Command palette and keyboard map
+
+**Status:** Not Started
+
+**Objective.** ⌘K reaches every project, step, scene, lab tab, setting and common action. `?` lists every shortcut, and the global keys of §4.5 work.
+
+**Starting points.**
+- `router.tsx` and `board/boardSteps.ts`.
+- The settings groups and lab tabs.
+- The two places with shortcuts today: `story/SelectionToolbar.tsx:104-150, 218-293` and `story/BoundaryCutModal.tsx:260-286`.
+
+**Scope.**
+- **Palette:** `@mantine/spotlight` (D-1), with the sources and actions of §4.5. Recently used entries come first, remembered in the browser. Scenes come from the cheapest existing query, which Planning finds.
+- **Shortcut registry:**
+  - `useShortcut(keys, handler, { scope, description })` on `@mantine/hooks`' `useHotkeys`, with the guard for text fields;
+  - the `?` dialog lists the registry by scope;
+  - `G` then a letter; `[` and `]` for the previous and next step; `/` focuses the page's search.
+- **Existing shortcuts** (mark-up, the boundary slider) are registered, so they appear in the map.
+
+**Out of scope.** Review keys (UX-017 registers them).
+
+**Depends on.** UX-009.
+
+**Done when.**
+- ⌘K opens on every page and finds each kind of entry, with the recent ones first.
+- `?` lists every shortcut in the app.
+- No shortcut fires while typing in a field.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Spotlight with every source and action
+- [ ] Shortcut registry and the `?` dialog
+- [ ] Global keys; existing shortcuts registered
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-011 — Projects home
+
+**Status:** Not Started
+
+**Objective.** The projects page of §4.6. Cards show a picture, the kind, progress, the "needs you" count and the last activity. The page has search, filters and sort, and keeps the table as an option.
+
+**Starting points.**
+- `pages/ProjectsPage.tsx`.
+- The projects list endpoint in `backend/app/api/`, which Planning finds. It has no `kind`.
+- The board endpoint (`/api/projects/{id}/pipeline-board`).
+- `thumbnail_url` from publishing, and the renders.
+
+**Scope.**
+- **Backend (B-1):** the list summary of §4.18. Planning decides how to keep it fast. Run `npm run gen:api`.
+- **Page:**
+  - card and table views;
+  - search, a kind filter, a state filter and sort, all kept in the address;
+  - a ⋯ menu on each project;
+  - select mode with the UX-007 kit, so bulk delete uses `DeleteDialog`;
+  - an empty state, and skeleton cards.
+- **The picture** falls back in the order given in §4.6.
+
+**Out of scope.** New project (UX-012).
+
+**Depends on.** UX-006, UX-007, UX-008.
+
+**Done when.**
+- All 9 projects show with their kind, progress and last activity.
+- The list request takes under 300 ms, and the notes estimate the time for 50 projects.
+- Search, filters and sort work and survive a reload.
+- Delete works: checked on a test project made for the check.
+- The standard checks pass, and `gen:api` was run.
+
+**Completion checklist.**
+- [ ] B-1 summary, `gen:api`
+- [ ] Cards, table, search, filters, sort in the address
+- [ ] ⋯ menu; bulk delete on the new kit
+- [ ] Empty state; skeletons
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-012 — New project and project settings
+
+**Status:** Not Started
+
+**Objective.** New project becomes the five-step dialog of §4.6. Project settings are rebuilt on `FormShell`, with the sticky save bar and the leave guard (§4.15).
+
+**Starting points.**
+- `projects/CreateProjectModal.tsx` (665 lines), `projects/ProjectSettingsForm.tsx`, `pages/ProjectSettingsPage.tsx` and `projects/lastProjectSettings.ts`.
+- `useUnsavedChanges` from UX-001.
+
+**Scope.**
+- **`ui/forms/`:**
+  - `FormShell`, `FormSection` and `SaveBar`, which is sticky and says why Save is disabled;
+  - field errors taken from the server's `detail`;
+  - `useUnsavedChanges`, moved here and extended to drawers and modals.
+- **New project:**
+  - five steps: Format → Kind → Speech and voice → Visuals → Review;
+  - visual cards for the orientation, kind and speech;
+  - a lock icon on the choices that cannot be changed later;
+  - defaults from the last project, and Enter for **Next**.
+  - Every field of today's dialog is kept. Planning maps each one to a step, and the notes give the map.
+- **Project settings:** the same sections as the wizard, with the locked choices shown as read-only. It has the save bar and the leave guard.
+
+**Out of scope.** Review-point settings, which stay in the run (UX-016; §7.1). The settings page of the app (UX-028).
+
+**Depends on.** UX-001, UX-006.
+
+**Done when.**
+- Two test projects, one from the old dialog before the change and one from the wizard with the same choices, have the same settings, compared through the API.
+- Project settings shows "Unsaved changes", **Discard** and **Save**. Leaving with changes asks.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] `ui/forms/`: FormShell, SaveBar, field errors, leave guard
+- [ ] Five-step new project, every field mapped
+- [ ] Project settings on FormShell
+- [ ] Old and new projects compared
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-013 — Project bar and step rail
+
+**Status:** Not Started
+
+**Objective.** The project page frame of §4.7. It has:
+- a sticky project bar with the run state and the run actions;
+- a step rail whose steps are grouped and filterable;
+- a drawer for the rail below 1200 px;
+- the inspector drawer that later phases fill.
+
+**Starting points.**
+- `pages/PipelineBoardPage.tsx`, including the sticky offsets at 95-101.
+- `board/BoardHeader.tsx` (its modes), `board/BoardStepList.tsx` and `board/BoardStepDetail.tsx`.
+- `board/boardSteps.ts` (`WORKSPACE_ITEMS`, `GROUP_ORDER`).
+- The run's scopes in `story/StoryPipelinePanel.tsx:106-117, 275-293`: "all", "Only what is out of date", and chosen scenes.
+
+**Scope.**
+- **Project bar:**
+  - the name and chips;
+  - the run state, from BoardHeader's modes, with "n of m" and the current step;
+  - **Continue** and **Stop** (Stop asks, from UX-001);
+  - **Run ▾** with Run everything, Run only what is out of date, and Choose scenes…. Each confirms what it starts (UX-005), using the run's existing scopes;
+  - **⋯** with Project settings, Classic view and Delete project….
+- **Step rail:**
+  - groups with "done of total" and the worst status;
+  - groups with work open themselves;
+  - filter chips with counts, and search;
+  - the project items with a live status, and Thumbnail and YouTube in a **Publish** group at the end;
+  - an Overview entry (a placeholder until UX-014);
+  - J/K and Enter in the rail, and `[` and `]` everywhere.
+- **Layout:**
+  - The rail is docked at 1200 px and wider, and can collapse to icons.
+  - Below 1200 px it is a drawer.
+  - No hard-coded sticky offsets; the shell provides CSS variables.
+- **Inspector:** a right drawer with `?item=` and `?tab=` in the address, docked at 1440 px and wider. Its first use: "n of m" in the project bar opens the running job's details.
+
+**Out of scope.** What each step shows (UX-015). The Overview's content (UX-014).
+
+**Depends on.** UX-006, UX-009.
+
+**Done when.**
+- On project 94, the Graphics and Render groups open by themselves, and the "Out of date" chip shows exactly 5 steps.
+- At 1100 px, the step's content starts at the top of the page (screenshot).
+- Every step and project item in Appendix B opens as before.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Project bar with run state and Run menu
+- [ ] Step rail: groups, rollups, filters, search, Publish group, keys
+- [ ] Docked, collapsed and drawer layouts; no fixed offsets
+- [ ] Inspector drawer with the job as its first use
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-014 — Overview and "Needs you"
+
+**Status:** Not Started
+
+**Objective.** The Overview of §4.8 becomes what a project opens on. It shows progress by stage, "Needs you", the newest video, the scenes matrix and recent activity.
+
+**Starting points.**
+- **What "Needs you" gathers:**
+  - the board payload: steps, statuses, counts and notes;
+  - BoardHeader's waiting and review modes;
+  - the review points and scene lanes in `story/StoryPipelinePanel.tsx`;
+  - the suggestions to decide in `story/StoryMarkup.tsx`;
+  - `story/StalenessPanel.tsx`.
+- **For the other cards:** the renders (`story/StoryRenderPanel.tsx`) and the jobs list filtered by project.
+
+**Scope.**
+- **The route:** `/projects/:id` with no step shows the Overview, replacing "Choose a step on the left to open it."
+- **The parts** of §4.8:
+  - the progress strip;
+  - "Needs you";
+  - the video card with its poster;
+  - recent activity.
+
+  Every row and segment opens the right place.
+- **Backend (B-4):** per-scene step states for the scenes matrix, read-only. If they are too slow, the matrix is left out and the notes say why.
+- **Live:** everything follows the revision (UX-002).
+
+**Out of scope.** The review screens that "Needs you" rows will open (UX-016 to UX-022). Until those exist, a row opens the step.
+
+**Depends on.** UX-008, UX-013.
+
+**Done when.**
+- Project 94 opens on "41 of 47 done · 5 out of date", with **Run only what is out of date**. Project 98 opens on "done", with its video.
+- Every "Needs you" row opens the right place.
+- The Overview makes at most 4 requests, each under 300 ms. Planning may change the limit, and the notes give the numbers.
+- The standard checks pass, and `gen:api` was run if B-4 was built.
+
+**Completion checklist.**
+- [ ] Overview route
+- [ ] Progress strip, "Needs you", video card, recent activity
+- [ ] Scenes matrix with B-4, or left out with a reason
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-015 — Step anatomy on every step
+
+**Status:** Not Started
+
+**Objective.** Every step gets the `StepHeader` and toolbar of §4.9, and its help moves to the registry. Notes and warnings fold, and panels stop repeating their titles and paragraphs, so the work starts on the first screen.
+
+**Starting points.**
+- `board/BoardStepDetail.tsx:51-63` and every panel in `board/StepPanel.tsx`.
+- **The longest paragraphs:**
+  - `story/SpeechUnitsPanel.tsx:688-704`;
+  - `story/ShotTakesPanel.tsx:1254-1266`;
+  - `story/ShotDefinitionsPanel.tsx:646-658`;
+  - `story/StoryPipelinePanel.tsx:188-200`;
+  - `story/GraphicsPanel.tsx:196-201`.
+- **The error stacks:** `story/ShotTakesPanel.tsx:1325-1348` and `story/StoryMarkup.tsx:1372-1475`.
+- **Repeated notices:** 8 out-of-date copies and 6 music-off copies.
+
+**Scope.**
+- **New parts:**
+  - `StepHeader`;
+  - `StepNotes` (folded notes and warnings, with counts and links);
+  - `StepToolbar` (search, filters, view, Select);
+  - one `OutOfDateNotice` and one `OffNotice`, replacing the 8 and 6 copies.
+- **The help registry** (`help/steps.ts` and `help/panels.ts`):
+  - Every step has a summary and an "About" text.
+  - Each is rewritten for the board, with no "above", "below" or "classic page".
+- **Every panel:**
+  - drops its own title and opening paragraph;
+  - hands its actions to the header: one primary, up to two secondary, the rest in ⋯;
+  - keeps its content.
+- **Panels shared by several steps** show the part for the open step. For example, the mark-up opens filtered to the step's layer. Planning decides each case and lists it in the notes.
+- **"Updated n s ago"** comes from the panel's main query, through a small context that the header reads.
+- **Steps with no view** show an `EmptyState` that explains why, instead of "Open the classic page".
+
+**Out of scope.** Per-item pending state, errors on the item, and new layouts inside panels. The phases that rebuild each panel do those.
+
+**Depends on.** UX-013.
+
+**Done when.**
+- On every step in Appendix B, for projects 94 and 98, the first screen at 1440 × 900 shows the step's title once, its status, its primary action and the start of its work. The screenshot set shows it, and the notes list any exception with its reason.
+- No panel has more than two lines of text above its content.
+- The out-of-date and music-off copies are gone (grep).
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] `StepHeader`, `StepNotes`, `StepToolbar`, `OutOfDateNotice`, `OffNotice`
+- [ ] Help registry for every step
+- [ ] Every panel converted (list in the notes)
+- [ ] Shared panels show the open step's part
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-016 — Run, review points and out of date
+
+**Status:** Not Started
+
+**Objective.** Starting a run, deciding a review point and bringing a project up to date become clear, safe and quick.
+
+**Starting points.**
+- `story/StoryPipelinePanel.tsx` (602 lines):
+  - run whole pipeline: 203-222;
+  - pause-after checkboxes: 372-382;
+  - overwrite consent: 423-441.
+- `story/ReviewPointPanel.tsx:123-133`.
+- `story/StalenessPanel.tsx` ("Accept as is" makes no job and calls no model).
+- `story/RunSceneButton.tsx:114-135`.
+- **Backend:** `RejectedTarget` (B-3).
+
+**Scope.**
+- **Start a run:**
+  - A drawer opened from the project bar's **Run ▾**. It replaces the "Run the whole story" item, which becomes a link to it.
+  - It holds the scope, the scenes, and "make again from".
+  - Pause points are grouped by stage, with "all" per group, instead of about 45 checkboxes.
+  - Overwrite consent is a clear choice.
+  - The cost and remote-server summary sits above **Start the run**.
+- **The run monitor:**
+  - one line per stage, with progress;
+  - the current job;
+  - the scene lanes as a compact matrix;
+  - **Stop**, which asks.
+- **Review points:**
+  - Targets appear with previews (B-3), selection, and bulk Approve and Reject.
+  - A rejection carries a note, for one target or for the selection (B-3).
+  - **Show** opens the target in the inspector, so no choice is lost.
+  - **Continue** sums up first: "11 approved, 3 rejected with notes".
+- **Out of date:**
+  - Items are grouped by step, with what changed and why.
+  - Selection, with **Accept as is** and **Regenerate selected** (paid, with its count).
+  - Links to each step, and pending state per item.
+  - Planning checks whether "Accept as is" can be undone. If not, it asks first.
+- **Backend (B-3):** run `npm run gen:api`.
+
+**Out of scope.** The run's job logic. Review-point settings move to project settings only if the owner says so (§7.1).
+
+**Depends on.** UX-007, UX-008, UX-015.
+
+**Done when.**
+- On project 94, out of date lists the 5 steps' items by group. "Accept as is" is checked up to its confirmation, unless the owner agrees to accept items there.
+- Starting a run shows what it starts and asks once. It is checked up to the confirmation, and no run is started.
+- Review points are checked when a run reaches one, by the same rule as UX-001. The notes say how.
+- The standard checks pass, and `gen:api` was run.
+
+**Completion checklist.**
+- [ ] Start-a-run drawer; grouped pause points; cost summary
+- [ ] Run monitor; Stop asks
+- [ ] Review-point screen: previews, bulk, notes, Show in the inspector (B-3)
+- [ ] Out-of-date groups with selection and bulk
+- [ ] `gen:api`; standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-017 — The review screen, with graphics
+
+**Status:** Not Started
+
+**Objective.** Build the review screen of §4.14 once, with graphics as its first kind. The owner reviews 30 graphics with the keyboard, compares tries side by side, and decides many at once.
+
+**Starting points.**
+- `story/GraphicsPanel.tsx` (1,191 lines):
+  - intro: 196-201;
+  - alerts: 203-232;
+  - card header: 578-678;
+  - out-of-date alert: 713-729;
+  - "Used in the video": 746-768;
+  - the version block: 985;
+  - tries: 1113-1130 and 1146-1187;
+  - the shared busy flag: 181-189.
+- `story/GraphicReview.tsx`, with its filters at 24-32.
+- `story/DecisionReview.tsx` and `story/decisionGroups.ts`.
+- `common/SpokenSearch.tsx`.
+- `graphicsLab/GraphicsPlaybackBar.tsx`, and `ComparePlayer` (UX-008).
+- `story/RedoModal.tsx` and `story/redo.ts`, and the `RegenerateDialog` (UX-006).
+- `story/BriefEditorModal.tsx` and `story/GraphicBriefsPanel.tsx` (the tables at 508-593).
+- Callouts: `story/CalloutGraphicsCard.tsx` (107-117), `story/CalloutLookCard.tsx` and `story/CalloutPlanPanel.tsx` (170-171).
+- The API: `api/shotGraphics.ts:322-353`.
+
+**Scope.**
+- **`ui/review/`:**
+  - `ReviewWorkspace`: the queue, focus, details and decision bar, plus keys, auto-advance, prefetch, the undo toast and the end summary;
+  - `ReviewQueue`: groups, chips, search and selection;
+  - `ReviewProgress` and `FoldedRow`, which replace the graphics fold kit now and the evidence and footage kit in UX-018;
+  - the adapter type of §4.14.
+- **The route** is `/projects/:id/review/:kind`, with `?item=` and the filters in the address.
+- **The graphics adapter:**
+  - **Focus:** the video, the docked playback bar driven by keys, and the beats lit in the words. **C** compares tries in sync.
+  - **Decisions** (paid ones confirm):
+
+    | Key | Decision |
+    |---|---|
+    | Enter | Mark reviewed |
+    | N | Regenerate |
+    | Shift+N | Regenerate with a note |
+    | E | Edit the brief, with the leave guard |
+    | 1–9 | Use this try |
+
+  - **Details:** the brief, readable; checks, folded unless one failed; and **Technical** (render numbers, the model call, the code).
+- **Bulk:** Mark reviewed; Regenerate with one note (paid, with its count); Use the newest try.
+- **Callout graphics** join the same adapter under a "Callouts" filter, unless Planning finds that they need their own adapter.
+- **The steps:**
+  - The graphics step becomes a compact list (poster, words, status, scene) with filters, selection and **Open review**.
+  - The graphic briefs step becomes a compact list with editing. The brief also shows in the review's details.
+- **Per item:** pending state and errors on the item, with no shared busy flag.
+
+**Owner checkpoint.** Once the review works on project 98, the owner reviews ten graphics with it and says what to change. The changes are made before UX-018, UX-019 and UX-022 reuse the pattern.
+
+**Out of scope.** Other kinds (UX-018 to UX-022). The graphics lab (UX-029).
+
+**Depends on.** UX-007, UX-008, UX-015.
+
+**Done when.**
+- On project 98, the queue shows the 42 graphics, grouped by the 14 scenes.
+- J/K, Space, ←/→, Shift+←/→, Enter, U and `/` work.
+- Mark reviewed followed by undo restores the state. The check leaves every graphic as it was.
+- Compare plays two tries in sync.
+- Regenerate is checked only as far as its confirmation.
+- The graphics step's first screen shows the list and **Open review**.
+- The owner's checkpoint is answered and applied.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] `ui/review/` kit and route
+- [ ] Graphics adapter: focus, decisions, details, compare
+- [ ] Bulk decisions with paid counts
+- [ ] Callouts in the adapter, or their own (notes say which)
+- [ ] Graphics and graphic briefs steps as compact lists
+- [ ] Owner checkpoint
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-018 — Evidence and footage review
+
+**Status:** Not Started
+
+**Objective.** Evidence and footage are reviewed in the review screen. The research round's plumbing moves out of the way, and trimming footage becomes one drag.
+
+**Starting points.**
+- **Evidence:**
+  - `story/EvidencePanel.tsx`: everything above the review sits at 177-272.
+  - `story/EvidenceReview.tsx`: decisions at 294-324, order at 605-634, "Review done" at 801-807.
+  - `story/EvidenceClaimCard.tsx`.
+- **Footage:**
+  - `story/FootagePanel.tsx`: the marks are listed at 271-297, and the import report at 119-140 and 337.
+  - `story/FootageReview.tsx` (1,032 lines), with the nudges at 279-295.
+  - `story/FootageMarkCard.tsx` and `story/FootageFilesSection.tsx`.
+- **Shared:** `story/DecisionReview.tsx` and `story/decisionGroups.ts`.
+- **The API:**
+  - `api/evidence.ts:227-249`: each click saves the whole claim.
+  - `api/footageReview.ts:86-114`.
+
+**Scope.**
+- **Evidence adapter:**
+  - **Focus:**
+    - the claim's words and its sentence;
+    - a filmstrip of its pieces (1–9);
+    - the screenshot in the Lightbox viewer, with its highlight boxes and a context toggle.
+  - **Decisions:**
+
+    | Key | Decision |
+    |---|---|
+    | A / R | Accept / Reject |
+    | Shift+A | Accept all supporting |
+    | X | Reject the rest |
+    | P | No proof on screen |
+    | Alt+↑ / Alt+↓ | Order of what is shown |
+
+    **Review done** comes at the end of the queue.
+  - **Details:** the source, quote, summary, the agent's notes, warnings and readability.
+- **Footage adapter:**
+  - **Focus:** the video, large, with `RangeTrimmer` (one save after a drag or a burst of nudges), and the frame strip as a scrubber.
+  - **Decisions:**
+    - Accept and Reject;
+    - **P** for no footage here;
+    - **Accept anyway** for file footage;
+    - order;
+    - **Delete file…** on the owner's pieces, kept apart.
+- **`SortableList`** (§4.15) is built here for the order of pieces. Planning asks the owner about a drag-and-drop package.
+- **The steps** show a compact status ("33 claims · 12 to decide") with **Open review**. The research round (folder, prompt, import, report) moves into a **Research round** section after it, with the report folded and the `CopyField`s from UX-004.
+- **Bulk:**
+  - Accept or Reject the selected pieces;
+  - No proof on screen for the selected claims;
+  - Accept all supporting for the selected claims.
+
+  The runner does one claim at a time, because each save writes the whole claim.
+- **Retire** `DecisionReview` and `decisionGroups`. The review kit keeps what they did well: still-to-decide counts, the next item, and the "moved to Decided" note.
+- **Per item:** pending state and errors on the item, with no shared saving flag.
+
+**Out of scope.** The research agents and the import itself.
+
+**Depends on.** UX-017.
+
+**Done when.**
+- On project 98, the queue counts match today's panels.
+- Accept followed by undo leaves each claim and piece as it was. Every decision made during the check is undone.
+- The first screen of the evidence step shows the review status and **Open review**, with the research round folded.
+- Dragging a footage cut makes one request.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Evidence adapter
+- [ ] Footage adapter with `RangeTrimmer`
+- [ ] `SortableList`; drag-and-drop question asked
+- [ ] Steps: compact status; research round folded
+- [ ] Bulk decisions, one claim at a time
+- [ ] `DecisionReview` and `decisionGroups` retired
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-019 — Shots: storyboard and takes
+
+**Status:** Not Started
+
+**Objective.** Clips are judged by watching them. Every shot appears in a storyboard with its poster, and every take can be played and compared before it is chosen.
+
+**Starting points.**
+- `story/ShotTakesPanel.tsx` (1,471 lines):
+  - `TakeRow`: 366-513;
+  - only the selected take has a player: 868-876;
+  - selecting a take stops its automatic retries: 413, 756-757;
+  - regenerate choices: 800-830;
+  - counts: 1040-1066;
+  - the shared busy flag: 1179-1191;
+  - errors: 1325-1348;
+  - paid buttons: 812, 852-863, 1110, 1302.
+- `story/SceneSection.tsx`.
+- `Performance_and_Pipeline_Board_analysis.md` §5.6, the storyboard idea.
+- Poster frames (UX-008).
+
+**Scope.**
+- **Split `ShotTakesPanel`:**
+  - `takeRules.ts`, the pure rules;
+  - `useShotTakesActions`, with pending state and errors per shot;
+  - `ShotCard`, the storyboard tile: poster, shot number, words, status, the number of takes, and flags;
+  - `SceneStrip`, one scene's shots in order, under a scene header whose ⋯ menu holds Run this scene and Regenerate failed shots.
+- **Views:**
+  - The storyboard is the default view; a list view is the alternative.
+  - Filters, from the counts at 1040-1066: Needs a choice, Failed, Out of date, Heard text differs, Has warnings.
+  - Search by the words.
+- **Selection with bulk actions.** Planning lists the bulk actions that today's endpoints allow. At least **Regenerate**, which is paid and shows its count.
+- **The clips adapter for the review screen:**
+  - takes compared on one transport;
+  - the heard words set against the line, marked with an icon and an underline, not by colour alone;
+  - **Use this take** (1–9), whose tooltip says that it stops automatic retries;
+  - **Use anyway**, **Regenerate** and **Regenerate with a note**.
+- **Every take plays** in the queue, the storyboard and the review, without being selected first.
+
+**Out of scope.** The shot's other steps (UX-020). The rules for retries.
+
+**Depends on.** UX-017.
+
+**Done when.**
+- On project 98 (51 shots), the storyboard's first screen shows posters.
+- Any take plays without being selected, and compare plays two takes in sync.
+- **Use this take** followed by undo restores the earlier take. It is checked once on project 98 and undone.
+- Paid buttons ask, with their count.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] `ShotTakesPanel` split into rules, actions, `ShotCard`, `SceneStrip`
+- [ ] Storyboard and list views; filters; search
+- [ ] Selection and bulk Regenerate
+- [ ] Clips adapter
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-020 — Shots: one inspector
+
+**Status:** Not Started
+
+**Objective.** A shot is understood and changed in one place: an inspector with its plan, definition, references, request, prompt, takes and checks, instead of six steps.
+
+**Starting points.** The shot steps in `board/StepPanel.tsx`:
+
+| Step | Panel | Notes |
+|---|---|---|
+| `shot_plans`, `evidence_clips`, `footage_clips` | `story/ShotPlansPanel.tsx` | `story/ShotPlanEditor.tsx`: Save is disabled with no reason at 110-115 and 248 |
+| `shot_definitions`, `shot_continuity` | `story/ShotDefinitionsPanel.tsx` | continuity at 371-409; `story/ShotDefinitionEditor.tsx`, whose Save is disabled with no reason at 621 |
+| `references` | `story/ShotReferencesPanel.tsx` | |
+| `generation_requests` | `story/GenerationRequestsPanel.tsx` | |
+| `prompts` | `story/ShotPromptsPanel.tsx` | `story/ShotPromptReview.tsx` |
+| `shot_generation` | `story/ShotTakesPanel.tsx` | |
+
+**Scope.**
+- **`ShotInspector`** opens in the inspector drawer (UX-013). Its tabs:
+  - **Overview:** the plan and the definition in short, with the scene, the words, and the characters with pictures.
+  - **Definition:** a sectioned form on `FormShell` that says why Save is disabled.
+  - **References:** pictures in the Lightbox, with **Use this**.
+  - **Request.**
+  - **Prompt:** readable, with a diff against the version before.
+  - **Takes:** compare, and **Use this take**.
+  - **Checks:** continuity, with "Fix this cut", and "Fix all" where the endpoint allows.
+- **Each shot step** keeps its list but opens the inspector at its own tab (`?item=shot:12&tab=prompt`).
+- **Adding, removing or splitting shots** in the plan editor is added only if an endpoint for it already exists. Planning checks.
+
+**Out of scope.** New shot logic in the backend.
+
+**Depends on.** UX-012, UX-019.
+
+**Done when.**
+- Everything about a shot that can be seen or changed in the six steps can be seen or changed in the inspector.
+- The six steps still work.
+- Save always says why it is disabled.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] `ShotInspector` with seven tabs
+- [ ] Steps open the inspector at their tab
+- [ ] Definition on `FormShell`; prompt diff; checks with fixes
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-021 — Speech and recording
+
+**Status:** Not Started
+
+**Objective.** Speech is reviewed scene by scene, with real players and quick switches between the recorded and generated takes. Recording is safe and pleasant.
+
+**Starting points.**
+- **`story/SpeechUnitsPanel.tsx`**, which serves three steps (`board/StepPanel.tsx:217-219`):
+  - the intro: 688-704;
+  - errors: 738-783;
+  - only the take in use can be played: 273-280;
+  - paid batches: 716-734;
+  - its editor allows text the server refuses: 108-129 against 43-48.
+- **`story/FullRecordingPanel.tsx`:** the same part twice, at 220-227 and 479-506; "Keep all as is" at 442-453.
+- **The recorder and its windows:** `story/VoiceRecorder.tsx`, `story/FullRecordingModal.tsx`, `story/SceneRecordingModal.tsx`, `common/FloatingWindow.tsx`, and `story/BoundaryCutModal.tsx`.
+- **Sound bites:** `story/SoundbiteClipPanel.tsx` (decisions near 444-465, four nudge buttons near 347-395), `story/SoundbiteControls.tsx` and `story/SoundbitePlayer.tsx:90-137`.
+- **Narrator voices:** `story/NarratorVoicePanel.tsx:194-218`, where saved voices show only their names.
+
+**Scope.**
+- **One view per step:**
+  - Plan the speech: the units and their splits.
+  - Speak the lines: per unit, the recorded and generated takes, **both playable** for A/B. A switch per unit, and one for the selection or a whole scene.
+  - Time the words: the word track on the `AudioPlayer`.
+- **`Recorder`** in `ui/media/`: a level meter, countdown, elapsed time and Pause, plus the guards from UX-001. One window type for every recording, including the patch recording, which is a Modal today.
+- **Sound bites:**
+  - `RangeTrimmer` replaces the four nudge buttons, and the player can be seeked.
+  - Accept and Reject work with the keys, and in bulk.
+- **Voices:** saved voices play a sample.
+- **Checks:** the editor's checks match the server's.
+
+**Out of scope.** Speech synthesis itself.
+
+**Depends on.** UX-007, UX-008, UX-015.
+
+**Done when.**
+- On project 98, the speech step's first screen shows scene 1's units with players. A/B plays both takes.
+- On a test project, with the fake microphone, a recording survives Escape and can be sent.
+- A sound-bite cut is one drag and one save.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Three step views; A/B; switches per unit and in bulk
+- [ ] `Recorder`; one recording window type
+- [ ] Sound bites with `RangeTrimmer` and keys
+- [ ] Voice samples; matching checks
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-022 — Music and sound
+
+**Status:** Not Started
+
+**Objective.** Music and sound effects are chosen by listening: takes on one transport, waveforms, the place in the story, and quick decisions. Music takes shrinks from 16,100 px to a few screens.
+
+**Starting points.**
+- `music/MusicTakesPanel.tsx` (the music reject dialog is here).
+- `music/SoundEffectsPanel.tsx`, a near copy of the takes panel.
+- `music/MusicBiblePanel.tsx`: **Choose this direction** at 303-310.
+- `music/MusicThemesPanel.tsx`.
+- `music/MusicPlanPanel.tsx` with `music/MusicPlanStrip.tsx` and `music/MusicPlanEditor.tsx`, the anchor editor.
+- `music/MusicCuesPanel.tsx`.
+- `music/MusicPlacementPanel.tsx` with `music/MusicPlacementStrip.tsx` and `music/MusicPreviewPlayer.tsx`.
+
+**Scope.**
+- **Music and sound-effect adapters for the review screen.** In listening mode the takes share one transport.
+
+  | Key | Decision |
+  |---|---|
+  | 1–n | Focus a take |
+  | S | Use this |
+  | L | Lock |
+  | R | Reject, with a note |
+
+  "Hear it in the story" is kept.
+- **The steps** show a compact cue list with a "Needs a choice" filter and **Open review**.
+- **Bulk:** Lock the selected; Use the newest take.
+- **The plan and placement strips** become a timeline with a playhead: click a cue to hear it.
+- **Asking first:**
+  - **Choose this direction** asks, because it rewrites the Music Bible, and states its cost if it has one.
+  - Removing an anchor asks.
+  - Cards do not move while being edited.
+- **Themes** use `AudioPlayer` cards and the canonical verbs.
+- **Technical details** and "What was sent" are readable, behind **Details**.
+
+**Out of scope.** Music generation logic.
+
+**Depends on.** UX-017.
+
+**Done when.**
+- On project 98, the music takes step at 1440 × 900 is under three screens tall.
+- Every take plays from the review screen, one at a time or on one transport in compare.
+- **Use this** followed by undo restores the earlier take: checked once and undone.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Music and sound-effect adapters; listening mode
+- [ ] Compact cue lists; bulk
+- [ ] Timeline strips with a playhead
+- [ ] Confirmations for the Bible and anchors
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-023 — Render, thumbnail and publish
+
+**Status:** Not Started
+
+**Objective.** The end of the pipeline feels like a finish line: the video large, its history compact, thumbnails as a gallery, and publishing as a guided flow with a checklist.
+
+**Starting points.**
+- **`story/StoryRenderPanel.tsx`:**
+  - the final video is 640 px wide;
+  - older renders: 221-233;
+  - scene renders: 254-261;
+  - the scroll workaround for Publish: 280-287.
+- **`story/ThumbnailsPanel.tsx` and `story/ThumbnailStudio.tsx`:** four paid pictures in one click at 161-163; a good empty state at 197-201.
+- **`story/YouTubePublishPanel.tsx`:**
+  - "Draft again" also starts four thumbnails: 228-233 and 369-372;
+  - the blockers: 494-508;
+  - the upload confirmation: 531-573;
+  - the progress: 839-848.
+- `story/YouTubeDraftEditor.tsx:91-157`.
+
+**Scope.**
+- **Render:**
+  - The newest render plays at the full content width, with scene markers.
+  - Warnings fold into "n notes". The one that matters, out of date, is a single notice.
+  - Older renders form a compact list with posters, length, date and download.
+  - Scene renders become a strip that links to the storyboard, with no second set of players.
+- **Thumbnails:**
+  - a gallery of ideas and pictures, with the Lightbox, compare and **Use this**;
+  - a preview at the sizes YouTube shows;
+  - "4 ideas…" asks, with its count.
+- **Publish:**
+  - Steps: Render → Text → Thumbnail → Settings and upload. Planning decides between a wizard and two columns with a sticky summary; the default is the steps on the left and the summary on the right.
+  - A checklist of what blocks the upload.
+  - The declarations are kept per render (UX-001).
+  - **Draft again** says that it also starts four pictures, and asks.
+  - Earlier uploads move to their own tab.
+  - Tags and hashtags use the same input.
+
+**Out of scope.** The render and upload logic.
+
+**Depends on.** UX-008, UX-012, UX-015.
+
+**Done when.**
+- On project 98, the render step's first screen shows the video.
+- Publish shows a checklist of what blocks the upload.
+- Nothing is uploaded, and no paid work starts, during the check.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Render: stage, notes, history, scene strip
+- [ ] Thumbnail gallery with YouTube-size preview
+- [ ] Publish flow with checklist and uploads tab
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-024 — Story text and mark-up
+
+**Status:** Not Started
+
+**Objective.** Writing and marking up the story is calm and safe. Saving warns before it breaks things, and the mark-up is split into the text, a list and an inspector, with bulk decisions.
+
+**Starting points.**
+- **`story/StoryEditor.tsx`:** it warns only after saving, at 111-120 and 163-170.
+- **`story/StoryMarkup.tsx`** (1,501 lines):
+  - Keep and Drop: 483-523 and 575-608;
+  - one running job locks all marking: 687-699;
+  - "Ask GLM…": 1079, 1098 and 1119;
+  - errors: 1372-1475.
+- **`story/SelectionToolbar.tsx`:** 104-150 and 218-293.
+- `story/VisualsPassStatus.tsx` and `story/MixBar.tsx`.
+
+**Scope.**
+- **The story editor:**
+  - a full-height editor with a word count, **Save**, **Revert** and the leave guard;
+  - before saving, a confirmation says what will go out of date and which graphic suggestions will be dropped.
+  - Planning decides whether this needs B-7 or can use what the frontend already knows.
+- **The mark-up**, split into:
+  - `StoryCanvas`: the text with its marks. Marks can take focus.
+  - `MarkList`: filters by layer and by decision, selection, and bulk **Keep**, **Dismiss** and **Remove**.
+  - `MarkInspector`: a mark's details, in the inspector.
+  - **Suggest…**: a split button that confirms the cost.
+  - `useStoryMarks`.
+
+  The three mark-up steps open it filtered to their own layer.
+- **While a suggestion job runs**, only the layer being written is locked, if the backend allows it. Planning checks.
+- **Keys:** the selection bar's keys are kept and registered (UX-010).
+
+**Out of scope.** What the suggestion jobs do.
+
+**Depends on.** UX-007, UX-012, UX-015.
+
+**Done when.**
+- Leaving the story editor with changes asks first. Saving states its effects before it saves.
+- On project 98, the mark-up shows the text and the list side by side on the first screen at 1440 × 900.
+- Keep and Dismiss work on a selection, with undo, on a test project.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Story editor: Save, Revert, guard, effects before saving (B-7 or not, in the notes)
+- [ ] `StoryCanvas`, `MarkList`, `MarkInspector`, Suggest…, `useStoryMarks`
+- [ ] Bulk Keep, Dismiss, Remove
+- [ ] Layer-only lock, if the backend allows
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-025 — Characters and environments
+
+**Status:** Not Started
+
+**Objective.** A character, and likewise a place, is one card in the project instead of five panels. Its link, definition, pictures, looks, voice and relations sit together, and its pictures can be judged.
+
+**Starting points.**
+- **Six copies of one row layout:**
+  - `story/CharacterDefinitionsPanel.tsx`, `story/CharacterImagesPanel.tsx` and `story/CharacterVoicesPanel.tsx`;
+  - `story/EnvironmentDefinitionsPanel.tsx` and `story/EnvironmentViewsPanel.tsx` (which shows a raw status at 78);
+  - `story/LookStateImagesPanel.tsx`.
+- **Two near copies:** `story/CharacterLinksPanel.tsx` and `story/EnvironmentLinksPanel.tsx`, 385 and 389 lines.
+- **The cast:** `story/CharacterRelationsPanel.tsx`, `story/DiscoveryPanel.tsx`, `story/CastPanel.tsx` and `story/ExplainerCastPanel.tsx` (names only, no pictures).
+- **The Story Bible:** `story/StoryBiblePanel.tsx:146` and `story/ArtifactViewer.tsx:29-37, 66-70` show raw JSON.
+- **Hover cards:** `story/PromptHoverCard.tsx` covers the picture after 250 ms.
+
+**Scope.**
+- **`EntityRow`:** one layout for the six lists, with the picture, status, version, actions and failure on the row.
+- **Selection** with bulk actions as far as the endpoints allow: define, make pictures, regenerate failed, link.
+- **Characters and Environments workspaces** in the project: a list with the inspector, one card per character or place. It holds the link, definition, pictures (angles), looks and states, voice (with a sample) and relations. The per-step views become filtered views of it.
+- **Pictures** use `ImageThumb` and the Lightbox with `contain`, so nothing is cropped. The prompt goes in the details, not a hover card.
+- **The Story Bible** reads as sections, with versions and a diff.
+- **Asking first:** unlinking, changing a pinned version and removing a cast member ask, and say that later work will go out of date.
+- **`LinksPanel<kind>`** replaces the two copies. The cast shows pictures.
+
+**Out of scope.** The lab libraries (UX-030).
+
+**Depends on.** UX-007, UX-008, UX-015.
+
+**Done when.**
+- On project 98, each character's pictures, voice and link show on one screen.
+- No environment picture is cropped.
+- The Story Bible has no raw JSON outside **Technical**.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] `EntityRow`; six lists converted
+- [ ] Selection and bulk per the endpoints
+- [ ] Character and environment workspaces
+- [ ] Pictures uncropped, with the Lightbox; prompts in the details
+- [ ] Readable Story Bible with versions
+- [ ] Confirmations; `LinksPanel<kind>`; cast pictures
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-026 — Scenes
+
+**Status:** Not Started
+
+**Objective.** A scene is one place: its definition, events, staging, looks, shots and speech together, with names instead of ids.
+
+**Starting points.**
+- **Three separate lists:** `story/SceneDefinitionsPanel.tsx`, `story/SceneEventsPanel.tsx` and `story/SceneStagingPanel.tsx`. At 20 scenes they show 60 buttons per step.
+- **Raw ids:** `story/SceneDefinitionView.tsx:60-64, 96` and `story/SceneStagingView.tsx:32, 85-91`.
+- **`story/SceneDefinitionEditor.tsx`:** about 25 fields, with Save at the bottom.
+- **The rest:**
+  - `story/ScenesPanel.tsx` and `story/LooksAndStatesPanel.tsx`;
+  - the events are reordered with Up and Down buttons;
+  - staging's "after event" is free text.
+
+**Scope.**
+- **The scene list**, with a state per scene stage (from B-4 if it was built), opens the **scene workspace** in the inspector. Its tabs are Definition, Events, Staging, Looks and states, Shots (the scene's strip from UX-019) and Speech.
+- **Names, not ids:** an `EntityChip` shows a name and a picture wherever an id appears today.
+- **Editors** use `FormShell`. Events reorder with `SortableList`, and "after event" becomes a picker.
+- **Selection**, with bulk regenerate as far as the endpoints allow.
+- **The palette:** scene entries (UX-010) open here.
+
+**Out of scope.** Scene logic.
+
+**Depends on.** UX-012, UX-019.
+
+**Done when.**
+- On project 98, scene 4 shows its definition, events, staging and shots in one place, with names and no raw ids.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Scene list and workspace
+- [ ] `EntityChip` replaces ids
+- [ ] Editors on `FormShell`; events sortable; event picker
+- [ ] Bulk per the endpoints; palette entries
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-027 — Activity and System
+
+**Status:** Not Started
+
+**Objective.** Activity is about jobs. The system's internals move to a System page.
+
+**Starting points.**
+- `pages/ActivityPage.tsx`.
+- `jobs/PoolCapacityPanel.tsx` and `jobs/SchedulerHealthPanel.tsx`.
+- `jobs/JobActions.tsx` and `jobs/JobDetailDrawer.tsx`.
+- `jobs/JobStatusBadge.tsx:139` (a raw status).
+- `jobs/jobFormat.ts:299-310`: the queue position exists but is never shown.
+- `settings/GpuConnectionTest.tsx` and `settings/ContractSection.tsx`.
+
+**Scope.**
+- **Activity**, as in §4.17:
+  - the jobs list first;
+  - status tabs with counts;
+  - project and type filters in the address;
+  - relative times, and rows grouped by project;
+  - the queue position shown;
+  - bulk Cancel, Resubmit and Purge (UX-007);
+  - the job details in the inspector.
+- **System** (`/system`): capacity, scheduler health, the parts behind the status dot, the connection test and the API contract. The status dot's popover links to it. Planning decides whether System has its own sidebar item; the default is one at the bottom, next to Settings.
+
+**Out of scope.** How jobs are scheduled.
+
+**Depends on.** UX-007, UX-009.
+
+**Done when.**
+- The jobs list is the first thing on Activity.
+- System holds everything that left Activity and Settings.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Activity: tabs, filters, grouping, queue position, inspector
+- [ ] System page; Settings' remote-server tab moved
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-028 — Settings
+
+**Status:** Not Started
+
+**Objective.** Settings are easy to find and understand, and safe to change.
+
+**Starting points.** `pages/SettingsPage.tsx` (13 tabs over two rows), `settings/SettingRow.tsx` (Save and Reset on every row), `settings/YouTubeChannelsSection.tsx`, and the Secrets and Backups tabs.
+
+**Scope.**
+- **Layout,** as in §4.17:
+  - a left navigation by group;
+  - a search over names and descriptions;
+  - "Changed", with the default shown, and **Reset**;
+  - Advanced folds.
+- **Saving:** one `FormShell` per group with the sticky save bar, so several changes are saved at once. Planning decides whether any setting must keep saving on its own, such as secrets.
+- **Secrets** are never shown in clear.
+
+**Out of scope.** What the settings do.
+
+**Depends on.** UX-009, UX-012.
+
+**Done when.**
+- Every setting can be found by search.
+- Changing two settings and saving once works. Leaving with changes asks.
+- Every setting changed during the check is put back.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Group navigation, search, Changed and Reset, Advanced
+- [ ] `FormShell` per group
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-029 — Lab frame and playgrounds
+
+**Status:** Not Started
+
+**Objective.** The lab page groups its tabs, keeps its state in the address and stops hidden tabs from polling. The six playgrounds share one skeleton.
+
+**Starting points.**
+- **`pages/LabPage.tsx`:**
+  - the tabs: 33-43;
+  - the form state kept here: 70-75;
+  - the intro: 114-119;
+  - tab switching: 126;
+  - every tab stays mounted: 135.
+- `lab/LabLibraryDrawer.tsx`.
+- **The playgrounds:**
+  - `imageLab/`: the History table and the two model forms;
+  - `videoLab/`: runs grouped by prompt, not synced;
+  - `voiceLab/`;
+  - `musicLab/`, with `musicLab/MusicRunRating.tsx`;
+  - `graphicsLab/`, with `graphicsLab/GraphicsRenderVerdict.tsx`, the trial batch and the motion test card;
+  - `chatLab/`.
+
+**Scope.**
+- **The frame:**
+  - Libraries and Playgrounds groups;
+  - the open item, run, sub-tab and filters kept in the address, and kept across tab switches;
+  - only the visible tab mounted;
+  - each lab's form values remembered in the browser.
+- **The playground skeleton** (§4.16):
+  - `LabShell`;
+  - `RunForm`: basic fields, Advanced, presets, remembered values, the summary line and `PaidButton`;
+  - `RunGallery` and `MediaCard`, with status and queue position;
+  - `RunDrawer` at `?run=`: the viewer or player, a readable "What was sent", Load into the form, Use as…, the verdict and Delete;
+  - `VerdictControl`, replacing `MusicRunRating` and `GraphicsRenderVerdict`;
+  - Compare, for 2 to 4 runs in sync.
+- **Per lab:**
+  - Image, Video and Voice move onto the skeleton.
+  - Music: Generate, Edit and Trials, with a run picker instead of typing run numbers.
+  - Graphics: Runs, Trials and Test card.
+  - Text: the open chat in the address, full height, search and copy.
+
+**Out of scope.** The libraries (UX-030).
+
+**Depends on.** UX-007, UX-008, UX-009.
+
+**Done when.**
+- Switching tabs and coming back keeps the open run. A reload keeps the open run and the filters.
+- Hidden labs make no requests, as the browser's network panel shows.
+- Each playground's first screen at 1440 × 900 shows the form and the newest results side by side.
+- Nothing paid runs during the check.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Frame: groups, address state, one mounted tab, remembered forms
+- [ ] Skeleton: `LabShell`, `RunForm`, `RunGallery`, `RunDrawer`, `VerdictControl`, Compare
+- [ ] Image, Video, Voice, Music, Graphics, Text moved
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-030 — Lab libraries
+
+**Status:** Not Started
+
+**Objective.** Characters, environments, voices and the sound kit become libraries with one grid, one item page and one candidate picker. Nothing in them is deleted by accident, and anything in them can be deleted on purpose.
+
+**Starting points.**
+- **`characterLab/`:**
+  - `CharacterPage.tsx`: the left column stacks nine blocks, at 217-323;
+  - `CharacterDrawer.tsx`: closing it loses its state, at 23-26;
+  - `LookPicker.tsx`, `ProfileForm.tsx` and `CreatePanel.tsx`;
+  - `AvTestForm.tsx`: editing the text silently clears the marked parts, at 54-58;
+  - `AdoptVersionDialog.tsx`.
+- **`environmentLab/`,** with `EnvironmentPage.tsx`, a drifted copy of the character pages.
+- **The voice lab's saved voices:** there is no delete in the API.
+- **`soundKit/SoundKitRolePage.tsx`:** the confirmation at 200-243, and Drop at 333-342.
+
+**Scope.**
+- **The library skeleton** (§4.16):
+  - `LibraryGrid`: search, an archived filter, selection, and bulk archive or delete through `DeleteDialog`;
+  - `LibraryItemPage`: header actions and tabs, including Usage and versions;
+  - `CandidatePicker`, for looks, references and voice auditions.
+- **Characters and Environments** use one template.
+- **Voices** is a new tab, with samples, rename and delete. Delete needs B-8 in the backend, and is refused while a character uses the voice.
+- **Sound kit:**
+  - takes in the gallery, with verdicts and bulk Keep and Drop;
+  - Drop keeps its confirmation, unless Planning makes it undoable (§4.16).
+- **Keeping work:**
+  - The character drawer keeps its audition samples and unsaved edits when closed, or asks before dropping them.
+  - Editing the audio–video test text warns before it clears the marked parts.
+
+**Out of scope.** The playgrounds (UX-029).
+
+**Depends on.** UX-012, UX-029.
+
+**Done when.**
+- Every library has search, selection and bulk actions.
+- A saved voice can be deleted: checked on a voice made for the check, and refused while a voice is in use.
+- No delete happens without a confirmation that names what goes.
+- The standard checks pass, backend and frontend, and `gen:api` was run.
+
+**Completion checklist.**
+- [ ] `LibraryGrid`, `LibraryItemPage`, `CandidatePicker`
+- [ ] Characters and Environments on one template
+- [ ] Voices tab; B-8; `gen:api`
+- [ ] Sound kit gallery and bulk
+- [ ] Drawer and audio–video test guards
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-031 — Performance
+
+**Status:** Not Started
+
+**Objective.** Long pages stay smooth, and the first load is light.
+
+**Starting points.**
+- `npm run build` gives a main bundle of 1.2 MB of JavaScript and 248 KB of CSS, with the labs inside it.
+- **The longest lists:** music takes, speech units, the review queues, the mark-up list, Activity.
+- The sizes of pictures in the galleries.
+
+**Scope.**
+- **Code splitting** by route: labs, settings, the review screen and System.
+- **Virtualise** lists longer than about 100 rows. This uses `@tanstack/react-virtual` if the owner agrees (D-1); otherwise the lists use "Load more".
+- **Lazy media:** posters until play, and lazy pictures.
+- **Smaller pictures** (B-6), if galleries prove heavy.
+- **Memoisation** where profiling shows wasted renders.
+- **Budgets:** Planning sets one for the main bundle and one for the longest list's scroll (no long tasks), and the notes record both.
+
+**Out of scope.** Backend speed, beyond B-6.
+
+**Depends on.** UX-016 to UX-030.
+
+**Done when.**
+- The budgets are met, with the measurements in the notes.
+- Search in the spoken words still finds items in virtualised lists.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Route splitting
+- [ ] Virtualisation, or Load more (owner's answer in the notes)
+- [ ] Lazy media; B-6 if needed
+- [ ] Budgets measured
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-032 — Accessibility and keyboard
+
+**Status:** Not Started
+
+**Objective.** Everything works with the keyboard and a screen reader, and no state is shown by colour alone.
+
+**Starting points.**
+- §2.16.
+- The keyboard map from UX-010.
+- **Colour-only states:**
+  - timeline severity;
+  - the heard text;
+  - the dashed border on graphics from an earlier brief.
+
+**Scope.**
+- **Focus:**
+  - Everything clickable is focusable, has a role, and responds to Enter and Space.
+  - Focus moves sensibly: after a decided item folds, and after a drawer or dialog closes.
+- **Screen readers:**
+  - `aria-live` announcements for job status changes and toasts;
+  - every icon button has a label.
+- **Contrast:** checked against WCAG AA in both themes.
+- **Colour:** every colour-only state gets an icon or text.
+- **Reduced motion** is respected everywhere.
+- **The keyboard map** is complete.
+- **An accessibility check** (`axe-core`) is added to `tools/ui-screens`.
+
+**Out of scope.** Phone layouts.
+
+**Depends on.** UX-016 to UX-030.
+
+**Done when.**
+- A walk-through with the keyboard alone completes these flows:
+  - new project;
+  - review graphics;
+  - decide evidence;
+  - choose a take;
+  - Publish, up to the upload confirmation.
+- The accessibility check reports no serious issue on the pages in Appendix B.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Focus and roles; focus after fold and close
+- [ ] Live regions; labels
+- [ ] Contrast in both themes; no colour-only states
+- [ ] `axe-core` in the screenshot tool
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-033 — Classic view and final sweep
+
+**Status:** Not Started
+
+**Objective.** Settle the classic view, and leave the app consistent.
+
+**Starting points.**
+- `pages/ProjectPage.tsx` and its `StageList`.
+- `board/StepPanel.tsx` (its default case).
+- The grep checks of earlier phases.
+
+**Scope.**
+- **Coverage:** confirm that the board shows every panel the classic view has, and list any gaps.
+- **Owner decides** (§7.1):
+  - **Remove the classic view.** The route redirects to the board, and `ProjectPage.tsx`, `StageList` and code used only there are deleted.
+  - **Or keep it** as it is.
+- **The sweep:** grep checks for the words of §4.11, the status dictionary, inline colours, native players, "Press Refresh", Unicode icons, `Title order={4}` used as section headings, and Alerts that report events.
+- **A final screenshot set** in both themes and both sizes.
+
+**Out of scope.** New features.
+
+**Depends on.** UX-031, UX-032.
+
+**Done when.**
+- The owner's decision is carried out.
+- Every sweep grep comes back empty, or its exceptions are listed with reasons.
+- The final screenshot set exists.
+- The standard checks pass.
+
+**Completion checklist.**
+- [ ] Coverage checked
+- [ ] Owner's decision carried out
+- [ ] Sweep greps
+- [ ] Final screenshot set
+- [ ] Standard checks
+
+**Completion notes.** —
+
+---
+
+### UX-034 — Owner review (Owner)
+
+**Status:** Not Started
+
+**Objective.** The owner uses the revamped app on a real project from start to finish and says what to change.
+
+**Scope.**
+- **The builder prepares:**
+  - the final screenshot set;
+  - a one-page "what changed" with links;
+  - the open items from every phase's Completion notes.
+- **The owner** works through a real project: story, review, render and publish, with paid work as they normally would.
+- **Their list** becomes follow-up phases (UX-035 onwards), or this document is closed.
+
+**Depends on.** UX-033.
+
+**Done when.** The owner signs off, or the follow-up phases are written.
+
+**Completion checklist.**
+- [ ] Builder's preparation
+- [ ] Owner's run through a real project
+- [ ] Sign-off or follow-up phases
+
+**Completion notes.** —
+
+---
+
+## 7. Open questions and risks
+
+### 7.1 Open questions
+
+| ID | Question | Default until answered |
+|---|---|---|
+| Q-U1 | Light, dark, or follow the system by default? | Follow the system, with a remembered switch (D-4). |
+| Q-U2 | The brand colour | Iris, `#5B5BD6`. The owner decides in UX-003. |
+| Q-U3 | Body text: 14 px or 15 px? | 14 px. The owner decides in UX-003. |
+| Q-U4 | Remove the classic view once the board covers everything? | Decided in UX-033. Until then it keeps working. |
+| Q-U5 | Bulk decisions: a loop in the browser, or batch endpoints? | The loop (D-8). A batch endpoint (B-5) only where a phase shows the need. |
+| Q-U6 | Should the review screen move to the next item after a decision by default? | Yes, remembered per kind. |
+| Q-U7 | New project: steps in a dialog, or a full page? | A dialog with steps. |
+| Q-U8 | Where the Demo lab link sits | In the sidebar, under Tools. |
+| Q-U9 | Does the Demo lab take the new theme? | Not in this plan. Later, by copying `ui/theme/`. |
+| Q-U10 | Review points and pause points: in the run drawer, or in project settings? | The run drawer (UX-016). |
+| Q-U11 | May a drag-and-drop package and `@tanstack/react-virtual` be added? | Asked in UX-018 and UX-031. Without them: keys and buttons for order, and "Load more" for long lists. |
+| Q-U12 | Does System get its own sidebar item? | Yes, at the bottom next to Settings (UX-027). |
+| Q-U13 | Sound kit: Drop with a confirmation, or an undoable Drop (needs the backend to keep dropped takes for a while)? | The confirmation (UX-001). UX-030 decides. |
+
+### 7.2 Risks
+
+- **Visual regressions across about 45 panels.** The screenshot set is taken before and after every phase, and the owner checks the look in UX-003 and the review pattern in UX-017.
+- **Dark mode against hard-coded colours.** UX-003 replaces them, and the UX-033 sweep catches the rest. Media always sits on the stage.
+- **Bulk actions and load.** The browser loop runs three at a time against one SQLite database and one event loop. Evidence saves the whole claim, so its bulk actions run one claim at a time. If loops prove slow, B-5.
+- **Live updates reloading too much.** UX-002 measures it against a limit, and only mounted queries reload.
+- **Shortcuts firing in text fields.** One registry with one guard (UX-010). Review keys work only inside the review screen.
+- **Very large files.** `ShotTakesPanel` (1,471 lines), `StoryMarkup` (1,501), `GraphicsPanel` (1,191) and `FootageReview` (1,032). The phase that rebuilds each one splits out the logic first, checks behaviour, then changes the layout.
+- **Virtual lists hide items from the browser's find.** Search by the spoken words covers it, and UX-031 checks it.
+- **Paid work started by accident during checks.** The paid-work rule in "How to use": checks stop at confirmations.
+- **Scope creep.** A phase changes only what its Scope says. Anything else becomes a note for a later phase, or the phase is marked Blocked.
+- **Time.** There are 34 phases. M1 and M2 give the most visible change for their size, and the app is complete after every phase (D-16), so the owner can pause after any milestone.
+- **Package versions.** The Mantine packages stay at the version of `@mantine/core` (D-1).
+
+---
+
+## Appendix A: Progress log
+
+| Date | Phase | Event | Notes |
+|---|---|---|---|
+| 2026-12-17 | — | Document written | From an audit of `frontend/src` and screenshots of every page on projects 94 and 98. |
+
+---
+
+## Appendix B: Screen inventory
+
+Every route and step, what it shows today, what it becomes, and the phases that change it. **The screenshot set (§4.19) captures every row with a route**, on projects 94 and 98, plus the review screens once they exist. Every step also gets the step anatomy in UX-015, which is not repeated below.
+
+### B.1 Pages
+
+| Route | Today | Becomes | Phases |
+|---|---|---|---|
+| `/projects` | A table with a red Delete on every row | Cards or a table, with search, filters and sort (§4.6) | UX-011 |
+| New project | One modal, fields 1 to 6 | A five-step dialog | UX-012 |
+| `/projects/:id` | "Choose a step on the left to open it." | The Overview (§4.8) | UX-013, UX-014 |
+| `/projects/:id/pipeline/:step` | Step list and panel | Project bar, step rail, step anatomy | UX-013, UX-015 |
+| `/projects/:id/review/:kind` | — (new) | The review screen (§4.14) | UX-017 to UX-022 |
+| `/projects/:id/settings` | A long form with Save at the bottom | `FormShell` with the save bar | UX-012 |
+| `/projects/:id/classic` | 36 collapsible panels | Kept, then decided | UX-033 |
+| `/activity` | Filters, capacity and scheduler panels, then jobs | Jobs first | UX-007, UX-027 |
+| `/system` | — (new) | Capacity, scheduler, status, connection, contract | UX-027 |
+| `/lab/:tab` | Nine equal tabs | Libraries and Playgrounds (§4.16) | UX-029, UX-030 |
+| `/settings` | 13 tabs over two rows | Group navigation with search (§4.17) | UX-028 |
+| `/dev/ui` | — (new) | Theme and component gallery | UX-003, UX-004 |
+| Not found, route errors | A line of text | An empty state with a way back | UX-009 |
+
+### B.2 Project items
+
+| Key | Label today | Panel today | Becomes | Phases |
+|---|---|---|---|---|
+| `story_text` | Story text | `StoryEditor` | Editor with a leave guard; effects stated before saving | UX-001, UX-024 |
+| `cast` | Cast | `CastPanel`, `ExplainerCastPanel` | Cast with pictures | UX-025 |
+| `run` | Run the whole story | `StoryPipelinePanel` | Start-a-run drawer and run monitor | UX-001, UX-016 |
+| `out_of_date` | What is out of date | `StalenessPanel` | Grouped list with selection | UX-016 |
+| `thumbnail` | Thumbnail | `ThumbnailsPanel` | Gallery, in the Publish group | UX-023 |
+| `youtube` | Publish to YouTube | `YouTubePublishPanel` | Publish flow with a checklist, in the Publish group | UX-001, UX-023 |
+
+### B.3 Pipeline steps
+
+The 47 steps, in the board's groups and with its labels, as served for project 98.
+
+| Group | Key | Board label | Panel today | Becomes | Phases |
+|---|---|---|---|---|---|
+| Story | `story_bible` | Story Bible | `StoryBiblePanel` (raw JSON) | Readable sections with versions | UX-025 |
+| Story | `character_discovery` | Find the characters | `DiscoveryPanel` | `EntityRow` list | UX-025 |
+| Story | `environment_discovery` | Find the environments | `DiscoveryPanel` | `EntityRow` list | UX-025 |
+| Story | `scene_discovery` | Find the scenes | `ScenesPanel` | Scene list | UX-026 |
+| Story | `links` | Link to the libraries | `CharacterLinksPanel` + `EnvironmentLinksPanel` | `LinksPanel<kind>` | UX-025 |
+| Story | `evidence_claims` | Propose the evidence claims | `StoryMarkup`, all layers | Mark-up filtered to evidence | UX-015, UX-024 |
+| Story | `graphic_suggestions` | Propose the graphics | `StoryMarkup`, all layers | Mark-up filtered to graphics | UX-015, UX-024 |
+| Story | `footage_marks` | Propose the footage | `StoryMarkup`, all layers | Mark-up filtered to footage | UX-015, UX-024 |
+| Story | `evidence` | Gather the evidence | `EvidencePanel` | Status and Open review; research round folded | UX-018 |
+| Story | `footage` | Gather the footage | `FootagePanel` | Status and Open review; research round folded | UX-001, UX-018 |
+| Characters | `relations` | Character relations | `CharacterRelationsPanel` | Part of the character card | UX-025 |
+| Characters | `character_definitions` | Define the characters | `CharacterDefinitionsPanel` | `EntityRow`; character card | UX-025 |
+| Characters | `character_images` | Draw the characters | `CharacterImagesPanel` | Uncropped pictures with the Lightbox | UX-001, UX-025 |
+| Characters | `voices` | Voices and narrator | `CharacterVoicesPanel` + `NarratorVoicePanel` | Voices with samples | UX-021, UX-025 |
+| Environments | `environment_definitions` | Define the environments and draw their pictures | `EnvironmentDefinitionsPanel` | `EntityRow`; place card | UX-006, UX-025 |
+| Environments | `environment_views` | Plan and draw the views of each place | `EnvironmentViewsPanel` | Views on the place card | UX-025 |
+| Scenes | `scene_definitions` | Define the scenes | `SceneDefinitionsPanel` | Scene workspace: Definition | UX-026 |
+| Scenes | `events` | Extract the events | `SceneEventsPanel` | Scene workspace: Events | UX-026 |
+| Scenes | `resolution` | Resolve looks and states | `LooksAndStatesPanel` | Scene workspace: Looks and states | UX-026 |
+| Scenes | `scene_staging` | Stage the scenes | `SceneStagingPanel` | Scene workspace: Staging | UX-026 |
+| Scenes | `look_state_images` | Draw the looks and states | `LookStateImagesPanel` | `EntityRow` with pictures | UX-001, UX-025 |
+| Speech | `speech_units` | Plan the speech | `SpeechUnitsPanel` | Units and splits | UX-021 |
+| Speech | `speech_synthesis` | Speak the lines | `SpeechUnitsPanel` | Takes with A/B | UX-021 |
+| Speech | `word_timings` | Time the words | `SpeechUnitsPanel` | Word track | UX-021 |
+| Speech | `callout_plan` | Plan the callouts | `CalloutPlanPanel` | Compact plan; callouts reviewed with graphics | UX-017 |
+| Music | `music_bible` | Write the Music Bible | `MusicBiblePanel` | Readable; "Use this direction" asks | UX-022 |
+| Music | `music_themes` | Record the themes | `MusicThemesPanel` | Theme cards with players | UX-022 |
+| Music | `sound_effects` | Make the sound effects | `SoundEffectsPanel` | Sound-effects review | UX-022 |
+| Music | `music_plan` | Plan the music | `MusicPlanPanel` | Timeline with a playhead | UX-022 |
+| Music | `music_cues` | Detail the music cues | `MusicCuesPanel` | Readable cues | UX-022 |
+| Music | `music_generation` | Generate the music | `MusicTakesPanel` | Cue list and music review | UX-001, UX-022 |
+| Music | `music_placement` | Place the music | `MusicPlacementPanel` | Timeline with a playhead | UX-022 |
+| Shots | `shot_plans` | Plan the shots | `ShotPlansPanel` | Shot list and inspector (Overview) | UX-020 |
+| Shots | `shot_definitions` | Define the shots | `ShotDefinitionsPanel` | Shot list and inspector (Definition) | UX-020 |
+| Shots | `shot_continuity` | Check shot continuity | `ShotDefinitionsPanel` | Continuity view and inspector (Checks) | UX-020 |
+| Shots | `references` | Choose the references | `ShotReferencesPanel` | Inspector (References) | UX-020 |
+| Shots | `generation_requests` | Plan the generation requests | `GenerationRequestsPanel` | Inspector (Request) | UX-020 |
+| Shots | `prompts` | Compile the shot prompts | `ShotPromptsPanel` | Inspector (Prompt), with a diff | UX-020 |
+| Shots | `shot_generation` | Generate the clips | `ShotTakesPanel` | Storyboard and clips review | UX-019 |
+| Graphics | `graphic_theme` | Design the graphics look | `GraphicThemePanel` | Readable, with versions | UX-017 |
+| Graphics | `callout_graphics` | Make the callout graphics | `CalloutLookCard` + `CalloutGraphicsCard` | Callouts in the graphics review | UX-017 |
+| Graphics | `graphic_briefs` | Write the graphic briefs | `GraphicBriefsPanel` | Compact list with the brief editor | UX-017 |
+| Graphics | `graphics` | Make the graphics | `GraphicsPanel` | Compact list and graphics review | UX-017 |
+| Graphics | `evidence_clips` | Draw the evidence shots | `ShotPlansPanel` | Shot list filtered to evidence shots, with the inspector | UX-020 |
+| Graphics | `footage_clips` | Draw the footage | `ShotPlansPanel` | Shot list filtered to footage shots, with the inspector | UX-020 |
+| Render | `scene_render` | Render the scenes | `StoryRenderPanel` | Scene strip linking to the storyboard | UX-023 |
+| Render | `render` | Render the video | `StoryRenderPanel` | The video on the stage; history | UX-023 |
+
+### B.4 Lab tabs
+
+| Tab | Today | Becomes | Phases |
+|---|---|---|---|
+| Characters | Grid; the item page replaces the list; the drawer forgets on close | Library grid and item page | UX-030 |
+| Environments | A drifted copy of Characters | The same template as Characters | UX-030 |
+| Voices | — (new; saved voices live inside the voice lab, with no delete) | Library tab with samples and delete | UX-030 |
+| Sound kit | Role cards; Drop deletes in one click | Library gallery with bulk Keep and Drop | UX-001, UX-030 |
+| Image | Form, then a nine-column History table | Playground skeleton | UX-029 |
+| Video | Long form; runs side by side but not synced | Playground skeleton with synced compare | UX-029 |
+| Voice | Form; runs in one column | Playground skeleton | UX-029 |
+| Music | Form, alerts, edit panel, then runs | Generate, Edit and Trials | UX-029 |
+| Graphics | One long page | Runs, Trials and Test card | UX-029 |
+| Text | Chat list and thread | The same, with the chat in the address, search and copy | UX-029 |
+
+---
+
+## Appendix C: Words, today and target
+
+UX-006 makes these changes. Later phases use only the target words.
+
+### C.1 Status words
+
+| Today | Target |
+|---|---|
+| Done, Made, Recorded, Ready (when finished), Planned, Defined, Chosen, Compiled, Generated, Current, Uploaded | **Done**. A detail line can say what happened ("Uploaded 12 Dec"). |
+| Nothing made yet, Nothing yet, No brief yet, Not recorded, Not made, Not detailed | **Not started** |
+| Undecided, Not decided, Needs a choice, To decide | **To review** |
+| Needs attention (a step) | **Problem** |
+| Failed (a job or an item) | **Failed** |
+| Waiting for you | **Needs you** |
+| Out of date (yellow on the board, orange in panels) | **Out of date**, always yellow |
+| Ready (can start); Next | **Ready**. "Next" becomes a marker on the row, not a status. |
+| Held back, paused | **Paused** |
+| Used in the video, In use, Selected, Chosen by you, Canonical | **In use** |
+| Rejected (grey and filled, or red and light) | **Rejected**, red and light |
+| Reviewed; a dashed border for an earlier brief | **Reviewed**; **Changed since review**, with its icon |
+
+### C.2 Verbs
+
+| Today | Target |
+|---|---|
+| New try, Redo…, Make again, Make this again, Make it again, Re-run, Re-define, Re-plan, Re-extract, Re-stage, Remake, Redraw, Draw again, Write again, Find again, Resolve again, Detail again, Ask again, Regenerate out-of-date | **Regenerate** |
+| New try with a note…, Rewrite with a note…, Write with feedback, Write again with a note, Reject and rewrite | **Regenerate with a note…** |
+| Retry, Try again, Retry the picture (after a failure) | **Retry**, only after a failure |
+| Choose, Select, Select again, Use this one, Use this look, Choose this one | **Use this** |
+| Draft again | **Regenerate the draft…** (it asks) |
+| Choose this direction | **Use this direction…** (it asks) |
+| Keep / Drop (suggestions) | **Keep / Dismiss** |
+| Ask GLM…, Ask GLM again | **Suggest…** |
+| Mark as reviewed, Fold | **Mark reviewed** |
+| Remove (deletes the owner's own file) | **Delete file…** |
+| Remove (rejects an agent's piece) | **Reject** |
+| Make the graphics, Make callout graphics, Define all, Make images for all, Make voices for all, Plan all, Make pictures for all, Generate all | **Generate missing (n)**; **Generate all** when nothing exists yet; **Generate selected** with a selection |
+| Preview again | **Preview** |
+| Import again | **Import** |
+| Load into form, Load into the form | **Load into the form** |
+| Older, Older runs, Show older runs | **Load more** |
+| Save as a new idea | **Save as new** |
+| Accept anyway (footage); Use anyway (takes) | Kept as they are: one for decisions, one for takes |
+| Cancel, in a form with changes | **Discard changes** |
+| Show the code, What was sent | Behind **Technical** |
+
+### C.3 Names
+
+| Today | Target |
+|---|---|
+| GLM proposals | **Suggestions** |
+| H3 prompts | **Prompts** |
+| Character Lab (on environment panels) | **Environment library** |
+| "Run /vision-visuals {id}" as an instruction | The state, with "How to run it" behind ⓘ |
+| "Backend OK · FFmpeg 7.1.5-0+deb13u1" | The status dot, with the details in its popover |
+| "Generation size 1920 x 1088…" | A chip ("16:9 · 24 fps"), with the size in its popover |
+| History and Runs (image lab) | **Runs** |
+| Emphasis and Key idea (callouts) | One of the two; Planning in UX-006 picks |
+
+### C.4 Times
+
+| Today | Target |
+|---|---|
+| "12.3 to 15.8 s", "12.34 s" and `m:ss`, mixed | `m:ss` for lengths and positions; `m:ss.s` where tenths matter; ranges as `0:12–0:17` |
+| "Created" to the second | Relative ("2 h ago"), with the exact time on hover |
