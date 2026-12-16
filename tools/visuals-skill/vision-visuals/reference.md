@@ -59,6 +59,8 @@ Character positions (`start`, `end`) are positions in `script_text`; `end` is no
 
 `draft.json` is the body of the preview's POST and the input of `apply.py`. Each list is the **whole** list the project should have for that layer, and a list left out is not touched.
 
+After the items are stored, `apply.py` marks every layer in the draft **decided** (VIS-009). Until a layer is decided, the app's run waits for the visuals pass and plans no shots. An empty list (`"graphics": []`) decides that layer as "None for this video", so leave a layer out only when the project does not want it or this pass must not decide it.
+
 ```json
 {
   "evidence": [
@@ -170,7 +172,7 @@ Check these in order. The first one that is not true is the stage to start at.
 | The notes folder is known and `visuals/draft.json` exists | 2 Draft |
 | `visuals/preview.json` is newer than `draft.json` and the critics' notes are in the review | 3 Critique |
 | `visuals_review.md` describes this draft, and the owner said go (or typed `--go`) | 4 Checkpoint |
-| `apply.py` (dry run) makes 0 calls | 5 Apply |
+| `apply.py` (dry run) makes 0 calls (the layers are stored and marked decided) | 5 Apply |
 | each layer's `round` is current (`out_of_date` false), or nothing waits | 6 Briefs |
 | each round has an import newer than its brief | 7 Research |
 | every captured item was checked, and redos were done (at most 2) | 8 Verify |

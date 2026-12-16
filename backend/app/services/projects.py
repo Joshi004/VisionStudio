@@ -96,6 +96,12 @@ FOOTAGE_ONLY_MESSAGE: Final = "Footage is only for an explainer with a continuou
 AI_SUGGESTIONS_ONLY_MESSAGE: Final = (
     "AI suggestions are only for an explainer with a continuous voice."
 )
+# VIS-009: the visuals layers are decided (the run waits for the visuals pass) only in a continuous
+# explainer, the only project that has them.
+VISUALS_DECIDED_ONLY_MESSAGE: Final = (
+    "The visuals are decided only in an explainer with a continuous voice."
+)
+_DECIDED_FIELDS: Final = frozenset(("evidence_decided", "footage_decided", "graphics_decided"))
 AI_SUGGESTIONS_OFF_MESSAGE: Final = (
     "AI suggestions are off for this project, so GLM is not asked. Turn them on in the project "
     "settings to ask GLM."
@@ -166,6 +172,10 @@ _FIELD_LABELS: Final[Mapping[str, str]] = {
     "sound_effects": "Sound effects",
     "footage": "Footage",
     "ai_suggestions": "AI suggestions",
+    # VIS-009: whether each visuals layer is decided (the run waits for the visuals pass).
+    "evidence_decided": "Evidence decided",
+    "footage_decided": "Footage decided",
+    "graphics_decided": "Graphics decided",
 }
 _NULLABLE_FIELDS: Final = frozenset(
     (
@@ -602,6 +612,10 @@ async def update_project(
         project.kind != KIND_EXPLAINER or project.voice_track != VOICE_CONTINUOUS
     ):
         raise ProjectValidationError(AI_SUGGESTIONS_ONLY_MESSAGE)
+    if any(field in changes for field in _DECIDED_FIELDS) and (
+        project.kind != KIND_EXPLAINER or project.voice_track != VOICE_CONTINUOUS
+    ):
+        raise ProjectValidationError(VISUALS_DECIDED_ONLY_MESSAGE)
     if "presenter_staging" in changes and project.kind != KIND_EXPLAINER:
         raise ProjectValidationError(STAGING_ONLY_MESSAGE)
     if "presenter_outfit" in changes and project.kind != KIND_EXPLAINER:
@@ -702,6 +716,8 @@ def _prepare_value(field: str, value: object) -> object:
         raise ProjectValidationError("Footage must be on or off.")
     if field == "ai_suggestions" and not isinstance(value, bool):
         raise ProjectValidationError("AI suggestions must be on or off.")
+    if field in _DECIDED_FIELDS and not isinstance(value, bool):
+        raise ProjectValidationError(f"{_FIELD_LABELS[field]} must be true or false.")
     if field == "take_source" and value not in TAKE_SOURCES:
         raise ProjectValidationError(TAKE_SOURCE_MESSAGE)
     return value

@@ -77,6 +77,7 @@ A project that has none of these items renders as before, apart from the removed
 | VA-6 | Research runs in separate headless Claude Code sessions opened in each round folder, never in the repo, with only the research skill's tools. The coordinator runs in the repo. |
 | VA-7 | One owner checkpoint after the review and before any brief is written. It can be skipped with `--go`. |
 | VA-8 | Visuals between sections (in the pauses) are later work. |
+| VA-9 | With AI suggestions off, the run waits for the visuals pass. Each layer (evidence, footage, graphics) is undecided until the visuals agent's apply or the owner decides it (`evidence_decided`, `footage_decided`, `graphics_decided`). Until then its proposal step waits for the owner (not "skipped"), and no scene is planned. An empty decided layer is "None for this video". Adding an item by hand does not decide a layer. Layers that already had items are decided by the migration. |
 
 ---
 
@@ -205,6 +206,7 @@ Each stage reads its state from the API first, so a run can resume.
 | VIS-006 | Visuals preview endpoint | Code | VIS-003 | Completed |
 | VIS-007 | The `vision-visuals` coordinator skill | Code + skill | VIS-001, VIS-006 | Completed (the live run moves to VIS-008) |
 | VIS-008 | Owner pilot on project 98 | Owner | VIS-007 | Not Started |
+| VIS-009 | The run waits for the visuals pass | Code + skill | VIS-001, VIS-007 | Completed (deploy and project 100 check left) |
 
 **Progress snapshot:** VIS-001 to VIS-006 completed (2026-12-14): Track A (the app) is done, and so is the preview the skill uses. Left to the owner after a rebuild: VIS-002's full render by eye, and a joined graphic and joined footage seen in a full render (a joined graphic needs a paid brief and graphic). VIS-007 completed (2026-12-15): the `vision-visuals` skill, its scripts and installer. Next: VIS-008, the owner's pilot. It needs the `claude` command on the PATH (or `CLAUDE_BIN`) and the owner's go for paid research sessions.
 
@@ -668,6 +670,24 @@ Each stage reads its state from the API first, so a run can resume.
 
 **Completion notes:** —
 
+### VIS-009 — The run waits for the visuals pass
+
+**Status:** Completed (2026-12-17; the rebuild and the check on project 100 are left)
+
+**Why:** with AI suggestions off (VIS-001), the three proposal steps were "done (skipped)", and the evidence and footage steps then counted "no claims" and "no marks" as done. So a project whose visuals pass had not run went on to shot planning with no visuals at all (projects 99 and 100). The owner asked on 2026-12-15 for the run to wait for the agent unless the owner moves a layer on by hand (VA-9).
+
+**What changed:**
+- **Storage:** migration `0120` adds `project.evidence_decided`, `footage_decided` and `graphics_decided` (BOOLEAN, default 0). Backfill: a layer is decided when it has any stored version of its claims, marks or graphic proposals, or kept graphic suggestions. On the live data that is every layer of projects 91 to 99; project 100 waits on all three.
+- **Rule:** `services/visuals_pass.py` (pure): a layer waits when it is on, AI suggestions are off and it is not decided.
+- **Pipeline:** `_ai_suggestions_off(project, layer)` in `story_pipeline_targets.py` returns a target that awaits the owner ("Waiting for the visuals pass: run /vision-visuals <id>, or choose "None for this video" ...") while the layer waits, and a done target with the note "The <layer> are decided." once it is. With AI suggestions on, nothing changes.
+- **Shot planning:** `shot_plans._load` holds every scene that needs a plan with `visuals_pass.VISUALS_FIRST_MESSAGE` while any layer waits; the shot plans step treats it as awaiting the owner, like `EVIDENCE_FIRST_MESSAGE`. Plans already made are kept.
+- **API:** the three fields are in `ProjectDetail` and `ProjectUpdate` (`PATCH /api/projects/{id}`), only for a continuous explainer.
+- **Owner controls:** the story markup page shows a status line per layer (`VisualsPassStatus.tsx`): "Waiting for the visuals pass" with **None for this video** (no items) or **Done** (items marked by hand), and "Set · N" or "None for this video" with **Reopen**.
+- **Skill:** `apply.py` marks each layer in the draft decided as its last call, only once the stored items match the draft, and only for layers not decided yet (so the 0-call resume check still holds). An empty list decides "None for this video". `SKILL.md` and `reference.md` say so.
+- **Not done:** the steps keep their names ("Propose the ..."); the visuals preview does not return the flags (the skill reads them from the project).
+
+**Checks:** 10 new tests (`tests/test_visuals_pass.py`): the rule, each proposal step waiting and making no call, decided steps done with a note, the owner's PATCH and its refusals. All 351 backend tests pass; ruff clean; the frontend type-checks. Migration `0120` runs up, down and up on an empty database. The backfill was read (read-only) on the live database.
+
 ---
 
 ## 7. Progress tracking
@@ -696,3 +716,4 @@ When a phase changes status, update its Status line, its row in §5, the snapsho
 | 2026-12-14 | VIS-005 | Completed: a mark's runs across scene cuts placed as one (`place_story`), pieces carried into the next scene, scene B's render from a clip offset. No live mark crosses a cut, so live footage is unchanged |
 | 2026-12-14 | VIS-006 | Completed: `GET`/`POST /api/projects/{id}/visuals-preview` (stored items or a draft, nothing stored): entries in story order with the app's own times, warnings and errors. Matches project 98's review; times and hidden footage match the app on planned projects |
 | 2026-12-15 | VIS-007 | Completed: the `vision-visuals` skill (`SKILL.md`, `reference.md`), `api.py`, `apply.py`, `run_research.sh` and `install.sh`; README section; past reviews' rules marked as dropped. Checks on a throwaway database; the live run of stages 6 to 9 moves to VIS-008 |
+| 2026-12-17 | VIS-009 | Completed: the run waits for the visuals pass (migration `0120`, three decided flags, proposal steps await the owner, shot planning held, owner controls on the story markup page, `apply.py` decides the layers). Rebuild and project 100 check left |

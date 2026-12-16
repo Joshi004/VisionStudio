@@ -85,6 +85,7 @@ from app.services import (
     story_voices,
     take_timings,
     take_warnings,
+    visuals_pass,
     word_timings,
 )
 from app.services.projects import SPEECH_NO_DIALOGUE, SPEECH_NO_NARRATION
@@ -1817,11 +1818,24 @@ async def _call_graphic_theme(session: AsyncSession, project: Project, options: 
 # --- The evidence claims (EVD-002) ------------------------------------------------------------
 
 
-def _ai_suggestions_off() -> StepView:
-    """A GLM proposal step of a project with AI suggestions off (VIS-001): done, with a board note
-    that says why, so a run reports it as skipped and no call is made."""
+def _ai_suggestions_off(project: Project, layer: visuals_pass.Layer) -> StepView:
+    """A GLM proposal step of a project with AI suggestions off (VIS-001): GLM is never asked.
+    VIS-009: the layer waits for the visuals pass (`Target.awaiting`) until it is decided, by the
+    visuals agent's apply or by the owner; then the step is done and a run reports it as skipped.
+    """
+    if not visuals_pass.waits(project, layer):
+        return StepView(
+            [Target(PROJECT_KEY, "", True)], board_notes=[visuals_pass.decided_note(layer)]
+        )
     return StepView(
-        [Target(PROJECT_KEY, "", True)],
+        [
+            Target(
+                PROJECT_KEY,
+                "",
+                False,
+                awaiting=visuals_pass.awaiting_text(project, layer),
+            )
+        ],
         board_notes=["AI suggestions are off, so GLM is not asked."],
     )
 
@@ -1833,10 +1847,10 @@ async def _evaluate_evidence_claims(
     # step has one target that is already done, so a run reports it as skipped and no call is made.
     if not evidence_claims.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
-    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the step is done (skipped)
-    # and the evidence claims are the visuals agent's and the owner's.
+    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the evidence claims are the
+    # visuals agent's and the owner's. VIS-009: the step waits until the layer is decided.
     if not project.ai_suggestions:
-        return _ai_suggestions_off()
+        return _ai_suggestions_off(project, "evidence")
     state = await evidence_claims.state(session, project)
     # GLM is asked once by a run, when it has never answered for the project. Asking again is
     # the owner's click, because it is a paid call. The owner's marks are never replaced here.
@@ -1892,10 +1906,10 @@ async def _evaluate_footage_marks(
     # step has one target that is already done, so a run reports it as skipped and no call is made.
     if not footage_marks.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
-    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the step is done (skipped)
-    # and the footage marks are the visuals agent's and the owner's.
+    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the footage marks are the
+    # visuals agent's and the owner's. VIS-009: the step waits until the layer is decided.
     if not project.ai_suggestions:
-        return _ai_suggestions_off()
+        return _ai_suggestions_off(project, "footage")
     state = await footage_marks.state(session, project)
     # GLM is asked once by a run, when it has never answered for the project. Asking again is the
     # owner's click, because it is a paid call. The owner's marks are never replaced here.
@@ -1922,10 +1936,10 @@ async def _evaluate_graphic_suggestions(
     # step has one target that is already done, so a run reports it as skipped and no call is made.
     if not graphic_proposals.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
-    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the step is done (skipped)
-    # and the graphic proposals are the visuals agent's and the owner's.
+    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the graphic proposals are the
+    # visuals agent's and the owner's. VIS-009: the step waits until the layer is decided.
     if not project.ai_suggestions:
-        return _ai_suggestions_off()
+        return _ai_suggestions_off(project, "graphics")
     state = await graphic_proposals.state(session, project)
     # GLM is asked once by a run, when it has never answered for the project. Asking again is the
     # owner's click, because it is a paid call. Nothing the owner decided is replaced here.
@@ -2198,9 +2212,13 @@ async def _evaluate_shot_plans(
                     # A continuous scene whose take is being made or timed (FLOW-005): the
                     # "Time the words" step is on it, so wait for it instead of reporting.
                     settling = True
-                elif entry.blocked_reason == shot_plans.EVIDENCE_FIRST_MESSAGE:
-                    # The evidence step is not done (OVL-006): this scene needs a new plan and
-                    # waits for the owner's research, as the step itself does. Not a failure.
+                elif entry.blocked_reason in (
+                    shot_plans.EVIDENCE_FIRST_MESSAGE,
+                    visuals_pass.VISUALS_FIRST_MESSAGE,
+                ):
+                    # The evidence step is not done (OVL-006), or the visuals are not decided yet
+                    # (VIS-009): this scene needs a new plan and waits for the owner's work, as
+                    # those steps do. Not a failure.
                     awaiting = entry.blocked_reason
                 else:
                     block = entry.blocked_reason

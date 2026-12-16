@@ -182,6 +182,9 @@ STEPS: Final[tuple[Step, ...]] = (
     # EVD-002: GLM proposes more words of the story that need proof, once, when it has never
     # been asked for the project. It reads the saved story alone. Skipped as complete for any
     # project that is not a continuous explainer with evidence on. The evidence step waits for it.
+    # VIS-009: with AI suggestions off, GLM is not asked, and the step waits for the owner until
+    # the evidence layer is decided by the visuals pass or the owner (as do the graphics and
+    # footage proposal steps), so the evidence step never sees "no claims" too early.
     Step("evidence_claims", "Propose the evidence claims"),
     # GLM proposes places where a graphic would help, once, when it has never been asked for the
     # project. It reads the saved story, the graphics and footage already there and the sound

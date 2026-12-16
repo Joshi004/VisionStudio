@@ -16378,6 +16378,12 @@ export interface components {
             footage: boolean;
             /** Ai Suggestions */
             ai_suggestions: boolean;
+            /** Evidence Decided */
+            evidence_decided: boolean;
+            /** Footage Decided */
+            footage_decided: boolean;
+            /** Graphics Decided */
+            graphics_decided: boolean;
             /** Graphic Suggestions */
             graphic_suggestions: components["schemas"]["GraphicSuggestionOut"][];
             story_length: components["schemas"]["StoryLengthOut"];
@@ -16473,6 +16479,12 @@ export interface components {
             footage?: boolean | null;
             /** Ai Suggestions */
             ai_suggestions?: boolean | null;
+            /** Evidence Decided */
+            evidence_decided?: boolean | null;
+            /** Footage Decided */
+            footage_decided?: boolean | null;
+            /** Graphics Decided */
+            graphics_decided?: boolean | null;
             /** Presenter Staging */
             presenter_staging?: string | null;
             /** Presenter Outfit */

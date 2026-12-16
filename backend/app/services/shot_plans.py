@@ -71,6 +71,7 @@ from app.services import (
     story_bible,
     take_timings,
     user_feedback,
+    visuals_pass,
     word_timings,
 )
 from app.services.projects import prompt_mode
@@ -334,6 +335,10 @@ async def _load(session: AsyncSession, project: Project) -> _Loaded:
         soundbites = await evidence_review.shown_soundbites(session, project)
         if not evidence_rounds.is_done(await evidence_rounds.state(session, project)):
             evidence_problem = EVIDENCE_FIRST_MESSAGE
+    # VIS-009: with AI suggestions off, no scene is planned while a visuals layer waits for the
+    # visuals pass, so no clip is made that the evidence, footage or graphics would change.
+    if visuals_pass.waiting_layers(project):
+        evidence_problem = visuals_pass.VISUALS_FIRST_MESSAGE
 
     callouts: tuple[dict[str, Any], ...] = ()
     if evidence_claims.wanted(project) and callout_plan.wanted(project):
@@ -535,7 +540,8 @@ def _scene_refusal(
 ) -> str | None:
     """Why this scene's shots cannot be planned now, or None. A continuous explainer is not
     judged by its units' audio, which it never makes, but by its scene's take (`clock`). With
-    `evidence_problem` (evidence is on and not reviewed yet, EVD-009) it cannot be planned yet.
+    `evidence_problem` (evidence is on and not reviewed yet, EVD-009, or the visuals are not
+    decided yet, VIS-009) it cannot be planned yet.
     """
     if definition is None or definition.row is None:
         return "Define this scene first: its shots are planned from its definition."

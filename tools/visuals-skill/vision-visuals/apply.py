@@ -11,6 +11,11 @@ its id. A list left out of the draft is not touched.
 `drops.json` (optional) maps the id of an existing item that is dropped to one line on why. A
 GLM proposal keeps it as its hint or note; an owner's mark is removed and the line is not stored.
 
+Last (VIS-009), each layer in the draft is marked decided, so the app's run stops waiting for
+the visuals pass: a layer with items is set, an empty list (`"graphics": []`) is "None for this
+video". A layer left out of the draft stays as it is. It is marked only once the stored items
+match the draft.
+
 Without `--apply` nothing is written: the calls are printed. With it they are made in order
 (drops, then changes, then new items, then the graphics), and the stored preview is compared with
 the draft's. The script stops at the first call the app refuses; running it again carries on from
@@ -272,6 +277,26 @@ def _graphics(
         )
 
 
+def _decide(api: Api, draft: dict[str, Any]) -> None:
+    """Marks each layer in the draft decided (VIS-009), in one call. An empty layer is decided
+    as "None for this video"."""
+    project = api.get("")
+    layers = [
+        layer
+        for layer in ("evidence", "footage", "graphics")
+        if draft.get(layer) is not None and not project.get(f"{layer}_decided")
+    ]
+    if not layers:
+        # Already decided: no call, so a project that matches the draft still makes 0 calls.
+        return
+    body = {f"{layer}_decided": True for layer in layers}
+    shown = ", ".join(
+        f"{layer}: {len(draft[layer])} items" if draft[layer] else f"{layer}: None for this video"
+        for layer in layers
+    )
+    api.change("PATCH", "", body, f"mark decided ({shown})")
+
+
 def _signature(preview: dict[str, Any]) -> Counter[tuple[Any, ...]]:
     return Counter(
         (
@@ -356,6 +381,7 @@ def main() -> int:
         return 1
 
     if not args.apply:
+        _decide(api, draft)
         print(
             f"Dry run: {api.calls} calls would be made. Run again with --apply to make them."
         )
@@ -382,6 +408,11 @@ def main() -> int:
         for key in extra:
             print(f"NOT IN THE DRAFT {key}")
         print(f"Applied {api.calls} calls, but the stored items differ from the draft.")
+        return 1
+    try:
+        _decide(api, draft)
+    except Refused as exc:
+        print(f"STOPPED: the items are stored, but the layers could not be marked decided: {exc}")
         return 1
     print(f"Applied {api.calls} calls. The stored items match the draft.")
     print(f"Warnings: {len(stored['warnings'])}. Errors: {len(stored['errors'])}.")

@@ -136,6 +136,11 @@ class ProjectUpdate(BaseModel):
     # Whether GLM is asked for evidence claims, footage marks and graphic proposals (VIS-001).
     # Can be changed at any time on a continuous explainer; switching it off deletes nothing.
     ai_suggestions: StrictBool | None = None
+    # VIS-009: whether each visuals layer is decided, so the run stops waiting for the visuals
+    # pass. Set by the visuals agent's apply and by the owner (Done, None for this video, Reopen).
+    evidence_decided: StrictBool | None = None
+    footage_decided: StrictBool | None = None
+    graphics_decided: StrictBool | None = None
     # How an explainer's presenter is placed and moves on camera. Null or blank clears it.
     presenter_staging: StrictStr | None = None
     # What an explainer's presenter wears. Null or blank clears it.
@@ -251,6 +256,10 @@ class ProjectDetail(BaseModel):
     footage: bool
     # Whether GLM is asked for evidence claims, footage marks and graphic proposals (VIS-001).
     ai_suggestions: bool
+    # VIS-009: whether each visuals layer is decided (read while AI suggestions are off).
+    evidence_decided: bool
+    footage_decided: bool
+    graphics_decided: bool
     # The words of the story the owner suggests a graphic for, in story order. Empty when none.
     graphic_suggestions: list[GraphicSuggestionOut]
     story_length: StoryLengthOut
@@ -342,6 +351,9 @@ async def _detail(session: AsyncSession, project: Project) -> ProjectDetail:
         sound_effects=project.sound_effects,
         footage=project.footage,
         ai_suggestions=project.ai_suggestions,
+        evidence_decided=project.evidence_decided,
+        footage_decided=project.footage_decided,
+        graphics_decided=project.graphics_decided,
         graphic_suggestions=_graphic_suggestions(project),
         story_length=StoryLengthOut(
             word_count=length.word_count,

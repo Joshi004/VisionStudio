@@ -48,6 +48,7 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { EvidenceClaimCard } from "./EvidenceClaimCard";
 import { FootageMarkCard } from "./FootageMarkCard";
 import { MixBar } from "./MixBar";
+import { VisualsPassStatus } from "./VisualsPassStatus";
 import {
   SelectionToolbar,
   type EvidenceOptions,
@@ -1042,6 +1043,14 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
       ) : (
         <>
           <MixBar projectId={project.id} />
+          <VisualsPassStatus
+            project={project}
+            counts={{
+              evidence: canEvidence ? evidenceCount : null,
+              footage: canFootage ? footageCount : null,
+              graphics: canGraphic ? graphics.length : null,
+            }}
+          />
           <Group justify="space-between" align="center">
             <Legend
               evidence={evidenceCount}

@@ -133,6 +133,13 @@ class Project(Base):
     # decided by the visuals agent. Only a continuous explainer can have it on. Switching it off
     # deletes nothing: proposals already made stay and can still be kept or dropped.
     ai_suggestions: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    # VIS-009 (VA-9). With AI suggestions off, each visuals layer waits for the visuals pass:
+    # the run does not go past it until the layer is decided, by the visuals agent's apply or by
+    # the owner. A decided layer with items is "set"; one with none is "None for this video".
+    # Adding an item by hand does not decide a layer. Read only while `ai_suggestions` is off.
+    evidence_decided: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    footage_decided: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    graphics_decided: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     # SCN-002. The scene the owner pushed to the front of the GPU server's queue (its id in the
     # scene discovery). Its clips are sent with the most urgent priority. NULL: none is pushed.
     pushed_scene_id: Mapped[str | None] = mapped_column(default=None)

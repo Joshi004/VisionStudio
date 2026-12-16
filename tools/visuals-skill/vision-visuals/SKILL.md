@@ -173,7 +173,7 @@ Give them the files, never your conclusions. Weigh what they say; you decide. Ch
    - the preview's warnings you kept, and why;
    - the open points and the owner-only items.
 2. **Stop and ask the owner** unless they typed `--go`. Give:
-   - the counts per layer;
+   - the counts per layer, saying "None for this video" for an empty layer (applying decides it);
    - the coverage (the preview's totals);
    - the 5 to 10 choices that matter most;
    - the kept warnings;
@@ -187,6 +187,8 @@ Give them the files, never your conclusions. Weigh what they say; you decide. Ch
 2. Run it again with `--apply`. It makes the calls, then compares the stored items with the draft.
    - If it stops, read why, fix the draft or the app's state, and run it again. It carries on from what is stored.
    - Running it on a project that already matches makes 0 calls. That is the resume check.
+   - Its last call marks each layer in the draft decided. Until then the app's run waits for the visuals pass and plans no shots. An empty layer is decided as "None for this video".
+   - Once a layer is decided, the app's run may write its research brief itself. Stage 6 then uses that round.
 3. Confirm with `python3 {{DIR}}/api.py preview <id> --table`.
 
 ### 6. Briefs
