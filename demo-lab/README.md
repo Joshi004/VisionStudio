@@ -58,6 +58,29 @@ Stopping the lab leaves Vision AI STD running. **Never run `docker compose down 
   Without the marker file the lab still starts, but its health check says the folder is missing, the screens show how to fix it, and no file is written. Under the same parent as Vision's files, so Vision's agents can read the packs.
 - **Keys:** only the ones the lab needs are passed to its backend, by name, in `compose.yml` (today `BITDEEP_API_KEY`). Each key goes only to its own provider's host (`backend/app/core/outbound.py`, `PROVIDERS`), and is never stored, logged or returned.
 
+## Building the CUAD test set
+
+The `legal_contracts` family's importer builds the draft suite `contracts_cuad_v1`: 100 contracts with expected answers, 10 of them in the quick tier. Start it, then poll the task it returns:
+
+```
+curl -X POST http://localhost:5490/api/families/legal_contracts/import/cuad_v1
+curl http://localhost:5490/api/tasks/<id>
+```
+
+It takes about a minute and a quarter. It downloads `CUAD_v1.zip` (106 MB, Zenodo record 4595826) into `datasets/cuad_v1/`, checks its md5, unpacks it there with guards (no paths outside the folder, size limits), and writes `SOURCE.md`: where the files came from, the licence, and every contract left out, with the reason. It then copies each chosen contract's `contract.txt` and `contract.pdf` into `suites/contracts_cuad_v1/cases/<case>/`.
+
+**Running it again** reuses the zip and the unpacked files, and changes nothing unless the code changed: the task says "already up to date; nothing changed". While the suite is a draft, a rebuild updates it in place and keeps every case's id. Once it is frozen (CL-003), any difference makes the import fail.
+
+**If the download fails** (the lab never follows a redirect, and checks the size and md5), the task's error gives one command to run on the Mac. It places the file where the importer looks, for example:
+
+```
+mkdir -p '<data folder>/datasets/cuad_v1' && curl -fL -o '<data folder>/datasets/cuad_v1/CUAD_v1.zip' 'https://zenodo.org/records/4595826/files/CUAD_v1.zip?download=1'
+```
+
+Start the import again: it finds the file, checks its md5, and goes on. A file there with the wrong md5 is never deleted by the lab: the error says to remove it.
+
+**Derived deadlines** are only kept after the builder has read the contract's renewal and notice clauses. The decisions are in `backend/app/families/legal_contracts/data/deadline_review.json`, keyed by CUAD file name. A candidate with no entry is unlabelled, and the import's report lists it under `deadline_reviews.not_reviewed`.
+
 ## How the pack reaches a video
 
 The lab writes `packs/<run id>/` (findings, the chosen story, results, examples). Vision AI STD's agents read it like an evidence round: the owner or the visuals agent turns findings into claims, and the evidence agent captures each example clause from its public PDF. No Vision AI STD code is involved (CL-008).

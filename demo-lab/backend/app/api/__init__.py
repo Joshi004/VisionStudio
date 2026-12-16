@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api import health
+from app.api import families, health, suites, tasks
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(health.router)
+api_router.include_router(families.router)
+api_router.include_router(suites.router)
+api_router.include_router(tasks.router)

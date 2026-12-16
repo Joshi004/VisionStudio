@@ -265,7 +265,7 @@ tmp/                                page images and other caches
 
 ### 4.2 The database: the same tables for every family
 
-Names are defaults; CL-002 may change them and its notes give the final names. `case` and `check` are SQL keywords, so the tables are called `test_case` and `judgement`.
+The final names, as built in CL-002 (migration `0002`); `demo-lab/DATABASE.md` lists every column, type and constraint. `case` and `check` are SQL keywords, so the tables are called `test_case` and `judgement`. Status columns have a CHECK constraint listing their values.
 
 **`suite`** — a versioned test set.
 
@@ -277,21 +277,22 @@ Names are defaults; CL-002 may change them and its notes give the final names. `
 | `title` | |
 | `prompt_version`, `prompt_text` | `p1` and its exact text |
 | `settings` | JSON, family-specific, e.g. `{"as_of_date": "2026-12-16"}` |
-| `seed`, `quick_case_ids` | `quick_case_ids` is JSON |
+| `seed`, `quick_case_keys` | `quick_case_keys` is a JSON list of case keys, so the quick tier stays the same when a draft is rebuilt |
 | `status` | `draft` / `frozen` |
-| `frozen_at`, `created_at` | |
+| `frozen_at`, `created_at`, `updated_at` | |
 
 **`test_case`** — one thing to test.
 
 | Column | Notes |
 |---|---|
-| `id`, `suite_id`, `case_key` | `case_key` like `cuad-042`; unique per suite |
+| `id`, `suite_id`, `case_key` | `case_key` like `cuad-042`; unique per suite. A draft rebuild matches cases by `case_key`, so ids stay. |
+| `position` | display order in the suite |
 | `source`, `source_ref`, `source_url` | `source` is `cuad_v1`; `source_ref` is its file name; `source_url` is the public address |
 | `inputs` | JSON: what is sent (e.g. `{"text": "suites/…/contract.txt", "pdf": "suites/…/contract.pdf"}`) |
-| `meta` | JSON: family-specific facts shown on screen (contract type, filer, filing date, pages, characters, estimated tokens, length bucket) |
+| `meta` | JSON: family-specific facts shown on screen (contract type, filer, filing date, pages, characters, estimated tokens, length bucket in `meta.bucket`, selection group) |
 | `expected` | JSON: the expected answers in the family's format (§4.4) |
 | `labels_raw` | JSON: the source labels used, word for word |
-| `label_notes` | JSON: owner fixes with reasons |
+| `label_notes` | JSON: owner fixes with reasons; `[]` at first |
 
 **`price`** — one dated price.
 
@@ -302,6 +303,7 @@ Names are defaults; CL-002 may change them and its notes give the final names. `
 | `rates` | JSON, e.g. `{"input_per_m": 0.0, "cached_input_per_m": null, "output_per_m": 0.0}` |
 | `valid_from`, `source_url`, `read_on`, `note` | |
 | `confirmed_at` | null until the owner confirms |
+| `created_at` | |
 
 **`run`** — one run.
 
@@ -338,24 +340,37 @@ Names are defaults; CL-002 may change them and its notes give the final names. `
 | `passed`, `parse_failed` | `passed` = every scored item right |
 | `created_at` | |
 
+The judgement is deleted with its attempt (`ON DELETE CASCADE`).
+
+**`task`** — a background task the screens poll (§4.14).
+
+| Column | Notes |
+|---|---|
+| `id`, `kind`, `key` | `kind` like `import`; `key` like `import:legal_contracts/cuad_v1`. At most one task per `key` is queued or running. |
+| `params` | JSON |
+| `status` | `queued` / `running` / `done` / `failed` / `interrupted` |
+| `progress`, `message` | `progress` is JSON `{step, done, total}`; `message` is a readable line |
+| `result`, `error` | `result` is JSON; `error` is a readable sentence, never a traceback |
+| `created_at`, `started_at`, `finished_at` | |
+
 **Adding a family never needs a migration.** Only a new *kind* of thing would, for example storing human review sessions.
 
 ### 4.3 Task families
 
-A family is a folder under `families/` that implements one interface. The engine only talks to the interface. Planning in CL-002 fixes the exact signatures.
+A family is a folder under `demo-lab/backend/app/families/` that implements one interface (`base.py`: the `Family` class and the `Importer` protocol); `registry.py` lists the families. The engine only talks to the interface. A family never touches the database: it gets plain frozen dataclasses (`SuiteData`, `CaseData`) and returns plain ones (`Item`, `ExpectedEntry`, `ChatRequest`, `SuiteDraft`). The signatures were fixed in CL-002; the parts marked with a later phase raise `NotImplementedError` naming that phase until it builds them.
 
 | Part | What it does | `legal_contracts` |
 |---|---|---|
 | `key`, `title`, `input_kind`, `output_kind` | what the family is | `legal_contracts`, "Contract key terms", `document_text`, `json_fields` |
-| `items(suite)` | what is asked: id, label, level, the question in plain words | the ten fields of §4.4 |
-| `importers` | how test sets are made | `cuad_v1` (CL-002); later `edgar_fresh`, `generated` |
-| `build_request(suite, case, target)` | the provider-neutral request | prompt `p1` + contract text |
-| `judge(suite, case, output)` | verdict per item, with the why | §4.7 |
-| `expected_view(case)` | each expected answer with its source and calculation, for the screens | CUAD column, raw value, clause text, deadline steps |
-| `locate(case, text)` | where some text is in the input, for the proof view | page number and boxes in the PDF (§4.12) |
-| `estimate_units(case)` | for the cost estimate | characters ÷ 4 |
-| `pick_examples(results)` | the video pack's examples | contracts where models disagree |
-| `selftest(suite)` | proves the judge | §4.7 |
+| `items(suite \| None) -> list[Item]` | what is asked: id, label, level, the question in plain words, `value_kind`. `None` gives the family's default settings. | the ten fields of §4.4 |
+| `importers() -> {key: Importer}` | how test sets are made. An importer has `key`, `title`, `suite_key` and `async run(ctx) -> SuiteDraft`; `ctx` gives `data_dir`, `data_host_dir` and `progress(step, done, total)`. A `SuiteDraft` holds the suite, its `CaseDraft`s and the `FileCopy`s to write (from a source path or from bytes). | `cuad_v1` (CL-002); later `edgar_fresh`, `generated` |
+| `build_request(suite, case, data_dir) -> ChatRequest` | the provider-neutral request: `messages` and `json_output`. Reads the suite's saved prompt, never the code's, so a frozen suite sends what was approved. | `prompt_text` + `settings.user_template` with the contract text |
+| `judge(suite, case, output_text) -> JudgeResult` | verdict per item, with the why (CL-005) | §4.7 |
+| `expected_view(suite, case) -> list[ExpectedEntry]` | each expected answer with its status, `scored`, value, `value_shown`, `reason`, sources, clause passages, calculation and review, for the screens | CUAD column, raw value, clause text, deadline steps |
+| `locate(case, text, data_dir) -> list[Location]` | where some text is in the input, for the proof view (CL-003) | page number and boxes in the PDF (§4.12) |
+| `estimate_units(suite, case) -> {"prompt_tokens": n}` | for the cost estimate | (contract + system prompt + template characters) ÷ 4, rounded up |
+| `pick_examples(results)` | the video pack's examples (CL-008) | contracts where models disagree |
+| `selftest(suite, cases) -> SelfTestResult` | proves the judge (CL-005) | §4.7 |
 
 The screens show what a family returns (items, expected answers, verdicts, proof locations) without knowing what a contract is. A medical family later returns other items and verdicts, and the same screens show them.
 
@@ -367,7 +382,7 @@ The screens show what a family returns (items, expected answers, verdicts, proof
 {
   "parties":                     {"status": "stated", "value": ["Ingram Micro", "NETGEAR, Inc."]},
   "agreement_date":              {"status": "stated", "value": "2014-05-08"},
-  "effective_date":              {"status": "unlabelled"},
+  "effective_date":              {"status": "unlabelled", "reason": "CUAD has no answer for this field."},
   "governing_law":               {"status": "stated", "value": "New York"},
   "expiration_date":             {"status": "stated", "value": "2016-12-31"},
   "renewal_term":                {"status": "stated", "value": {"months": 12}},
@@ -375,7 +390,7 @@ The screens show what a family returns (items, expected answers, verdicts, proof
   "termination_for_convenience": {"status": "stated", "value": true},
   "cap_on_liability":            {"status": "stated", "value": false},
   "notice_deadline":             {"status": "derived", "value": "2027-10-02",
-                                  "calculation": ["Expiration date 2016-12-31 (CUAD: 12/31/16)", "…"],
+                                  "calculation": ["Expiration date: 2016-12-31 (CUAD \"Expiration Date-Answer\" = \"12/31/16\")", "…"],
                                   "review": "renews automatically unless notice; notice counted back from the end of the term"}
 }
 ```
@@ -387,17 +402,19 @@ The screens show what a family returns (items, expected answers, verdicts, proof
 | `derived` | calculated from stated values; `calculation` holds the steps the screens show | yes |
 | `unlabelled` | no reliable answer | no, skipped |
 
+Every `not_stated` and `unlabelled` entry carries a `reason` the screens show, for example "CUAD gives only the year ([]/[]/2020)." A `renewal_term` that renews only a limited number of times also carries `limit`.
+
 **The fields.** **Level** is how hard the field is: 1 = stated plainly, 2 = needs reading legal wording, 3 = needs a calculation.
 
 | Field | Level | The model answers | Right when | Answer from CUAD |
 |---|---|---|---|---|
-| `parties` | 1 | list of party names | every CUAD party is matched by one of the model's names after normalising | `Parties-Answer`, split on `;`, with the `("…")` role labels removed |
-| `agreement_date` | 1 | `YYYY-MM-DD` or `null` | same date | `Agreement Date-Answer`. A year-only value (`[]/[]/2020`) → `unlabelled`. Empty → `unlabelled`. |
-| `governing_law` | 1 | jurisdiction, e.g. `New York` | same after normalising | `Governing Law-Answer`. Empty → `not_stated`. |
+| `parties` | 1 | list of party names | every CUAD party is matched by one of the model's names after normalising | `Parties-Answer`, split on `;`. Removed: brackets holding a straight or curly quote (role labels, also `("Marketing Affiliate", "MA")`), entries that are only a defined term or say "referred to as" / "hereinafter", and repeats. Fewer than 2 names left → `unlabelled`. |
+| `agreement_date` | 1 | `YYYY-MM-DD` or `null` | same date | `Agreement Date-Answer`. A year-only or partial value (`[]/[]/2020`, `09/[]/2019`, `04/30/[]`), two dates, or a date that does not exist → `unlabelled`. Empty → `unlabelled`. |
+| `governing_law` | 1 | jurisdiction, e.g. `New York` | same after normalising | `Governing Law-Answer`. Empty → `not_stated`. Several values (`Texas; Singapore; Belgium`) → `unlabelled`. |
 | `effective_date` | 2 | `YYYY-MM-DD` or `null` | same date | `Effective Date-Answer`. Empty → `unlabelled`. |
 | `expiration_date` | 2 | `YYYY-MM-DD`, `"perpetual"` or `null` | same date, or both perpetual | `Expiration Date-Answer`. `perpetual` in any case → `"perpetual"`. Empty → `unlabelled`. |
-| `renewal_term` | 2 | `{"months": n}`, or `null` when the contract does not renew | same number of months | `Renewal Term-Answer`: `successive 1 year` and `1 year` → 12. Empty → `not_stated`. Anything that is not a plain length (dates, `perpetual`) → `unlabelled`. |
-| `notice_period` | 2 | `{"amount": n, "unit": "day"/"week"/"month"/"year"}` or `null` | same amount and unit, or the same number of days (day 1, week 7, month 30, year 365) | `Notice Period … Answer`. Empty → `not_stated` when `renewal_term` is also `not_stated`, else `unlabelled`. |
+| `renewal_term` | 2 | `{"months": n}`, or `null` when the contract does not renew | same number of months | `Renewal Term-Answer`: `successive 1 year` and `1 year` → 12; also the misspellings (`succesive`, `successine`, `succsive`, `sucessive`), `0.5 year`, `three (3) years`. A count first (`3 successive 1 year`, `2 5 years`) → 12 or 60 months plus `limit`. Empty → `not_stated`. Anything else (dates, `perpetual`, days, several lengths, `[]`) → `unlabelled`. |
+| `notice_period` | 2 | `{"amount": n, "unit": "day"/"week"/"month"/"year"}` or `null` | same amount and unit, or the same number of days (day 1, week 7, month 30, year 365) | `Notice Period To Terminate Renewal- Answer` (CUAD's spelling). Stray brackets are dropped (`60) days`, `(6) months`). Several values (`6 months; 12 months`, `180 days / 6 months`) or `[]` → `unlabelled`. Empty → `not_stated` when `renewal_term` is also `not_stated`, else `unlabelled`. |
 | `termination_for_convenience` | 2 | `true` / `false` | same | `Yes` / `No` |
 | `cap_on_liability` | 2 | `true` / `false` | same | `Yes` / `No` |
 | `notice_deadline` | 3 | `YYYY-MM-DD` or `null` | same date | derived, see below |
@@ -406,8 +423,11 @@ The screens show what a family returns (items, expected answers, verdicts, proof
 - **Dates.** CUAD writes `M/D/YY`. To pick the century, use the filing year from `Filename`:
   - agreement and effective dates take the century that puts the year nearest the filing year, and not after filing year + 1;
   - expiration dates take the century that puts the year between filing year − 20 and filing year + 79.
+  - An agreement or effective date more than 50 years from the filing year → `unlabelled`.
+  - Four-digit years (`M/D/YYYY`) are taken as they are.
+  - The filing date comes from the file name, in either of CUAD's two forms (`Name_YYYYMMDD_…` and `NAME_MM_DD_YYYY-EX-…`). The 27 contracts whose names have no date are left out of the suite, since their two-digit years cannot be placed.
   - Anything unclear → `unlabelled`.
-- **Jurisdictions.** Lower case; drop "the", "state of", "laws of", "commonwealth of". Use a small alias list (`NY` = `New York`, `England` = `England and Wales`); Planning decides the list.
+- **Jurisdictions.** Lower case; drop "the", "state of", "laws of", "commonwealth of" and trailing punctuation. Aliases: `NY` = `New York`, `England` = `England and Wales`, `PRC` and `China` = `People's Republic of China`, `UK` = `United Kingdom`. CL-005 may add to the list (`normalise_jurisdiction` in `families/legal_contracts/normalise.py`).
 - **Party names.**
   - Lower case; drop punctuation and quotes.
   - Treat legal suffixes the same way (`inc`, `incorporated`, `corp`, `corporation`, `ltd`, `limited`, `llc`, `co`, `company`).
@@ -415,16 +435,24 @@ The screens show what a family returns (items, expected answers, verdicts, proof
   - CUAD entries that are not names (for example containing "referred to as") are dropped.
   - Extra names in the model's answer are allowed.
 
-**The derived `notice_deadline`.** It is computed only when all three of these are true:
+**The derived `notice_deadline`.** It is computed only when all four of these are true:
 - `expiration_date` is a full date;
 - `renewal_term` is a number of months;
+- the renewals have no `limit`;
 - `notice_period` is known.
 
-The calculation:
-- The renewal dates are E₀ = expiration date, E₁ = E₀ + R, E₂ = E₁ + R, and so on (R = renewal term, added in calendar months).
-- For each Eₖ, the deadline is Dₖ = Eₖ − notice period. Months are subtracted as calendar months, and days as days.
-- The answer is the first Dₖ that is **on or after** the as-of date (2026-12-16).
-- When a month has no such day (for example the 31st), use the month's last day. Planning confirms this rule and tests it.
+Otherwise:
+- the contract does not renew (`renewal_term` is `not_stated`) → `not_stated`: the right answer is `null`, and it is scored (owner decision, 2026-12-17);
+- a notice period without a renewal term → `unlabelled`;
+- a renewal with a `limit` → `unlabelled`, because the as-of date may fall after the last renewal (owner decision, 2026-12-17);
+- no full expiration date (missing, partial or perpetual), or an unlabelled renewal or notice → `unlabelled`.
+
+The calculation (`families/legal_contracts/deadline.py`):
+- The renewal dates are **Eₖ = E₀ + k·R**, with E₀ = the expiration date and R = the renewal term in calendar months. Each is counted from E₀, never from the previous date, so a month end does not drift (31 Jan, 28 Feb, 31 Mar, not 31 Jan, 28 Feb, 28 Mar).
+- For each Eₖ, the deadline is Dₖ = Eₖ − notice period. Months and years are subtracted as calendar months, and days and weeks as days.
+- The answer is the first Dₖ that is **on or after** the as-of date (2026-12-16). A Dₖ on the as-of date counts.
+- When a month has no such day (for example the 31st, or 29 February), use the month's last day.
+- At most 1,200 renewals are counted.
 
 The steps are saved in `calculation`, so the screens can show them. For example:
 
@@ -438,11 +466,12 @@ The steps are saved in `calculation`, so the screens can show them. For example:
 → Answer: 2027-10-02
 ```
 
-**Reviewing derived deadlines.** The builder reads CUAD's labelled clause text for `Renewal Term` and `Notice Period To Terminate Renewal` in every derived case. A derived value is kept only when both of these hold:
+**Reviewing derived deadlines.** The builder reads CUAD's labelled clause text for `Renewal Term` and `Notice Period To Terminate Renewal` in every derived case. A derived value is kept only when all three of these hold:
 - the contract renews **automatically unless notice is given**;
-- the notice is counted back from the end of the term.
+- the notice is counted back from the end of the term;
+- the renewals repeat **without a limit** (the clause, not only CUAD's short answer).
 
-Otherwise the field becomes `unlabelled`. The reason is saved in `review`.
+A `problem` the builder notes (for example "sixty 90 days" in the clause) also stops it. The decisions are in `families/legal_contracts/data/deadline_review.json`, keyed by CUAD file name, so a rebuild gives the same answers. A kept value saves the builder's sentence in `review`. Otherwise the field becomes `unlabelled`, and its `reason` says which condition failed. A candidate with no decision is `unlabelled` ("not reviewed"), and the import's report lists it.
 
 ### 4.5 The prompt (version `p1`)
 
@@ -726,15 +755,16 @@ GLM-5.3         …
 
 ### 4.14 API
 
-All under `/api/` of the lab's backend, reached through the lab's nginx. Planning decides the final paths.
+All under `/api/` of the lab's backend, reached through the lab's nginx. The rows built so far (health in CL-001; families, the import, tasks, suites and cases in CL-002) are final; later phases settle the rest.
 
 | Action | Endpoint |
 |---|---|
 | Health | `GET /health` |
 | Families | `GET /families` |
-| Start the CUAD import (download or read the folder, build the suite) | `POST /families/legal_contracts/import/cuad_v1` → task id; `GET /tasks/{id}` |
+| Start the CUAD import (download or read the folder, build the suite) | `POST /families/{family}/import/{importer}`, e.g. `/families/legal_contracts/import/cuad_v1` → 202 and the task; 409 with the running task's id; 404 for an unknown family or importer; 503 without the data folder |
+| A task; recent tasks | `GET /tasks/{id}`; `GET /tasks?kind=&key=&limit=` (newest first, so a screen finds a running import after a reload) |
 | Suites, one suite, freeze, self-test | `GET /suites`, `GET /suites/{id}`, `POST /suites/{id}/freeze`, `POST /suites/{id}/selftest` |
-| Cases (filters) and one case with its expected view | `GET /suites/{id}/cases`, `GET /cases/{id}` |
+| Cases (filters) and one case with its expected view | `GET /suites/{id}/cases?bucket=&quick=&item=&status=`, `GET /cases/{id}` (with its file addresses under `/files/`) |
 | A PDF page image; locate text | `GET /cases/{id}/pages/{n}`, `POST /cases/{id}/locate` |
 | Fix a label (owner, with a reason) | `PUT /cases/{id}/expected/{item}` |
 | Prices: list, add, change, confirm | `GET /prices`, `POST /prices`, `PUT /prices/{id}`, `POST /prices/{id}/confirm` |
@@ -747,7 +777,7 @@ All under `/api/` of the lab's backend, reached through the lab's nginx. Plannin
 | CSV | `GET /runs/{id}/attempts.csv` |
 | Story angles, pick, pack | `POST /runs/{id}/story-angles`, `POST /runs/{id}/story-pick`, `POST /runs/{id}/pack` |
 
-**Background tasks** (the import, story angles) are small task rows the screens poll. They are not Vision AI STD's jobs. Planning decides whether they share the worker or get a table of their own; a table of their own would mean a migration in CL-002 (CD-4 still holds).
+**Background tasks** (the import, story angles) are rows in the generic `task` table (§4.2) that the screens poll. They are not Vision AI STD's jobs, and they do not use the attempt worker: each is an asyncio task in the backend (`app/engine/tasks.py`), with at most one per `key`. A task left running when the backend stops is marked `interrupted` at the next start; the import is safe to start again. A failure's message is a readable sentence that says what to do; anything unexpected says "Unexpected error; see the backend log."
 
 ### 4.15 Conventions for every phase
 
@@ -764,12 +794,12 @@ All under `/api/` of the lab's backend, reached through the lab's nginx. Plannin
 
 ## 5. Phase overview
 
-**Progress snapshot:** Completed: none. In progress: CL-001 (built; waiting for the owner step and the compose checks). Ready next: CL-002 once CL-001 is done.
+**Progress snapshot:** Completed: CL-001, CL-002. Ready next: CL-003, CL-004 and CL-005, which can be built at the same time.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
-| CL-001 | The Demo lab service | backend + frontend + compose | builder; **owner creates the data folder** | none | In Progress |
-| CL-002 | The engine's data and the legal family | backend | builder | CL-001 | Not Started |
+| CL-001 | The Demo lab service | backend + frontend + compose | builder; **owner creates the data folder** | none | Completed |
+| CL-002 | The engine's data and the legal family | backend | builder | CL-001 | Completed |
 | CL-003 | Test set screens | frontend + page endpoints | builder; **owner approves the test set** | CL-002 | Not Started |
 | CL-004 | Provider, prices and the worker | backend | builder | CL-002 | Not Started |
 | CL-005 | Judging and results | backend | builder | CL-002 | Not Started |
@@ -808,7 +838,7 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 
 ### CL-001 — The Demo lab service
 
-**Status:** In Progress. The code is built and its checks pass. Waiting for the owner step (the data folder and the two `.env` lines), then the compose checks.
+**Status:** Completed (2026-12-17).
 
 **Objective.** `demo-lab/` exists with a running backend and frontend, its own database and data folder, started with Vision AI STD and opened from Vision's sidebar. There are no features yet.
 
@@ -859,15 +889,54 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 - [x] `demo-lab/compose.yml`, root include, `.env.example`
 - [x] Vision sidebar link
 - [x] README, DATABASE.md
-- [ ] Owner created the folder; standard checks
+- [x] Owner created the folder; standard checks
 
-**Completion notes.** —
+**Completion notes.** Completed 2026-12-17.
+
+- **Planning decisions:**
+  - **Compose (Q-C7):** the root `docker-compose.yml` has a top-level `include: [demo-lab/compose.yml]`. The root `.env` reaches the included file, and `docker-compose.files.yml` still applies through `COMPOSE_FILE`. `DEMO_LAB_DATA_DIR` is required (`:?`), so without it every `docker compose` command in the repository stops with "Set DEMO_LAB_DATA_DIR in .env".
+  - **Sidebar address:** `frontend/src/components/AppLayout.tsx` builds `DEMO_LAB_URL` from the page's own protocol and host plus a fixed `DEMO_LAB_PORT = 5490`, and shows a **Demo ↗** `NavLink` (`component="a"`, `target="_blank"`). The lab's link back to Vision (`demo-lab/frontend/src/links.ts`, `VISION_URL`) works the same way with port 5480. A changed port must be edited in code too.
+  - **Keys:** `demo-backend` gets only `BITDEEP_API_KEY`, by name under `environment:`. It has no `env_file`, so the other secrets in `.env` never reach the lab.
+- **Services:**
+  - `demo-backend` and `demo-frontend` share their own network, `demo_lab`. It reaches the internet but no Vision container.
+  - The database volume is named explicitly: `demo_lab_db`, at `/db`.
+  - Container settings: `DEMO_LAB_DB=/db/demo_lab.db`, `DEMO_LAB_DATA=/data` and `DEMO_LAB_DATA_HOST_DIR` (the Mac path, for messages).
+  - `demo-frontend` is published on `127.0.0.1:${DEMO_LAB_PORT:-5490}`, and its nginx serves the data folder read-only at `/files/`. It allows GET only, refuses hidden files (the marker returns 403), and sends `nosniff`.
+- **Health:**
+  - `GET /api/health` returns `status`, `database{ok, journal_mode, foreign_keys, revision}`, `data_folder{ok, host_path, problem}` and `worker{running}`: 200 when `ok`, 503 when `degraded`.
+  - `GET /api/health/live` returns `{ok: true}`. Docker's `HEALTHCHECK` (in `demo-lab/backend/Dockerfile`) uses it, so a missing marker leaves the container healthy and the screens can show the problem.
+- **Backend modules:**
+  - `app/core/config.py` (`LabConfig`, `get_config`, `env_value`);
+  - `app/core/data_folder.py` (`MARKER = ".demo-lab-files"`, `data_folder_problem`, `require_data_folder`, `DataFolderUnavailable`, which returns 503);
+  - `app/core/outbound.py` (`PROVIDERS`, `ProviderAuth`, `provider_for`, `auth_headers_for`, `request`, `download_to_file`, `OutboundError`);
+  - `app/db/{base,types,session,models}.py`;
+  - the migration `0001` (empty);
+  - `app/engine/worker.py` (`start`, `stop`, `is_running`; nothing more yet);
+  - `app/api/health.py`.
+- **Different from the Scope:**
+  - `outbound.py` copies only `request()` and a plain `download_to_file()` (no resume). Not copied: `upload`, `post_form` and the resume logic.
+  - The health check lives in the Dockerfile, not in `compose.yml`.
+  - Each file copied from Vision names its source in its first lines.
+- **Frontend:**
+  - `demo-lab/frontend` uses the same stack and versions as Vision's, without the markdown libraries.
+  - Routes: `/` → `/runs`, plus `/suites`, `/runs` and `/prices`, each a `ComingSoonPage` that names the phase that builds it.
+  - `DataFolderBanner` shows the problem and the commands that fix it.
+  - `gen:api` reads `http://127.0.0.1:5490/api/openapi.json`.
+- **Checks run:**
+  - backend: ruff and pytest, 29 tests;
+  - lab and Vision frontends: lint and typecheck;
+  - all five services healthy, with `/api/health` OK on 5480 and 5490;
+  - without the marker: 503 with the reason, while `live` stays 200;
+  - `/files/` serves a text file and refuses the marker and POST;
+  - stopping only the lab leaves Vision answering, and the lab comes back alone;
+  - Vision's bundle contains the Demo link;
+  - `gen:api` against the running lab leaves `schema.d.ts` unchanged.
 
 ---
 
 ### CL-002 — The engine's data and the legal family
 
-**Status:** Not Started
+**Status:** Completed 2026-12-17. Plan approved 2026-12-17.
 
 **Objective.** The tables of §4.2, the family interface, and the `legal_contracts` family with its CUAD importer. The draft suite `contracts_cuad_v1` holds 100 cases with expected answers, readable through the API.
 
@@ -911,14 +980,54 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Migration `0002`, `DATABASE.md`
-- [ ] Family interface and registry
-- [ ] `legal_contracts`: items, normalisers, deadline, expected view
-- [ ] CUAD importer: files, checks, measuring, buckets, answers, review, choosing, quick tier, prompt
-- [ ] Read endpoints, `gen:api`
-- [ ] Tests, standard checks
+- [x] Migration `0002`, `DATABASE.md`
+- [x] Family interface and registry
+- [x] `legal_contracts`: items, normalisers, deadline, expected view
+- [x] CUAD importer: files, checks, measuring, buckets, answers, review, choosing, quick tier, prompt
+- [x] Read endpoints, `gen:api`
+- [x] Tests, standard checks
 
-**Completion notes.** —
+**Completion notes.**
+- **The suite** `contracts_cuad_v1` (draft, version `1`, prompt `p1`, seed `20261216`, as-of 2026-12-16):
+  - 100 cases: 42 with a derived deadline, 8 more that renew, 50 that do not renew;
+  - by length: short 21, medium 28, long 31, very long 20;
+  - quick tier: 10 cases (6 derived, 4 with no renewal; 3/3/2/2 by bucket);
+  - `notice_deadline`: 42 derived, 50 `not_stated`, 8 unlabelled. Other items: see `GET /api/suites/1` (`statuses_by_item`).
+- **What was used.** 510 CUAD rows, 480 usable. Left out: 27 with no date in the file name, 3 with unusable text (under 1,000 characters). No contract is too long. Two file names needed an alias (`FILE_ALIASES` in `cuad.py`; both are listed in `SOURCE.md`).
+- **Source.** Zenodo record 4595826, pinned by size and md5. It serves the zip directly to the lab's User-Agent (curl's default User-Agent gets 403), so the curl fallback was not needed; it is tested with a fake redirect. Hugging Face redirects every file, so it is only used for each case's public `source_url`, which a browser follows.
+- **Length buckets:** under 4K, 4K–10K, 10K–25K and over 25K estimated tokens, not the 5K/15K/40K first guess. All 510 contracts measured: median 8,286, p90 30,514, longest 84,553. With 5K/15K/40K, the top bucket held only 1 derived and 2 renewing contracts, and the 100 split 23/40/22/15 by bucket; with the final edges it holds 3 and 8, and the split is 21/28/31/20.
+- **Unusable-text test:** under 1,000 characters, under 95% readable characters, or under 70% plain words. Only the length rule removes anything in CUAD.
+- **Derived deadlines:** 66 candidates reviewed, 42 kept and 24 not (`data/deadline_review.json`). The usual reasons:
+  - termination at any time, not tied to the end of the term (7);
+  - a limited number of renewals in the clause, though CUAD's short answer has no count (5);
+  - a notice to *renew* rather than to stop renewing, or renewal by written agreement;
+  - a "within" window;
+  - clauses that contradict themselves (ICORE's "sixty 90 days").
+- **Context windows:** see Q-C4. The window for Qwen3.8 is an assumption.
+- **Decided while building** (also in §4.4):
+  - renewal dates are counted from the expiration date (Eₖ = E₀ + k·R);
+  - the review's third condition, and the `problem` field;
+  - several governing laws → `unlabelled` (3 cases);
+  - fewer than 2 parties → `unlabelled`;
+  - the 50-year bound on dates;
+  - every `not_stated` and `unlabelled` entry carries a `reason`.
+- **CUAD's own oddities left as labelled, for CL-003 and CL-005:**
+  - `cuad-015` (Buffalo Wild Wings franchise form) lists the party "Franchisee", because the form leaves the franchisee blank. CL-003's review screen is where the owner fixes a label like this, with a reason.
+- **Interface details** (§4.3):
+  - `estimate_units` takes the suite as well, to count the suite's own prompt;
+  - `FileCopy` can carry bytes as well as a source path.
+- **Also built:**
+  - `app/core/unpack.py`: guarded unzip;
+  - `app/core/pdf.py`: page count and text-layer check with pypdfium2, for CL-003's page images too;
+  - `app/engine/models.py`: the five models and their windows;
+  - the generic `task` table and runner.
+- **Checks run:**
+  - backend: ruff and pytest, 239 tests (normalisers on every real CUAD variant; the deadline with month ends, 29 February and a deadline on the as-of date; expected answers; unsafe zips; the importer on a fake 18-row CUAD with download, redirect, wrong file and placed file; idempotency; the API with 404, 409 and `interrupted` after a restart);
+  - frontend: lint and typecheck after `gen:api`;
+  - migration `0002`: upgrade, `alembic check`, downgrade and upgrade again;
+  - the real import in the container: 74 s. A second import said `unchanged`, with byte-identical API output and no file's mtime changed. After the governing-law fix, an import said `updated`, kept every case id, rewrote no file, and the next said `unchanged`;
+  - three cases (`cuad-002`, `cuad-004`, `cuad-015`) checked by hand against the CSV row and the contract text. `contract.pdf` and `contract.txt` are byte-identical to CUAD's files;
+  - Vision on 5480 healthy throughout.
 
 ---
 
@@ -1233,10 +1342,10 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 
 | ID | Question | Default until answered |
 |---|---|---|
-| Q-C1 | Is 1214 on Bitdeer as `deepseek-ai/DeepSeek-V4.1-Flash-1214`? | The owner says yes. CL-004's one-call check confirms it. |
+| Q-C1 | Is 1214 on Bitdeer as `deepseek-ai/DeepSeek-V4.1-Flash-1214`? | The owner says yes, and Artificial Analysis lists it on Bitdeer (read 2026-12-17); Bitdeer's own catalog does not yet. CL-004's one-call check confirms it. |
 | Q-C2 | Bitdeer's price for each model | Filled in CL-004; the owner confirms in CL-006. |
 | Q-C3 | Does every model accept `response_format: json_object`? | Checked in CL-004's one-call check. |
-| Q-C4 | Each model's context window on Bitdeer | Checked in CL-002; longer contracts are left out. |
+| Q-C4 | Each model's context window on Bitdeer | **Partly settled (CL-002):** Bitdeer's own pages give no windows (developers.bitdeer.ai, read 2026-12-17). Artificial Analysis's Bitdeer page (artificialanalysis.ai/providers/bitdeer) gives 1M tokens for DeepSeek V4.1 Flash 1017 and 1214, GLM-5.3 and GLM-5.3 Flash. **Qwen3.8 27B is not listed: 131,072 is assumed.** So contracts over 111,072 estimated tokens are left out (none are: the longest CUAD contract is about 84,553). **CL-004's one-call check sends the longest chosen contract to Qwen3.8 to confirm.** The figures are in `app/engine/models.py` and the suite's `settings.context_windows`. |
 | Q-C5 | Which video gets the results? | The follow-up to the DeepSeek 1214 short. |
 | Q-C6 | The lab's port and data folder | `5490` and `~/VisionAIStdData/demo-lab/`. |
 | Q-C7 | Does the root compose include the lab, or does `.env` list its compose file? | **Settled (CL-001):** the root `docker-compose.yml` has `include: [demo-lab/compose.yml]`. |
@@ -1264,3 +1373,6 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 | 2026-12-17 | — | Revised | Moved into the app, with screens for the proof and the calculations. |
 | 2026-12-17 | — | Revised | Made a separate service in this repository (`demo-lab/`): own backend, frontend, database and containers; the same tables for every task family; linked to Vision AI STD only by a sidebar link and the video pack. Phases renumbered CL-001 to CL-010. |
 | 2026-12-17 | CL-001 | Started | Plan approved. Built the backend, frontend, compose include and sidebar link; backend and frontend checks pass. Waiting for the owner step. |
+| 2026-12-17 | CL-001 | Completed | Owner created the data folder and the `.env` lines; every Done-when check passed on the running stack. |
+| 2026-12-17 | CL-002 | Started | Plan approved, with two owner decisions: a contract that renews only a limited number of times gets `notice_deadline` unlabelled, and a contract that does not renew expects `null`. |
+| 2026-12-17 | CL-002 | Completed | Draft suite `contracts_cuad_v1` built from the real CUAD download: 100 cases, 42 derived deadlines, quick tier of 10. Qwen3.8's context window is assumed (131,072) until CL-004's one-call check. |

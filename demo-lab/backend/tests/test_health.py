@@ -25,7 +25,7 @@ def test_health_ok(client: TestClient, with_marker: Path) -> None:
         "ok": True,
         "journal_mode": "wal",
         "foreign_keys": 1,
-        "revision": "0001",
+        "revision": "0002",
     }
     assert body["data_folder"]["ok"] is True
     assert body["data_folder"]["host_path"] == "/Users/owner/VisionAIStdData/demo-lab"

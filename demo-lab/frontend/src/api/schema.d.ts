@@ -38,10 +38,226 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/families": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Families */
+        get: operations["list_families_api_families_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/families/{family_key}/import/{importer_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Import
+         * @description Starts the import in the background. Poll `GET /api/tasks/{id}` for its progress.
+         */
+        post: operations["start_import_api_families__family_key__import__importer_key__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Suites */
+        get: operations["list_suites_api_suites_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suites/{suite_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Suite */
+        get: operations["get_suite_api_suites__suite_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suites/{suite_id}/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Cases
+         * @description The suite's cases in order. `item` and `status` together: cases whose item has that
+         *     status. `status` alone: cases with at least one item of that status.
+         */
+        get: operations["list_cases_api_suites__suite_id__cases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Case */
+        get: operations["get_case_api_cases__case_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Task */
+        get: operations["get_task_api_tasks__task_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tasks
+         * @description The newest tasks first, so a screen can find a task still running after a reload.
+         */
+        get: operations["list_tasks_api_tasks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** BusyOut */
+        BusyOut: {
+            /** Detail */
+            detail: string;
+            /** Task Id */
+            task_id: number | null;
+        };
+        /** CaseDetail */
+        CaseDetail: {
+            /** Id */
+            id: number;
+            /** Suite Id */
+            suite_id: number;
+            /** Suite Key */
+            suite_key: string;
+            /** Case Key */
+            case_key: string;
+            /** Position */
+            position: number;
+            /** Quick */
+            quick: boolean;
+            /** Source */
+            source: string;
+            /** Source Ref */
+            source_ref: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Meta */
+            meta: {
+                [key: string]: unknown;
+            };
+            /** Files */
+            files: components["schemas"]["CaseFile"][];
+            /** Expected */
+            expected: components["schemas"]["ExpectedOut"][];
+            /** Label Notes */
+            label_notes: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** CaseFile */
+        CaseFile: {
+            /** Kind */
+            kind: string;
+            /** Path */
+            path: string;
+            /** Url */
+            url: string;
+        };
+        /** CaseRow */
+        CaseRow: {
+            /** Id */
+            id: number;
+            /** Case Key */
+            case_key: string;
+            /** Position */
+            position: number;
+            /** Source Ref */
+            source_ref: string;
+            /** Quick */
+            quick: boolean;
+            /** Meta */
+            meta: {
+                [key: string]: unknown;
+            };
+            /** Status Counts */
+            status_counts: {
+                [key: string]: number;
+            };
+        };
         /** DataFolderStatus */
         DataFolderStatus: {
             /** Ok */
@@ -62,6 +278,53 @@ export interface components {
             /** Revision */
             revision?: string | null;
         };
+        /** ExpectedOut */
+        ExpectedOut: {
+            /** Item */
+            item: string;
+            /** Label */
+            label: string;
+            /** Level */
+            level: number;
+            /** Status */
+            status: string;
+            /** Scored */
+            scored: boolean;
+            /** Value */
+            value: unknown;
+            /** Value Shown */
+            value_shown: string;
+            /** Reason */
+            reason: string | null;
+            /** Sources */
+            sources: components["schemas"]["SourceOut"][];
+            /** Passages */
+            passages: string[];
+            /** Calculation */
+            calculation: string[] | null;
+            /** Review */
+            review: string | null;
+        };
+        /** FamilyOut */
+        FamilyOut: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Input Kind */
+            input_kind: string;
+            /** Output Kind */
+            output_kind: string;
+            /** Items */
+            items: components["schemas"]["ItemOut"][];
+            /** Importers */
+            importers: components["schemas"]["ImporterOut"][];
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -73,10 +336,180 @@ export interface components {
             data_folder: components["schemas"]["DataFolderStatus"];
             worker: components["schemas"]["WorkerStatus"];
         };
+        /** ImporterOut */
+        ImporterOut: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Suite Key */
+            suite_key: string;
+        };
+        /** ItemOut */
+        ItemOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Level */
+            level: number;
+            /** Question */
+            question: string;
+            /** Value Kind */
+            value_kind: string;
+        };
         /** LiveResponse */
         LiveResponse: {
             /** Ok */
             ok: boolean;
+        };
+        /** SourceOut */
+        SourceOut: {
+            /** Label */
+            label: string;
+            /** Raw */
+            raw: string;
+        };
+        /** SuiteDetail */
+        SuiteDetail: {
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /** Family Key */
+            family_key: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: string;
+            /** Status */
+            status: string;
+            /** Case Count */
+            case_count: number;
+            /** Quick Count */
+            quick_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Frozen At */
+            frozen_at: string | null;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Prompt Text */
+            prompt_text: string;
+            /** Settings */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** Seed */
+            seed: number | null;
+            /** Quick Case Keys */
+            quick_case_keys: string[];
+            /** Items */
+            items: components["schemas"]["ItemOut"][];
+            /** Cases By Bucket */
+            cases_by_bucket: {
+                [key: string]: number;
+            };
+            /** Statuses By Item */
+            statuses_by_item: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+        };
+        /** SuiteSummary */
+        SuiteSummary: {
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /** Family Key */
+            family_key: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: string;
+            /** Status */
+            status: string;
+            /** Case Count */
+            case_count: number;
+            /** Quick Count */
+            quick_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Frozen At */
+            frozen_at: string | null;
+        };
+        /** TaskOut */
+        TaskOut: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Key */
+            key: string;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            progress: components["schemas"]["TaskProgress"] | null;
+            /** Message */
+            message: string | null;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            } | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /** TaskProgress */
+        TaskProgress: {
+            /** Step */
+            step: string;
+            /** Done */
+            done?: number | null;
+            /** Total */
+            total?: number | null;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
         };
         /** WorkerStatus */
         WorkerStatus: {
@@ -137,6 +570,264 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LiveResponse"];
+                };
+            };
+        };
+    };
+    list_families_api_families_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyOut"][];
+                };
+            };
+        };
+    };
+    start_import_api_families__family_key__import__importer_key__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                family_key: string;
+                importer_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description No such family or importer. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This import is already running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The data folder is not available. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_suites_api_suites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuiteSummary"][];
+                };
+            };
+        };
+    };
+    get_suite_api_suites__suite_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuiteDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_cases_api_suites__suite_id__cases_get: {
+        parameters: {
+            query?: {
+                bucket?: string | null;
+                quick?: boolean | null;
+                item?: string | null;
+                /** @description An expected status, e.g. derived. */
+                status?: string | null;
+            };
+            header?: never;
+            path: {
+                suite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_case_api_cases__case_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_task_api_tasks__task_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tasks_api_tasks_get: {
+        parameters: {
+            query?: {
+                kind?: string | null;
+                key?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

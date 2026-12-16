@@ -23,7 +23,7 @@ from app.core.data_folder import DataFolderUnavailable, data_folder_problem
 from app.core.logging import configure_logging
 from app.core.security import OriginCheckMiddleware
 from app.db.session import engine
-from app.engine import worker
+from app.engine import tasks, worker
 
 _logger = logging.getLogger(__name__)
 
@@ -36,12 +36,15 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     if problem is not None:
         _logger.error("startup: %s", problem)
 
+    # Tasks the last process left running will never finish.
+    await tasks.mark_interrupted()
     outbound.start()
     await worker.start()
 
     yield
 
-    # The worker first: it uses the outbound client and the database.
+    # Tasks and the worker first: they use the outbound client and the database.
+    await tasks.stop()
     await worker.stop()
     await outbound.close()
     await engine.dispose()
