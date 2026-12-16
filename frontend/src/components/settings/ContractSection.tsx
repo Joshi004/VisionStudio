@@ -22,6 +22,7 @@ import { formatDateTime, shortFingerprint } from "../../format";
 import { ApiOperations } from "./ApiOperations";
 import { ContractDiff } from "./ContractDiff";
 import { ContractSourcesEditor } from "./ContractSourcesEditor";
+import { LoadError } from "../common/LoadError";
 
 const BASE_LABELS = { gpu: "Remote server", transcription: "Transcription" } as const;
 
@@ -146,7 +147,7 @@ function ApproveOutcome({ result }: { result: ApproveResponse }) {
 
 /** The approved remote server API, any change waiting for review, and the editor for its sources. */
 export function ContractSection() {
-  const { data, isLoading, isError, error } = useContract();
+  const { data, isLoading, isError, error, refetch, isRefetching } = useContract();
   const approve = useApproveContract();
 
   let body;
@@ -154,9 +155,12 @@ export function ContractSection() {
     body = <Loader size="sm" />;
   } else if (isError || !data) {
     body = (
-      <Alert color="red" title="Could not load the recorded remote server API">
-        {describeError(error)} Press Refresh to try again.
-      </Alert>
+      <LoadError
+        title="Could not load the recorded remote server API"
+        error={error}
+        onRetry={refetch}
+        retrying={isRefetching}
+      />
     );
   } else {
     const anyNotApproved = data.sources.some((item) => item.approved === null);

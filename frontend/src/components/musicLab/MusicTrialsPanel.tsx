@@ -38,6 +38,7 @@ import {
   STATUS_LABELS,
   TRIAL_GROUPS,
 } from "./musicTrialsView";
+import { LoadError } from "../common/LoadError";
 
 const ANSWERS: TrialAnswer[] = ["yes", "partly", "no"];
 
@@ -291,9 +292,12 @@ export function MusicTrialsPanel() {
 
       {trials.isLoading && <Loader size="sm" />}
       {trials.isError && (
-        <Alert color="red" title="Could not load the trial cases">
-          {describeError(trials.error)} Press Refresh to try again.
-        </Alert>
+        <LoadError
+          title="Could not load the trial cases"
+          error={trials.error}
+          onRetry={trials.refetch}
+          retrying={trials.isRefetching}
+        />
       )}
       {trials.data && all.length === 0 && (
         <Alert color="gray" title="No cases yet">

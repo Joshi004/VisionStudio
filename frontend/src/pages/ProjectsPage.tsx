@@ -1,5 +1,4 @@
 import {
-  Alert,
   Anchor,
   Badge,
   Button,
@@ -16,20 +15,25 @@ import { useDisclosure } from "@mantine/hooks";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { describeError } from "../api/errors";
 import { useProjectsPage } from "../api/projects";
+import { LoadError } from "../components/common/LoadError";
 import { BulkSelectionBar } from "../components/bulk/BulkSelectionBar";
 import { useSelection } from "../hooks/useSelection";
 import { BulkDeleteProjectsModal } from "../components/projects/BulkDeleteProjectsModal";
 import { CreateProjectModal } from "../components/projects/CreateProjectModal";
 import { DeleteProjectModal } from "../components/projects/DeleteProjectModal";
 import { capitalise } from "../format";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 const PAGE_SIZE = 20;
 
 export function ProjectsPage() {
   const [page, setPage] = useState(1);
-  const { data, isLoading, isError, error } = useProjectsPage(page, PAGE_SIZE);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useProjectsPage(
+    page,
+    PAGE_SIZE,
+  );
+  usePageTitle("Projects");
   const projects = data?.projects;
   const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
   // After the last project of the last page is deleted, that page is gone: go to the new last one.
@@ -68,9 +72,12 @@ export function ProjectsPage() {
       {isLoading && <Loader size="sm" />}
 
       {isError && (
-        <Alert color="red" title="Could not load the projects">
-          {describeError(error)} Press Refresh to try again.
-        </Alert>
+        <LoadError
+          title="Could not load the projects"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
       )}
 
       {projects && projects.length === 0 && page === 1 && <Text c="dimmed">No projects yet.</Text>}

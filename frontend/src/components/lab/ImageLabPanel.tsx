@@ -21,6 +21,7 @@ import {
   toRequest,
   type LabFormState,
 } from "../imageLab/labView";
+import { LoadError } from "../common/LoadError";
 
 type ImageLabPanelProps = {
   /** The form lives in the Lab page, so the library drawer can fill it from any tab. */
@@ -139,9 +140,12 @@ export function ImageLabPanel({ form, onFormChange: setForm }: ImageLabPanelProp
       >
         {opened.isLoading && <Loader size="sm" />}
         {opened.isError && (
-          <Alert color="red" title="Could not load the run">
-            {describeError(opened.error)} Press Refresh to try again.
-          </Alert>
+          <LoadError
+            title="Could not load the run"
+            error={opened.error}
+            onRetry={opened.refetch}
+            retrying={opened.isRefetching}
+          />
         )}
         {opened.data && (
           <LabRunView

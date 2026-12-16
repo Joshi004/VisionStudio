@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Badge,
   Group,
   Loader,
@@ -13,13 +12,14 @@ import {
 } from "@mantine/core";
 import { useSearchParams } from "react-router";
 
-import { describeError } from "../api/errors";
 import { useSettings, type SettingItem } from "../api/settings";
+import { LoadError } from "../components/common/LoadError";
 import { ContractSection } from "../components/settings/ContractSection";
 import { DatabaseSnapshotsSection } from "../components/settings/DatabaseSnapshotsSection";
 import { GpuConnectionTest } from "../components/settings/GpuConnectionTest";
 import { SettingRow } from "../components/settings/SettingRow";
 import { YouTubeChannelsSection } from "../components/settings/YouTubeChannelsSection";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 /** The group (tab) that also holds the connection test and the API contract. */
 const GPU_GROUP = "Remote server";
@@ -40,7 +40,7 @@ function groupSettings(settings: SettingItem[]): [string, SettingItem[]][] {
 }
 
 export function SettingsPage() {
-  const { data, isLoading, isError, error } = useSettings();
+  const { data, isLoading, isError, error, refetch, isRefetching } = useSettings();
   const [searchParams, setSearchParams] = useSearchParams();
   // Google sends the browser back with `?youtube=<result>`. Keep the result, open the YouTube tab
   // and take the parameter out of the address so a reload does not show it again.
@@ -59,6 +59,7 @@ export function SettingsPage() {
   const groups = data ? groupSettings(data.settings) : [];
   // Until a tab is chosen, the first group is shown.
   const activeTab = chosenTab ?? groups[0]?.[0] ?? SECRETS_TAB;
+  usePageTitle(data ? activeTab : null, "Settings");
 
   return (
     <Stack gap="lg" maw={1000}>
@@ -67,9 +68,12 @@ export function SettingsPage() {
       {isLoading && <Loader size="sm" />}
 
       {isError && (
-        <Alert color="red" title="Could not load the settings">
-          {describeError(error)} Press Refresh to try again.
-        </Alert>
+        <LoadError
+          title="Could not load the settings"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
       )}
 
       {data && (

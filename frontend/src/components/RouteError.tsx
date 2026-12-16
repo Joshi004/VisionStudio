@@ -1,9 +1,12 @@
 import { Button, Stack, Text, Title } from "@mantine/core";
 import { isRouteErrorResponse, useNavigate, useRouteError } from "react-router";
 
+import { usePageTitle } from "../hooks/usePageTitle";
+
 export function RouteError() {
   const error = useRouteError();
   const navigate = useNavigate();
+  usePageTitle("Unexpected error");
 
   let message = "Something went wrong.";
   if (isRouteErrorResponse(error)) {

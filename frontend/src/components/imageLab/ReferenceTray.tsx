@@ -30,6 +30,7 @@ import {
   referenceFromImage,
   type ReferenceItem,
 } from "./labView";
+import { LoadError } from "../common/LoadError";
 
 export const ACCEPT = "image/png,image/jpeg,image/webp";
 
@@ -284,9 +285,12 @@ export function LibraryPicker({ opened, onClose, onPick }: PickerProps) {
         </Text>
         {library.isLoading && <Loader size="sm" />}
         {library.isError && (
-          <Alert color="red" title="Could not load the images">
-            {describeError(library.error)} Press Refresh to try again.
-          </Alert>
+          <LoadError
+            title="Could not load the images"
+            error={library.error}
+            onRetry={library.refetch}
+            retrying={library.isRefetching}
+          />
         )}
         {library.data?.length === 0 && <Text c="dimmed">No images yet. Upload one, or make a run.</Text>}
         <SimpleGrid cols={{ base: 3, sm: 4, md: 6 }} spacing="xs">
@@ -337,9 +341,12 @@ export function ProjectPicker({ opened, onClose, onPick }: PickerProps) {
         )}
         {frames.isLoading && <Loader size="sm" />}
         {frames.isError && (
-          <Alert color="red" title="Could not load the frames">
-            {describeError(frames.error)} Press Refresh to try again.
-          </Alert>
+          <LoadError
+            title="Could not load the frames"
+            error={frames.error}
+            onRetry={frames.refetch}
+            retrying={frames.isRefetching}
+          />
         )}
         {frames.data?.length === 0 && <Text c="dimmed">This project has no frames.</Text>}
         {frames.data && frames.data.length > 0 && (

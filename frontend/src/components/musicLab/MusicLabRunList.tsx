@@ -1,6 +1,5 @@
 import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { useMusicCatalog, useMusicLabRuns, type LabMusicRun, type MusicCatalog } from "../../api/musicLab";
 import { isJobActive } from "../../api/polling";
 import { useNow } from "../../hooks/useNow";
@@ -14,6 +13,7 @@ import { LicenseBadge } from "./MusicLicense";
 import { Measurements, OutsideWindowLine, Verdict } from "./MusicRunRating";
 import { sourceLine } from "./musicEditView";
 import { groupRuns, paramsLine, sentLines, stateFromRun, type MusicLabFormState } from "./musicLabView";
+import { LoadError } from "../common/LoadError";
 
 type RunCardProps = {
   run: LabMusicRun;
@@ -169,9 +169,12 @@ export function MusicLabRunList({
       </Group>
       {runs.isLoading && <Loader size="sm" />}
       {runs.isError && (
-        <Alert color="red" title="Could not load the runs">
-          {describeError(runs.error)} Press Refresh to try again.
-        </Alert>
+        <LoadError
+          title="Could not load the runs"
+          error={runs.error}
+          onRetry={runs.refetch}
+          retrying={runs.isRefetching}
+        />
       )}
       {runs.data && groups.length === 0 && (
         <Text size="sm" c="dimmed">

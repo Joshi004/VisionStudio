@@ -871,7 +871,7 @@ The board's backend statuses map as: `attention` to `problem`, `owner` to `needs
   - A button shows its own spinner while it works.
 - **Live updates (D-10).**
   - When the project's activity revision changes, the project's **mounted** queries reload. TanStack's `invalidateQueries` reloads only active queries by default, and every project query is keyed under `["projects", id, …]`.
-  - The activity and board queries are left out, so they do not loop.
+  - Only the activity query is left out: it is what tells that something changed, so reloading it would loop. The board is reloaded like every other project query (`useProjectLiveUpdates`, UX-002).
   - When a job started in this tab ends, its toast can say so ("Graphics for scene 3 are ready · Open"). Planning in UX-005 decides whether this is worth it.
 - **Confirmations** (`@mantine/modals`, one helper):
 
@@ -1117,12 +1117,12 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 ## 5. Phase overview
 
-**Progress snapshot:** UX-001 completed. Ready now: UX-002 and UX-003.
+**Progress snapshot:** UX-001 and UX-002 completed. Ready now: UX-003.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
 | UX-001 | Stop losing work | frontend | builder | none | Completed |
-| UX-002 | Live updates and page titles | frontend | builder | none | Not Started |
+| UX-002 | Live updates and page titles | frontend | builder | none | Completed |
 | UX-003 | Theme, type and dark mode | frontend + tool | builder; **owner approves the look** | none | Not Started |
 | UX-004 | Icons and the UI kit | frontend | builder | UX-003 | Not Started |
 | UX-005 | Feedback, confirmations and costs | frontend | builder | UX-004 | Not Started |
@@ -1332,7 +1332,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-002 — Live updates and page titles
 
-**Status:** Not Started
+**Status:** Completed (2026-12-17)
 
 **Objective.** The open step follows a run without anyone pressing Refresh, and every browser tab says where it is.
 
@@ -1364,13 +1364,41 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] `useProjectLiveUpdates` on the board and the classic view
-- [ ] Request counts measured and within the limit
-- [ ] The 17 "Press Refresh" texts replaced by Try again
-- [ ] `usePageTitle` on every page
-- [ ] Standard checks
+- [x] `useProjectLiveUpdates` on the board and the classic view
+- [x] Request counts measured and within the limit
+- [x] The 17 "Press Refresh" texts replaced by Try again (labelled **Retry**, see below)
+- [x] `usePageTitle` on every page
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change, no new package).*
+- **Live updates.** `hooks/useProjectLiveUpdates.ts`: `useProjectLiveUpdates(projectId)` uses `useProjectActivity` (unchanged: every 3 s while a job is queued, running or paused or a run is active, every 30 s otherwise). When the activity revision differs from the one it saw last, it calls `invalidateQueries` with the predicate `isLiveProjectQuery(query, projectId)` (every key under `["projects", id, …]`, the project itself included, apart from `["projects", id, "activity"]`) and `cancelRefetch: false`, so a request already on its way is not started over. TanStack refetches only the mounted queries and marks the others stale. The first revision a mount sees is only remembered. Mounted once in `pages/PipelineBoardPage.tsx` and once in `pages/ProjectPage.tsx` (classic view). `usePipelineBoard` (`api/pipelineBoard.ts`) is now a plain query: its own revision-compare reload is gone, the hook reloads the board with the rest. §4.12 updated (only the activity query is left out).
+- **No "Press Refresh."** `components/common/LoadError.tsx` (`LoadError({ title, error, onRetry, retrying, extra })`): the red Alert with the readable message and a **Retry** button that calls the failed query's `refetch` and spins while it runs. It replaces all 17 texts: `PipelineBoardPage` (project, and the board with "You can also use the classic view."), `ProjectPage`, `ProjectsPage`, `ProjectSettingsPage`, `ActivityPage`, `SettingsPage`, `settings/ContractSection`, `jobs/JobDetailDrawer`, and in the labs `lab/ImageLabPanel`, `lab/LabLibraryDrawer` (its local `LoadError`, used five times, is replaced by the shared one), `musicLab/MusicTrialsPanel`, `musicLab/MusicLabRunList`, `videoLab/VideoLabRunList`, `imageLab/ReferenceTray` (two), `imageLab/LabHistory`. UX-005 swaps `LoadError` for `ErrorState`. The header's **Refresh** stays (UX-009).
+- **Page titles.** `hooks/usePageTitle.ts`: `usePageTitle(...parts)` and `pageTitle(...parts)` give `Part · Part — Vision AI STD`; parts not known yet are left out, and leaving a page puts back "Vision AI STD". Titles: "Projects", "Overview · {project}" (board with no step open), "{step label} · {project}" (board step labels, or the workspace item's label: "Story text", "Cast"…), "Classic view · {project}", "Project settings · {project}", "Project not found" (the three project pages), "Activity", "{tab} · Lab", "{tab} · Settings", "Not found", and "Unexpected error" (`RouteError`).
+
+*Planning decides, settled.*
+- Request limit: the default, at most 10 requests per revision change. Measured (below) at 2 to 8, so the hook does not narrow what it reloads.
+- The second-tab change: a throwaway test project ("UX-002 live check", id 101) with its Story text step open in tab 1; tab 2 saved a new story text (`PATCH /api/projects/101`, a free write that moves the revision). The project was deleted afterwards (`POST /api/projects/101/delete`, 204).
+- Owner delegated: decided the button says **Retry**, not "Try again", because §4.11 and Appendix C make **Retry** the one word for "run again after a failure" and UX-005's `ErrorState` uses it.
+- Owner delegated: decided the board is not excluded from the invalidation (§4.12 said "activity and board are left out, so they do not loop"): the trigger is only the activity revision, so reloading the board cannot loop, and the phase says the hook replaces the board's own reload. §4.12 updated.
+- Owner delegated: decided the titles for pages the plan did not word: "Classic view · {project}", "Project not found", "Unexpected error".
+
+*Request counts* (one revision change, made by changing the activity answer's revision in the browser; every non-GET aborted; the activity request itself not counted; `measure.py`, `measure_1.json`, `measure_2.txt`):
+- Clips (`/projects/94/pipeline/shot_generation`, the heaviest step): **7**: the project, the board, `shot-takes`, `scene-renders`, `shot-definitions`, `shot-prompts`, `story-pipeline`. Server time about 2.6 s in all, most of it the board (about 1 s, which already reloaded on every change before) and `scene-renders` (0.7 s).
+- Board with no step open (94): 2. Classic view (94, default panels): 8. On 98: graphics 4, evidence 4, footage 4, music takes 5, speech 5, run 4.
+
+*How it was checked.*
+- Live update: tab 1 showed the new text **27.1 s** after tab 2 saved it (within one 30 s idle poll), with nothing pressed (`check_live.py`, `checks/check_live_log.txt`, `checks/live_before.png`, `checks/live_after.png`).
+- Retry: the projects list, the board, the jobs list, the settings and the Video lab runs were made to fail in the browser (500 with a detail); each showed the message and one **Retry**; with the request let through, Retry cleared the error (`check_retry.py`, `checks/check_retry_log.txt`, `checks/error_*.png`).
+- `grep -ri "press refresh" frontend/src` finds nothing.
+- Titles read from 12 pages in the after set (`after/report.json`); before, every page said "Vision AI STD".
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass; `docker compose up --build -d frontend`, every service healthy; no new console errors (the 5 on `/projects/999999` are the expected 404s, the same before).
+
+*Done differently / for later phases.*
+- An editor keyed by its saved data (the story editor's `key={saved}`, the settings form's `settingsKey`) now remounts when that data changes elsewhere during a session, as it already did after Refresh. Jobs do not write those fields, so it only matters when the same text is changed in two tabs. UX-012's `FormShell` should keep an unsaved draft over a remote change.
+
+*Screenshots.* Before: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-002/before/`. After: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-002/after/`. Checks and scripts: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-002/` and its `checks/`.
 
 ---
 
@@ -3064,6 +3092,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 |---|---|---|---|
 | 2026-12-17 | — | Document written | From an audit of `frontend/src` and screenshots of every page on projects 94 and 98. |
 | 2026-12-17 | UX-001 | Completed | Leave guard (`useUnsavedChanges`), recording guards, kept review-point choices, YouTube answers per render, named delete confirmations, Stop asks, one player at a time, and three small bugs fixed. |
+| 2026-12-17 | UX-002 | Completed | `useProjectLiveUpdates` reloads the mounted project queries when the activity revision changes (2 to 8 requests per change, 7 on Clips), the 17 "Press Refresh" texts became an error with **Retry**, and every page has its own tab title (`usePageTitle`). |
 
 ---
 

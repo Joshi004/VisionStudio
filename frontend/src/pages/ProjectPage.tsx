@@ -1,5 +1,4 @@
 import {
-  Alert,
   Anchor,
   Badge,
   Button,
@@ -11,8 +10,9 @@ import {
 } from "@mantine/core";
 import { Link, useParams } from "react-router";
 
-import { ApiError, describeError } from "../api/errors";
+import { ApiError } from "../api/errors";
 import { isValidProjectId, useProject } from "../api/projects";
+import { LoadError } from "../components/common/LoadError";
 import { ProjectNotFound } from "../components/projects/ProjectNotFound";
 import { CastPanel } from "../components/story/CastPanel";
 import { CollapsiblePanel } from "../components/story/CollapsiblePanel";
@@ -59,17 +59,24 @@ import { StoryBiblePanel } from "../components/story/StoryBiblePanel";
 import { StoryEditor } from "../components/story/StoryEditor";
 import { StoryPipelinePanel } from "../components/story/StoryPipelinePanel";
 import { capitalise } from "../format";
+import { usePageTitle } from "../hooks/usePageTitle";
+import { useProjectLiveUpdates } from "../hooks/useProjectLiveUpdates";
 
 export function ProjectPage() {
   const params = useParams();
   const projectId = Number(params.projectId);
-  const { data: project, isLoading, isError, error } = useProject(projectId);
+  const { data: project, isLoading, isError, error, refetch, isRefetching } =
+    useProject(projectId);
   const panels = useOpenPanels(projectId);
+  // The open panels follow the project's activity, as on the board.
+  useProjectLiveUpdates(projectId);
 
-  if (
+  const notFound =
     !isValidProjectId(projectId) ||
-    (error instanceof ApiError && error.status === 404)
-  ) {
+    (error instanceof ApiError && error.status === 404);
+  usePageTitle(...(notFound ? ["Project not found"] : ["Classic view", project?.name]));
+
+  if (notFound) {
     return <ProjectNotFound />;
   }
 
@@ -83,9 +90,12 @@ export function ProjectPage() {
       {isLoading && <Loader size="sm" />}
 
       {isError && (
-        <Alert color="red" title="Could not load the project">
-          {describeError(error)} Press Refresh to try again.
-        </Alert>
+        <LoadError
+          title="Could not load the project"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
       )}
 
       {project && (

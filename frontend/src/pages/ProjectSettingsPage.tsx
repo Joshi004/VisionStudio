@@ -1,19 +1,26 @@
-import { Alert, Anchor, Loader, Stack, Title } from "@mantine/core";
+import { Anchor, Loader, Stack, Title } from "@mantine/core";
 import { Link, useParams } from "react-router";
 
 import { ApiError, describeError } from "../api/errors";
 import { isValidProjectId, useProject, useUpdateProject } from "../api/projects";
+import { LoadError } from "../components/common/LoadError";
 import { ProjectSettingsForm } from "../components/projects/ProjectSettingsForm";
 import { settingsKey } from "../components/projects/settingsDraft";
 import { ProjectNotFound } from "../components/projects/ProjectNotFound";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 export function ProjectSettingsPage() {
   const params = useParams();
   const projectId = Number(params.projectId);
-  const { data: project, isLoading, isError, error } = useProject(projectId);
+  const { data: project, isLoading, isError, error, refetch, isRefetching } =
+    useProject(projectId);
   const update = useUpdateProject(projectId);
 
-  if (!isValidProjectId(projectId) || (error instanceof ApiError && error.status === 404)) {
+  const notFound =
+    !isValidProjectId(projectId) || (error instanceof ApiError && error.status === 404);
+  usePageTitle(...(notFound ? ["Project not found"] : ["Project settings", project?.name]));
+
+  if (notFound) {
     return <ProjectNotFound />;
   }
 
@@ -26,9 +33,12 @@ export function ProjectSettingsPage() {
       {isLoading && <Loader size="sm" />}
 
       {isError && (
-        <Alert color="red" title="Could not load the project">
-          {describeError(error)} Press Refresh to try again.
-        </Alert>
+        <LoadError
+          title="Could not load the project"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
       )}
 
       {project && (

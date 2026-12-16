@@ -29,6 +29,7 @@ import {
   stateFromRun,
   type VoiceLabFormState,
 } from "../components/voiceLab/voiceLabView";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 const TABS = [
   { value: "characters", label: "Characters" },
@@ -73,6 +74,7 @@ export function LabPage() {
   const [musicForm, setMusicForm] = useState<MusicLabFormState>(DEFAULT_MUSIC_FORM);
   const [musicEditForm, setMusicEditForm] = useState<MusicEditFormState>(DEFAULT_EDIT_FORM);
   const [graphicsForm, setGraphicsForm] = useState<GraphicsLabFormState>(DEFAULT_GRAPHICS_FORM);
+  usePageTitle(TABS.find((item) => item.value === tab)?.label, "Lab");
 
   if (!isLabTab(tab)) {
     return <Navigate to={`/lab/${DEFAULT_TAB}`} replace />;

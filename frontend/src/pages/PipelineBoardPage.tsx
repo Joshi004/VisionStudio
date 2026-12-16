@@ -1,29 +1,44 @@
-import { Alert, Anchor, Badge, Button, Grid, Group, Loader, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Badge, Button, Grid, Group, Loader, Stack, Text, Title } from "@mantine/core";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { ApiError, describeError } from "../api/errors";
+import { ApiError } from "../api/errors";
 import { usePipelineBoard } from "../api/pipelineBoard";
 import { isValidProjectId, useProject } from "../api/projects";
 import { BoardHeader } from "../components/board/BoardHeader";
 import { BoardStepDetail } from "../components/board/BoardStepDetail";
 import { BoardStepList } from "../components/board/BoardStepList";
-import { WORKSPACE_KEYS, stepPath } from "../components/board/boardSteps";
+import { WORKSPACE_ITEMS, WORKSPACE_KEYS, stepPath } from "../components/board/boardSteps";
+import { LoadError } from "../components/common/LoadError";
 import { ProjectNotFound } from "../components/projects/ProjectNotFound";
 import { capitalise } from "../format";
+import { usePageTitle } from "../hooks/usePageTitle";
+import { useProjectLiveUpdates } from "../hooks/useProjectLiveUpdates";
 
 /**
  * The project's default page: every step of the pipeline at once, from one small request that
  * is made again only when the project's activity changes. The open step is in the address
- * (`/projects/:id/pipeline/:stepKey`); its panel is loaded only then.
+ * (`/projects/:id/pipeline/:stepKey`); its panel is loaded only then. The open step follows the
+ * project's activity (`useProjectLiveUpdates`).
  */
 export function PipelineBoardPage() {
   const params = useParams();
   const navigate = useNavigate();
   const projectId = Number(params.projectId);
-  const { data: project, isLoading, isError, error } = useProject(projectId);
+  const { data: project, isLoading, isError, error, refetch, isRefetching } =
+    useProject(projectId);
   const board = usePipelineBoard(projectId);
+  useProjectLiveUpdates(projectId);
 
-  if (!isValidProjectId(projectId) || (error instanceof ApiError && error.status === 404)) {
+  const notFound =
+    !isValidProjectId(projectId) || (error instanceof ApiError && error.status === 404);
+  const stepLabel =
+    params.stepKey === undefined
+      ? "Overview"
+      : (board.data?.steps.find((step) => step.key === params.stepKey)?.label ??
+        WORKSPACE_ITEMS.find((item) => item.key === params.stepKey)?.label);
+  usePageTitle(...(notFound ? ["Project not found"] : [stepLabel, project?.name]));
+
+  if (notFound) {
     return <ProjectNotFound />;
   }
 
@@ -52,9 +67,12 @@ export function PipelineBoardPage() {
       {isLoading && <Loader size="sm" />}
 
       {isError && (
-        <Alert color="red" title="Could not load the project">
-          {describeError(error)} Press Refresh to try again.
-        </Alert>
+        <LoadError
+          title="Could not load the project"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
       )}
 
       {project && (
@@ -81,9 +99,13 @@ export function PipelineBoardPage() {
           </Group>
 
           {board.isError && (
-            <Alert color="red" title="Could not load the pipeline board">
-              {describeError(board.error)} Press Refresh to try again, or use the classic view.
-            </Alert>
+            <LoadError
+              title="Could not load the pipeline board"
+              error={board.error}
+              onRetry={board.refetch}
+              retrying={board.isRefetching}
+              extra="You can also use the classic view."
+            />
           )}
           {board.isLoading && <Loader size="sm" />}
 

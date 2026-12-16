@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Anchor,
   Button,
   Checkbox,
@@ -16,10 +15,10 @@ import {
 } from "@mantine/core";
 import { Link } from "react-router";
 
-import { describeError } from "../api/errors";
 import { useJobsPage } from "../api/jobs";
 import { isJobActive } from "../api/polling";
 import { useProjects } from "../api/projects";
+import { LoadError } from "../components/common/LoadError";
 import { JobActions } from "../components/jobs/JobActions";
 import { JobDetailDrawer } from "../components/jobs/JobDetailDrawer";
 import { JobStatusBadge } from "../components/jobs/JobStatusBadge";
@@ -40,6 +39,7 @@ import {
 import { useActivityFilters } from "../components/jobs/useActivityFilters";
 import { formatDateTime } from "../format";
 import { useNow } from "../hooks/useNow";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 function firstLine(text: string | null): string {
   if (!text) {
@@ -70,7 +70,12 @@ export function ActivityPage() {
     useActivityFilters();
 
   const projects = useProjects();
-  const { data, isLoading, isError, error, dataUpdatedAt } = useJobsPage(filter, page, PAGE_SIZE);
+  const { data, isLoading, isError, error, dataUpdatedAt, refetch, isRefetching } = useJobsPage(
+    filter,
+    page,
+    PAGE_SIZE,
+  );
+  usePageTitle("Activity");
   const jobs = data?.jobs;
   const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
   // If the jobs of the page are gone (a smaller list after a change, or a page number typed in
@@ -169,9 +174,12 @@ export function ActivityPage() {
       {isLoading && <Loader size="sm" />}
 
       {isError && (
-        <Alert color="red" title="Could not load the jobs">
-          {describeError(error)} Press Refresh to try again.
-        </Alert>
+        <LoadError
+          title="Could not load the jobs"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
       )}
 
       {jobs && jobs.length === 0 && page === 1 && (

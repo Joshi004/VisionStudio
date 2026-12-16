@@ -1,6 +1,5 @@
 import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { isJobActive } from "../../api/polling";
 import { useLabVideoRuns, type LabVideoRun } from "../../api/videoLab";
 import { useNow } from "../../hooks/useNow";
@@ -21,6 +20,7 @@ import {
   referenceSummary,
   runStats,
 } from "./videoLabView";
+import { LoadError } from "../common/LoadError";
 
 /** The badge colour of each model, so a group's runs can be told apart at a glance. */
 function modelColor(model: LabVideoRun["video_model"]): string {
@@ -197,9 +197,12 @@ export function VideoLabRunList({ onLoad }: VideoLabRunListProps) {
       </Group>
       {runs.isLoading && <Loader size="sm" />}
       {runs.isError && (
-        <Alert color="red" title="Could not load the runs">
-          {describeError(runs.error)} Press Refresh to try again.
-        </Alert>
+        <LoadError
+          title="Could not load the runs"
+          error={runs.error}
+          onRetry={runs.refetch}
+          retrying={runs.isRefetching}
+        />
       )}
       {runs.data && groups.length === 0 && (
         <Text size="sm" c="dimmed">

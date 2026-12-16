@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Drawer,
@@ -16,7 +15,6 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { useLabLibrary, useProjectFrames } from "../../api/imageLab";
 import { useProjects } from "../../api/projects";
 import { useLabVideoRuns, type LabVideoRun } from "../../api/videoLab";
@@ -26,6 +24,7 @@ import { referenceFromFrame, referenceFromImage, type ReferenceItem } from "../i
 import { Thumb } from "../imageLab/ReferenceTray";
 import { isLipSyncRun, isReferenceRun } from "../videoLab/videoLabView";
 import { paramsLine as speechParamsLine } from "../voiceLab/voiceLabView";
+import { LoadError } from "../common/LoadError";
 
 /**
  * What the library can do with an item: send it to the tab that can use it. The Lab page
@@ -52,14 +51,6 @@ function Empty({ children }: { children: string }) {
     <Text size="sm" c="dimmed">
       {children}
     </Text>
-  );
-}
-
-function LoadError({ title, error }: { title: string; error: unknown }) {
-  return (
-    <Alert color="red" title={title}>
-      {describeError(error)} Press Refresh to try again.
-    </Alert>
   );
 }
 
@@ -129,7 +120,12 @@ function ImagesSection({ actions }: { actions: LibraryActions }) {
             The newest 60 lab images: your uploads and the results of the Image lab.
           </Text>
           {library.isLoading && <Loader size="sm" />}
-          {library.isError && <LoadError title="Could not load the images" error={library.error} />}
+          {library.isError && <LoadError
+              title="Could not load the images"
+              error={library.error}
+              onRetry={library.refetch}
+              retrying={library.isRefetching}
+            />}
           {library.data?.length === 0 && <Empty>No images yet. Upload one, or make a run.</Empty>}
           <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
             {library.data?.map((image) => (
@@ -159,7 +155,12 @@ function ImagesSection({ actions }: { actions: LibraryActions }) {
             nothingFoundMessage="No projects"
           />
           {frames.isLoading && <Loader size="sm" />}
-          {frames.isError && <LoadError title="Could not load the frames" error={frames.error} />}
+          {frames.isError && <LoadError
+              title="Could not load the frames"
+              error={frames.error}
+              onRetry={frames.refetch}
+              retrying={frames.isRefetching}
+            />}
           {frames.data?.length === 0 && <Empty>This project has no frames.</Empty>}
           <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
             {frames.data?.map((frame) => (
@@ -188,7 +189,12 @@ function VoicesSection() {
         one of them.
       </Text>
       {voices.isLoading && <Loader size="sm" />}
-      {voices.isError && <LoadError title="Could not load the voices" error={voices.error} />}
+      {voices.isError && <LoadError
+              title="Could not load the voices"
+              error={voices.error}
+              onRetry={voices.refetch}
+              retrying={voices.isRefetching}
+            />}
       {voices.data?.length === 0 && (
         <Empty>No saved voices yet. Save a speech as a voice in the Voice tab.</Empty>
       )}
@@ -225,7 +231,12 @@ function SpeechSection({ actions }: { actions: LibraryActions }) {
         Every finished speech the Voice lab and the Character lab made.
       </Text>
       {runs.isLoading && <Loader size="sm" />}
-      {runs.isError && <LoadError title="Could not load the speeches" error={runs.error} />}
+      {runs.isError && <LoadError
+              title="Could not load the speeches"
+              error={runs.error}
+              onRetry={runs.refetch}
+              retrying={runs.isRefetching}
+            />}
       {runs.data && finished.length === 0 && <Empty>No finished speeches yet.</Empty>}
       {finished.map((run) => (
         <Paper key={run.id} withBorder p="xs" radius="md">
@@ -263,7 +274,12 @@ function ClipsSection({ actions }: { actions: LibraryActions }) {
         Every finished clip the Video lab and the Character lab made.
       </Text>
       {runs.isLoading && <Loader size="sm" />}
-      {runs.isError && <LoadError title="Could not load the clips" error={runs.error} />}
+      {runs.isError && <LoadError
+              title="Could not load the clips"
+              error={runs.error}
+              onRetry={runs.refetch}
+              retrying={runs.isRefetching}
+            />}
       {runs.data && finished.length === 0 && <Empty>No finished clips yet.</Empty>}
       {finished.map((run) => (
         <Paper key={run.id} withBorder p="xs" radius="md">
