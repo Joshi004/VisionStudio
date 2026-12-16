@@ -32,7 +32,7 @@ function PoolCard({ pool }: { pool: PoolCapacity }) {
   // A lower limit never stops a running job, so there can be more jobs running than the limit.
   const percent = pool.limit > 0 ? Math.min(100, (pool.running / pool.limit) * 100) : 0;
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap={6}>
         <Group justify="space-between" align="baseline" wrap="nowrap">
           <Text fw={600}>{pool.label}</Text>

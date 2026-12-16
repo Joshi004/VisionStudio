@@ -184,7 +184,7 @@ export function FootagePanel({ project }: FootagePanelProps) {
   const latestImport = data?.latest_import ?? null;
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="center">
           <Title order={4}>Footage: research and review</Title>

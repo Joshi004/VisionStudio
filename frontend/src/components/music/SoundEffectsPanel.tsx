@@ -28,6 +28,7 @@ import {
 } from "../../api/soundEffects";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { Measurements } from "../musicLab/MusicRunRating";
+import { tokens } from "../../ui/theme";
 
 // The longest note the server accepts (`NOTE_MAX_CHARS`).
 const NOTE_MAX_CHARS = 1000;
@@ -58,7 +59,7 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group justify="space-between" align="flex-start">
             <Stack gap={2}>
@@ -187,7 +188,7 @@ function SoundCard({ projectId, sound, onMake, making }: SoundCardProps) {
   const busy = sound.active || select.isPending || lock.isPending;
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
@@ -366,10 +367,9 @@ function TakeCard({
     <Paper
       withBorder
       p="sm"
-      radius="md"
       style={
         take.selected
-          ? { borderColor: "var(--mantine-color-blue-6)" }
+          ? { borderColor: tokens.brand }
           : undefined
       }
     >

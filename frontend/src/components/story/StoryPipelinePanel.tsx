@@ -186,7 +186,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
   }
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
@@ -419,7 +419,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
               />
             ))}
             {saveProject.isError && (
-              <Text size="xs" c="red.8">
+              <Text size="xs" c="red">
                 {describeError(saveProject.error)}
               </Text>
             )}
@@ -516,7 +516,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
               />
             ))}
             {answerScene.isError && (
-              <Text size="xs" c="red.8">
+              <Text size="xs" c="red">
                 {describeError(answerScene.error)}
               </Text>
             )}
@@ -568,7 +568,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
                   <Text
                     key={`${problem.step}/${problem.target}`}
                     size="sm"
-                    c="red.8"
+                    c="red"
                   >
                     {problem.step_label}
                     {problem.target !== "" ? `, ${problem.target}` : ""}:{" "}
@@ -578,7 +578,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
               </Stack>
             )}
             {run.warnings.map((text) => (
-              <Text key={text} size="sm" c="yellow.8">
+              <Text key={text} size="sm" c="yellow">
                 {text}
               </Text>
             ))}

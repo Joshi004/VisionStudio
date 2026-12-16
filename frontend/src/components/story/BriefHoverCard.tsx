@@ -66,7 +66,7 @@ export function BriefHoverCard({
             </Stack>
           )}
           {misfit !== null && (
-            <Text size="xs" c="orange.8" style={WRAP}>
+            <Text size="xs" c="orange" style={WRAP}>
               Cannot be used now: {misfit}
             </Text>
           )}

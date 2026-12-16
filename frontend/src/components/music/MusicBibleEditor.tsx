@@ -198,7 +198,7 @@ export function MusicBibleEditor({
             character, a place or an idea.
           </Text>
           {draft.themes.map((theme, index) => (
-            <Paper key={index} withBorder p="sm" radius="md">
+            <Paper key={index} withBorder p="sm">
               <Stack gap="xs">
                 <Group align="flex-end" wrap="nowrap">
                   <TextInput

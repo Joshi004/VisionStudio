@@ -10,6 +10,7 @@ import {
 } from "../../api/graphicsLab";
 import { isJobActive } from "../../api/polling";
 import { ORIENTATION_LABELS } from "./graphicsLabView";
+import { tokens } from "../../ui/theme";
 
 // The limits of the server (a test card is 3 to 180 seconds at 24 frames a second).
 const MIN_FRAMES = 72;
@@ -138,7 +139,7 @@ export function GraphicsTestCardPanel() {
               width: "100%",
               maxWidth: result.orientation === "portrait" ? 270 : 640,
               aspectRatio: `${result.width} / ${result.height}`,
-              background: "black",
+              background: tokens.stage,
             }}
           />
           <Text size="xs" c="dimmed">

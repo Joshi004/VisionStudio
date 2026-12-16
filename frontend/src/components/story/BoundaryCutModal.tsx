@@ -7,6 +7,7 @@ import {
   Modal,
   Stack,
   Text,
+  useComputedColorScheme,
 } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
@@ -81,6 +82,7 @@ function CutEditor({
   const { start, end } = shownRange(boundary);
   const url = recordingExcerptUrl(projectId, recordingId, start, end);
   const [audio, setAudio] = useState<AudioBuffer | null>(null);
+  const colorScheme = useComputedColorScheme("light");
   const [loadError, setLoadError] = useState<string | null>(null);
   // Where the cut may be: the boundary's window, kept to what is shown.
   const windowStart = Math.max(boundary.min_cut_s, start);
@@ -145,9 +147,11 @@ function CutEditor({
     drawing.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     const shadeFrom = ((windowStart - start) / seconds) * CANVAS_WIDTH;
     const shadeTo = ((windowEnd - start) / seconds) * CANVAS_WIDTH;
-    drawing.fillStyle = "rgba(34, 139, 230, 0.18)";
+    // The canvas draws with the theme's colours, read from its CSS variables.
+    const css = getComputedStyle(element);
+    drawing.fillStyle = css.getPropertyValue("--mantine-color-blue-light").trim();
     drawing.fillRect(shadeFrom, 0, Math.max(1, shadeTo - shadeFrom), CANVAS_HEIGHT);
-    drawing.fillStyle = "#868e96";
+    drawing.fillStyle = css.getPropertyValue("--app-faint").trim();
     for (let column = 0; column < CANVAS_WIDTH; column += 1) {
       const from = Math.floor((column / CANVAS_WIDTH) * samples.length);
       const to = Math.max(
@@ -167,7 +171,7 @@ function CutEditor({
         Math.max(1, (high - low) * middle),
       );
     }
-  }, [audio, start, windowStart, windowEnd]);
+  }, [audio, start, windowStart, windowEnd, colorScheme]);
 
   /** The cut point nearest to a time, inside the window, to the millisecond. */
   function clampCut(seconds: number): number {
@@ -281,7 +285,7 @@ function CutEditor({
               left: `${(position / seconds) * 100}%`,
               width: 3,
               marginLeft: -1,
-              background: "var(--mantine-color-red-6)",
+              background: "var(--mantine-color-red-filled)",
             }}
           />
         </div>

@@ -141,7 +141,7 @@ export function ShotPlanView({
                 const length = measured.get(unitId);
                 const continues = previous?.speech_unit_ids.includes(unitId);
                 return (
-                  <Text key={unitId} size="xs" c="blue.8">
+                  <Text key={unitId} size="xs" c="blue">
                     {unitId}
                     {unit ? ` \u00B7 ${unitText(unit, characterNames)}` : ""}
                     {length !== undefined ? ` (${seconds(length)})` : ""}

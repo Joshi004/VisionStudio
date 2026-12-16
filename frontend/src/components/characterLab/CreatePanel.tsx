@@ -45,6 +45,7 @@ import {
   type TakeFormState,
   type VideoModel,
 } from "./characterLabView";
+import { tokens } from "../../ui/theme";
 
 function labelled<T extends string>(labels: Record<T, string>, values: readonly T[]) {
   return values.map((value) => ({ value, label: labels[value] }));
@@ -104,7 +105,7 @@ export function CreatePanel({ character, form, onChange }: CreatePanelProps) {
   const outputs: Output[] = fields.audio ? ["image", "video", "audio"] : ["image", "video"];
 
   return (
-    <Paper withBorder p="md" radius="md" id={CREATE_PANEL_ID}>
+    <Paper withBorder p="md" id={CREATE_PANEL_ID}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -178,7 +179,7 @@ export function CreatePanel({ character, form, onChange }: CreatePanelProps) {
           )}
 
           {fields.h3 && (
-            <Paper withBorder p="sm" radius="md" bg="var(--mantine-color-gray-0)">
+            <Paper withBorder p="sm" bg={tokens.canvas}>
               <Stack gap="md">
                 <Text size="sm" fw={600}>
                   MiniMax H3

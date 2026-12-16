@@ -24,7 +24,7 @@ export function ExplainerCastPanel({ projectId }: ExplainerCastPanelProps) {
   const set = cast.data.environments[0];
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="xs">
         <Title order={4}>Presenter and set</Title>
         <Group gap="xs">

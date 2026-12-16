@@ -64,7 +64,7 @@ export function ThumbnailsPanel({ projectId }: ThumbnailsPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Stack gap={2}>
             <Title order={4}>Thumbnail</Title>

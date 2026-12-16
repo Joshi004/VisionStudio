@@ -26,6 +26,7 @@ import {
 } from "../../api/footageFiles";
 import { confirmDeleteOwnFootage } from "./footageDelete";
 import { FootagePreview } from "./FootagePreview";
+import { tokens } from "../../ui/theme";
 
 /** The most files of the owner's one mark holds (the server enforces it). */
 const MAX_FILES = 9;
@@ -48,7 +49,7 @@ function Thumbnail({ file }: { file: FootageFile }) {
     height: THUMB_H,
     flex: "none",
     borderRadius: 4,
-    background: "var(--mantine-color-dark-6)",
+    background: tokens.stage,
   } as const;
   if (file.kind === "image" && file.media_url) {
     return (

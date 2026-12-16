@@ -218,7 +218,7 @@ export function CastPanel({ projectId }: CastPanelProps) {
     removeMember.mutate({ kind, libraryId });
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Stack gap={2}>
           <Title order={4}>Cast</Title>

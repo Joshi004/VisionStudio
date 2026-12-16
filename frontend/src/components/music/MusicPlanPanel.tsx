@@ -90,7 +90,7 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group justify="space-between" align="flex-start">
             <Stack gap={2}>
@@ -191,7 +191,7 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
       </Paper>
 
       {editing && latest && data?.timeline && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <MusicPlanEditor
             initial={latest.content}
             timeline={data.timeline}
@@ -237,7 +237,7 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group gap="sm">
             <Title order={5}>The plan</Title>
@@ -250,7 +250,7 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
         </Stack>
       </Paper>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           {content.cues.length === 0 && (
             <Text size="sm" c="dimmed">
@@ -285,7 +285,7 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
       </Paper>
 
       {soundRequests.length > 0 && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap={4}>
             <Title order={5}>Sound requests for H3</Title>
             <List size="sm">
@@ -300,7 +300,7 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
         </Paper>
       )}
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap={4}>
           <Title order={5}>The numbers</Title>
           <Text size="sm">
@@ -334,7 +334,7 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
       </Paper>
 
       {plan.rounds.length > 0 && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap="sm">
             <Title order={5}>What the critics said</Title>
             {plan.rounds.map((round) => (

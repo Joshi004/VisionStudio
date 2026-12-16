@@ -89,7 +89,7 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
             </Text>
           )}
           {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow.8">
+            <Text key={text} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -198,7 +198,7 @@ export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps)
   const skipped = planAll.data?.skipped ?? [];
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>

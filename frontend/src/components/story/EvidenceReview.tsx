@@ -41,6 +41,7 @@ import {
   type ReviewItem,
 } from "./reviewMarks";
 import { safeHref } from "./safeHref";
+import { tint } from "../../ui/theme";
 
 type EvidenceReviewProps = {
   projectId: number;
@@ -69,7 +70,7 @@ const TIER_LABEL: Record<string, string> = {
 const HIGHLIGHT_STYLE = {
   position: "absolute",
   boxSizing: "border-box",
-  backgroundColor: "rgba(255, 212, 59, 0.35)",
+  backgroundColor: tint("var(--mantine-color-yellow-4)", 35),
   pointerEvents: "none",
 } as const;
 
@@ -182,7 +183,7 @@ function PieceCard({
   // A video of a claim that is not a sound bite is never shown on video.
   const canShow = !isClip || isBite;
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group gap="xs">
           <Text size="sm" fw={600}>
@@ -350,7 +351,7 @@ function PieceCard({
               <div
                 style={{
                   ...HIGHLIGHT_STYLE,
-                  border: "2px solid #f08c00",
+                  border: "2px solid var(--mantine-color-yellow-8)",
                   backgroundColor: "transparent",
                   left: percent(item.context_box[0]),
                   top: percent(item.context_box[1]),
@@ -510,7 +511,7 @@ function ClaimCard({
     claim.items.find((item) => item.item_key === itemKey)?.evidence_id ?? itemKey;
 
   return (
-    <Paper withBorder p="md" radius="md" id={reviewCardId(claim.claim_id)}>
+    <Paper withBorder p="md" id={reviewCardId(claim.claim_id)}>
       <Stack gap="sm">
         <Group gap="xs">
           <Text fw={700}>{claim.claim_id}</Text>

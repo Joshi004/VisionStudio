@@ -166,7 +166,7 @@ export function CalloutPlanEditor({
       {drafts.map((draft, index) => {
         const line = lineOf(draft);
         return (
-          <Paper key={draft.id} withBorder p="sm" radius="md">
+          <Paper key={draft.id} withBorder p="sm">
             <Stack gap="xs">
               <Group justify="space-between" align="flex-end" wrap="wrap">
                 <Group gap="sm" align="flex-end">

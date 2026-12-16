@@ -17,6 +17,7 @@ import {
   secondsText,
 } from "./avLabView";
 import { ORIENTATION_LABELS } from "./characterLabView";
+import { tokens } from "../../ui/theme";
 
 const SEGMENT_BADGES: Record<AvSegment["status"], { label: string; color: string }> = {
   waiting: { label: "waiting", color: "gray" },
@@ -25,7 +26,7 @@ const SEGMENT_BADGES: Record<AvSegment["status"], { label: string; color: string
   failed: { label: "failed", color: "red" },
 };
 
-const VIDEO_STYLE = { width: "100%", maxHeight: 460, background: "#000" } as const;
+const VIDEO_STYLE = { width: "100%", maxHeight: 460, background: tokens.stage } as const;
 
 function JobLine({ label, job, now }: { label: string; job: JobSummary | null; now: number }) {
   if (job === null) {
@@ -50,7 +51,7 @@ function JobLine({ label, job, now }: { label: string; job: JobSummary | null; n
 function Segment({ segment }: { segment: AvSegment }) {
   const badge = SEGMENT_BADGES[segment.status];
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group gap="xs" wrap="wrap">
           <Badge variant="light" color={badge.color}>
@@ -177,7 +178,7 @@ export function AvTestCard({
   const rendered = test.mixed_url !== null && test.tts_only_url !== null;
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Stack gap={2}>

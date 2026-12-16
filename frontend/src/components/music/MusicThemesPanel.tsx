@@ -30,6 +30,7 @@ import type { LabMusicRun } from "../../api/musicLab";
 import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { Measurements } from "../musicLab/MusicRunRating";
+import { tokens } from "../../ui/theme";
 
 type MusicThemesPanelProps = {
   projectId: number;
@@ -66,7 +67,7 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group justify="space-between" align="flex-start">
             <Stack gap={2}>
@@ -216,7 +217,7 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
   const missing = theme.emotions.filter((emotion) => !recorded.has(emotion));
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
@@ -316,7 +317,7 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
                 />
               ))}
               {missing.map((emotion) => (
-                <Paper key={emotion} withBorder p="sm" radius="md">
+                <Paper key={emotion} withBorder p="sm">
                   <Text size="sm" fw={600}>
                     {emotion}
                   </Text>
@@ -397,8 +398,7 @@ function CandidateCard({
     <Paper
       withBorder
       p="sm"
-      radius="md"
-      style={candidate.chosen ? { borderColor: "var(--mantine-color-blue-6)" } : undefined}
+      style={candidate.chosen ? { borderColor: tokens.brand } : undefined}
     >
       <Stack gap="xs">
         <Group justify="space-between">
@@ -433,7 +433,7 @@ function VersionCard({
 }) {
   const { run } = version;
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group justify="space-between">
           <Text size="sm" fw={600}>

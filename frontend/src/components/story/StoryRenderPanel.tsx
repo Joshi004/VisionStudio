@@ -114,7 +114,7 @@ function ChangedScenes({ scenes }: { scenes: StoryRenders["changed_scenes"] }) {
         </Text>
       )}
       {different.map((scene) => (
-        <Text key={scene.scene_id} size="xs" c="yellow.8">
+        <Text key={scene.scene_id} size="xs" c="yellow">
           Scene {scene.scene_index}: {scene.title}. {scene.reasons.join(" ")}
         </Text>
       ))}
@@ -167,7 +167,7 @@ function CaptionFiles({
         </Anchor>
       </Group>
       {render.captions_burned && (
-        <Text size="xs" c="yellow.8">
+        <Text size="xs" c="yellow">
           This video already has captions in the picture. If you upload this
           file too, viewers who turn captions on will see them twice.
         </Text>
@@ -204,7 +204,7 @@ function RenderRow({
         </Anchor>
       </Group>
       {render.reasons.map((text) => (
-        <Text key={text} size="xs" c="yellow.8">
+        <Text key={text} size="xs" c="yellow">
           {text}
         </Text>
       ))}
@@ -214,7 +214,7 @@ function RenderRow({
         isExplainer={isExplainer}
       />
       {render.warnings.map((warning) => (
-        <Text key={`${warning.shot_id}/${warning.code}`} size="xs" c="yellow.8">
+        <Text key={`${warning.shot_id}/${warning.code}`} size="xs" c="yellow">
           {warning.message}
         </Text>
       ))}
@@ -253,7 +253,7 @@ function RenderRow({
         )}
       </Stack>
       {render.master?.notes.map((note) => (
-        <Text key={note} size="xs" c="yellow.8">
+        <Text key={note} size="xs" c="yellow">
           {note}
         </Text>
       ))}
@@ -292,7 +292,7 @@ export function StoryRenderPanel({
   const active = isJobActive(job);
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
@@ -344,7 +344,7 @@ export function StoryRenderPanel({
           </Text>
         )}
         {data?.warnings.map((warning) => (
-          <Text key={`${warning.shot_id}/${warning.code}`} size="sm" c="yellow.8">
+          <Text key={`${warning.shot_id}/${warning.code}`} size="sm" c="yellow">
             {warning.message}
           </Text>
         ))}
@@ -391,7 +391,7 @@ export function StoryRenderPanel({
               </Button>
             </Group>
             {newest.reasons.map((text) => (
-              <Text key={text} size="xs" c="yellow.8">
+              <Text key={text} size="xs" c="yellow">
                 {text}
               </Text>
             ))}
@@ -401,7 +401,7 @@ export function StoryRenderPanel({
               isExplainer={isExplainer}
             />
             {newest.master?.notes.map((note) => (
-              <Text key={note} size="xs" c="yellow.8">
+              <Text key={note} size="xs" c="yellow">
                 {note}
               </Text>
             ))}

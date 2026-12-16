@@ -21,6 +21,7 @@ import {
   type CalloutGraphicEngine,
 } from "../../api/calloutGraphics";
 import { describeError } from "../../api/errors";
+import { tokens } from "../../ui/theme";
 
 type CalloutGraphicsCardProps = {
   projectId: number;
@@ -98,7 +99,7 @@ export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
   const cannotRun = isLoading || isError || blocked !== null;
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
@@ -164,7 +165,7 @@ function CalloutRow({
   const working = callout.status === "working";
 
   return (
-    <Paper withBorder p="sm" radius="md" data-callout={callout.id}>
+    <Paper withBorder p="sm" data-callout={callout.id}>
       <Stack gap="xs">
         <Group justify="space-between" align="flex-start" gap="xs">
           <Stack gap={2}>
@@ -272,7 +273,7 @@ function VersionCard({
   const inUse = callout.used?.engine === engine.key;
 
   return (
-    <Paper withBorder p="xs" radius="md" data-engine={engine.key}>
+    <Paper withBorder p="xs" data-engine={engine.key}>
       <Stack gap="xs">
         <Group justify="space-between" gap="xs">
           <Text size="sm" fw={600}>
@@ -302,7 +303,7 @@ function VersionCard({
             style={{
               width: "100%",
               borderRadius: 4,
-              background: "#808080",
+              background: tokens.stageNeutral,
             }}
           />
         ) : (
@@ -327,7 +328,7 @@ function VersionCard({
           <Text
             key={warning}
             size="xs"
-            c="yellow.8"
+            c="yellow"
             style={{ wordBreak: "break-word" }}
           >
             {warning}

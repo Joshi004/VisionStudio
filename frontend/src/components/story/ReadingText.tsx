@@ -25,7 +25,7 @@ const COMPONENTS: Components = {
     </Text>
   ),
   strong: ({ children }) => (
-    <Text span inherit fw={800} c="blue.7">
+    <Text span inherit fw={800} c="blue">
       {children}
     </Text>
   ),

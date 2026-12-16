@@ -153,7 +153,7 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="xs">
           <Title order={4}>Graphic briefs</Title>
           <Text size="sm" c="dimmed">
@@ -357,7 +357,7 @@ function ShotBrief({
   const hasBrief = shot.brief !== null;
 
   return (
-    <Paper withBorder p="md" radius="md" id={reviewCardId(cardKey)}>
+    <Paper withBorder p="md" id={reviewCardId(cardKey)}>
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={4}>

@@ -1,5 +1,6 @@
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { tokens } from "../../ui/theme";
 
 /** Seconds of the video before and after the cut that "Play with context" adds. */
 export const CONTEXT_S = 5;
@@ -95,7 +96,7 @@ export function SoundbitePlayer({ src, windowLength, quote, cut }: SoundbitePlay
             position: "relative",
             height: 10,
             borderRadius: 5,
-            background: "var(--mantine-color-gray-2)",
+            background: tokens.border,
             overflow: "hidden",
           }}
         >
@@ -107,7 +108,7 @@ export function SoundbitePlayer({ src, windowLength, quote, cut }: SoundbitePlay
                 bottom: 0,
                 left: percent(quote.start, total),
                 width: percent(Math.max(quote.end - quote.start, 0), total),
-                background: "var(--mantine-color-yellow-4)",
+                background: "var(--mantine-color-yellow-filled)",
               }}
             />
           )}
@@ -119,7 +120,7 @@ export function SoundbitePlayer({ src, windowLength, quote, cut }: SoundbitePlay
                 bottom: 3,
                 left: percent(cut.start, total),
                 width: percent(Math.max(cut.end - cut.start, 0), total),
-                background: "var(--mantine-color-green-7)",
+                background: "var(--mantine-color-green-filled)",
               }}
             />
           )}
@@ -130,7 +131,7 @@ export function SoundbitePlayer({ src, windowLength, quote, cut }: SoundbitePlay
               bottom: 0,
               left: percent(position, total),
               width: 2,
-              background: "var(--mantine-color-dark-6)",
+              background: tokens.text,
             }}
           />
         </div>

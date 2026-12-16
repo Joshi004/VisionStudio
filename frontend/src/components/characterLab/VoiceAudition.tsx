@@ -43,7 +43,7 @@ function SampleCard({
   const url = run.data?.url ?? sample.url;
   const failed = job !== null && (job.status === "failed" || job.status === "cancelled");
   return (
-    <Paper withBorder p="xs" radius="md">
+    <Paper withBorder p="xs">
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap">
           <Text size="sm" fw={500}>
@@ -159,7 +159,7 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
         </Text>
       </Stack>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Text fw={600}>Use a saved voice</Text>
           <Select
@@ -189,7 +189,7 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
         </Stack>
       </Paper>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Text fw={600}>Audition a new voice</Text>
           <Textarea

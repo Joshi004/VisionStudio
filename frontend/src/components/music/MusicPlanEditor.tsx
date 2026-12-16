@@ -230,7 +230,7 @@ export function MusicPlanEditor({
       </Text>
 
       {sorted.map((cue) => (
-        <Paper key={cue.id} withBorder p="sm" radius="md">
+        <Paper key={cue.id} withBorder p="sm">
           <Stack gap="xs">
             <Group justify="space-between">
               <Text fw={600} size="sm">
@@ -416,7 +416,7 @@ export function MusicPlanEditor({
             const change = (part: Partial<BoundaryDraft>) =>
               setBoundaries({ ...boundaries, [key]: { ...draft, ...part } });
             return (
-              <Paper key={key} withBorder p="sm" radius="md">
+              <Paper key={key} withBorder p="sm">
                 <Stack gap="xs">
                   <Text size="sm">
                     {KIND_LABELS[from.kind]}: {shorten(from.summary || from.id, 40)} to{" "}

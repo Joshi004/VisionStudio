@@ -47,7 +47,7 @@ export function YouTubeThumbnailsSection({
   const busy = data !== undefined && isThumbnailWorkActive(data);
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group gap="xs">
           <Title order={5}>Thumbnails</Title>

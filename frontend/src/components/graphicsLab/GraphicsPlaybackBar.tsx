@@ -41,7 +41,6 @@ export function GraphicsPlaybackBar({
     <Paper
       withBorder
       p="xs"
-      radius="md"
       style={{ position: "sticky", top: "var(--app-shell-header-offset, 0px)", zIndex: 10 }}
     >
       <Stack gap="xs">

@@ -9,6 +9,7 @@ import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { LicenseBadge, LicenseNotice } from "./MusicLicense";
 import { hintFor, isShortText, rangeText, type FieldValue, type ModelValues } from "./musicLabView";
+import { tokens } from "../../ui/theme";
 
 type MusicModelFieldsProps = {
   info: MusicModelInfo;
@@ -144,7 +145,7 @@ export function MusicModelFields({
   const alreadyUsed = current !== undefined && usedPromptJobId === current.id;
 
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Group gap="xs">
@@ -179,7 +180,7 @@ export function MusicModelFields({
         )}
 
         {result && (
-          <Paper withBorder p="xs" radius="sm" bg="var(--mantine-color-gray-0)">
+          <Paper withBorder p="xs" radius="sm" bg={tokens.canvas}>
             <Stack gap="xs">
               <Text size="xs" fw={600}>
                 Written by the language model

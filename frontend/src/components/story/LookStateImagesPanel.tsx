@@ -24,6 +24,7 @@ import {
 } from "../../api/lookStateImages";
 import { ReferenceStrip } from "../characterLab/LookPicker";
 import { PromptHoverCard } from "./PromptHoverCard";
+import { tokens } from "../../ui/theme";
 
 type LookStateImagesPanelProps = {
   projectId: number;
@@ -123,7 +124,7 @@ function ItemRow({ item, busy, onMake, onRedo, redoingAngle }: ItemRowProps) {
             {item.description}
           </Text>
           {item.reasons.map((reason) => (
-            <Text key={reason} size="xs" c="yellow.8">
+            <Text key={reason} size="xs" c="yellow">
               {reason}
             </Text>
           ))}
@@ -189,7 +190,7 @@ function ItemRow({ item, busy, onMake, onRedo, redoingAngle }: ItemRowProps) {
                 objectFit: "cover",
                 borderRadius: 4,
                 display: "block",
-                background: "var(--mantine-color-gray-1)",
+                background: tokens.stage,
               }}
             />
           </PromptHoverCard>
@@ -221,7 +222,7 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
   const skipped = makeAll.data?.skipped ?? [];
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>

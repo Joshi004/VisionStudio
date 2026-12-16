@@ -2,6 +2,7 @@ import { Button, Group, Stack, Text } from "@mantine/core";
 
 import type { FootagePreview as FootagePreviewData } from "../../api/footageFiles";
 import { isJobActive } from "../../api/polling";
+import { tokens } from "../../ui/theme";
 
 type FootagePreviewProps = {
   /** The newest preview of the piece, or null when none was made. */
@@ -71,7 +72,7 @@ export function FootagePreview({ preview, disabled, starting, onStart }: Footage
               maxWidth: "100%",
               maxHeight: 360,
               aspectRatio: `${preview.width} / ${preview.height}`,
-              background: "#000",
+              background: tokens.stage,
             }}
           />
           {preview.warnings.map((text) => (

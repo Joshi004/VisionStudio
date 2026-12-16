@@ -30,6 +30,7 @@ import {
   type PromptKey,
   type StepState,
 } from "./characterLabView";
+import { tokens } from "../../ui/theme";
 
 const STATUS_BADGES: Record<TakeStatus, { label: string; color: string }> = {
   running: { label: "running", color: "blue" },
@@ -48,7 +49,7 @@ const STEP_STATE_TEXT: Record<StepState, string> = {
 const FRAME_STYLE = {
   maxWidth: "100%",
   objectFit: "contain",
-  background: "var(--mantine-color-gray-1)",
+  background: tokens.stage,
   borderRadius: 4,
   alignSelf: "flex-start",
 } as const;
@@ -103,7 +104,7 @@ function Result({ take }: { take: CharacterTake }) {
           controls
           preload="metadata"
           playsInline
-          style={{ width: "100%", maxHeight: 460, background: "#000" }}
+          style={{ width: "100%", maxHeight: 460, background: tokens.stage }}
         />
         {h3 && <Frames take={take} />}
       </Stack>
@@ -231,7 +232,7 @@ export function TakeCard({
   const proceed = useContinueTake();
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Stack gap={2}>

@@ -487,7 +487,7 @@ function TakeRow({ take, busy, onSelect }: TakeRowProps) {
         </Text>
       )}
       {take.reasons.map((text) => (
-        <Text key={text} size="xs" c="yellow.8">
+        <Text key={text} size="xs" c="yellow">
           {text}
         </Text>
       ))}
@@ -670,7 +670,7 @@ function ShotRow({
       style={
         failed
           ? {
-              borderLeft: "3px solid var(--mantine-color-red-6)",
+              borderLeft: "3px solid var(--mantine-color-red-filled)",
               paddingLeft: 8,
             }
           : undefined
@@ -732,7 +732,7 @@ function ShotRow({
             </Text>
           )}
           {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow.8">
+            <Text key={text} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -1246,7 +1246,7 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
     });
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>

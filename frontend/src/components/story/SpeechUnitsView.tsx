@@ -144,7 +144,7 @@ function AudioLine({ unitId, audio, busy, onMake }: AudioLineProps) {
         />
       )}
       {audio.reasons.map((reason) => (
-        <Text key={reason} size="xs" c="yellow.8">
+        <Text key={reason} size="xs" c="yellow">
           {reason}
         </Text>
       ))}

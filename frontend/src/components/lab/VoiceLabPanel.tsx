@@ -41,7 +41,7 @@ export function VoiceLabPanel({ form, onFormChange }: VoiceLabPanelProps) {
         <LicenseNotice />
       </Stack>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <VoiceLabForm
           state={form}
           onChange={onFormChange}
@@ -63,11 +63,11 @@ export function VoiceLabPanel({ form, onFormChange }: VoiceLabPanelProps) {
         </Alert>
       )}
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <VoiceLibrary />
       </Paper>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <VoiceLabRunList onLoad={loadIntoForm} />
       </Paper>
     </Stack>

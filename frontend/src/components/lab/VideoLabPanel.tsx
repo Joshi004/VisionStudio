@@ -59,7 +59,7 @@ export function VideoLabPanel({ form, onFormChange }: VideoLabPanelProps) {
         line in its own voice, use the Characters tab.
       </Text>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <VideoLabForm
           state={form}
           onChange={onFormChange}
@@ -81,7 +81,7 @@ export function VideoLabPanel({ form, onFormChange }: VideoLabPanelProps) {
         </Alert>
       )}
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <VideoLabRunList onLoad={loadIntoForm} />
       </Paper>
     </Stack>

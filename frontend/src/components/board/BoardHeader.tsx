@@ -160,7 +160,7 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
   }
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="xs">
         <Group justify="space-between" align="center" wrap="nowrap">
           <Stack gap={2}>

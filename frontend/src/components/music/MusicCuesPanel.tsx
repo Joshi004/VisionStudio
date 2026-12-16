@@ -70,7 +70,7 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group justify="space-between" align="flex-start">
             <Stack gap={2}>
@@ -164,7 +164,7 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
       {data?.audit && <AuditView audit={data.audit} />}
 
       {cues.length > 0 && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap="md">
             {cues.map((entry) => (
               <CueEntry
@@ -184,7 +184,7 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
 
 function AuditView({ audit }: { audit: MusicCuesAudit }) {
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap={4}>
         <Group gap="xs">
           <Title order={5}>The audit</Title>

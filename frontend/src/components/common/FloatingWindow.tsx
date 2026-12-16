@@ -200,7 +200,6 @@ function OpenWindow({
         aria-label={title}
         withBorder
         shadow="xl"
-        radius="md"
         style={{
           position: "fixed",
           left: position.x,

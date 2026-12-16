@@ -22,12 +22,13 @@ import {
 import { describeError } from "../../api/errors";
 import { formatDateTime } from "../../format";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
+import { tokens } from "../../ui/theme";
 
 const PICTURE_STYLE = {
   width: "100%",
   aspectRatio: "16 / 9",
   objectFit: "cover",
-  background: "var(--mantine-color-gray-1)",
+  background: tokens.stage,
   borderRadius: 4,
   display: "block",
 } as const;
@@ -66,7 +67,7 @@ function CandidateTile({
           loading="lazy"
           style={{
             ...PICTURE_STYLE,
-            outline: candidate.chosen ? "3px solid var(--mantine-color-blue-6)" : "none",
+            outline: candidate.chosen ? `3px solid ${tokens.brand}` : "none",
           }}
         />
       ) : (
@@ -241,7 +242,7 @@ export function ReferencePicker({ environment }: { environment: LibraryEnvironme
       )}
 
       {newest !== undefined && (
-        <Paper withBorder p="sm" radius="md">
+        <Paper withBorder p="sm">
           <AttemptView
             attempt={newest}
             chooseFor={(candidateId) => chooseFor(newest, candidateId)}

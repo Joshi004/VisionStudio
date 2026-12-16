@@ -447,7 +447,7 @@ The sketches below are to scale only roughly. They fix what goes where, not pixe
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| Brand (`iris`, shade 6) | `#5B5BD6` | `#7477E4` (shade 5) | primary buttons, focus ring, links, selection, "Running" |
+| Brand (`iris`, shade 6) | `#5B5BD6` | `#5B5BD6` filled; `#8C90EE` (shade 4) for links and the focus ring | primary buttons, focus ring, links, selection, "Running" |
 | Canvas | `#F6F7F9` | `#101114` | page background behind cards |
 | Surface | `#FFFFFF` | `#17191D` | cards, panels, the rail |
 | Surface raised | `#FFFFFF` + shadow | `#1E2025` | menus, popovers, drawers, modals |
@@ -460,6 +460,8 @@ The sketches below are to scale only roughly. They fix what goes where, not pixe
 | **Stage** | `#0B0C0E` | `#0B0C0E` | behind every picture and video, in both themes |
 
 The full `iris` ramp (shades 0 to 9): `#EEF0FF #E0E3FF #C5C9FD #A7ACF7 #8C90EE #7477E4 #5B5BD6 #4C4ABF #3F3D9E #33317D`.
+
+*As built in UX-003* (`frontend/src/ui/theme/`): the tokens are the CSS variables `--app-canvas`, `--app-surface`, `--app-raised`, `--app-hover`, `--app-border`, `--app-border-strong`, `--app-text`, `--app-muted`, `--app-faint`, `--app-stage` (and `--app-on-stage`, `--app-stage-neutral` `#808080` for graphics with transparency), read in code through `tokens` (`ui/theme/tokens.ts`) and `tint(color, percent)` for overlays. Mantine's `gray` ramp is replaced by the cool neutrals above and its `dark` ramp is laid out so Mantine's own shades land on the tokens (dark 0 text, 2 muted, 3 faint, 4 border, 5 hover, 6 raised, 7 surface, 9 canvas). Filled buttons use shade 6 in both themes (white text stays at 5:1; shade 5 gave 3.9:1); links and the focus ring use shade 4 in dark. The "light" variant (badges, alerts, light buttons) is a pale shade-0 fill with a dark readable text in light mode, and a 14 % tint with shade-3 text in dark mode, so a red badge still reads red.
 
 **Meaning colours** use Mantine's palettes: success `teal`, warning `yellow`, danger `red`, info `blue`, attention `orange`. Each status in §4.11 has exactly one of these.
 
@@ -482,7 +484,7 @@ The full `iris` ramp (shades 0 to 9): `#EEF0FF #E0E3FF #C5C9FD #A7ACF7 #8C90EE #
 - A 4 px grid. Mantine `spacing`: `xs` 8, `sm` 12, `md` 16, `lg` 24, `xl` 32.
 - `radius`: `xs` 4, `sm` 6, `md` 8 (the default), `lg` 12 for cards, `xl` 16 for modals and drawers.
 - Shadows are light: `xs` for a hovered clickable card, `md` for menus and popovers, `lg` for modals. Dark mode leans on borders and lighter surfaces instead of shadows.
-- **Density:** controls are 32 px high (`sm`), list rows 36 px, table rows 40 px.
+- **Density:** controls are 32 px high (`sm`), list rows 36 px, table rows 40 px (`verticalSpacing` 10 px, as built).
 - **Motion:** 120 ms for hover and press, 180 ms to expand or collapse, 220 ms for drawers, all easing out. Nothing moves when the system asks for reduced motion.
 - **Focus:** a 2 px `iris` ring, offset 2 px, shown on keyboard focus only (`:focus-visible`).
 
@@ -494,13 +496,13 @@ Set once in `theme.components`, so call sites stop repeating props.
 |---|---|
 | Button | `size="sm"`, `radius="md"`, weight 500, with an icon on the left when the verb has one (§4.3). **At most one filled button per view region.** Secondary is `default`, tertiary is `subtle`. Destructive is `red`, filled only inside a confirmation. |
 | ActionIcon | `variant="subtle"`, `size="md"`. Always inside a Tooltip, and always with an `aria-label`. |
-| Badge | `variant="light"`, `size="sm"`, `radius="sm"`, **sentence case** (`tt="none"`), weight 500. Status badges come only from `StatusBadge` (§4.11). |
-| Paper / card | `withBorder`, `radius="lg"`, `p="md"`, no shadow. A clickable card gets a hover border and the `xs` shadow. **Never nest more than two levels**: use dividers and section headings inside a card. |
+| Badge | `variant="light"`, `size="sm"`, `radius="sm"`, **sentence case** (`text-transform: none` in the theme), weight 500, 12 px text and 20 px high at `sm`. Status badges come only from `StatusBadge` (§4.11). |
+| Paper / card | `withBorder`, `radius="lg"`, `p="md"`, no shadow. The theme sets only `radius="lg"`: Modal and Drawer draw their content with Paper, so a default border or padding would reach them; call sites give `withBorder` and `p`. A clickable card gets a hover border and the `xs` shadow. **Never nest more than two levels**: use dividers and section headings inside a card. |
 | Modal | `centered`, `radius="xl"`, overlay blur 2 px. Primary button on the right, Cancel to its left. Enter confirms, Escape cancels. |
 | Drawer | from the right, `size` 440 px (the inspector) or 720 px (a run in a lab), `radius` on the inner edge. |
 | Tooltip | `withArrow`, `openDelay` 300 ms, at most 280 px wide. **Never the only place** for important information such as a cost or a reason. |
 | Tabs | underline style for page sections; `SegmentedControl` for filters with counts. |
-| Table | sticky header, `verticalSpacing="sm"`, `highlightOnHover`, tabular numbers. |
+| Table | sticky header (below the app header; at the top of a scroll container), `verticalSpacing` 10 px, `highlightOnHover`, tabular numbers, the header row on the hover surface. |
 | Alert | `variant="light"`, with an icon by colour. **Only for a state that blocks work or needs action.** Messages about what just happened are toasts (§4.12). |
 | Inputs | `size="sm"`. A description longer than one line moves into an `InfoHint` (ⓘ) next to the label. |
 | NavLink | 32 px high, an icon on the left, counts on the right. |
@@ -1104,6 +1106,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
   - Sizes: 1440 × 900 and 1100 × 800, in light and dark.
   - It **only navigates and reads**: it never clicks, types or submits.
   - It also writes the page height and the counts of buttons, alerts and media per page, so density can be compared.
+  - With `--contrast` it also lists text below 3:1 contrast with the background behind it (built in UX-003; see `tools/ui-screens/README.md`).
   - Each phase takes "before" and "after" sets of the pages it touches and names their folders in its Completion notes.
   - The screenshots for this document were taken the same way: a read-only Playwright script run with the Python of `tools/evidence-capture/.venv`, where Chromium is already installed. Until UX-003 builds the tool, any script that follows these rules will do.
 - **Paid work:** none without the owner's go-ahead. Reversible decisions on a real project are undone after the check.
@@ -1117,13 +1120,13 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 ## 5. Phase overview
 
-**Progress snapshot:** UX-001 and UX-002 completed. Ready now: UX-003.
+**Progress snapshot:** UX-001, UX-002 and UX-003 completed. Ready now: UX-004.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
 | UX-001 | Stop losing work | frontend | builder | none | Completed |
 | UX-002 | Live updates and page titles | frontend | builder | none | Completed |
-| UX-003 | Theme, type and dark mode | frontend + tool | builder; **owner approves the look** | none | Not Started |
+| UX-003 | Theme, type and dark mode | frontend + tool | builder; **owner approves the look** | none | Completed |
 | UX-004 | Icons and the UI kit | frontend | builder | UX-003 | Not Started |
 | UX-005 | Feedback, confirmations and costs | frontend | builder | UX-004 | Not Started |
 | UX-006 | One vocabulary | frontend | builder | UX-005 | Not Started |
@@ -1404,7 +1407,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-003 — Theme, type and dark mode
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** The visual language of §4.1 and the component defaults of §4.2, as one Mantine theme in light and dark. This phase adds the font, the stage colour, a gallery page where the owner approves the look, and the screenshot tool every later phase uses.
 
@@ -1449,16 +1452,51 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Font package; theme with tokens, ramps and component defaults
-- [ ] Light, dark and auto; no flash; temporary switch
-- [ ] Global CSS
-- [ ] Hard-coded colours replaced; dark-mode pass over every page
-- [ ] `/dev/ui` gallery
-- [ ] `tools/ui-screens` with README; first full set taken
-- [ ] Owner checkpoint answered
-- [ ] Standard checks
+- [x] Font package; theme with tokens, ramps and component defaults
+- [x] Light, dark and auto; no flash; temporary switch
+- [x] Global CSS
+- [x] Hard-coded colours replaced; dark-mode pass over every page
+- [x] `/dev/ui` gallery
+- [x] `tools/ui-screens` with README; first full set taken
+- [x] Owner checkpoint answered
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built.*
+- **Package:** `@fontsource-variable/inter` (D-3), imported in `main.tsx`; the font is bundled (no CDN).
+- **Theme** in `frontend/src/ui/theme/`: `theme.ts` (`createTheme`: `primaryColor: "iris"`, `primaryShade` 6 in both schemes, the `iris`, `gray` and `dark` ramps of `colors.ts`, Inter and the system monospace, headings h2 24/32 page title, h4 18/26 section, h5 15/22 card, all 600; `fontSizes` 12/13/14/16/18; `lineHeights`; `spacing` 8/12/16/24/32; `radius` 4/6/8/12/16 with `defaultRadius: "md"`; light `shadows`; `respectReducedMotion`; `autoContrast`; the §4.2 `components` defaults), `cssVariables.ts` (`cssVariablesResolver`: the `--app-*` tokens in both schemes, Mantine's body, text, dimmed, placeholder, default and border variables pointed at them, readable `-text` and `-light` variants per colour, dark outlines), `components.module.css` (what props cannot set: 32 px controls, sentence-case 12 px badges, the raised surface for menus, popovers, modals and drawers, table header and tabular numbers, 32 px nav rows, 12 px input descriptions, the dark segmented control), `tokens.ts` (`tokens.canvas … tokens.stage`, `tokens.brand`, and `tint(color, percent)` for overlays), `global.css` (the canvas, the `:focus-visible` ring for every element including Mantine's, a `tabular-nums` class, an `app-stage` class, reduced motion, sticky table headers inside scroll containers) and `index.ts`. Mantine's CSS is now loaded as `@mantine/core/styles.layer.css`, so the theme's CSS overrides it without specificity fights.
+- **Light, dark, auto:** `MantineProvider` with `defaultColorScheme="auto"`; Mantine's colour-scheme script is inlined in `index.html` (same key, default `auto`) with `<meta name="color-scheme">`; `ui/ColorSchemeSwitch.tsx` (System / Light / Dark, a `SegmentedControl`) in today's header, left of Refresh (UX-009 moves it).
+- **Dark-mode pass:** every hard-coded colour in `frontend/src` became a token or a theme colour: picture and video backgrounds → `tokens.stage` (29 places); `c="yellow.8"`, `orange.8`, `red.8`, `blue.7/8` → the plain colour, whose `-text` variable is readable in both schemes; selection borders → `tokens.brand`; wells (`bg` gray 0) → `tokens.canvas`; highlights (`AvMarkedText`, `SoundbiteClipPanel`, `EvidenceReview`) → `-light` variants or `tint()`; timelines and tracks (`FootageReview` on the stage, `SoundbitePlayer`, `MixBar`) → tokens; the `BoundaryCutModal` waveform canvas reads `--mantine-color-blue-light` and `--app-faint` and redraws when the scheme changes; `CalloutGraphicsCard`'s mid-gray → `tokens.stageNeutral`. 190 explicit `radius="md"` on `Paper` were dropped so cards take the theme's `lg`.
+- **Gallery:** `/dev/ui` (lazy route in `router.tsx`, not in the sidebar): `ui/gallery/DevUiPage.tsx` with `GallerySection`/`Specimen` (`GallerySection.tsx`), `ThemeSections.tsx` (ramps, surface tokens with both values, meaning colours, type roles, sizes, spacing, radius, shadow, the stage) and `ComponentSections.tsx` (buttons with loading and disabled, action icons, badges, every input with description, error and disabled, checkbox, radio, switch, slider, segmented control, tabs, table, nav rows, list, stepper, pagination, cards, accordion, collapse, alerts, loaders, skeleton, progress, an empty state, tooltip, menu, popover, hover card, modal, drawer, kbd, code, avatar, scroll area). Its own theme switch at the top; the screenshot set shows it in both themes.
+- **Screenshot tool:** `tools/ui-screens/shoot.py` + `README.md` + `.gitignore` (`out/`). Read-only: every non-GET request is aborted in the browser. Pages: Projects, Activity, Settings, `/dev/ui`, not found, the nine Lab tabs, and for projects 94 and 98 the board, settings, classic view, six project items and every step (read from `GET /api/projects/{id}/pipeline-board`): 126 pages. 1440 × 900 and 1100 × 800, light and dark through `color_scheme` emulation, the four variants side by side. `metrics.json`: height, buttons, alerts, badges, media, characters, title, scheme, console errors, and with `--contrast` the text under 3:1 against its background.
+
+*Grep for hard-coded colours* (`grep -rnE "#[0-9a-fA-F]{3,8}\b|rgba?\(|\"(white|black)\"" frontend/src --include='*.ts*'`, outside `ui/theme/` and `schema.d.ts`): only `story/calloutPlanView.ts` (`#FFB300`, `#E5484D`, `#2FB344`: the fixed role colours drawn into the rendered video, E-18, which must match the renderer; content, not UI) and a comment in `GraphicsMotionEvents.tsx` (`pop #17`). `index.html` holds no colour.
+
+*Planning decides and the owner checkpoint, settled.*
+- Owner delegated: decided the look is approved after judging `/dev/ui` and the after set of Projects, the board with Graphics open, Music takes, Activity and Settings in both themes and both sizes, with these adjustments to the §4.1 starting values (§4.1 and §4.2 updated):
+  - brand: kept `#5B5BD6`; in dark, filled buttons also use shade 6 (shade 5 `#7477E4` gave white text 3.9:1), and links and the focus ring use shade 4 `#8C90EE`;
+  - body size: kept 14 px; input descriptions raised from Mantine's 11 px to 12 px;
+  - density: kept 32 px controls; table rows 40 px with `verticalSpacing` 10 px (the plan's `sm` would be 46 px with this spacing scale);
+  - badges and alerts: pale shade-0 fills with dark text in light, 14 % tints with shade-3 text in dark (Mantine 9's defaults gave saturated light fills and near-white text in dark, which lost the meaning colour);
+  - card radius 12 px (`lg`), as planned.
+- Owner delegated: decided the theme switch is a three-way **System / Light / Dark** text control, because icons arrive in UX-004 and Unicode stand-ins are not allowed (D-2).
+- Owner delegated: decided `Paper` gets only `radius="lg"` from the theme, not `withBorder` and `p`, because Modal and Drawer draw their content with Paper (a default padding and border reached every dialog). Every card already passes both.
+- Owner delegated: decided sticky table headers sit below the app header (`--app-shell-header-offset`) and at the top of a scroll container (`Table.ScrollContainer`, `ScrollArea`); without the second rule the Activity jobs header covered its first row.
+- Owner delegated: decided pictures in the labs and steps (2:3 and 16:9 frames that were gray 1) sit on the stage (D-4), and the callout graphics preview keeps a mid-gray `--app-stage-neutral`, so both light and dark marks of a transparent graphic show.
+
+*Done differently.*
+- The screenshot tool also has `--contrast`, `--only`, `--full` and `--base` (a dev server), beyond the plan; the README lists them.
+- The step rail and a few panel section labels still use `tt="uppercase"` with weight 700 (Label role is 600, 0.04 em): left to UX-013 and UX-015, which rebuild them. No badge is in capitals (the theme sets `text-transform: none`).
+
+*How it was checked.*
+- Theme switch (`checks/check_scheme_log.txt`, only the switch was clicked): with the system light, then dark, the first scheme attribute already matches the system; choosing the other theme changes it and stores it; after a reload the attribute and the html background at the first animation frame are the chosen theme (no flash; the script runs in `<head>` before the render-blocking CSS); **System** returns to `auto`.
+- Overlays on `/dev/ui` (menu, popover, tooltip, modal, drawer, keyboard focus ring) in both themes: `checks/*.png`.
+- Contrast: `--contrast` over all 126 pages (full height) in both themes found no text under 3:1 (the detector was first checked against injected low-contrast text).
+- The final after set on the production build: 504 pictures (126 pages × 2 themes × 2 sizes), no failed page, no console error, every dark picture drawn in the dark scheme, and no text under 3:1.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass; `docker compose up --build -d frontend`, every service healthy. Console errors on the production build: none new (the dev server showed React duplicate-key warnings on render, scene render, out of date and YouTube, which exist before this phase and do not appear in production).
+
+*Screenshots.* Before (light, 1440 × 900, all 126 pages): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-003/before/`. After (full set, both themes, both sizes, with `metrics.json`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-003/after/`. Iterations and checks: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-003/iter*/`, `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-003/checks/`.
 
 ---
 
@@ -3093,6 +3131,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | — | Document written | From an audit of `frontend/src` and screenshots of every page on projects 94 and 98. |
 | 2026-12-17 | UX-001 | Completed | Leave guard (`useUnsavedChanges`), recording guards, kept review-point choices, YouTube answers per render, named delete confirmations, Stop asks, one player at a time, and three small bugs fixed. |
 | 2026-12-17 | UX-002 | Completed | `useProjectLiveUpdates` reloads the mounted project queries when the activity revision changes (2 to 8 requests per change, 7 on Clips), the 17 "Press Refresh" texts became an error with **Retry**, and every page has its own tab title (`usePageTitle`). |
+| 2026-12-17 | UX-003 | Completed | One Mantine theme in `ui/theme/` (iris, cool neutrals, Inter 14 px, 32 px controls, sentence-case badges) in light, dark and System with no flash, every hard-coded colour turned into a token, the `/dev/ui` gallery, and the read-only screenshot tool `tools/ui-screens/`. |
 
 ---
 

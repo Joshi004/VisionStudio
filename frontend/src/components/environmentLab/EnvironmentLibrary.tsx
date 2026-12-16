@@ -20,6 +20,7 @@ import { useSelection } from "../../hooks/useSelection";
 import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
 import { BulkDeleteLibraryItemsModal } from "../library/BulkDeleteLibraryItemsModal";
 import { eraText } from "./environmentLabView";
+import { tokens } from "../../ui/theme";
 
 type EnvironmentLibraryProps = {
   onOpen: (environmentId: number) => void;
@@ -30,7 +31,7 @@ const PICTURE_STYLE = {
   width: "100%",
   aspectRatio: "16 / 9",
   objectFit: "cover",
-  background: "var(--mantine-color-gray-1)",
+  background: tokens.stage,
   borderRadius: 4,
   display: "block",
 } as const;
@@ -52,7 +53,7 @@ function EnvironmentCard({
   selection: CardSelection;
 }) {
   return (
-    <Paper withBorder radius="md" p="xs">
+    <Paper withBorder p="xs">
       <UnstyledButton
         onClick={selection.selecting ? selection.onToggle : onOpen}
         style={{ display: "block", width: "100%" }}

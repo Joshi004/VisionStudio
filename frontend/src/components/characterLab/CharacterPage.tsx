@@ -47,6 +47,7 @@ import { TakeGallery } from "./TakeGallery";
 import { UsedByProjects } from "./UsedByProjects";
 import { VersionHistory } from "./VersionHistory";
 import { VoicePreviewButton } from "./VoicePreviewButton";
+import { tokens } from "../../ui/theme";
 
 /** What the right column shows: the takes of the Create panel, or the Audio video lab. */
 type Workspace = "takes" | "audio_video";
@@ -62,7 +63,7 @@ const PICTURE_STYLE = {
   width: "100%",
   aspectRatio: "2 / 3",
   objectFit: "contain",
-  background: "var(--mantine-color-gray-1)",
+  background: tokens.stage,
   borderRadius: 4,
   display: "block",
 } as const;
@@ -211,7 +212,7 @@ export function CharacterPage({ characterId, onBack, onEdit }: CharacterPageProp
       />
       <Grid gap="lg">
         <Grid.Col span={{ base: 12, lg: 4 }}>
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Stack gap="md">
               <Stack gap={4}>
                 <Group gap="xs" align="center">

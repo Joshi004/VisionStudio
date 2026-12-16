@@ -113,7 +113,7 @@ export function MusicLabPanel({ form, onFormChange, editForm, onEditFormChange }
             them before you run. Each run is a paid remote server job, and it belongs to no project.
           </Text>
 
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <MusicLabForm
               state={form}
               onChange={onFormChange}
@@ -142,11 +142,11 @@ export function MusicLabPanel({ form, onFormChange, editForm, onEditFormChange }
             </Alert>
           )}
 
-          <Paper withBorder p="md" radius="md" id="music-edit">
+          <Paper withBorder p="md" id="music-edit">
             <MusicEditPanel state={editForm} onChange={onEditFormChange} catalog={catalog.data} />
           </Paper>
 
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <MusicLabRunList onLoad={onFormChange} onEdit={editRun} />
           </Paper>
         </>

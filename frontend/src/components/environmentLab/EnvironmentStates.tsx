@@ -2,6 +2,7 @@ import { Alert, Badge, Group, Loader, Stack, Text } from "@mantine/core";
 
 import { useEnvironmentStates } from "../../api/environmentLab";
 import { describeError } from "../../api/errors";
+import { tokens } from "../../ui/theme";
 
 /**
  * The named states of one environment, such as night, read-only. A story project's resolution
@@ -53,7 +54,7 @@ export function EnvironmentStates({ environmentId }: { environmentId: number }) 
                 objectFit: "cover",
                 borderRadius: 4,
                 display: "block",
-                background: "var(--mantine-color-gray-1)",
+                background: tokens.stage,
               }}
             />
           )}

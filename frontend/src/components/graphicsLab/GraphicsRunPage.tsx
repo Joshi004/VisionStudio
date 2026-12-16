@@ -97,7 +97,7 @@ export function GraphicsRunPage({ runId, onBack, onOpenRun }: GraphicsRunPagePro
             </Text>
           </Group>
 
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Stack gap={4}>
               <Text size="xs" fw={600} c="dimmed">
                 The line

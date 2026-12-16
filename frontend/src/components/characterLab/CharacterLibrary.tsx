@@ -20,6 +20,7 @@ import { useSelection } from "../../hooks/useSelection";
 import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
 import { BulkDeleteLibraryItemsModal } from "../library/BulkDeleteLibraryItemsModal";
 import { characterSubtitle, frontPicture } from "./characterLabView";
+import { tokens } from "../../ui/theme";
 
 type CharacterLibraryProps = {
   onOpen: (characterId: number) => void;
@@ -44,7 +45,7 @@ function CharacterCard({
 }) {
   const picture = frontPicture(character);
   return (
-    <Paper withBorder radius="md" p="xs">
+    <Paper withBorder p="xs">
       <UnstyledButton
         onClick={selection.selecting ? selection.onToggle : onOpen}
         style={{ display: "block", width: "100%" }}
@@ -68,7 +69,7 @@ function CharacterCard({
                 width: "100%",
                 aspectRatio: "2 / 3",
                 objectFit: "contain",
-                background: "var(--mantine-color-gray-1)",
+                background: tokens.stage,
                 borderRadius: 4,
                 display: "block",
               }}
@@ -78,7 +79,7 @@ function CharacterCard({
               style={{
                 width: "100%",
                 aspectRatio: "2 / 3",
-                background: "var(--mantine-color-gray-1)",
+                background: tokens.stage,
                 borderRadius: 4,
                 display: "flex",
                 alignItems: "center",

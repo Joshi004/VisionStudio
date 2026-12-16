@@ -190,7 +190,7 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="xs">
           <Title order={4}>Graphics</Title>
           <Text size="sm" c="dimmed">
@@ -573,7 +573,7 @@ function ShotGraphics({
   }, [hidden, playing, pause]);
 
   return (
-    <Paper withBorder p="md" radius="md" id={reviewCardId(cardKey)}>
+    <Paper withBorder p="md" id={reviewCardId(cardKey)}>
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={4}>
@@ -688,7 +688,7 @@ function ShotGraphics({
           </Group>
         )}
         {shot.then_make_error !== null && (
-          <Text size="sm" c="orange.8" style={{ wordBreak: "break-word" }}>
+          <Text size="sm" c="orange" style={{ wordBreak: "break-word" }}>
             The new brief was saved, but some graphics were not started: {shot.then_make_error}
           </Text>
         )}
@@ -706,7 +706,7 @@ function ShotGraphics({
           </Text>
         )}
         {fullScreenNote && (
-          <Text size="sm" c="yellow.8" style={{ wordBreak: "break-word" }}>
+          <Text size="sm" c="yellow" style={{ wordBreak: "break-word" }}>
             {fullScreenNote}
           </Text>
         )}
@@ -762,7 +762,7 @@ function ShotGraphics({
           )}
         </Group>
         {shot.pick_problem !== null && (
-          <Text size="sm" c="orange.8" style={{ wordBreak: "break-word" }}>
+          <Text size="sm" c="orange" style={{ wordBreak: "break-word" }}>
             {shot.pick_problem}
           </Text>
         )}
@@ -982,7 +982,7 @@ function VersionCard({
       : 0;
 
   return (
-    <Paper withBorder p="sm" radius="md" data-engine={engine.key}>
+    <Paper withBorder p="sm" data-engine={engine.key}>
       <Stack gap="xs">
         <Group justify="space-between" gap="xs">
           <Text size="sm" fw={600}>
@@ -1072,7 +1072,7 @@ function VersionCard({
               )}
             </Group>
             {attempt.earlier && attempt.url !== null && attempt.misfit !== null && (
-              <Text size="xs" c="orange.8" style={{ wordBreak: "break-word" }}>
+              <Text size="xs" c="orange" style={{ wordBreak: "break-word" }}>
                 Cannot be used now: {attempt.misfit}
               </Text>
             )}

@@ -106,7 +106,7 @@ export function ProjectSettingsForm({
       }}
     >
       <Stack gap="lg">
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap="md">
             <Title order={4}>Name</Title>
             <TextInput
@@ -118,7 +118,7 @@ export function ProjectSettingsForm({
           </Stack>
         </Paper>
 
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Group gap="sm">
             <Title order={4}>Kind</Title>
             <Badge variant="light">{projectKindLabel(project.kind)}</Badge>
@@ -131,7 +131,7 @@ export function ProjectSettingsForm({
         </Paper>
 
         {project.kind === "story" && (
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Group gap="sm">
               <Title order={4}>Speech</Title>
               <Badge variant="light">{speechModeLabel(project.speech_mode)}</Badge>
@@ -143,7 +143,7 @@ export function ProjectSettingsForm({
         )}
 
         {project.kind === "explainer" && (
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Stack gap="xs">
               <Title order={4}>Presenter staging</Title>
               <Textarea
@@ -166,7 +166,7 @@ export function ProjectSettingsForm({
         )}
 
         {project.kind === "explainer" && (
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Stack gap="xs">
               <Title order={4}>Presenter outfit</Title>
               <PresenterOutfitField
@@ -197,7 +197,7 @@ export function ProjectSettingsForm({
         )}
 
         {project.kind === "explainer" && (
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Stack gap="xs">
               <Group gap="sm">
                 <Title order={4}>Voice</Title>
@@ -311,7 +311,7 @@ export function ProjectSettingsForm({
           </Paper>
         )}
 
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap="xs">
             <Title order={4}>Music</Title>
             <Switch
@@ -338,7 +338,7 @@ export function ProjectSettingsForm({
         </Paper>
 
         {project.kind === "explainer" && (
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Stack gap="xs">
               <Title order={4}>Captions and callouts</Title>
               <Radio.Group
@@ -406,7 +406,7 @@ export function ProjectSettingsForm({
           </Paper>
         )}
 
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap="md">
             <Group gap="sm">
               <Title order={4}>Video size</Title>

@@ -64,7 +64,7 @@ export function GraphicsLabPanel({ form, onFormChange }: GraphicsLabPanelProps) 
         no project.
       </Text>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <GraphicsLabForm
           state={form}
           onChange={onFormChange}
@@ -83,18 +83,18 @@ export function GraphicsLabPanel({ form, onFormChange }: GraphicsLabPanelProps) 
         </Alert>
       )}
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <GraphicsRunList onOpen={openRun} />
       </Paper>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="xs">
           <Title order={4}>Trial batch</Title>
           <GraphicsTrialPanel onOpenTrial={openTrial} />
         </Stack>
       </Paper>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="xs">
           <Title order={4}>Motion service test card</Title>
           <GraphicsTestCardPanel />

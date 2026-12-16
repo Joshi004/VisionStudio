@@ -1,0 +1,167 @@
+/*
+ * Component defaults that props cannot set (UI/UX revamp §4.1, §4.2).
+ * Mantine's own styles are loaded in the `mantine` cascade layer (main.tsx), so these unlayered
+ * rules win without fighting specificity.
+ */
+
+/* Controls are 32 px high at size sm. */
+.button {
+  --button-height-xs: 26px;
+  --button-height-sm: 32px;
+  --button-height-md: 36px;
+  --button-height-lg: 40px;
+  --button-padding-x-sm: 12px;
+  --button-padding-x-xs: 10px;
+  font-weight: 500;
+  transition:
+    background-color var(--app-motion-fast) var(--app-ease-out),
+    border-color var(--app-motion-fast) var(--app-ease-out),
+    color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.actionIcon {
+  transition: background-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.input {
+  --input-height-xs: 28px;
+  --input-height-sm: 32px;
+  --input-height-md: 36px;
+  transition: border-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.inputLabel {
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+
+/* Descriptions and errors under a label read at 12 px, not Mantine's 11. */
+.inputDescription,
+.inputError {
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.45;
+}
+
+.inputDescription {
+  color: var(--app-muted);
+}
+
+/* Sentence case, weight 500, and sizes that read without capitals. */
+.badge {
+  --badge-height-xs: 18px;
+  --badge-height-sm: 20px;
+  --badge-height-md: 22px;
+  --badge-height-lg: 26px;
+  --badge-fz-xs: 11px;
+  --badge-fz-sm: 12px;
+  --badge-fz-md: 12px;
+  --badge-fz-lg: 13px;
+  --badge-padding-x-xs: 6px;
+  --badge-padding-x-sm: 7px;
+  --badge-padding-x-md: 8px;
+  text-transform: none;
+  font-weight: 500;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cards: no shadow; a clickable card gets a stronger border and the xs shadow on hover. */
+.paper {
+  transition:
+    border-color var(--app-motion-fast) var(--app-ease-out),
+    box-shadow var(--app-motion-fast) var(--app-ease-out);
+}
+
+.paper:where(a, button, [role="button"]):hover {
+  border-color: var(--app-border-strong);
+  box-shadow: var(--mantine-shadow-xs);
+}
+
+/* Menus, popovers, drawers and modals sit on the raised surface. */
+.raised {
+  background-color: var(--app-raised);
+  border-color: var(--app-border);
+}
+
+.modalTitle {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+/* Drawers sit on the raised surface; theme.ts rounds their inner edge. */
+.drawerContent {
+  background-color: var(--app-raised);
+}
+
+.tooltip {
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.45;
+  max-width: 280px;
+}
+
+.table {
+  font-variant-numeric: tabular-nums;
+}
+
+.tableTh {
+  font-weight: 600;
+  color: var(--app-muted);
+}
+
+/* The header row is the hover surface, so it stays opaque when it sticks (the cells stick too). */
+.tableThead,
+.tableThead .tableTh {
+  background-color: var(--app-hover);
+}
+
+/* Navigation rows are 32 px high. */
+.navLink {
+  min-height: 32px;
+  padding-block: 6px;
+  border-radius: var(--mantine-radius-md);
+  font-weight: 500;
+}
+
+.navLinkLabel {
+  font-size: var(--mantine-font-size-md);
+}
+
+.tab {
+  font-weight: 500;
+}
+
+.alert {
+  --alert-padding-x: 14px;
+  --alert-padding-y: 10px;
+}
+
+.alertTitle {
+  font-weight: 600;
+}
+
+.code {
+  font-size: 0.92em;
+}
+
+.segmentedControl {
+  --sc-font-size: var(--mantine-font-size-sm);
+}
+
+/* In dark, the chosen segment stands out from the track. */
+:global([data-mantine-color-scheme="dark"]) .segmentedControl {
+  --sc-color: var(--mantine-color-dark-4);
+  background-color: var(--app-canvas);
+}
+
+.segmentedLabel {
+  font-weight: 500;
+}
+
+.title {
+  letter-spacing: -0.01em;
+}
+
+.accordionControl {
+  font-weight: 500;
+}

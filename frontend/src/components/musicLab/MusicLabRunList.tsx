@@ -31,7 +31,7 @@ function RunCard({ run, now, catalog, onLoad, onEdit, selection }: RunCardProps)
   const operation = catalog?.operations.find((entry) => entry.id === run.operation);
 
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group justify="space-between" align="flex-start">
           <Group gap="xs">

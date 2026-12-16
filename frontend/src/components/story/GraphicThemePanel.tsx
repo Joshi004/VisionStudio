@@ -87,7 +87,7 @@ export function GraphicThemePanel({ projectId }: GraphicThemePanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group justify="space-between" align="flex-start">
             <Stack gap={2}>
@@ -212,7 +212,7 @@ function GraphicThemeView({ theme }: { theme: GraphicThemeOut }) {
   const { content, colours } = theme;
   const look = content.theme;
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Group gap="xs">

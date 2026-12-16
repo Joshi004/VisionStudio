@@ -192,7 +192,6 @@ export function SelectionToolbar({
         withBorder
         shadow="md"
         p={6}
-        radius="md"
         role="toolbar"
         aria-label="Mark the selected words"
         onMouseDown={keepSelection}

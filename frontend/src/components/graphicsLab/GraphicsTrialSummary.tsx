@@ -221,7 +221,7 @@ export function GraphicsTrialSummary({
             </Group>
           </Group>
 
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Stack gap="xs">
               <Text size="sm" fw={600}>
                 Each engine over the set
@@ -234,7 +234,7 @@ export function GraphicsTrialSummary({
             </Stack>
           </Paper>
 
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Stack gap="xs">
               <Text size="sm" fw={600}>
                 Each run

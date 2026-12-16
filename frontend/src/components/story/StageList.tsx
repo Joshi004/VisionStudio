@@ -8,7 +8,7 @@ import { STORY_STAGES } from "./storyStages";
  */
 export function StageList() {
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Title order={4}>Pipeline</Title>
         {STORY_STAGES.map((stage, index) => (

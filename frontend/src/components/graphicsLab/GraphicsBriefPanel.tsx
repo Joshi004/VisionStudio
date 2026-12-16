@@ -46,7 +46,7 @@ export function GraphicsBriefPanel({ run, onOpenRun }: GraphicsBriefPanelProps) 
   const lastError = run.last_error ?? (run.state === "brief_failed" ? run.brief_job?.error : null);
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>

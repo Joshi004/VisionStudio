@@ -43,7 +43,7 @@ export function GraphicsRunList({ onOpen }: { onOpen: (runId: number) => void })
       )}
 
       {all.map((run) => (
-        <Paper key={run.id} withBorder p="sm" radius="md">
+        <Paper key={run.id} withBorder p="sm">
           <Stack gap="xs">
             <Group justify="space-between" align="flex-start" wrap="nowrap">
               <Group gap="sm" align="flex-start" wrap="nowrap">

@@ -192,7 +192,7 @@ export function VoiceLibrary() {
         </Text>
       )}
       {voices.data?.map((voice) => (
-        <Paper key={voice.id} withBorder p="sm" radius="md">
+        <Paper key={voice.id} withBorder p="sm">
           <Stack gap={4}>
             <Group justify="space-between" wrap="nowrap">
               <Text size="sm" fw={600}>

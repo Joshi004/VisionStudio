@@ -31,12 +31,13 @@ import { ACCEPT } from "../imageLab/ReferenceTray";
 import { PromptHoverCard } from "../story/PromptHoverCard";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ANGLE_LABELS, ANGLES, referencePicture } from "./characterLabView";
+import { tokens } from "../../ui/theme";
 
 const PICTURE_STYLE = {
   width: "100%",
   aspectRatio: "2 / 3",
   objectFit: "contain",
-  background: "var(--mantine-color-gray-1)",
+  background: tokens.stage,
   borderRadius: 4,
   display: "block",
 } as const;
@@ -276,7 +277,7 @@ export function LookPicker({
       )}
 
       {latest?.status === "waiting" && (
-        <Paper withBorder p="sm" radius="md">
+        <Paper withBorder p="sm">
           <Group gap="sm">
             <Loader size="sm" />
             <Text size="sm">
@@ -287,7 +288,7 @@ export function LookPicker({
       )}
 
       {latest?.status === "writing_prompt" && (
-        <Paper withBorder p="sm" radius="md">
+        <Paper withBorder p="sm">
           <Group gap="sm">
             <Loader size="sm" />
             <Text size="sm">Writing the master prompt...</Text>

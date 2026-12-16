@@ -39,6 +39,11 @@ export const router = createBrowserRouter([
       { path: "video-lab", element: <Navigate to="/lab/video" replace /> },
       { path: "voice-lab", element: <Navigate to="/lab/voice" replace /> },
       { path: "settings", element: <SettingsPage /> },
+      // The theme and component gallery. Not in the sidebar; loaded only when opened.
+      {
+        path: "dev/ui",
+        lazy: async () => ({ Component: (await import("./ui/gallery/DevUiPage")).DevUiPage }),
+      },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

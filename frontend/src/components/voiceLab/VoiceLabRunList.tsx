@@ -29,7 +29,7 @@ function RunCard({
   const job = run.job;
   const [saving, setSaving] = useState(false);
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap={6}>
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Group gap="xs" wrap="nowrap">

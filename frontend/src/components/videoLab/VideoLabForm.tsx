@@ -318,7 +318,7 @@ export function VideoLabForm({ state, onChange, onRun, running }: VideoLabFormPr
             </Group>
           )}
           {hints.map((hint) => (
-            <Text key={hint} size="xs" c="orange.8">
+            <Text key={hint} size="xs" c="orange">
               {hint}
             </Text>
           ))}

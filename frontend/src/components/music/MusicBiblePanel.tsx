@@ -29,6 +29,7 @@ import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ReplaceManualModal } from "../story/ReplaceManualModal";
 import { MusicBibleEditor } from "./MusicBibleEditor";
+import { tokens } from "../../ui/theme";
 
 type MusicBiblePanelProps = {
   projectId: number;
@@ -75,7 +76,7 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group justify="space-between" align="flex-start">
             <Stack gap={2}>
@@ -182,7 +183,7 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
       </Paper>
 
       {editing && latest && data && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <MusicBibleEditor
             initial={latest.content}
             state={data}
@@ -258,7 +259,7 @@ function MusicBibleView({
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group gap="sm">
             <Title order={5}>Four directions</Title>
@@ -274,8 +275,7 @@ function MusicBibleView({
                   key={direction.id}
                   withBorder
                   p="sm"
-                  radius="md"
-                  style={chosen ? { borderColor: "var(--mantine-color-blue-6)" } : undefined}
+                  style={chosen ? { borderColor: tokens.brand } : undefined}
                 >
                   <Stack gap={6}>
                     <Group justify="space-between" wrap="nowrap">
@@ -318,7 +318,7 @@ function MusicBibleView({
         </Stack>
       </Paper>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Title order={5}>The Bible</Title>
           <Text size="sm">{content.concept}</Text>

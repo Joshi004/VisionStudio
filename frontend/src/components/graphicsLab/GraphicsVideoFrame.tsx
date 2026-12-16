@@ -1,6 +1,7 @@
 import { Box, Text } from "@mantine/core";
 
 import type { GraphicResolved } from "../../api/graphicsLab";
+import { tint, tokens } from "../../ui/theme";
 
 type GraphicsVideoFrameProps = {
   /** The finished video, or null while there is none (then `emptyText` is shown). */
@@ -42,7 +43,7 @@ export function GraphicsVideoFrame({
       <Box
         style={{
           aspectRatio: `${width} / ${height}`,
-          border: "1px dashed var(--mantine-color-gray-5)",
+          border: `1px dashed ${tokens.borderStrong}`,
           borderRadius: "var(--mantine-radius-sm)",
           display: "flex",
           alignItems: "center",
@@ -59,7 +60,7 @@ export function GraphicsVideoFrame({
   const safe = resolved?.safe_area;
   const caption = resolved?.caption_zone;
   return (
-    <Box style={{ position: "relative", width: "100%", aspectRatio: `${width} / ${height}`, background: "black" }}>
+    <Box style={{ position: "relative", width: "100%", aspectRatio: `${width} / ${height}`, background: tokens.stage }}>
       <video
         ref={videoRef}
         src={url}
@@ -77,9 +78,9 @@ export function GraphicsVideoFrame({
             width: "100%",
             top: percent(caption.top, height),
             height: percent(caption.bottom - caption.top, height),
-            background: "rgba(255, 176, 0, 0.25)",
-            borderTop: "1px solid rgba(255, 176, 0, 0.9)",
-            borderBottom: "1px solid rgba(255, 176, 0, 0.9)",
+            background: tint("var(--mantine-color-yellow-6)", 25),
+            borderTop: `1px solid ${tint("var(--mantine-color-yellow-6)", 90)}`,
+            borderBottom: `1px solid ${tint("var(--mantine-color-yellow-6)", 90)}`,
             pointerEvents: "none",
           }}
         />
@@ -93,7 +94,7 @@ export function GraphicsVideoFrame({
             top: percent(safe.top, height),
             width: percent(safe.right - safe.left, width),
             height: percent(safe.bottom - safe.top, height),
-            border: "1px dashed rgba(77, 163, 255, 0.95)",
+            border: `1px dashed ${tint("var(--mantine-color-blue-4)", 95)}`,
             pointerEvents: "none",
           }}
         />

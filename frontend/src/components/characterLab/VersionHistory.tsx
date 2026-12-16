@@ -10,12 +10,13 @@ import {
   VERSION_CHANGE_LABELS,
 } from "./characterLabView";
 import { CharacterDefinitionView } from "./CharacterDefinitionView";
+import { tokens } from "../../ui/theme";
 
 const PICTURE_STYLE = {
   width: "100%",
   aspectRatio: "2 / 3",
   objectFit: "contain",
-  background: "var(--mantine-color-gray-1)",
+  background: tokens.stage,
   borderRadius: 4,
   display: "block",
 } as const;

@@ -82,7 +82,7 @@ export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
   const wordCount = wordsOf(form.text).length;
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <form
         onSubmit={(event) => {
           event.preventDefault();

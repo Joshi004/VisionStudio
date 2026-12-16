@@ -58,7 +58,7 @@ function SourceCard({ source }: { source: ContractSourceOverview }) {
   const showCheckMessage = check && check.status !== "ok" && check.message && !pending;
 
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group gap="xs">
           <Text fw={600}>{source.name}</Text>
@@ -225,7 +225,7 @@ export function ContractSection() {
   }
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Stack gap={2}>
           <Text fw={600}>Remote server API</Text>

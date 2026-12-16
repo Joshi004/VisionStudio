@@ -5,12 +5,13 @@ import { describeError } from "../../api/errors";
 import { formatDateTime } from "../../format";
 import { EnvironmentDefinitionView } from "./EnvironmentDefinitionView";
 import { eraText, VERSION_CHANGE_LABELS } from "./environmentLabView";
+import { tokens } from "../../ui/theme";
 
 const PICTURE_STYLE = {
   width: "100%",
   aspectRatio: "16 / 9",
   objectFit: "cover",
-  background: "var(--mantine-color-gray-1)",
+  background: tokens.stage,
   borderRadius: 4,
   display: "block",
 } as const;

@@ -25,6 +25,7 @@ import { Thumb } from "../imageLab/ReferenceTray";
 import { isLipSyncRun, isReferenceRun } from "../videoLab/videoLabView";
 import { paramsLine as speechParamsLine } from "../voiceLab/voiceLabView";
 import { LoadError } from "../common/LoadError";
+import { tokens } from "../../ui/theme";
 
 /**
  * What the library can do with an item: send it to the tab that can use it. The Lab page
@@ -199,7 +200,7 @@ function VoicesSection() {
         <Empty>No saved voices yet. Save a speech as a voice in the Voice tab.</Empty>
       )}
       {voices.data?.map((voice) => (
-        <Paper key={voice.id} withBorder p="xs" radius="md">
+        <Paper key={voice.id} withBorder p="xs">
           <Stack gap={6}>
             <Group justify="space-between" wrap="nowrap">
               <Text size="sm" fw={600}>
@@ -239,7 +240,7 @@ function SpeechSection({ actions }: { actions: LibraryActions }) {
             />}
       {runs.data && finished.length === 0 && <Empty>No finished speeches yet.</Empty>}
       {finished.map((run) => (
-        <Paper key={run.id} withBorder p="xs" radius="md">
+        <Paper key={run.id} withBorder p="xs">
           <Stack gap={6}>
             <Text size="sm" lineClamp={2} title={run.text}>
               {run.text}
@@ -282,7 +283,7 @@ function ClipsSection({ actions }: { actions: LibraryActions }) {
             />}
       {runs.data && finished.length === 0 && <Empty>No finished clips yet.</Empty>}
       {finished.map((run) => (
-        <Paper key={run.id} withBorder p="xs" radius="md">
+        <Paper key={run.id} withBorder p="xs">
           <Stack gap={6}>
             <Group gap="xs">
               <Badge variant="light" color="gray">
@@ -308,7 +309,7 @@ function ClipsSection({ actions }: { actions: LibraryActions }) {
                 controls
                 preload="none"
                 playsInline
-                style={{ width: "100%", maxHeight: 280, background: "#000" }}
+                style={{ width: "100%", maxHeight: 280, background: tokens.stage }}
               />
             )}
             <Text size="xs" c="dimmed" lineClamp={2} title={run.prompt}>

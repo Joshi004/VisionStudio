@@ -93,7 +93,7 @@ export function ImageLabPanel({ form, onFormChange: setForm }: ImageLabPanelProp
         </Text>
       </Stack>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <LabForm
           state={form}
           onChange={setForm}
@@ -110,7 +110,7 @@ export function ImageLabPanel({ form, onFormChange: setForm }: ImageLabPanelProp
       )}
 
       {result && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap="sm">
             <Title order={4}>Result</Title>
             <LabRunView
@@ -123,7 +123,7 @@ export function ImageLabPanel({ form, onFormChange: setForm }: ImageLabPanelProp
         </Paper>
       )}
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <LabHistory onOpen={setOpenRunId} />
       </Paper>
 

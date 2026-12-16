@@ -2,6 +2,7 @@ import { AppShell, Button, Group, NavLink, Title } from "@mantine/core";
 import { Link, Outlet, useLocation } from "react-router";
 
 import { useRefreshAll } from "../hooks/useRefreshAll";
+import { ColorSchemeSwitch } from "../ui/ColorSchemeSwitch";
 import { BackendStatus } from "./BackendStatus";
 import { GpuBanner } from "./GpuBanner";
 import { UnsavedChangesGuard } from "./common/UnsavedChangesGuard";
@@ -29,6 +30,7 @@ export function AppLayout() {
           <Title order={3}>Vision AI STD</Title>
           <Group gap="md">
             <BackendStatus />
+            <ColorSchemeSwitch />
             <Button variant="default" size="xs" onClick={refresh} loading={isRefreshing}>
               Refresh
             </Button>

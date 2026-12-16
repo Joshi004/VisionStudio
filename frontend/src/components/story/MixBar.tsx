@@ -2,6 +2,7 @@ import { Box, Group, Progress, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import { useMix } from "../../api/mixMeter";
+import { tokens } from "../../ui/theme";
 
 /** The colour of each slice. The graphics and footage colours match the lines in the story. */
 const COLORS: Record<string, string> = {
@@ -10,7 +11,7 @@ const COLORS: Record<string, string> = {
   footage: "orange",
   graphics: "yellow",
   evidence: "teal",
-  unplanned: "gray.3",
+  unplanned: tokens.borderStrong,
 };
 
 /**

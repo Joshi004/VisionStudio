@@ -279,7 +279,7 @@ function TakeLine({
         />
       )}
       {take.reasons.map((reason) => (
-        <Text key={reason} size="xs" c="yellow.8">
+        <Text key={reason} size="xs" c="yellow">
           {reason}
         </Text>
       ))}
@@ -296,7 +296,7 @@ function TakeLine({
         </Text>
       )}
       {take.word_timing !== null && isPoorMatch(take.word_timing) && (
-        <Text size="xs" c="yellow.8">
+        <Text size="xs" c="yellow">
           Only {take.word_timing.match_percent}% of the words matched what was
           heard ({take.word_timing.threshold}% expected). The timing uses the
           words that were heard, so check the captions around misheard words.
@@ -488,7 +488,7 @@ function EntryRow({
             />
           )}
           {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow.8">
+            <Text key={text} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -680,7 +680,7 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
   }
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>

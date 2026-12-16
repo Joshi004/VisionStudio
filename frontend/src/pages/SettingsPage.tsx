@@ -116,7 +116,7 @@ export function SettingsPage() {
                     onDismissSignInResult={() => setSignInResult(null)}
                   />
                 )}
-                <Paper withBorder p="md" radius="md">
+                <Paper withBorder p="md">
                   <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg" verticalSpacing="lg">
                     {settings.map((setting) => (
                       <SettingRow
@@ -131,7 +131,7 @@ export function SettingsPage() {
           ))}
 
           <Tabs.Panel value={SECRETS_TAB} pt="md">
-            <Paper withBorder p="md" radius="md">
+            <Paper withBorder p="md">
               <Stack gap="md">
                 {data.secrets.map((secret) => (
                   <Group key={secret.name} justify="space-between">

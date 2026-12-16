@@ -110,7 +110,7 @@ export function MusicPlanStrip({ timeline, cues }: MusicPlanStripProps) {
                   overflow: "hidden",
                   fontSize: 10,
                   lineHeight: `${LANE_HEIGHT - 2}px`,
-                  color: "white",
+                  color: "var(--mantine-color-white)",
                   paddingLeft: 3,
                   whiteSpace: "nowrap",
                 }}

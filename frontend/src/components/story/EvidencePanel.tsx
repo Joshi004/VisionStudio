@@ -163,7 +163,7 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
   const latestImport = data?.latest_import ?? null;
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="center">
           <Title order={4}>Evidence: research, import and review</Title>

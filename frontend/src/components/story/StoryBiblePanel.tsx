@@ -50,7 +50,7 @@ export function StoryBiblePanel({ projectId, hasStory }: StoryBiblePanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group justify="space-between" align="flex-start">
             <Stack gap={2}>
@@ -126,7 +126,7 @@ export function StoryBiblePanel({ projectId, hasStory }: StoryBiblePanelProps) {
       </Paper>
 
       {editing && latest && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <StoryBibleEditor
             initial={latest.content}
             saving={save.isPending}

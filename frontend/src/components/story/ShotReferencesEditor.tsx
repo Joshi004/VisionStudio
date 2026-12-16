@@ -9,6 +9,7 @@ import { EditorActions } from "./editorParts";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { pictureLabel } from "./referencePictureFormat";
 import type { PictureLike } from "./referencePictureFormat";
+import { tokens } from "../../ui/theme";
 
 type ShotReferencesEditorProps = {
   /** The shot's newest manifest: its pictures are the starting choice, its catalog the options. */
@@ -46,7 +47,7 @@ function PictureCard({ picture, children }: PictureCardProps) {
               objectFit: "cover",
               borderRadius: 4,
               display: "block",
-              background: "var(--mantine-color-gray-1)",
+              background: tokens.stage,
             }}
           />
         </PromptHoverCard>

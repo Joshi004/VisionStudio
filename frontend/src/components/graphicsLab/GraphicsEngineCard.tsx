@@ -90,7 +90,7 @@ export function GraphicsEngineCard({
   }
 
   return (
-    <Paper withBorder p="sm" radius="md" data-engine={engine.key}>
+    <Paper withBorder p="sm" data-engine={engine.key}>
       <Stack gap="xs">
         <Group justify="space-between" gap="xs">
           <Text size="sm" fw={600}>

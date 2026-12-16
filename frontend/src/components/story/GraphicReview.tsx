@@ -65,7 +65,7 @@ type ReviewedLineProps = {
 /** A reviewed card folded to one line. It loads no video; a click opens it for this visit. */
 export function ReviewedLine({ cardKey, label, text, words, detail, onUnfold }: ReviewedLineProps) {
   return (
-    <Paper withBorder radius="md" id={reviewCardId(cardKey)}>
+    <Paper withBorder id={reviewCardId(cardKey)}>
       <UnstyledButton
         onClick={onUnfold}
         p="xs"

@@ -167,7 +167,7 @@ function SoundPreviewStatus({ source, sounds, events }: SoundPreviewStatusProps)
         {!making && button}
       </Group>
       {!making && sounds.stale_reason !== null && (
-        <Text size="xs" c="orange.8">
+        <Text size="xs" c="orange">
           {sounds.stale_reason}
         </Text>
       )}
@@ -177,12 +177,12 @@ function SoundPreviewStatus({ source, sounds, events }: SoundPreviewStatusProps)
         </Text>
       )}
       {Object.entries(sounds.fallbacks).map(([wanted, played]) => (
-        <Text key={wanted} size="xs" c="orange.8">
+        <Text key={wanted} size="xs" c="orange">
           No kept {wanted.replace("_", " ")} takes: those motions use {played.replace("_", " ")}.
         </Text>
       ))}
       {sounds.missing.length > 0 && (
-        <Text size="xs" c="orange.8">
+        <Text size="xs" c="orange">
           No kept {sounds.missing.map((role) => role.replace("_", " ")).join(", ")} takes: those
           motions stay silent.
         </Text>
@@ -327,7 +327,7 @@ export function GraphicsMotionEvents({
         {events.data !== undefined && (
           <Stack gap={4}>
             {!events.data.current && (
-              <Text size="xs" c="orange.8">
+              <Text size="xs" c="orange">
                 Found by older rules (version {events.data.events_version}); they are worked out
                 again when the app starts next.
               </Text>

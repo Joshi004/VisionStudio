@@ -84,12 +84,12 @@ export function SoundKitRolePage({
         </Badge>
       </Group>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <GenerateForm kit={kit} role={role} />
       </Paper>
 
       {sources.length > 0 && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap="xs">
             <Text fw={600}>Being made</Text>
             {sources.map((source) => (
@@ -283,9 +283,8 @@ function TakeCard({ take }: { take: KitTake }) {
     <Paper
       withBorder
       p="sm"
-      radius="md"
       style={
-        take.state === "kept" ? { borderColor: "var(--mantine-color-green-6)" } : undefined
+        take.state === "kept" ? { borderColor: "var(--mantine-color-teal-filled)" } : undefined
       }
     >
       <Stack gap={6}>

@@ -31,6 +31,7 @@ import {
   type ReferenceItem,
 } from "./labView";
 import { LoadError } from "../common/LoadError";
+import { tokens } from "../../ui/theme";
 
 export const ACCEPT = "image/png,image/jpeg,image/webp";
 
@@ -61,7 +62,7 @@ export function Thumb({ url, width, height }: { url: string; width: number | nul
         width: "100%",
         aspectRatio: width && height ? `${width} / ${height}` : "3 / 4",
         objectFit: "contain",
-        background: "var(--mantine-color-gray-1)",
+        background: tokens.stage,
         borderRadius: 4,
         display: "block",
       }}
@@ -161,7 +162,7 @@ export function ReferenceTray({
       </Group>
 
       {unused && (
-        <Text size="xs" c="orange.8">
+        <Text size="xs" c="orange">
           Text to image sends no references. The ones listed here are kept, and sent in the other
           two modes.
         </Text>
@@ -180,10 +181,10 @@ export function ReferenceTray({
         }}
         onDragLeave={() => setDragging(false)}
         style={{
-          border: `2px dashed var(--mantine-color-${dragging ? "blue-5" : "gray-4"})`,
+          border: `2px dashed ${dragging ? tokens.brand : tokens.borderStrong}`,
           borderRadius: 8,
           padding: 12,
-          background: dragging ? "var(--mantine-color-blue-0)" : undefined,
+          background: dragging ? "var(--mantine-color-iris-light)" : undefined,
           opacity: unused ? 0.6 : 1,
         }}
       >
@@ -244,7 +245,7 @@ export function ReferenceTray({
         {footnote ?? "A reference is sent as a JPEG, in the order shown."}
       </Text>
       {note && (
-        <Text size="xs" c="orange.8">
+        <Text size="xs" c="orange">
           {note}
         </Text>
       )}

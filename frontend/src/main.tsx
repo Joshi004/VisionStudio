@@ -4,12 +4,16 @@ import { MantineProvider } from "@mantine/core";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router/dom";
 
-import "@mantine/core/styles.css";
+import "@fontsource-variable/inter";
+// Mantine's styles go in the `mantine` cascade layer, so the theme's CSS overrides them cleanly.
+import "@mantine/core/styles.layer.css";
+import "./ui/theme/global.css";
 
 import { ConfirmDialogHost } from "./components/common/ConfirmDialogHost";
 import { installMediaCoordinator } from "./mediaCoordinator";
 import { queryClient } from "./queryClient";
 import { router } from "./router";
+import { cssVariablesResolver, theme } from "./ui/theme";
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {
@@ -20,7 +24,7 @@ installMediaCoordinator();
 
 createRoot(rootElement).render(
   <StrictMode>
-    <MantineProvider>
+    <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="auto">
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
         <ConfirmDialogHost />

@@ -35,7 +35,7 @@ export function BoardStepDetail({ project, stepKey, step }: BoardStepDetailProps
 
   if (stepKey === null) {
     return (
-      <Paper withBorder p="xl" radius="md">
+      <Paper withBorder p="xl">
         <Text c="dimmed">Choose a step on the left to open it.</Text>
       </Paper>
     );

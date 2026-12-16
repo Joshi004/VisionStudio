@@ -49,6 +49,7 @@ import {
   type ReviewItem,
 } from "./reviewMarks";
 import { safeHref } from "./safeHref";
+import { tint, tokens } from "../../ui/theme";
 
 type FootageReviewProps = {
   projectId: number;
@@ -98,7 +99,7 @@ const TIMELINE_STYLE = {
   position: "relative",
   height: 14,
   borderRadius: 4,
-  background: "var(--mantine-color-dark-6)",
+  background: tokens.stage,
   overflow: "hidden",
 } as const;
 
@@ -213,7 +214,7 @@ function UseControls({ piece, disabled, onChange }: UseControlsProps) {
             bottom: 0,
             left: percent(use.start_s, total),
             width: percent(use.end_s - use.start_s, total),
-            background: "rgba(34, 139, 230, 0.55)",
+            background: tint("var(--mantine-color-blue-5)", 60),
           }}
         />
         {cuts.map((cut) => (
@@ -225,7 +226,7 @@ function UseControls({ piece, disabled, onChange }: UseControlsProps) {
               bottom: 0,
               left: percent(cut, total),
               width: 2,
-              background: "#fa5252",
+              background: "var(--mantine-color-red-5)",
             }}
           />
         ))}
@@ -237,7 +238,7 @@ function UseControls({ piece, disabled, onChange }: UseControlsProps) {
               bottom: 0,
               left: percent(piece.moment_s, total),
               width: 3,
-              background: "#fcc419",
+              background: "var(--mantine-color-yellow-4)",
             }}
           />
         )}
@@ -344,7 +345,7 @@ function PieceMedia({ piece }: { piece: FootageReviewPiece }) {
             maxWidth: "100%",
             maxHeight: 240,
             borderRadius: 4,
-            background: "#000",
+            background: tokens.stage,
           }}
         />
         {piece.strip_url !== null && (
@@ -554,7 +555,7 @@ function MarkReview({
   onFold,
 }: MarkReviewProps) {
   return (
-    <Paper withBorder p="md" radius="md" id={reviewCardId(mark.id)}>
+    <Paper withBorder p="md" id={reviewCardId(mark.id)}>
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Stack gap={2} style={{ minWidth: 0 }}>

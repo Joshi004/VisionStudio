@@ -124,7 +124,7 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group justify="space-between" align="flex-start">
             <Stack gap={2}>
@@ -208,7 +208,7 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
       </Paper>
 
       {editing && latest && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <ScenesEditor
             initial={latest.scenes}
             saving={save.isPending}

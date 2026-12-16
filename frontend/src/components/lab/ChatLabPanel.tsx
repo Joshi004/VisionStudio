@@ -75,7 +75,7 @@ export function ChatLabPanel() {
         every time. Answers appear as they are written.
       </Text>
       <Group align="flex-start" wrap="nowrap" gap="md">
-        <Paper withBorder p="sm" radius="md" w={260} style={{ flexShrink: 0 }}>
+        <Paper withBorder p="sm" w={260} style={{ flexShrink: 0 }}>
           <ChatList
             chats={chats.data}
             selectedId={selectedId}
@@ -88,7 +88,7 @@ export function ChatLabPanel() {
             }}
           />
         </Paper>
-        <Paper withBorder p="md" radius="md" style={{ flex: 1, minWidth: 0 }}>
+        <Paper withBorder p="md" style={{ flex: 1, minWidth: 0 }}>
           <Stack gap="md">
             {chat.isError && selectedId !== null && (
               <Alert color="red" variant="light">

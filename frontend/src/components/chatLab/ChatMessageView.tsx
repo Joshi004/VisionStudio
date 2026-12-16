@@ -42,7 +42,7 @@ function tokenText(usage: ChatMessage["usage"]): string | null {
 function UserMessage({ message }: { message: ChatMessage }) {
   return (
     <Group justify="flex-end">
-      <Paper withBorder radius="md" p="sm" maw="85%" bg="var(--mantine-color-blue-light)">
+      <Paper withBorder p="sm" maw="85%" bg="var(--mantine-color-blue-light)">
         <Text style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{message.content}</Text>
       </Paper>
     </Group>
@@ -87,7 +87,7 @@ function AssistantMessage({
   const tokens = tokenText(message.usage);
 
   return (
-    <Paper withBorder radius="md" p="md">
+    <Paper withBorder p="md">
       <Stack gap="xs">
         <Group gap="xs">
           <Badge variant="light" color="gray" tt="none">

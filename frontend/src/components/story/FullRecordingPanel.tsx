@@ -173,7 +173,7 @@ function TightBoundaryCard({
           {boundary.after_words}…
         </Text>
         {boundary.reasons.map((reason) => (
-          <Text key={reason} size="xs" c="yellow.8">
+          <Text key={reason} size="xs" c="yellow">
             {reason}
           </Text>
         ))}
@@ -333,7 +333,7 @@ function PartRow({
           region.patch_match_percent !== null &&
           threshold !== null &&
           region.patch_match_percent < threshold && (
-            <Text size="xs" c="yellow.8">
+            <Text size="xs" c="yellow">
               Only {region.patch_match_percent}% of this part's words matched
               what was heard ({threshold}% expected). Listen to it before you
               splice it in.
@@ -434,7 +434,7 @@ function TightBoundaries({ projectId, script, newest }: TightBoundariesProps) {
         with a clear pause at the scene changes.
       </Text>
       {mostlyTight && (
-        <Text size="xs" c="yellow.8">
+        <Text size="xs" c="yellow">
           Most of the scene changes are tight. It is probably quicker to record
           the whole video again and pause clearly at every pause sign.
         </Text>
@@ -699,7 +699,7 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
               newest.match_percent !== null &&
               newest.threshold !== null &&
               newest.match_percent < newest.threshold && (
-                <Text size="xs" c="yellow.8">
+                <Text size="xs" c="yellow">
                   Only {newest.match_percent}% of the script's words matched
                   what was heard ({newest.threshold}% expected). The timing uses
                   the words that were heard, so check the scene cuts and
@@ -707,7 +707,7 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
                 </Text>
               )}
             {newest.script_changed && (
-              <Text size="xs" c="yellow.8">
+              <Text size="xs" c="yellow">
                 The script was changed after this was recorded. A scene whose
                 text changed has to be recorded again.
               </Text>

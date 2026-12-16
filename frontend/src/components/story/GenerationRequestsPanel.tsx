@@ -27,6 +27,7 @@ import {
 import { shotsNotLoaded } from "../../api/sceneQuery";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { SceneSection } from "./SceneSection";
+import { tokens } from "../../ui/theme";
 
 type GenerationRequestsPanelProps = {
   projectId: number;
@@ -97,7 +98,7 @@ function Thumbnail({ picture }: { picture: RequestPicture }) {
               objectFit: "cover",
               borderRadius: 4,
               display: "block",
-              background: "var(--mantine-color-gray-1)",
+              background: tokens.stage,
             }}
           />
         </PromptHoverCard>
@@ -235,7 +236,7 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
             </Text>
           )}
           {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow.8">
+            <Text key={text} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -388,7 +389,7 @@ export function GenerationRequestsPanel({
   ].filter((item) => item.shot_id !== null);
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>

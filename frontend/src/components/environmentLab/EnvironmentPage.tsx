@@ -129,7 +129,7 @@ export function EnvironmentPage({ environmentId, onBack, onEdit }: EnvironmentPa
       />
       <Grid gap="lg">
         <Grid.Col span={{ base: 12, lg: 5 }}>
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Stack gap="md">
               <Stack gap={4}>
                 <Group gap="xs" align="center">
@@ -210,7 +210,7 @@ export function EnvironmentPage({ environmentId, onBack, onEdit }: EnvironmentPa
 
         <Grid.Col span={{ base: 12, lg: 7 }}>
           <Stack gap="lg">
-            <Paper withBorder p="md" radius="md">
+            <Paper withBorder p="md">
               <Stack gap="xs">
                 <Text size="sm" fw={600}>
                   Canonical picture{data.version !== null ? ` (version ${data.version})` : ""}
@@ -234,7 +234,7 @@ export function EnvironmentPage({ environmentId, onBack, onEdit }: EnvironmentPa
                 )}
               </Stack>
             </Paper>
-            <Paper withBorder p="md" radius="md">
+            <Paper withBorder p="md">
               <ReferencePicker environment={data} />
             </Paper>
           </Stack>

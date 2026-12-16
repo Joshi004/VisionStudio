@@ -10,6 +10,7 @@ import { H3_MODEL, type LabVideoModel } from "../../videoModels";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { H3_MAX_SHOTS, H3_MIN_SHOTS, MAX_SHOTS, MIN_SHOTS } from "./labPromptHints";
+import { tokens } from "../../ui/theme";
 
 type PromptFormat = "ltx" | "h3";
 
@@ -95,7 +96,7 @@ export function PromptHelper({ durationS, hasFirstFrame, models, onUse }: Prompt
   }
 
   return (
-    <Paper withBorder p="sm" radius="md" bg="var(--mantine-color-gray-0)">
+    <Paper withBorder p="sm" bg={tokens.canvas}>
       <Stack gap="sm">
         <Stack gap={2}>
           <Text size="sm" fw={600}>
@@ -197,16 +198,16 @@ export function PromptHelper({ durationS, hasFirstFrame, models, onUse }: Prompt
               size="sm"
               p="xs"
               style={{
-                border: "1px solid var(--mantine-color-gray-3)",
+                border: `1px solid ${tokens.border}`,
                 borderRadius: 6,
-                background: "white",
+                background: tokens.surface,
                 whiteSpace: "pre-wrap",
               }}
             >
               {result.prompt}
             </Text>
             {result.warnings.map((warning) => (
-              <Text key={warning} size="xs" c="orange.8">
+              <Text key={warning} size="xs" c="orange">
                 {warning}
               </Text>
             ))}

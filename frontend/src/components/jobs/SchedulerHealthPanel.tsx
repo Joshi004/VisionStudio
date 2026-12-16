@@ -56,7 +56,7 @@ export function SchedulerHealthPanel() {
   const timeouts = data.counters.pool_timeouts ?? 0;
 
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="sm">
         <Group justify="space-between" align="baseline">
           <Text fw={600}>Scheduler health</Text>

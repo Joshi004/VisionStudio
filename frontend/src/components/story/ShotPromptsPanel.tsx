@@ -147,7 +147,7 @@ function ShotRow({
             </Text>
           )}
           {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow.8">
+            <Text key={text} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -224,7 +224,7 @@ function ShotRow({
         <Collapse expanded={open}>
           <Stack gap="sm" pt={4}>
             {prompt.warnings.map((text) => (
-              <Text key={text} size="xs" c="yellow.8">
+              <Text key={text} size="xs" c="yellow">
                 {text}
               </Text>
             ))}
@@ -380,7 +380,7 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
   );
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>

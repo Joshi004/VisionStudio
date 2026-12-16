@@ -52,7 +52,7 @@ export function ThumbnailCard({
       : 16 / 9;
 
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group justify="space-between">
           <Text size="sm" fw={500}>

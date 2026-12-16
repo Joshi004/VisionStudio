@@ -94,7 +94,7 @@ export function DecidedLine({
   onUnfold,
 }: DecidedLineProps) {
   return (
-    <Paper withBorder radius="md" id={reviewCardId(cardKey)}>
+    <Paper withBorder id={reviewCardId(cardKey)}>
       <UnstyledButton
         onClick={onUnfold}
         p="xs"

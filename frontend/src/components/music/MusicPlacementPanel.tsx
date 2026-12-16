@@ -90,7 +90,7 @@ export function MusicPlacementPanel({ projectId }: MusicPlacementPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group justify="space-between" align="flex-start">
             <Stack gap={2}>
@@ -220,7 +220,7 @@ function MusicPlacementView({
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group gap="sm">
             <Title order={5}>The placement</Title>
@@ -234,7 +234,7 @@ function MusicPlacementView({
         </Stack>
       </Paper>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap={4}>
           <Title order={5}>What was checked</Title>
           {inside.length === 0 ? (
@@ -277,7 +277,7 @@ function MusicPlacementView({
       </Paper>
 
       {content.flags.length > 0 && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap={4}>
             <Title order={5}>Flagged for you</Title>
             <List size="sm">
@@ -293,7 +293,7 @@ function MusicPlacementView({
         </Paper>
       )}
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="xs">
           <Title order={5}>Every sound</Title>
           {content.placements.length === 0 && (
@@ -313,7 +313,7 @@ function MusicPlacementView({
       </Paper>
 
       {content.joins.length > 0 && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap={4}>
             <Title order={5}>Joins</Title>
             <List size="sm">
@@ -334,7 +334,7 @@ function MusicPlacementView({
       )}
 
       {withFallbacks.length > 0 && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap={4}>
             <Title order={5}>Where it was not straightforward</Title>
             {withFallbacks.map((item) => (
@@ -354,7 +354,7 @@ function MusicPlacementView({
       )}
 
       {content.choices.length > 0 && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap={4}>
             <Title order={5}>What the model chose</Title>
             <List size="sm">
@@ -372,7 +372,7 @@ function MusicPlacementView({
       )}
 
       {(content.h3_sounds.length > 0 || content.mix_requests.length > 0) && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap={4}>
             <Title order={5}>For the mix</Title>
             {content.h3_sounds.length > 0 && (

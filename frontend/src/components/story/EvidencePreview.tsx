@@ -4,6 +4,7 @@ import { Button, Group, Stack, Switch, Text } from "@mantine/core";
 
 import { isJobActive } from "../../api/polling";
 import type { EvidenceReviewItem } from "../../api/evidence";
+import { tint, tokens } from "../../ui/theme";
 
 type EvidencePreviewProps = {
   item: EvidenceReviewItem;
@@ -92,7 +93,7 @@ export function EvidencePreview({ item, disabled, starting, onStart }: EvidenceP
                 maxWidth: "100%",
                 maxHeight: 360,
                 aspectRatio: `${preview.width} / ${preview.height}`,
-                background: "#000",
+                background: tokens.stage,
               }}
             />
             {showCaptions && (
@@ -104,8 +105,8 @@ export function EvidencePreview({ item, disabled, starting, onStart }: EvidenceP
                   top: `${preview.caption_top * 100}%`,
                   height: `${(preview.caption_bottom - preview.caption_top) * 100}%`,
                   boxSizing: "border-box",
-                  border: "1px dashed rgba(255, 255, 255, 0.9)",
-                  backgroundColor: "rgba(0, 0, 0, 0.3)",
+                  border: `1px dashed ${tint(tokens.onStage, 90)}`,
+                  backgroundColor: tint(tokens.stage, 30),
                   pointerEvents: "none",
                 }}
               />

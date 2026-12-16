@@ -30,7 +30,7 @@ export function CollapsiblePanel({ panelKey, title, anchorId, children }: Collap
 
   if (!open) {
     return (
-      <Paper id={anchorId} withBorder p="xs" px="md" radius="md">
+      <Paper id={anchorId} withBorder p="xs" px="md">
         <Group justify="space-between">
           <Text fw={500}>{title}</Text>
           <Button variant="default" size="compact-sm" onClick={() => setOpen(panelKey, true)}>

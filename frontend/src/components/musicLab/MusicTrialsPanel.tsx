@@ -83,7 +83,7 @@ function OutputCard({
 }) {
   const failed = run.job?.status === "failed";
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Stack gap={0}>
@@ -190,7 +190,7 @@ function CaseCard({ trial, catalog }: { trial: MusicTrialCase; catalog: MusicCat
   const guide = trial.guide;
   const hasOutputs = trial.runs.length > 0 || trial.local_outputs.length > 0;
   return (
-    <Paper withBorder p="md" radius="md" id={`trial-${trial.id}`}>
+    <Paper withBorder p="md" id={`trial-${trial.id}`}>
       <Stack gap="md">
         <Group justify="space-between" align="flex-start">
           <Group gap="xs">
@@ -249,7 +249,7 @@ function CaseCard({ trial, catalog }: { trial: MusicTrialCase; catalog: MusicCat
           {trial.local_outputs.length > 0 && (
             <SimpleGrid cols={{ base: 1, md: 2 }}>
               {trial.local_outputs.map((source) => (
-                <Paper key={source.source_id ?? source.label} withBorder p="sm" radius="md">
+                <Paper key={source.source_id ?? source.label} withBorder p="sm">
                   <SourcePlayer source={source} />
                 </Paper>
               ))}

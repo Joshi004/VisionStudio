@@ -135,7 +135,7 @@ export function SceneVideo({ scene }: SceneVideoProps) {
             </Anchor>
           </Group>
           {newest.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow.8">
+            <Text key={text} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -143,7 +143,7 @@ export function SceneVideo({ scene }: SceneVideoProps) {
             <Text
               key={`${warning.shot_id}/${warning.code}/${warning.message}`}
               size="xs"
-              c="yellow.8"
+              c="yellow"
             >
               {warning.message}
             </Text>
@@ -214,7 +214,7 @@ function SceneRenderRow({ scene }: { scene: SceneRenderState }) {
                 </Anchor>
               </Group>
               {render.reasons.map((text) => (
-                <Text key={text} size="xs" c="yellow.8">
+                <Text key={text} size="xs" c="yellow">
                   {text}
                 </Text>
               ))}

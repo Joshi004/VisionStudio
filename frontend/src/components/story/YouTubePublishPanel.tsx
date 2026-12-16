@@ -260,7 +260,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Stack gap={2}>
             <Title order={4}>Publish to YouTube</Title>
@@ -358,7 +358,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
       </Paper>
 
       {data && hasSomethingToPublish && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap="sm">
             <Group gap="xs">
               <Title order={5}>Draft</Title>
@@ -460,7 +460,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
       )}
 
       {data && draft && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap="md">
             <Title order={5}>Before uploading</Title>
             {answersReset && (
@@ -773,7 +773,7 @@ function UploadsCard({
       : null;
   const channelName = confirming?.channel_title ?? "the channel";
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="md">
         <Title order={5}>Uploads</Title>
         {retryError !== null && (

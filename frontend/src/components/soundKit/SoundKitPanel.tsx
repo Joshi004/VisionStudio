@@ -38,7 +38,7 @@ export function SoundKitPanel() {
 function Overview({ kit, onOpen }: { kit: SoundKit; onOpen: (name: string) => void }) {
   return (
     <Stack gap="md" maw={1100}>
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="xs">
           <Text size="sm" maw={820}>
             The kit is one library of short sounds for the graphics of every video. Each role is a
@@ -70,7 +70,7 @@ function RoleCard({
   onOpen: (name: string) => void;
 }) {
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap">
           <Title order={4}>{role.label}</Title>

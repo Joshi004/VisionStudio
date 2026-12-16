@@ -71,7 +71,7 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group justify="space-between" align="flex-start">
             <Stack gap={2}>
@@ -171,7 +171,7 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
       <CalloutGraphicsCard projectId={projectId} />
 
       {editing && latest && data && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <CalloutPlanEditor
             initial={latest.content.callouts}
             script={data.script}
@@ -251,7 +251,7 @@ function CalloutPlanView({ plan, script }: { plan: CalloutPlanOut; script: Callo
   const { accent, callouts } = plan.content;
   const on = callouts.filter((callout) => callout.enabled).length;
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Group gap="xs" align="center">
@@ -291,7 +291,6 @@ function CalloutPlanView({ plan, script }: { plan: CalloutPlanOut; script: Callo
               key={callout.id}
               withBorder
               p="sm"
-              radius="md"
               style={{ opacity: callout.enabled ? 1 : 0.55 }}
             >
               <Stack gap={4}>

@@ -94,7 +94,7 @@ export function SceneEventsView({
         </Alert>
       )}
       {uncoveredAfter(null).map((piece) => (
-        <Text key={`start-${piece.text}`} size="xs" c="yellow.8">
+        <Text key={`start-${piece.text}`} size="xs" c="yellow">
           Not covered: {piece.text}
         </Text>
       ))}
@@ -105,7 +105,7 @@ export function SceneEventsView({
             <Text
               key={`${event.id}-${piece.text}`}
               size="xs"
-              c="yellow.8"
+              c="yellow"
               ml={160}
             >
               Not covered: {piece.text}

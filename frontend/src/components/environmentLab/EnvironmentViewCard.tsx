@@ -1,6 +1,7 @@
 import { Alert, Badge, Button, Group, Stack, Text } from "@mantine/core";
 
 import type { EnvironmentView } from "../../api/environmentViews";
+import { tokens } from "../../ui/theme";
 
 type EnvironmentViewCardProps = {
   view: EnvironmentView;
@@ -68,7 +69,7 @@ export function EnvironmentViewCard({ view, onRemake, remaking }: EnvironmentVie
         </Text>
       )}
       {view.reasons.map((reason) => (
-        <Text key={reason} size="xs" c="yellow.8">
+        <Text key={reason} size="xs" c="yellow">
           {reason}
         </Text>
       ))}
@@ -94,7 +95,7 @@ export function EnvironmentViewCard({ view, onRemake, remaking }: EnvironmentVie
             objectFit: "cover",
             borderRadius: 4,
             display: "block",
-            background: "var(--mantine-color-gray-1)",
+            background: tokens.stage,
           }}
         />
       )}

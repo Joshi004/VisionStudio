@@ -141,7 +141,7 @@ export function StoryEditor({ project }: { project: ProjectDetail }) {
   );
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Title order={4}>Story</Title>
         {marksUp ? (

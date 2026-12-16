@@ -21,6 +21,7 @@ import {
   runStats,
 } from "./videoLabView";
 import { LoadError } from "../common/LoadError";
+import { tokens } from "../../ui/theme";
 
 /** The badge colour of each model, so a group's runs can be told apart at a glance. */
 function modelColor(model: LabVideoRun["video_model"]): string {
@@ -77,7 +78,7 @@ function RunCard({
   const job = run.job;
   const negative = negativePromptOf(run);
   return (
-    <Paper withBorder p="xs" radius="md">
+    <Paper withBorder p="xs">
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap">
           <Group gap="xs" wrap="nowrap">
@@ -138,7 +139,7 @@ function RunCard({
               controls
               preload="metadata"
               playsInline
-              style={{ width: "100%", maxHeight: 460, background: "#000" }}
+              style={{ width: "100%", maxHeight: 460, background: tokens.stage }}
             />
             <Text size="xs" c="dimmed">
               {runStats(run)}
@@ -216,7 +217,7 @@ export function VideoLabRunList({ onLoad }: VideoLabRunListProps) {
         const lastFrame = first.last_frame;
         const pictures = first.references.filter((picture) => picture.url !== null);
         return (
-          <Paper key={group.key} withBorder p="md" radius="md">
+          <Paper key={group.key} withBorder p="md">
             <Stack gap="sm">
               <Group justify="space-between" align="flex-start" wrap="nowrap">
                 <Group gap="sm" align="flex-start" wrap="nowrap">
