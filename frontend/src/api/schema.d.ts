@@ -7190,6 +7190,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Project Overview */
+        get: operations["get_project_overview_api_projects__project_id__overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/cast": {
         parameters: {
             query?: never;
@@ -15480,6 +15497,138 @@ export interface components {
             threshold_db: number;
         };
         /**
+         * OverviewActivityOut
+         * @description Jobs of one type that ended one after another, newest first.
+         */
+        OverviewActivityOut: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "trace_shot_graphic" | "trace_lab_graphic" | "slice_sound_kit" | "preview_graphic_sounds" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
+            /** Succeeded */
+            succeeded: number;
+            /** Failed */
+            failed: number;
+            /** Job Id */
+            job_id: number;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+        };
+        /**
+         * OverviewCellOut
+         * @description Where one scene stands in one step: the step's targets in that scene (B-4).
+         */
+        OverviewCellOut: {
+            /** Key */
+            key: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "off" | "running" | "attention" | "owner" | "out_of_date" | "done" | "waiting" | "ready";
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+            /** Reason */
+            reason: string | null;
+        };
+        /**
+         * OverviewConsentOut
+         * @description A target the newest run left alone because replacing it needs the owner's consent.
+         */
+        OverviewConsentOut: {
+            /** Step */
+            step: string;
+            /** Target */
+            target: string;
+        };
+        /**
+         * OverviewRenderOut
+         * @description The newest full render.
+         */
+        OverviewRenderOut: {
+            /** Render Number */
+            render_number: number;
+            /** Url */
+            url: string;
+            /** Poster Url */
+            poster_url: string | null;
+            /** Duration S */
+            duration_s: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Out Of Date */
+            out_of_date: boolean;
+            /** Reasons */
+            reasons: string[];
+        };
+        /**
+         * OverviewReviewOut
+         * @description The review point the newest run waits at.
+         */
+        OverviewReviewOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Items */
+            items: number;
+        };
+        /**
+         * OverviewSceneOut
+         * @description One scene of the newest list of scenes, with a cell for each step that has targets in it,
+         *     in the order of the steps. A step that is off, or has nothing for the scene, has no cell.
+         */
+        OverviewSceneOut: {
+            /** Id */
+            id: string;
+            /** Index */
+            index: number | null;
+            /** Title */
+            title: string;
+            /** Cells */
+            cells: components["schemas"]["OverviewCellOut"][];
+        };
+        /**
+         * OverviewSceneReviewOut
+         * @description A scene that waits at a review point of its own (SCN-010).
+         */
+        OverviewSceneReviewOut: {
+            /** Scene Id */
+            scene_id: string;
+            /** Index */
+            index: number | null;
+            /** Title */
+            title: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Items */
+            items: number;
+        };
+        /**
+         * OverviewSuggestionsOut
+         * @description The model's proposals that are neither kept nor dropped. 0 for a kind the project does
+         *     not use.
+         */
+        OverviewSuggestionsOut: {
+            /** Claims */
+            claims: number;
+            /** Footage */
+            footage: number;
+            /** Graphics */
+            graphics: number;
+        };
+        /**
          * PartIn
          * @description A part marked for video: the words from `start_word` to `end_word` (included), counted
          *     from 0 in the text split at spaces and line breaks.
@@ -16496,6 +16645,24 @@ export interface components {
         ProjectFramesOut: {
             /** Frames */
             frames: components["schemas"]["ProjectFrameOut"][];
+        };
+        /** ProjectOverviewOut */
+        ProjectOverviewOut: {
+            /** Revision */
+            revision: string;
+            /** Scenes */
+            scenes: components["schemas"]["OverviewSceneOut"][];
+            render: components["schemas"]["OverviewRenderOut"] | null;
+            review: components["schemas"]["OverviewReviewOut"] | null;
+            /** Scene Reviews */
+            scene_reviews: components["schemas"]["OverviewSceneReviewOut"][];
+            /** Consent */
+            consent: components["schemas"]["OverviewConsentOut"][];
+            /** Consent Total */
+            consent_total: number;
+            suggestions: components["schemas"]["OverviewSuggestionsOut"];
+            /** Activity */
+            activity: components["schemas"]["OverviewActivityOut"][];
         };
         /**
          * ProjectStepsOut
@@ -39497,6 +39664,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PipelineBoardOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_project_overview_api_projects__project_id__overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOverviewOut"];
                 };
             };
             /** @description No such project. */

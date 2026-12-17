@@ -12,7 +12,7 @@ import {
   workspaceLabel,
 } from "../components/board/boardSteps";
 import { WorkspaceInspector } from "../components/board/Inspector";
-import { OverviewPlaceholder } from "../components/board/OverviewPlaceholder";
+import { Overview } from "../components/board/overview/Overview";
 import { ProjectBar } from "../components/board/ProjectBar";
 import { StepRail } from "../components/board/StepRail";
 import { useRailCollapsed } from "../components/board/useRailState";
@@ -135,7 +135,7 @@ export function PipelineBoardPage() {
             {selectedKey !== null ? (
               <BoardStepDetail project={project} stepKey={selectedKey} step={selectedStep} />
             ) : board.data ? (
-              <OverviewPlaceholder projectId={project.id} board={board.data} />
+              <Overview project={project} board={board.data} />
             ) : board.isLoading ? (
               <SkeletonCards count={6} cols={3} lines={2} />
             ) : null}

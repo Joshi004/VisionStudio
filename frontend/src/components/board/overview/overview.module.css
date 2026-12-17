@@ -1,0 +1,532 @@
+/* The project's Overview (UI/UX revamp §4.8). Token-only colours. */
+
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  max-width: 1240px;
+  container-type: inline-size;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-md);
+}
+
+.title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.updated {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+}
+
+/* --- Progress ------------------------------------------------------------------------------- */
+
+/* Each stage is as wide as its steps ask, and never narrower than its name. */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 -10px;
+}
+
+.stage {
+  display: flex;
+  flex: var(--steps, 1) 1 0;
+  flex-direction: column;
+  gap: 6px;
+  min-width: fit-content;
+  padding: 8px 10px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--mantine-radius-md);
+  color: var(--app-text);
+  text-decoration: none;
+  transition:
+    background-color var(--app-motion-fast) var(--app-ease-out),
+    border-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.stage:hover {
+  background-color: var(--app-hover);
+}
+
+.stage:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+.stageTop {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 19px;
+  font-weight: 500;
+}
+
+.stageLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stageMark {
+  display: inline-flex;
+  flex: none;
+}
+
+.stageCount {
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stageBar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+}
+
+.tick {
+  flex: 1;
+  border-radius: 2px;
+  background-color: var(--app-border);
+}
+
+.tick[data-status="done"] {
+  background-color: var(--mantine-color-teal-filled);
+}
+
+.tick[data-status="running"] {
+  background-color: var(--mantine-color-iris-filled);
+}
+
+.tick[data-status="out_of_date"] {
+  background-color: var(--mantine-color-yellow-filled);
+}
+
+.tick[data-status="problem"] {
+  background-color: var(--mantine-color-red-filled);
+}
+
+.tick[data-status="needs_you"] {
+  background-color: var(--mantine-color-orange-filled);
+}
+
+.tick[data-status="ready"] {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--mantine-color-iris-filled);
+}
+
+.tick[data-status="off"] {
+  display: none;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 19px;
+}
+
+.summaryStrong {
+  color: var(--app-text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.separator {
+  color: var(--app-faint);
+}
+
+/* --- Needs you and the video ------------------------------------------------------------------ */
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  min-width: 0;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+}
+
+@container (max-width: 720px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(var(--mantine-spacing-md) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.needRow {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 10px;
+  padding: 10px var(--mantine-spacing-md);
+  border-top: 1px solid var(--app-border);
+}
+
+.needRow:first-child {
+  border-top: 0;
+}
+
+.needIcon {
+  display: inline-flex;
+  padding-top: 2px;
+}
+
+.needText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.needTitle {
+  font-weight: 500;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+}
+
+.needDetail {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 19px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.calm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0 2px;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.calmIcon {
+  display: inline-flex;
+  color: var(--mantine-color-teal-text);
+}
+
+.videoMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 19px;
+}
+
+.videoLength {
+  color: var(--app-text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0 0 0 16px;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 19px;
+}
+
+.reasons li {
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs);
+}
+
+.noVideo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  aspect-ratio: 16 / 9;
+  padding: var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-stage);
+  color: var(--app-on-stage);
+  text-align: center;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.noVideoIcon {
+  display: inline-flex;
+  opacity: 0.6;
+}
+
+/* --- Scenes matrix ------------------------------------------------------------------------------ */
+
+.matrixScroll {
+  overflow-x: auto;
+  margin: 0 calc(var(--mantine-spacing-md) * -1);
+  padding: 0 var(--mantine-spacing-md);
+}
+
+.matrix {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.matrix th,
+.matrix td {
+  padding: 0;
+  font-weight: inherit;
+  text-align: left;
+}
+
+.groupHead {
+  padding: 0 0 6px 14px !important;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 16px;
+  font-weight: 500 !important;
+  white-space: nowrap;
+}
+
+.sceneCell {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  max-width: 280px;
+  min-width: 200px;
+  padding-right: 14px !important;
+  background-color: var(--app-surface);
+}
+
+.sceneName {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  align-items: center;
+}
+
+.sceneIndex {
+  flex: none;
+  width: 22px;
+  color: var(--app-faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.sceneTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.matrix tbody tr:hover .sceneCell,
+.matrix tbody tr:hover td {
+  background-color: var(--app-hover);
+}
+
+.matrix tbody tr td:last-child {
+  padding-right: 8px;
+}
+
+/* The first column of each stage leaves a gap after the previous stage. */
+.groupStart {
+  padding-left: 14px !important;
+}
+
+.cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 30px;
+  border-radius: var(--mantine-radius-xs);
+  color: inherit;
+  text-decoration: none;
+}
+
+.cell:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 0;
+}
+
+.dot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--dot-color);
+  transition: transform var(--app-motion-fast) var(--app-ease-out);
+}
+
+.cell:hover .dot {
+  transform: scale(1.3);
+}
+
+.dot[data-tone="outline"] {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--dot-color);
+}
+
+.dot[data-tone="faint"] {
+  opacity: 0.45;
+}
+
+.dot[data-animated] {
+  animation: overview-pulse 1.4s var(--app-ease-out) infinite;
+}
+
+@keyframes overview-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot[data-animated] {
+    animation: none;
+  }
+
+  .cell:hover .dot {
+    transform: none;
+  }
+}
+
+.none {
+  display: block;
+  width: 4px;
+  height: 4px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background-color: var(--app-border-strong);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 16px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend .dot {
+  width: 8px;
+  height: 8px;
+}
+
+/* --- Recent activity ---------------------------------------------------------------------------- */
+
+.activityRow {
+  display: grid;
+  grid-template-columns: 96px 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px var(--mantine-spacing-md);
+  border: 0;
+  border-top: 1px solid var(--app-border);
+  background: none;
+  color: var(--app-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.list > li:first-child .activityRow {
+  border-top: 0;
+}
+
+.activityRow:hover {
+  background-color: var(--app-hover);
+}
+
+.activityRow:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
+}
+
+.activityTime {
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-sm);
+  white-space: nowrap;
+}
+
+.activityIcon {
+  display: inline-flex;
+}
+
+.activityWhat {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activityCounts {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.activityFailed {
+  color: var(--mantine-color-red-text);
+}

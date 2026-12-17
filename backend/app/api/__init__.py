@@ -51,6 +51,7 @@ from app.api import (
     music_themes,
     pipeline_board,
     project_cast,
+    project_overview,
     projects,
     scene_definitions,
     scene_events,
@@ -152,6 +153,7 @@ api_router.include_router(story_renders.router, tags=["story-renders"])
 api_router.include_router(scene_renders.router, tags=["scene-renders"])
 api_router.include_router(story_pipeline.router, tags=["story-pipeline"])
 api_router.include_router(pipeline_board.router, tags=["pipeline-board"])
+api_router.include_router(project_overview.router, tags=["project-overview"])
 api_router.include_router(project_cast.router, tags=["project-cast"])
 api_router.include_router(staleness.router, tags=["staleness"])
 api_router.include_router(mix_meter.router, tags=["mix-meter"])

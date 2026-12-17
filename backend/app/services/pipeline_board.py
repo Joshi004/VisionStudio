@@ -24,6 +24,12 @@ One status per step, the first rule that fits (`step_status`):
 6. `waiting`: a step it needs is not done.
 7. `attention`: a target cannot go on, and says why.
 8. `ready`: it can be started by hand now.
+
+The board also says where each scene stands in every step that has targets in that scene (UI/UX
+revamp B-4, the Overview's scenes matrix): the same targets, counted scene by scene, with the same
+rules. A target that reads several scenes (the views of a place) counts in each of them. The
+newest board of each project is kept in memory (`kept`), so the Overview's request can read the
+matrix at the same revision without reading every stage again.
 """
 
 from __future__ import annotations
@@ -241,6 +247,30 @@ class BoardRun:
 
 
 @dataclass(frozen=True)
+class SceneCell:
+    """Where one scene stands in one step: that step's targets in the scene, counted."""
+
+    key: str
+    status: BoardStatus
+    done: int
+    total: int
+    # Why a target of the scene failed, cannot go on or waits for the owner, or None.
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class BoardScene:
+    """One scene of the newest list of scenes, and its cells in story-step order. A step with no
+    target in the scene (or switched off) has no cell.
+    """
+
+    id: str
+    index: int | None
+    title: str
+    cells: tuple[SceneCell, ...]
+
+
+@dataclass(frozen=True)
 class Board:
     revision: str
     mode: BoardMode
@@ -251,6 +281,19 @@ class Board:
     # The steps that are ready to be started by hand, in the order of the pipeline.
     next_keys: tuple[str, ...]
     steps: list[BoardStep]
+    # Every scene in story order, with its cells (B-4). Empty before the scenes are found.
+    scenes: tuple[BoardScene, ...] = ()
+
+
+# The newest board made for each project. Lost with the process; the revision changes with every
+# restart anyway.
+_KEPT: dict[int, Board] = {}
+
+
+def kept(project_id: int, revision: str) -> Board | None:
+    """The project's newest board, if it was made at this revision."""
+    board = _KEPT.get(project_id)
+    return board if board is not None and board.revision == revision else None
 
 
 def _short(text: str) -> str:
@@ -316,6 +359,48 @@ def step_status(counts: StepCounts, needs_done: bool, off: bool) -> BoardStatus:
     return "ready"
 
 
+def scene_cells(step_key: str, targets: list[Target], needs_done: bool) -> dict[str, SceneCell]:
+    """One step's cells, by scene id: its targets grouped by the scenes they belong to, each group
+    counted and given a status by the step's own rules. A story-wide target has no scene. Pure.
+    """
+    by_scene: dict[str, list[Target]] = {}
+    for target in targets:
+        for scene_id in pipeline.target_scenes(target):
+            by_scene.setdefault(scene_id, []).append(target)
+    cells: dict[str, SceneCell] = {}
+    for scene_id, scene_targets in by_scene.items():
+        counts = count_targets(scene_targets)
+        cells[scene_id] = SceneCell(
+            key=step_key,
+            status=step_status(counts, needs_done, off=False),
+            done=counts.done,
+            total=counts.total,
+            reason=counts.reason,
+        )
+    return cells
+
+
+def board_scenes(
+    items: list[dict[str, Any]], cells_by_step: list[dict[str, SceneCell]]
+) -> tuple[BoardScene, ...]:
+    """The scenes of the list in story order, each with its cells in the order of the steps.
+    Pure.
+    """
+    scenes: list[BoardScene] = []
+    for item in items:
+        scene_id = item["id"]
+        index = item.get("index")
+        scenes.append(
+            BoardScene(
+                id=scene_id,
+                index=index if isinstance(index, int) else None,
+                title=str(item.get("title") or scene_id),
+                cells=tuple(cells[scene_id] for cells in cells_by_step if scene_id in cells),
+            )
+        )
+    return tuple(scenes)
+
+
 def _mode_of(run: Job | None, run_output: dict[str, Any], busy: bool) -> BoardMode:
     if run is not None and run.status in store.ACTIVE_STATUSES:
         if run_output["review_at"] is not None:
@@ -330,16 +415,16 @@ def _mode_of(run: Job | None, run_output: dict[str, Any], busy: bool) -> BoardMo
 
 async def _read_step(
     session: AsyncSession, project: Project, step: pipeline.Step
-) -> tuple[StepCounts, tuple[str, ...]] | None:
-    """The counts and the notes of one step, or None when its stage could not be read. One broken
-    stage must not take the whole board down.
+) -> tuple[list[Target], tuple[str, ...]] | None:
+    """The targets and the notes of one step, or None when its stage could not be read. One
+    broken stage must not take the whole board down.
     """
     try:
         view = await ADAPTERS[step.key].evaluate(session, project, RunOptions())
     except Exception:
         _logger.exception("pipeline board: step '%s' could not be read", step.key)
         return None
-    return count_targets(view.targets), (*view.warnings, *view.board_notes)
+    return view.targets, (*view.warnings, *view.board_notes)
 
 
 async def build(session: AsyncSession, project: Project) -> Board:
@@ -351,6 +436,7 @@ async def build(session: AsyncSession, project: Project) -> Board:
 
     statuses: dict[str, BoardStatus] = {}
     steps: list[BoardStep] = []
+    cells_by_step: list[dict[str, SceneCell]] = []
     explainer = music_bible.explainer_music(project)
     for listed in STEPS:  # the order of STEPS puts every step after the steps it needs
         # A continuous explainer's music steps wait for fewer steps (EXM-003).
@@ -377,8 +463,10 @@ async def build(session: AsyncSession, project: Project) -> Board:
             status = "attention"
             counts = StepCounts(reason=_UNREADABLE)
         else:
-            counts, notes = read
+            targets, notes = read
+            counts = count_targets(targets)
             status = step_status(counts, needs_done, off)
+            cells_by_step.append(scene_cells(step.key, targets, needs_done))
         statuses[step.key] = status
         steps.append(
             BoardStep(
@@ -399,9 +487,9 @@ async def build(session: AsyncSession, project: Project) -> Board:
     run_scenes = (
         pipeline.RunOptions.from_input(run.input).scenes if run is not None else frozenset()
     )
-    items = await pipeline.scene_items(session, project.id) if run_scenes else []
+    items = await pipeline.scene_items(session, project.id)
     scene_labels = tuple(pipeline.scene_label(item) for item in items if item["id"] in run_scenes)
-    return Board(
+    board = Board(
         revision=activity.revision,
         mode=_mode_of(run, run_output, activity.queued + activity.running + activity.paused > 0),
         run=(
@@ -423,4 +511,7 @@ async def build(session: AsyncSession, project: Project) -> Board:
         paused=activity.paused,
         next_keys=tuple(step.key for step in steps if step.status == "ready"),
         steps=steps,
+        scenes=board_scenes(items, cells_by_step),
     )
+    _KEPT[project.id] = board
+    return board

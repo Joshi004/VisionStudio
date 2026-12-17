@@ -8,7 +8,9 @@
   pipeline (status, how many targets are done, what it waits for, why it cannot go on), and
   the header: the newest run, whether it is paused or at a review point, whether jobs are
   going on by hand, and which steps are ready to start. It is made from what the pipeline run
-  itself looks at (`services/story_pipeline_targets.py`), so it says what a run would.
+  itself looks at (`services/story_pipeline_targets.py`), so it says what a run would. The
+  board it makes is kept, so the Overview's own request (`api/project_overview.py`) reads the
+  scenes matrix (B-4) from it instead of reading every stage again.
 
 Neither writes anything. The answers never return ORM objects.
 """

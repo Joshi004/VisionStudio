@@ -701,11 +701,22 @@ def exhausted_message(tries: int, last_error: str | None) -> str:
     return f"Tried {tries} times without success. The last try: {reason}"
 
 
+# How a problem that waits for the user's consent ends (`consent_message`).
+_CONSENT_TAIL: Final = (
+    " Tick “Allow overwrite” when you start the pipeline, and run it again. "
+    "Until then this is left as it is."
+)
+
+
 def consent_message(consent: str) -> str:
-    return (
-        f"{consent} Tick “Allow overwrite” when you start the pipeline, and run it again. "
-        "Until then this is left as it is."
-    )
+    return f"{consent}{_CONSENT_TAIL}"
+
+
+def is_consent_message(message: str) -> bool:
+    """Whether a run's problem is a target left alone because replacing it needs the user's
+    consent (the Overview's "Needs you", UI/UX revamp §4.8). Pure.
+    """
+    return message.endswith(_CONSENT_TAIL)
 
 
 def is_story_wide(target: Target) -> bool:

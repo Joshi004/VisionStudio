@@ -274,6 +274,15 @@ export function usePaletteEntries({ projectId, onNewProject, onSystemStatus }: P
       run: go("/settings"),
     },
     {
+      id: "page:system-page",
+      group: "pages",
+      label: "System",
+      description: "Checks, the remote server, background work and snapshots",
+      keywords: ["health", "remote server", "gpu", "backend", "ffmpeg", "snapshots"],
+      icon: Icons.systemStatus,
+      run: go("/system"),
+    },
+    {
       id: "page:system",
       group: "pages",
       label: "System status",
