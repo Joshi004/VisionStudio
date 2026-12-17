@@ -43,6 +43,7 @@ import { RegenerateDialog } from "../../ui/RegenerateDialog";
 import { StatusBadge } from "../../ui/status";
 import { Disclosure } from "../../ui/Disclosure";
 import type { Cost } from "../../ui/cost";
+import { AudioPlayer } from "../../ui/media";
 
 // The longest note the server accepts (`NOTE_MAX_CHARS`).
 const NOTE_MAX_CHARS = 1000;
@@ -416,7 +417,7 @@ function Recording({ run }: { run: LabMusicRun | null }) {
   }
   if (run.url !== null) {
     return (
-      <audio controls preload="none" src={run.url} style={{ width: "100%" }} />
+      <AudioPlayer src={run.url} label={`Recording ${run.id}`} duration={run.duration_s} variant="compact" />
     );
   }
   if (isJobActive(run.job)) {

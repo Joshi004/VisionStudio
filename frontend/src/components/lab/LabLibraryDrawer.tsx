@@ -25,8 +25,8 @@ import { Thumb } from "../imageLab/ReferenceTray";
 import { isLipSyncRun, isReferenceRun } from "../videoLab/videoLabView";
 import { paramsLine as speechParamsLine } from "../voiceLab/voiceLabView";
 import { ErrorState } from "../../ui/ErrorState";
-import { tokens } from "../../ui/theme";
 import { formatSeconds } from "../../format";
+import { AudioPlayer, VideoPlayer, ratioOf } from "../../ui/media";
 
 /**
  * What the library can do with an item: send it to the tab that can use it. The Lab page
@@ -222,7 +222,7 @@ function VoicesSection() {
                 {formatSeconds(voice.duration_s, 2)}
               </Text>
             </Group>
-            <audio src={voice.url} controls preload="none" style={{ width: "100%" }} />
+            <AudioPlayer src={voice.url} label={voice.name} duration={voice.duration_s} variant="compact" />
             <Text size="xs" c="dimmed" lineClamp={2} title={voice.transcript}>
               {voice.transcript}
             </Text>
@@ -264,7 +264,7 @@ function SpeechSection({ actions }: { actions: LibraryActions }) {
               {speechParamsLine(run)} · <TimeAgo time={run.created_at} size="xs" c="inherit" />
             </Text>
             {run.url !== null && (
-              <audio src={run.url} controls preload="none" style={{ width: "100%" }} />
+              <AudioPlayer src={run.url} label={`Speech ${run.id}`} duration={run.duration_s} variant="compact" />
             )}
             <Group gap="xs">
               <Button size="compact-xs" variant="default" onClick={() => actions.loadSpeech(run)}>
@@ -322,12 +322,13 @@ function ClipsSection({ actions }: { actions: LibraryActions }) {
               </Text>
             </Group>
             {run.url !== null && (
-              <video
+              <VideoPlayer
                 src={run.url}
-                controls
-                preload="none"
-                playsInline
-                style={{ width: "100%", maxHeight: 280, background: tokens.stage }}
+                poster={run.poster_url}
+                ratio={ratioOf(run.width, run.height)}
+                maxHeight={280}
+                duration={run.duration_s}
+                label={`Clip ${run.id}`}
               />
             )}
             <Text size="xs" c="dimmed" lineClamp={2} title={run.prompt}>

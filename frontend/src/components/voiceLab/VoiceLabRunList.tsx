@@ -16,6 +16,7 @@ import { LabSampleBulkActions } from "../lab/LabSampleBulkActions";
 import { SaveVoiceModal } from "./SaveVoiceModal";
 import { paramsLine } from "./voiceLabView";
 import { SkeletonRows } from "../../ui/Skeletons";
+import { AudioPlayer } from "../../ui/media";
 
 function RunCard({
   run,
@@ -90,7 +91,7 @@ function RunCard({
         {run.url !== null ? (
           <>
             {/* Keyed by the run, so another run always loads fresh. */}
-            <audio key={run.id} src={run.url} controls preload="metadata" style={{ width: "100%" }} />
+            <AudioPlayer key={run.id} src={run.url} label={`Speech ${run.id}`} duration={run.duration_s} preload="metadata" />
             <Group>
               <Button size="compact-sm" variant="default" onClick={() => setSaving(true)}>
                 Save as a voice

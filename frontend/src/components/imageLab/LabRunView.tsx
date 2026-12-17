@@ -18,6 +18,7 @@ import { TimeAgo } from "../../ui/TimeAgo";
 import { StatusBadge } from "../../ui/status";
 import { Disclosure } from "../../ui/Disclosure";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
+import { ImageThumb, Lightbox, ratioOf, type LightboxItem } from "../../ui/media";
 import { costLine, engineText, paramsLine, runStatus } from "./labView";
 
 type LabRunViewProps = {
@@ -43,10 +44,27 @@ function Json({ label, value }: { label: string; value: unknown }) {
   );
 }
 
+function resultAlt(image: LabImage, runId: number): string {
+  return `Result ${image.output_index !== null ? image.output_index + 1 : ""} of run ${runId}`;
+}
+
 /** One run: what was asked, what came back, and the exact request and answer. */
 export function LabRunView({ run, onUseAsReference, onLoad, onDeleted }: LabRunViewProps) {
   const [added, setAdded] = useState<number | null>(null);
+  const [openImage, setOpenImage] = useState<number | null>(null);
   const cost = costLine(run);
+  // The Lightbox steps through the run's results, and through its references, with ← and →.
+  const resultGallery: LightboxItem[] = run.images.map((image) => ({
+    src: image.url,
+    alt: resultAlt(image, run.id),
+    title: resultAlt(image, run.id),
+    caption: `${image.width} x ${image.height} · ${formatBytes(image.size_bytes)} · ${image.mime}`,
+    width: image.width,
+    height: image.height,
+  }));
+  const referenceGallery: LightboxItem[] = run.references.flatMap((reference, index) =>
+    reference.url ? [{ src: reference.url, alt: `Reference ${index + 1}`, title: `Reference ${index + 1} of run ${run.id}` }] : [],
+  );
 
   return (
     <Stack gap="sm">
@@ -128,13 +146,12 @@ export function LabRunView({ run, onUseAsReference, onLoad, onDeleted }: LabRunV
         <SimpleGrid cols={{ base: 1, sm: Math.min(run.images.length, 2) }} spacing="md">
           {run.images.map((image) => (
             <Stack key={image.id} gap={4}>
-              <a href={image.url} target="_blank" rel="noreferrer">
-                <img
-                  src={image.url}
-                  alt={`Result ${image.output_index !== null ? image.output_index + 1 : ""} of run ${run.id}`}
-                  style={{ width: "100%", borderRadius: 6, display: "block" }}
-                />
-              </a>
+              <ImageThumb
+                src={image.url}
+                alt={resultAlt(image, run.id)}
+                ratio={ratioOf(image.width, image.height, "1:1")}
+                gallery={resultGallery}
+              />
               <Text size="xs" c="dimmed">
                 {image.width} x {image.height} · {formatBytes(image.size_bytes)} · {image.mime}
               </Text>
@@ -189,13 +206,7 @@ export function LabRunView({ run, onUseAsReference, onLoad, onDeleted }: LabRunV
             {run.references.map((reference, index) => (
               <Stack key={`${reference.source}-${reference.id}-${index}`} gap={2}>
                 {reference.url ? (
-                  <a href={reference.url} target="_blank" rel="noreferrer">
-                    <img
-                      src={reference.url}
-                      alt={`Reference ${index + 1}`}
-                      style={{ width: "100%", borderRadius: 4, display: "block" }}
-                    />
-                  </a>
+                  <ImageThumb src={reference.url} alt={`Reference ${index + 1}`} ratio="1:1" gallery={referenceGallery} />
                 ) : (
                   <Text size="xs" c="red">
                     gone
@@ -227,12 +238,13 @@ export function LabRunView({ run, onUseAsReference, onLoad, onDeleted }: LabRunV
       {run.status === "succeeded" && run.images.length > 0 && (
         <Text size="xs" c="dimmed">
           Images are stored exactly as returned.{" "}
-          <Anchor href={run.images[0]?.url} target="_blank" rel="noreferrer" size="xs">
-            Open the first one at full size
+          <Anchor component="button" type="button" size="xs" onClick={() => setOpenImage(0)}>
+            Open them full screen
           </Anchor>
           .
         </Text>
       )}
+      <Lightbox items={resultGallery} index={openImage} onIndexChange={setOpenImage} onClose={() => setOpenImage(null)} />
     </Stack>
   );
 }

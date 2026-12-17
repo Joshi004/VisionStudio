@@ -65,6 +65,7 @@ from app.db.models import Asset, Job
 from app.db.session import SessionDep
 from app.jobs import dispatcher, store
 from app.services import gpu_priority, shot_takes, shot_voice_sources, storage, take_warnings
+from app.services.posters import poster_url
 from app.services.shot_takes import SceneEntry, ShotEntry, TakeEntry
 
 _logger = logging.getLogger(__name__)
@@ -215,6 +216,8 @@ class ShotTakeOut(BaseModel):
     seed: int
     # The clip's address; None until the take is ready.
     url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     # What the clip measured at ffprobe, None until the take is ready.
     duration_s: float | None
     frame_count: int | None
@@ -497,6 +500,7 @@ def _take_out(entry: TakeEntry, frame_urls: dict[int, str]) -> ShotTakeOut:
         selected=entry.selected,
         seed=row.seed,
         url=storage.media_url(row.path) if row.path is not None else None,
+        poster_url=poster_url(row.path),
         duration_s=row.duration_s,
         frame_count=row.frame_count,
         width=row.width,

@@ -59,6 +59,7 @@ from app.jobs import dispatcher, store
 from app.jobs.store import JobRow
 from app.services import graphic_traces, graphics_engines, graphics_lab, graphics_trial
 from app.services.graphics_engines import EngineKey
+from app.services.posters import poster_url
 from app.services.storage import media_url
 
 router = APIRouter()
@@ -221,6 +222,8 @@ class GraphicTestCardResultOut(BaseModel):
     frames: int
     # The video, from /media.
     url: str
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     size_bytes: int
     # What was measured (§4.7): the render time, the checks, the versions of Remotion and Chrome.
     metrics: Any
@@ -276,6 +279,8 @@ class GraphicRenderOut(BaseModel):
     render_job: JobSummary | None
     # The finished video, from /media. None until the render job has stored it.
     url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     metrics: Any | None
     warnings: Any | None
     verdict: Verdict | None
@@ -401,6 +406,7 @@ def render_out(row: graphics_lab.RenderRow) -> GraphicRenderOut:
         repeat_of=render.repeat_of,
         render_job=_job_out(row.render_job),
         url=media_url(render.media_path) if render.media_path is not None else None,
+        poster_url=poster_url(render.media_path),
         metrics=render.metrics,
         warnings=render.warnings,
         verdict=render.verdict,  # type: ignore[arg-type]  # the database CHECK holds the three
@@ -723,6 +729,7 @@ def test_card_out(newest: Job | None, stored: Job | None) -> GraphicTestCardOut:
             height=output["height"],
             frames=output["frames"],
             url=media_url(output["path"]),
+            poster_url=poster_url(output["path"]),
             size_bytes=output["size_bytes"],
             metrics=output.get("metrics"),
             warnings=output.get("warnings") or [],

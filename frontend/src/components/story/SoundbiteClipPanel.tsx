@@ -232,6 +232,7 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
       {clip.video_url !== null && (
         <SoundbitePlayer
           src={clip.video_url}
+          poster={clip.poster_url}
           windowLength={clip.window !== null ? clip.window.end_s - clip.window.start_s : null}
           quote={quoteSpan}
           cut={cutSpan}

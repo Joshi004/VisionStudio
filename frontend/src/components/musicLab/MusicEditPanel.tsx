@@ -28,6 +28,7 @@ import { KIND_HELP, MAX_VARIANTS, emptyValues, type FieldValue } from "./musicLa
 import { formatSeconds } from "../../format";
 import { notify } from "../../ui/notify";
 import { PaidButton } from "../../ui/PaidButton";
+import { AudioPlayer } from "../../ui/media";
 
 type MusicEditPanelProps = {
   /** The form lives in the Lab page, so changing tabs never loses what was typed. */
@@ -252,7 +253,7 @@ export function MusicEditPanel({ state, onChange, catalog }: MusicEditPanelProps
           {source !== null && (
             <Stack gap={2}>
               {source.url !== null && (
-                <audio controls preload="none" src={source.url} style={{ width: "100%" }} />
+                <AudioPlayer src={source.url} label="The source" variant="compact" />
               )}
               <Text size="xs" c="dimmed">
                 {source.label}

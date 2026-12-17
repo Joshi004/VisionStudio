@@ -38,6 +38,7 @@ import { RECORDING_ACCEPT } from "./recordingFiles";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { AudioPlayer } from "../../ui/media";
 
 /** Transcribing a recording again is one job on the remote server. */
 const TRANSCRIBE_COST: Cost = { remoteJobs: 1, remoteUnit: "transcription" };
@@ -187,16 +188,15 @@ function TightBoundaryCard({
             {reason}
           </Text>
         ))}
-        <audio
-          controls
-          preload="none"
+        <AudioPlayer
           src={recordingExcerptUrl(
             projectId,
             recordingId,
             Math.max(0, boundary.final_cut_s - PREVIEW_SPAN_S),
             boundary.final_cut_s + PREVIEW_SPAN_S,
           )}
-          style={{ width: "100%", height: 32 }}
+          variant="compact"
+          label="The recording around the cut"
         />
         <Group gap="xs">
           <Button

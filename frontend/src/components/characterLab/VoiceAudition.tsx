@@ -15,6 +15,7 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { LicenseNotice } from "../voiceLab/LicenseNotice";
 import { auditionProblem, LIMITS, normalizedText, voiceNameProblem } from "./characterLabView";
 import { PaidButton } from "../../ui/PaidButton";
+import { AudioPlayer } from "../../ui/media";
 
 /** The line a finished "write a line" job wrote, or null while it has none. */
 function auditionLineOf(output: unknown): string | null {
@@ -52,7 +53,7 @@ function SampleCard({
           {job !== null && <JobStatusBadge job={job} />}
         </Group>
         {url !== null ? (
-          <audio src={url} controls preload="metadata" style={{ width: "100%" }} />
+          <AudioPlayer src={url} label={`Sample ${position}`} preload="metadata" />
         ) : failed ? (
           <Text size="xs" c="red">
             {job?.error ?? "This sample could not be made."}

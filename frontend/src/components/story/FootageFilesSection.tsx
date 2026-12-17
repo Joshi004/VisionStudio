@@ -26,6 +26,7 @@ import { FootagePreview } from "./FootagePreview";
 import { tokens } from "../../ui/theme";
 import { StatusBadge } from "../../ui/status";
 import { formatClockTenths } from "../../format";
+import { VideoPlayer, ratioOf } from "../../ui/media";
 
 /** The most files of the owner's one mark holds (the server enforces it). */
 const MAX_FILES = 9;
@@ -140,12 +141,16 @@ function VideoRange({ file, disabled, onChange }: RangeProps) {
           of {formatClockTenths(duration)}
         </Text>
       </Group>
-      <video
-        src={`${file.media_url}#t=${use.start_s},${use.end_s}`}
-        controls
+      <VideoPlayer
+        src={file.media_url}
+        poster={file.poster_url}
+        ratio={ratioOf(file.width, file.height)}
+        range={{ start: use.start_s, end: use.end_s }}
+        duration={duration}
+        maxWidth={260}
+        maxHeight={146}
         muted
-        preload="metadata"
-        style={{ maxWidth: 240, maxHeight: 135, borderRadius: 4 }}
+        label="The part used"
       />
     </Stack>
   );

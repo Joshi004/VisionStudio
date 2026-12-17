@@ -123,6 +123,7 @@ export function GraphicsEngineCard({
 
         <GraphicsVideoFrame
           url={playsSounds ? soundsUrl : (shown?.url ?? null)}
+          poster={shown?.poster_url ?? null}
           width={width}
           height={height}
           resolved={resolved}

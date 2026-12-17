@@ -39,6 +39,7 @@ import { ErrorState } from "../../ui/ErrorState";
 import { Disclosure } from "../../ui/Disclosure";
 import { formatSeconds } from "../../format";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { AudioPlayer } from "../../ui/media";
 
 const ANSWERS: TrialAnswer[] = ["yes", "partly", "no"];
 
@@ -61,7 +62,7 @@ function SourcePlayer({ source }: { source: MusicTrialSource }) {
         </Text>
       )}
       {source.url !== null ? (
-        <audio controls preload="none" src={source.url} style={{ width: "100%" }} />
+        <AudioPlayer src={source.url} label="The source" variant="compact" />
       ) : (
         <Text size="xs" c="dimmed">
           The recording is not available yet.
@@ -98,7 +99,7 @@ function OutputCard({
         </Group>
 
         {run.url !== null ? (
-          <audio controls preload="none" src={run.url} style={{ width: "100%" }} />
+          <AudioPlayer src={run.url} label={`Run ${run.id}`} variant="compact" />
         ) : failed ? (
           <Alert color="red" title="The run failed" p="xs">
             <Text size="xs" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>

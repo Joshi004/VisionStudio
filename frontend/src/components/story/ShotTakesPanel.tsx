@@ -58,6 +58,7 @@ import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
 import { formatSeconds } from "../../format";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { VideoPlayer, ratioOf } from "../../ui/media";
 
 type ShotTakesPanelProps = {
   projectId: number;
@@ -802,12 +803,14 @@ function ShotRow({
       )}
       {selected !== null && selected.url !== null && (
         <Stack gap={2} ml={72}>
-          <video
+          <VideoPlayer
             key={selected.id}
             src={selected.url}
-            controls
-            preload="metadata"
-            style={{ maxWidth: 420, width: "100%" }}
+            poster={selected.poster_url}
+            ratio={ratioOf(selected.width, selected.height)}
+            duration={selected.duration_s}
+            maxWidth={420}
+            label={`Take ${selected.take_number}`}
           />
           <Text size="xs" c="dimmed">
             Take {selected.take_number}: {clipText(selected)}. The shot lasts{" "}

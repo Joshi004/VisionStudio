@@ -2,8 +2,8 @@ import { Button, Group, Stack, Text } from "@mantine/core";
 
 import type { FootagePreview as FootagePreviewData } from "../../api/footageFiles";
 import { isJobActive } from "../../api/polling";
-import { tokens } from "../../ui/theme";
 import { StatusBadge } from "../../ui/status";
+import { VideoPlayer, ratioOf } from "../../ui/media";
 
 type FootagePreviewProps = {
   /** The newest preview of the piece, or null when none was made. */
@@ -55,18 +55,13 @@ export function FootagePreview({ preview, disabled, starting, onStart }: Footage
               again to see how it looks now.
             </Text>
           )}
-          <video
+          <VideoPlayer
             src={preview.video_url}
-            controls
+            poster={preview.poster_url}
+            ratio={ratioOf(preview.width, preview.height)}
+            maxHeight={360}
             muted
-            preload="metadata"
-            style={{
-              display: "block",
-              maxWidth: "100%",
-              maxHeight: 360,
-              aspectRatio: `${preview.width} / ${preview.height}`,
-              background: tokens.stage,
-            }}
+            label="Preview"
           />
           {preview.warnings.map((text) => (
             <Text key={text} size="xs" c="orange">

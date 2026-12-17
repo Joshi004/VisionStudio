@@ -14,7 +14,7 @@ import { GraphicsEngineCard } from "./GraphicsEngineCard";
 import { GraphicsPlaybackBar } from "./GraphicsPlaybackBar";
 import { GraphicsVoicePanel } from "./GraphicsVoicePanel";
 import { ORIENTATION_LABELS } from "./graphicsLabView";
-import { useSyncedVideos } from "./useSyncedVideos";
+import { useSyncedVideos } from "../../ui/media";
 import { BackLink } from "../../ui/BackLink";
 
 type GraphicsRunPageProps = {

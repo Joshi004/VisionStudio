@@ -12,7 +12,7 @@ import "@mantine/core/styles.layer.css";
 import "@mantine/notifications/styles.layer.css";
 import "./ui/theme/global.css";
 
-import { installMediaCoordinator } from "./mediaCoordinator";
+import { installMediaCoordinator } from "./ui/media/coordinator";
 import { queryClient } from "./queryClient";
 import { router } from "./router";
 import { cssVariablesResolver, theme } from "./ui/theme";

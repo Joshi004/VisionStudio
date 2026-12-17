@@ -39,7 +39,7 @@ import { GraphicsSoundsSwitch } from "../graphicsLab/GraphicsSoundsSwitch";
 import { GraphicsPlaybackBar } from "../graphicsLab/GraphicsPlaybackBar";
 import { GraphicsRenderMetrics } from "../graphicsLab/GraphicsRenderMetrics";
 import { GraphicsVideoFrame } from "../graphicsLab/GraphicsVideoFrame";
-import { useSyncedVideos, type SyncedVideos } from "../graphicsLab/useSyncedVideos";
+import { SyncedVoice, useSyncedVideos, type SyncedVideos } from "../../ui/media";
 import { BriefEditing } from "./BriefEditorModal";
 import { BriefHoverCard } from "./BriefHoverCard";
 import { EDIT_BRIEF_HOVER, briefEditOptions } from "./briefDraft";
@@ -724,7 +724,7 @@ function ShotGraphics({
             onShowCaptionArea={setShowCaptionArea}
           />
         )}
-        {shot.voice !== null && <VoiceAudio url={shot.voice.url} register={sync.registerAudio} />}
+        {shot.voice !== null && <SyncedVoice url={shot.voice.url} register={sync.registerAudio} />}
 
         <Group gap="sm" align="center">
           <Text size="sm" fw={600}>
@@ -884,17 +884,6 @@ function AttemptButton({
   );
 }
 
-/** The scene's voice take, which the playback bar plays with the silent clips. It has no controls. */
-function VoiceAudio({
-  url,
-  register,
-}: {
-  url: string;
-  register: (element: HTMLAudioElement | null) => void;
-}) {
-  return <audio ref={register} src={url} preload="auto" />;
-}
-
 type VersionCardProps = {
   projectId: number;
   engine: ShotGraphicEngine;
@@ -986,6 +975,7 @@ function VersionCard({
         {resolved !== null ? (
           <GraphicsVideoFrame
             url={playsSounds ? soundsUrl : (attempt?.url ?? null)}
+            poster={attempt?.poster_url ?? null}
             width={resolved.width}
             height={resolved.height}
             resolved={resolved}

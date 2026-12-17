@@ -4,6 +4,7 @@ import { describeError } from "../../api/errors";
 import { useVoiceLabRuns, useVoices } from "../../api/voiceLab";
 import { type AudioChoice } from "./videoLabView";
 import { formatSeconds } from "../../format";
+import { AudioPlayer } from "../../ui/media";
 
 type AudioReferencePickerProps = {
   value: AudioChoice | null;
@@ -125,7 +126,9 @@ export function AudioReferencePicker({ value, onChange, title, hint }: AudioRefe
       )}
       {current !== undefined && current.url !== null && (
         <Group gap="sm" align="center">
-          <audio src={current.url} controls preload="none" style={{ maxWidth: 360 }} />
+          <div style={{ width: "100%", maxWidth: 360 }}>
+            <AudioPlayer src={current.url} label="The sound reference" variant="compact" />
+          </div>
         </Group>
       )}
       <Text size="xs" c="dimmed">

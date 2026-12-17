@@ -6,6 +6,7 @@ import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { askConfirm } from "../common/confirm";
 import { RECORDER_MIME_TYPES } from "./recordingFiles";
 import { DISCARD_RECORDING, RECORD_AGAIN } from "./recordingPrompts";
+import { AudioPlayer } from "../../ui/media";
 
 type VoiceRecorderProps = {
   /** True while a recording is being sent: nothing can be recorded or sent then. */
@@ -180,11 +181,9 @@ export function VoiceRecorder({ busy, onSend }: VoiceRecorderProps) {
         </Group>
       ) : clip !== null ? (
         <Stack gap="xs">
-          <audio
-            src={clip.url}
-            controls
-            style={{ width: "100%", maxWidth: 420 }}
-          />
+          <div style={{ maxWidth: 420 }}>
+            <AudioPlayer src={clip.url} preload="metadata" label="Your take" />
+          </div>
           <Group gap="sm">
             <Button
               variant="default"

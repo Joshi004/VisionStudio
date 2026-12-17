@@ -13,6 +13,7 @@ import {
 import { describeError } from "../../api/errors";
 import { formatSeconds } from "../../format";
 import { uploadError } from "../../api/projects";
+import { claimPlayback, drawWaveform, peaksOf, waveformColors, type Peaks } from "../../ui/media";
 import {
   PREVIEW_SPAN_S,
   recordingExcerptUrl,
@@ -23,7 +24,8 @@ import {
 const MAX_SHOWN_S = 9.99;
 /** How much of the recording is shown either side of the window the cut may be in. */
 const CONTEXT_S = 1;
-const CANVAS_WIDTH = 800;
+/** Peaks drawn across the part (one per pixel column of the widest modal). */
+const PEAK_COUNT = 800;
 const CANVAS_HEIGHT = 140;
 /** One arrow key press moves the cut by this much; with Shift, ten times as much. */
 const KEY_STEP_S = 0.005;
@@ -83,6 +85,7 @@ function CutEditor({
   const { start, end } = shownRange(boundary);
   const url = recordingExcerptUrl(projectId, recordingId, start, end);
   const [audio, setAudio] = useState<AudioBuffer | null>(null);
+  const [peaks, setPeaks] = useState<Peaks | null>(null);
   const colorScheme = useComputedColorScheme("light");
   const [loadError, setLoadError] = useState<string | null>(null);
   // Where the cut may be: the boundary's window, kept to what is shown.
@@ -99,6 +102,8 @@ function CutEditor({
   );
   const context = useRef<AudioContext | null>(null);
   const playing = useRef<AudioBufferSourceNode | null>(null);
+  // Hands the preview back to the media coordinator when it ends.
+  const release = useRef<(() => void) | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const track = useRef<HTMLDivElement | null>(null);
 
@@ -129,50 +134,43 @@ function CutEditor({
       abort.abort();
       playing.current?.stop();
       playing.current = null;
+      release.current?.();
+      release.current = null;
       context.current = null;
       void audioContext.close();
     };
   }, [url]);
 
-  // Draws the waveform: the window the cut may be in is shaded, and the loudest and quietest
-  // sample of each column is a bar.
+  // The peaks of the part, worked out once it is decoded (the media kit's waveform, UX-008).
   useEffect(() => {
-    const element = canvas.current;
-    const drawing = element?.getContext("2d");
-    if (element === null || !drawing || audio === null) {
+    if (audio === null) {
       return;
     }
-    const samples = audio.getChannelData(0);
-    const middle = CANVAS_HEIGHT / 2;
-    const seconds = audio.duration;
-    drawing.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-    const shadeFrom = ((windowStart - start) / seconds) * CANVAS_WIDTH;
-    const shadeTo = ((windowEnd - start) / seconds) * CANVAS_WIDTH;
-    // The canvas draws with the theme's colours, read from its CSS variables.
-    const css = getComputedStyle(element);
-    drawing.fillStyle = css.getPropertyValue("--mantine-color-blue-light").trim();
-    drawing.fillRect(shadeFrom, 0, Math.max(1, shadeTo - shadeFrom), CANVAS_HEIGHT);
-    drawing.fillStyle = css.getPropertyValue("--app-faint").trim();
-    for (let column = 0; column < CANVAS_WIDTH; column += 1) {
-      const from = Math.floor((column / CANVAS_WIDTH) * samples.length);
-      const to = Math.max(
-        from + 1,
-        Math.floor(((column + 1) / CANVAS_WIDTH) * samples.length),
-      );
-      let low = 0;
-      let high = 0;
-      for (let index = from; index < to && index < samples.length; index += 1) {
-        low = Math.min(low, samples[index]);
-        high = Math.max(high, samples[index]);
+    let live = true;
+    void peaksOf(audio, PEAK_COUNT).then((result) => {
+      if (live) {
+        setPeaks(result);
       }
-      drawing.fillRect(
-        column,
-        middle - high * middle,
-        1,
-        Math.max(1, (high - low) * middle),
-      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [audio]);
+
+  // Draws the waveform with the theme's colours: the window the cut may be in is shaded.
+  useEffect(() => {
+    const element = canvas.current;
+    if (element === null || peaks === null || audio === null) {
+      return;
     }
-  }, [audio, start, windowStart, windowEnd, colorScheme]);
+    const seconds = audio.duration;
+    drawWaveform(element, peaks.values, {
+      colors: waveformColors(element),
+      shade: { from: (windowStart - start) / seconds, to: (windowEnd - start) / seconds },
+      bar: 1,
+      gap: 0,
+    });
+  }, [audio, peaks, start, windowStart, windowEnd, colorScheme]);
 
   /** The cut point nearest to a time, inside the window, to the millisecond. */
   function clampCut(seconds: number): number {
@@ -190,6 +188,8 @@ function CutEditor({
   function stopPlayback() {
     playing.current?.stop();
     playing.current = null;
+    release.current?.();
+    release.current = null;
   }
 
   /** Plays `length` seconds of the part from `offset` seconds into it. */
@@ -206,9 +206,19 @@ function CutEditor({
     source.onended = () => {
       if (playing.current === source) {
         playing.current = null;
+        release.current?.();
+        release.current = null;
       }
     };
     playing.current = source;
+    // Only one thing plays at a time: anything else stops, and this stops when something starts.
+    release.current = claimPlayback(() => {
+      if (playing.current === source) {
+        playing.current = null;
+        release.current = null;
+        source.stop();
+      }
+    });
     source.start(0, offset, length);
   }
 
@@ -256,12 +266,7 @@ function CutEditor({
             borderRadius: 4,
           }}
         >
-          <canvas
-            ref={canvas}
-            width={CANVAS_WIDTH}
-            height={CANVAS_HEIGHT}
-            style={{ display: "block", width: "100%", height: CANVAS_HEIGHT }}
-          />
+          <canvas ref={canvas} style={{ display: "block", width: "100%", height: CANVAS_HEIGHT }} />
           <div
             role="slider"
             tabIndex={0}

@@ -24,6 +24,7 @@ import { ColourSection, ShapeSection, TypeSection } from "./ThemeSections";
 import { LoadStateSection, ToastSection } from "./FeedbackKitSections";
 import { RegenerateSection, StatusSection } from "./VocabularySections";
 import { SelectionSection } from "./SelectionSections";
+import { MediaSection } from "./MediaSections";
 
 const CONTENTS = [
   { id: "colour", label: "Colour" },
@@ -48,6 +49,7 @@ const CONTENTS = [
   { id: "load-states", label: "Loading, errors and empty" },
   { id: "regenerate", label: "Regenerate with a note" },
   { id: "selection", label: "Selection and bulk actions" },
+  { id: "media", label: "Media kit" },
 ];
 
 /**
@@ -98,6 +100,7 @@ export function DevUiPage() {
       <LoadStateSection />
       <RegenerateSection />
       <SelectionSection />
+      <MediaSection />
     </Stack>
   );
 }

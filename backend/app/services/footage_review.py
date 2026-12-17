@@ -47,6 +47,7 @@ from app.services import (
     footage_marks,
     footage_rounds,
 )
+from app.services.posters import poster_url
 from app.services.storage import media_url
 
 VIDEO_KIND: Final = "video"
@@ -118,6 +119,7 @@ class ReviewPiece:
     # The picture of an image, a page or a PDF page, and the prepared video with its strip.
     image_url: str | None = None
     video_url: str | None = None
+    poster_url: str | None = None
     strip_url: str | None = None
     strip: dict[str, Any] | None = None
     width: int | None = None
@@ -347,6 +349,7 @@ def _piece(item: FootageItem, entry: dict[str, Any] | None) -> ReviewPiece:
         return replace(
             piece,
             video_url=media_url(item.video_path) if item.video_path else None,
+            poster_url=poster_url(item.video_path),
             strip_url=media_url(item.strip_path) if item.strip_path else None,
             strip=_strip(item),
             window_s=_window_s(item),

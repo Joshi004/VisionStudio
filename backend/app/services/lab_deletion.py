@@ -802,8 +802,8 @@ async def delete(
 
 async def remove_music_runs(session: AsyncSession, storage: Storage, run_ids: set[int]) -> None:
     """Deletes the Music lab runs made for a project that is gone (its music takes, theme
-    recordings and sound effects), with their files. A run that something still uses (an edit of it, a trial case) stays.
-    Commits. A failure is logged and never raised.
+    recordings and sound effects), with their files. A run that something still uses (an edit
+    of it, a trial case) stays. Commits. A failure is logged and never raised.
     """
     if not run_ids:
         return

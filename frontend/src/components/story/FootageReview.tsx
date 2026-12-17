@@ -38,7 +38,6 @@ import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
 import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
 import { confirmDeleteOwnFootage } from "./footageDelete";
 import { DecidedDivider, DecidedLine, DecisionSummary, MovedNote } from "./DecisionReview";
-import { HighlightedImage } from "./EvidenceReview";
 import { markDetail, useDecisionFolds } from "./decisionGroups";
 import { FootagePreview } from "./FootagePreview";
 import {
@@ -52,6 +51,7 @@ import { safeHref } from "./safeHref";
 import { tint, tokens } from "../../ui/theme";
 import { StatusBadge, researchOutcome } from "../../ui/status";
 import { formatClockTenths, formatSeconds } from "../../format";
+import { ImageThumb, VideoPlayer, ratioOf } from "../../ui/media";
 
 type FootageReviewProps = {
   projectId: number;
@@ -328,28 +328,21 @@ function PieceMedia({ piece }: { piece: FootageReviewPiece }) {
     const end = piece.use?.end_s;
     return (
       <Stack gap={4}>
-        <video
-          src={
-            end !== undefined
-              ? `${piece.video_url}#t=${start},${end}`
-              : piece.video_url
-          }
-          controls
+        <VideoPlayer
+          src={piece.video_url}
+          poster={piece.poster_url}
+          ratio={ratioOf(piece.width, piece.height)}
+          range={end !== undefined ? { start, end } : null}
+          duration={piece.window_s}
+          maxHeight={240}
           muted
-          preload="metadata"
-          style={{
-            maxWidth: "100%",
-            maxHeight: 240,
-            borderRadius: 4,
-            background: tokens.stage,
-          }}
+          label={piece.what_it_shows ?? "The video"}
         />
         {piece.strip_url !== null && (
-          <img
+          <ImageThumb
             src={piece.strip_url}
             alt="Frames of the video, half a second apart"
-            loading="lazy"
-            style={{ maxWidth: "100%", borderRadius: 4 }}
+            title="Frames of the video, half a second apart"
           />
         )}
       </Stack>
@@ -357,10 +350,11 @@ function PieceMedia({ piece }: { piece: FootageReviewPiece }) {
   }
   if (piece.image_url !== null) {
     return (
-      <HighlightedImage
-        url={piece.image_url}
+      <ImageThumb
+        src={piece.image_url}
         rects={piece.kind === "image" ? [] : piece.focus_rects}
         alt={piece.what_it_shows ?? "The picture"}
+        title={piece.what_it_shows ?? "The picture"}
         maxHeight={piece.kind === "image" ? 240 : 320}
       />
     );

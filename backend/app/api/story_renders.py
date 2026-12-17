@@ -36,6 +36,7 @@ from app.jobs import dispatcher
 from app.services import caption_plan, scene_renders, storage, story_renders
 from app.services.caption_srt import srt_document
 from app.services.caption_ytt import ytt_document
+from app.services.posters import poster_url
 from app.services.story_renders import RenderEntry
 
 router = APIRouter()
@@ -167,6 +168,8 @@ class StoryRenderOut(BaseModel):
     # Why the render is out of date, one sentence each. Empty when it is current.
     reasons: list[str]
     url: str
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     duration_s: float | None
     frame_count: int | None
     width: int | None
@@ -353,6 +356,7 @@ def _render_out(entry: RenderEntry) -> StoryRenderOut:
         status=entry.status,
         reasons=entry.reasons,
         url=storage.media_url(row.path),
+        poster_url=poster_url(row.path),
         duration_s=row.duration_s,
         frame_count=row.frame_count,
         width=row.width,

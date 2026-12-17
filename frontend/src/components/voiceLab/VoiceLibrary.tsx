@@ -22,6 +22,7 @@ import {
 } from "../../api/voiceLab";
 import { audioFormatLabel, formatBytes, formatSeconds } from "../../format";
 import { NAME_MAX_CHARS, TRANSCRIPT_MAX_CHARS } from "./voiceLabView";
+import { AudioPlayer } from "../../ui/media";
 
 function AddVoiceModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const upload = useUploadVoice();
@@ -195,13 +196,7 @@ export function VoiceLibrary() {
                 Edit
               </Button>
             </Group>
-            <audio
-              key={voice.id}
-              src={voice.url}
-              controls
-              preload="metadata"
-              style={{ width: "100%" }}
-            />
+            <AudioPlayer key={voice.id} src={voice.url} label={voice.name} duration={voice.duration_s} preload="metadata" />
             <Text size="xs" c="dimmed">
               {audioFormatLabel(voice.mime)} · {formatSeconds(voice.duration_s)} ·{" "}
               {formatBytes(voice.size_bytes)} ·{" "}

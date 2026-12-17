@@ -97,6 +97,8 @@ class FootageReviewPieceOut(BaseModel):
     # Under /media. The picture of an image, a page or a PDF page.
     image_url: str | None
     video_url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     strip_url: str | None
     strip: FootageFileStripOut | None
     width: int | None
@@ -204,6 +206,7 @@ def _piece_out(piece: review_service.ReviewPiece) -> FootageReviewPieceOut:
         shown_at=piece.shown_at,
         image_url=piece.image_url,
         video_url=piece.video_url,
+        poster_url=piece.poster_url,
         strip_url=piece.strip_url,
         strip=strip_out(piece.strip),
         width=piece.width,

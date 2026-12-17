@@ -22,7 +22,6 @@ import {
 } from "../../api/calloutGraphics";
 import { describeError } from "../../api/errors";
 import { ErrorState } from "../../ui/ErrorState";
-import { tokens } from "../../ui/theme";
 import { formatClock } from "../../format";
 import { TYPE_LABELS } from "./calloutPlanView";
 import { PaidButton } from "../../ui/PaidButton";
@@ -30,6 +29,7 @@ import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { VideoPlayer } from "../../ui/media";
 
 /** Generating or regenerating one version of a callout is one model call. */
 const ONE_CALL: Cost = { paidCalls: 1 };
@@ -267,18 +267,14 @@ function VersionCard({
         </Group>
 
         {attempt?.url ? (
-          <video
+          <VideoPlayer
             src={attempt.url}
+            poster={attempt.poster_url}
+            neutral
             muted
             loop
-            controls
-            playsInline
-            preload="metadata"
-            style={{
-              width: "100%",
-              borderRadius: 4,
-              background: tokens.stageNeutral,
-            }}
+            compact
+            label={`Attempt ${attempt.attempt}`}
           />
         ) : (
           <Text size="xs" c="dimmed">

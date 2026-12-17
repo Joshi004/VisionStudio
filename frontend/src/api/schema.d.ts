@@ -7247,6 +7247,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/media/poster/{folder}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Poster
+         * @description The poster frame of one stored video, made on the first request and cached on disk.
+         */
+        get: operations["get_poster_api_media_poster__folder___name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/deletion-preview": {
         parameters: {
             query?: never;
@@ -8075,6 +8095,8 @@ export interface components {
             preview_job: components["schemas"]["JobSummary"] | null;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Metrics */
             metrics: unknown | null;
             /** Warnings */
@@ -10636,6 +10658,8 @@ export interface components {
             error: string | null;
             /** Media Url */
             media_url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Strip Url */
             strip_url: string | null;
             strip: components["schemas"]["FootageFileStripOut"] | null;
@@ -10884,6 +10908,8 @@ export interface components {
             error: string | null;
             /** Video Url */
             video_url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Warnings */
             warnings: string[];
             /** Out Of Date */
@@ -11017,6 +11043,8 @@ export interface components {
             image_url: string | null;
             /** Video Url */
             video_url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Strip Url */
             strip_url: string | null;
             strip: components["schemas"]["FootageFileStripOut"] | null;
@@ -11696,6 +11724,8 @@ export interface components {
             render_job: components["schemas"]["JobSummary"] | null;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Metrics */
             metrics: unknown | null;
             /** Warnings */
@@ -11983,6 +12013,8 @@ export interface components {
             frames: number;
             /** Url */
             url: string;
+            /** Poster Url */
+            poster_url: string | null;
             /** Size Bytes */
             size_bytes: number;
             /** Metrics */
@@ -13554,6 +13586,8 @@ export interface components {
             estimated_run_seconds: number | null;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Size Bytes */
             size_bytes: number | null;
             /** Width */
@@ -16170,6 +16204,8 @@ export interface components {
             error: string | null;
             /** Video Url */
             video_url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Warnings */
             warnings: string[];
             /** Out Of Date */
@@ -18029,6 +18065,8 @@ export interface components {
             reasons: string[];
             /** Url */
             url: string;
+            /** Poster Url */
+            poster_url: string | null;
             /** Duration S */
             duration_s: number | null;
             /** Frame Count */
@@ -18380,6 +18418,8 @@ export interface components {
             audio_url: string | null;
             /** Clip Url */
             clip_url: string | null;
+            /** Clip Poster Url */
+            clip_poster_url: string | null;
             /** Clip Duration S */
             clip_duration_s: number | null;
             /** Clip Has Sound */
@@ -18890,6 +18930,8 @@ export interface components {
             render_job: components["schemas"]["JobSummary"] | null;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Metrics */
             metrics: unknown | null;
             /** Warnings */
@@ -19774,6 +19816,8 @@ export interface components {
             seed: number;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Duration S */
             duration_s: number | null;
             /** Frame Count */
@@ -20346,6 +20390,8 @@ export interface components {
         SoundbiteOut: {
             /** Video Url */
             video_url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Video Id */
             video_id: string | null;
             /** Channel */
@@ -21173,6 +21219,8 @@ export interface components {
             reasons: string[];
             /** Url */
             url: string;
+            /** Poster Url */
+            poster_url: string | null;
             /** Duration S */
             duration_s: number | null;
             /** Frame Count */
@@ -21522,6 +21570,8 @@ export interface components {
             run_id: number;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             job: components["schemas"]["JobSummary"] | null;
             /** Duration S */
             duration_s?: number | null;
@@ -21730,6 +21780,10 @@ export interface components {
             mixed_url: string | null;
             /** Tts Only Url */
             tts_only_url: string | null;
+            /** Mixed Poster Url */
+            mixed_poster_url: string | null;
+            /** Tts Only Poster Url */
+            tts_only_poster_url: string | null;
             render: components["schemas"]["RenderInfoOut"] | null;
             /** Can Render */
             can_render: boolean;
@@ -39474,6 +39528,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_poster_api_media_poster__folder___name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The poster, a JPEG. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description The poster the browser holds is still the right one. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a stored video, the video is gone, or it has no picture FFmpeg can read. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The files folder is not available. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

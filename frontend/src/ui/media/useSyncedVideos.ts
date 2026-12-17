@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { MEDIA_GROUP_ATTRIBUTE } from "../../mediaCoordinator";
+import { MEDIA_GROUP_ATTRIBUTE } from "./coordinator";
 
 type UseSyncedVideosInput = {
   fps: number;

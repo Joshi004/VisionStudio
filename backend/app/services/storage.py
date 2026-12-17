@@ -51,6 +51,9 @@ _PARTIAL_KEY = re.compile(r"[A-Za-z0-9_-]{1,100}")
 # or `kit` for the takes of the sound kit, which belongs to the whole channel (SND-004).
 LAB_FOLDER = "lab"
 KIT_FOLDER = "kit"
+# The folder beside stored videos where their poster frames are kept (UX-008, services/posters.py).
+# It is never a stored file's folder, so `get_path` refuses anything in it.
+POSTER_FOLDER = "posters"
 _RELATIVE_PATH = re.compile(
     rf"(?:[0-9]+|{LAB_FOLDER}|{KIT_FOLDER})/[0-9a-f]{{32}}\.[a-z0-9]{{1,5}}"
 )
@@ -247,12 +250,24 @@ class Storage:
         path.unlink(missing_ok=True)
 
     async def delete_media(self, relative_path: str) -> bool:
-        """Removes one stored file (PHASE-055). Refuses a path that is not a valid stored file
-        path. Returns False when the file was already gone. Deleting a file that something
-        still uses is the caller's mistake to avoid: this does not check.
+        """Removes one stored file (PHASE-055), and its poster frames if it is a video (UX-008).
+        Refuses a path that is not a valid stored file path. Returns False when the file was
+        already gone. Deleting a file that something still uses is the caller's mistake to
+        avoid: this does not check.
         """
         path = self.get_path(relative_path)
+        await anyio.to_thread.run_sync(self._remove_posters, path)
         return await anyio.to_thread.run_sync(self._unlink, path)
+
+    @staticmethod
+    def _remove_posters(path: Path) -> None:
+        folder = path.parent / POSTER_FOLDER
+        if not folder.is_dir():
+            return
+        stem = path.name.rsplit(".", 1)[0]
+        for entry in folder.glob(f"{stem}.*"):
+            if entry.is_file():
+                entry.unlink(missing_ok=True)
 
     @staticmethod
     def _unlink(path: Path) -> bool:

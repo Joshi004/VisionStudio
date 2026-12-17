@@ -5,6 +5,7 @@ import type { SpeechUnitAudio } from "../../api/speechAudio";
 import type { SpeechUnit, SpeechUnitsContent } from "../../api/speechUnits";
 import { formatSeconds } from "../../format";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { AudioPlayer } from "../../ui/media";
 
 const KIND_LABEL: Record<SpeechUnit["kind"], string> = {
   narration: "Narration",
@@ -111,12 +112,9 @@ function AudioLine({ unitId, audio, busy, onMake }: AudioLineProps) {
         )}
       </Group>
       {audio.audio !== null && (
-        <audio
-          src={audio.audio.url}
-          controls
-          preload="metadata"
-          style={{ width: "100%", maxWidth: 420 }}
-        />
+        <div style={{ maxWidth: 420 }}>
+          <AudioPlayer src={audio.audio.url} duration={audio.audio.measured_seconds} variant="compact" label="The speech" />
+        </div>
       )}
       {audio.reasons.map((reason) => (
         <Text key={reason} size="xs" c="yellow">

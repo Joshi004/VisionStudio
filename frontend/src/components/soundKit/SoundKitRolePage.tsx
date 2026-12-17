@@ -44,6 +44,7 @@ import {
 } from "./soundKitView";
 import { BackLink } from "../../ui/BackLink";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { AudioPlayer } from "../../ui/media";
 
 const ENERGY_OPTIONS = [
   { value: "", label: "Not set" },
@@ -278,7 +279,7 @@ function TakeCard({ take }: { take: KitTake }) {
             Take {take.id}, hit {take.hit_index + 1}
           </Text>
         </Group>
-        <audio controls preload="none" src={take.url} style={{ width: "100%" }} />
+        <AudioPlayer src={take.url} label={`Take ${take.id}`} variant="compact" />
         <Text size="xs" c="dimmed">
           {factsText(take)}
         </Text>

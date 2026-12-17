@@ -11,7 +11,7 @@ import {
 } from "../../api/graphicsLab";
 import { isJobActive } from "../../api/polling";
 import { ORIENTATION_LABELS } from "./graphicsLabView";
-import { tokens } from "../../ui/theme";
+import { VideoPlayer } from "../../ui/media";
 
 // The limits of the server (a test card is 3 to 180 seconds at 24 frames a second).
 const MIN_FRAMES = 72;
@@ -131,16 +131,12 @@ export function GraphicsTestCardPanel() {
 
       {result !== null && (
         <Stack gap="xs">
-          <video
-            controls
-            preload="metadata"
+          <VideoPlayer
             src={result.url}
-            style={{
-              width: "100%",
-              maxWidth: result.orientation === "portrait" ? 270 : 640,
-              aspectRatio: `${result.width} / ${result.height}`,
-              background: tokens.stage,
-            }}
+            poster={result.poster_url}
+            ratio={{ width: result.width, height: result.height }}
+            maxWidth={result.orientation === "portrait" ? 270 : 640}
+            label={`Test card, ${ORIENTATION_LABELS[result.orientation].toLowerCase()}`}
           />
           <Text size="xs" c="dimmed">
             {ORIENTATION_LABELS[result.orientation]}, {result.width} x {result.height}, {result.frames}{" "}

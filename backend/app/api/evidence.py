@@ -50,6 +50,7 @@ from app.services import (
     evidence_rounds,
     soundbite_clips,
 )
+from app.services.posters import poster_url
 from app.services.storage import media_url
 
 router = APIRouter()
@@ -415,6 +416,8 @@ class PreviewOut(BaseModel):
     status: JobStatus
     error: str | None
     video_url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     # The video's own warnings, such as a quote too small to read.
     warnings: list[str]
     # It was made with another colour, size or length than a preview made now would have.
@@ -519,6 +522,8 @@ class SoundbiteOut(BaseModel):
     details when the clip is accepted (SB-007)."""
 
     video_url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     video_id: str | None
     channel: str | None
     upload_date: str | None
@@ -722,6 +727,7 @@ def _preview_out(preview: evidence_clips.Preview | None) -> PreviewOut | None:
         status=cast(JobStatus, preview.status),
         error=preview.error,
         video_url=media_url(preview.media_path) if preview.media_path else None,
+        poster_url=poster_url(preview.media_path),
         warnings=preview.warnings,
         out_of_date=preview.out_of_date,
     )
@@ -813,6 +819,7 @@ def _soundbite_out(item: EvidenceItem, details: dict[str, Any] | None) -> Soundb
     )
     return SoundbiteOut(
         video_url=media_url(item.video_path) if item.usable and item.video_path else None,
+        poster_url=poster_url(item.video_path) if item.usable else None,
         video_id=_text(capture.get("video_id")),
         channel=_text(capture.get("channel")),
         upload_date=_text(capture.get("upload_date")),

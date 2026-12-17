@@ -7,7 +7,6 @@ import {
   Checkbox,
   Group,
   Loader,
-  Modal,
   Paper,
   Stack,
   Switch,
@@ -40,8 +39,8 @@ import {
   type ReviewItem,
 } from "./reviewMarks";
 import { safeHref } from "./safeHref";
-import { tint } from "../../ui/theme";
 import { StatusBadge, researchOutcome } from "../../ui/status";
+import { ImageThumb, Lightbox } from "../../ui/media";
 
 type EvidenceReviewProps = {
   projectId: number;
@@ -66,56 +65,6 @@ const TIER_LABEL: Record<string, string> = {
   secondary: "Secondary source",
   other: "Other source",
 };
-
-const HIGHLIGHT_STYLE = {
-  position: "absolute",
-  boxSizing: "border-box",
-  backgroundColor: tint("var(--mantine-color-yellow-4)", 35),
-  pointerEvents: "none",
-} as const;
-
-function percent(value: number): string {
-  return `${value * 100}%`;
-}
-
-/**
- * The clean screenshot with the quote's rectangles drawn over it. The boxes are fractions of the
- * image, so they follow the displayed size.
- */
-export function HighlightedImage({
-  url,
-  rects,
-  alt,
-  maxHeight,
-}: {
-  url: string;
-  rects: number[][];
-  alt: string;
-  maxHeight: number;
-}) {
-  return (
-    <div style={{ position: "relative", display: "inline-block", lineHeight: 0 }}>
-      <img
-        src={url}
-        alt={alt}
-        loading="lazy"
-        style={{ display: "block", maxWidth: "100%", maxHeight }}
-      />
-      {rects.map((rect, index) => (
-        <div
-          key={index}
-          style={{
-            ...HIGHLIGHT_STYLE,
-            left: percent(rect[0]),
-            top: percent(rect[1]),
-            width: percent(rect[2]),
-            height: percent(rect[3]),
-          }}
-        />
-      ))}
-    </div>
-  );
-}
 
 function SourceLine({ item }: { item: EvidenceReviewItem }) {
   const source = item.source;
@@ -176,7 +125,8 @@ function PieceCard({
   previewStarting,
   onPreview,
 }: PieceProps) {
-  const [contextOpen, setContextOpen] = useState(false);
+  // The Lightbox of the context picture (0) and the screenshot (1), or null while closed.
+  const [contextIndex, setContextIndex] = useState<number | null>(null);
   const isClip = item.kind === "video";
   // A clip of a sound bite claim has its own Accept and Reject; any other video is context.
   const isBite = isClip && clipClaim.want === "soundbite";
@@ -219,14 +169,15 @@ function PieceCard({
 
         {item.usable && item.image_url !== null && (
           <Stack gap={4} align="flex-start">
-            <HighlightedImage
-              url={item.image_url}
+            <ImageThumb
+              src={item.image_url}
               rects={item.rects}
               alt={`Screenshot of the evidence ${item.evidence_id}`}
+              title={`Screenshot of ${item.evidence_id}`}
               maxHeight={360}
             />
             {item.context_url !== null && (
-              <Button size="compact-xs" variant="subtle" onClick={() => setContextOpen(true)}>
+              <Button size="compact-xs" variant="subtle" onClick={() => setContextIndex(0)}>
                 Show context
               </Button>
             )}
@@ -322,34 +273,26 @@ function PieceCard({
         )}
       </Stack>
 
-      {item.context_url !== null && (
-        <Modal
-          opened={contextOpen}
-          onClose={() => setContextOpen(false)}
-          title={`Context of ${item.evidence_id}`}
-          size="xl"
-        >
-          <div style={{ position: "relative", display: "inline-block", lineHeight: 0 }}>
-            <img
-              src={item.context_url}
-              alt={`Context around the evidence ${item.evidence_id}`}
-              style={{ display: "block", maxWidth: "100%" }}
-            />
-            {item.context_box !== null && (
-              <div
-                style={{
-                  ...HIGHLIGHT_STYLE,
-                  border: "2px solid var(--mantine-color-yellow-8)",
-                  backgroundColor: "transparent",
-                  left: percent(item.context_box[0]),
-                  top: percent(item.context_box[1]),
-                  width: percent(item.context_box[2]),
-                  height: percent(item.context_box[3]),
-                }}
-              />
-            )}
-          </div>
-        </Modal>
+      {item.usable && item.image_url !== null && item.context_url !== null && (
+        <Lightbox
+          items={[
+            {
+              src: item.context_url,
+              alt: `Context around the evidence ${item.evidence_id}`,
+              title: `Context of ${item.evidence_id}`,
+              rects: item.context_box !== null ? [item.context_box] : [],
+            },
+            {
+              src: item.image_url,
+              alt: `Screenshot of the evidence ${item.evidence_id}`,
+              title: `Screenshot of ${item.evidence_id}`,
+              rects: item.rects,
+            },
+          ]}
+          index={contextIndex}
+          onIndexChange={setContextIndex}
+          onClose={() => setContextIndex(null)}
+        />
       )}
     </Paper>
   );

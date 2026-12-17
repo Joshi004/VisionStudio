@@ -24,12 +24,12 @@ import {
 } from "../../api/lookStateImages";
 import { ReferenceStrip } from "../characterLab/LookPicker";
 import { PromptHoverCard } from "./PromptHoverCard";
-import { tokens } from "../../ui/theme";
 import { PaidButton } from "../../ui/PaidButton";
 import { StatusBadge, toStatus } from "../../ui/status";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { ImageThumb } from "../../ui/media";
 
 type LookStateImagesPanelProps = {
   projectId: number;
@@ -201,19 +201,7 @@ function ItemRow({ item, busy, onMake, onRedo, redoingAngle }: ItemRowProps) {
       {item.image !== null && (
         <div style={{ maxWidth: 420 }}>
           <PromptHoverCard imageId={item.image.id} block>
-            <img
-              src={item.image.url}
-              alt={`${item.subject_name}, ${item.name}`}
-              loading="lazy"
-              style={{
-                width: "100%",
-                aspectRatio: "16 / 9",
-                objectFit: "cover",
-                borderRadius: 4,
-                display: "block",
-                background: tokens.stage,
-              }}
-            />
+            <ImageThumb src={item.image.url} alt={`${item.subject_name}, ${item.name}`} ratio="16:9" />
           </PromptHoverCard>
         </div>
       )}

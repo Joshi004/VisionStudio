@@ -26,6 +26,7 @@ import { PaidButton } from "../../ui/PaidButton";
 import { StatusBadge, toStatus } from "../../ui/status";
 import { CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { AudioPlayer } from "../../ui/media";
 
 /** Deriving a voice: the model describes it, then the remote server makes a sample. */
 const DERIVE_COST: Cost = { paidCalls: 1, remoteJobs: 1, remoteUnit: "voice sample" };
@@ -173,12 +174,7 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
               </Text>
             )}
             {narrator.voice !== null && (
-              <audio
-                src={narrator.voice.url}
-                controls
-                preload="metadata"
-                style={{ width: "100%" }}
-              />
+              <AudioPlayer src={narrator.voice.url} label="The narrator voice sample" />
             )}
           </Stack>
         )}

@@ -552,6 +552,8 @@ Status icons are in the §4.11 table.
 
 Sizes are `ICON_SIZE`: `badge` 12 (added: a 12 px icon in a 20 px badge), `inline` 14, `button` 16, `nav` 18, `header` 20. The stroke is set once in `ui/theme/global.css` (`.tabler-icon { stroke-width: 1.75 }`), so call sites give only the size. `.app-spin` turns the running icon (and stops under reduced motion).
 
+*Added in UX-008* for the media kit: `play` (`IconPlayerPlay`), `volume` / `muted` (`IconVolume` / `IconVolumeOff`), `loop` (`IconRepeat`), `fullscreen` / `exitFullscreen` (`IconMaximize` / `IconMinimize`), `zoomIn` / `zoomOut` / `zoomReset` (`IconZoomIn` / `IconZoomOut` / `IconZoomReset`) and `close` (`IconX`, closing a viewer).
+
 ### 4.4 App shell
 
 ```
@@ -939,6 +941,8 @@ All in `frontend/src/ui/media/`. Every picture, video and sound in the app goes 
 
 **Poster frames.** The storyboard, review queues, render history and the projects page need a still for every video. The backend gets a poster endpoint (§4.18): one frame from early in the clip, cached on disk. Until it exists, `VideoPlayer` falls back to `preload="metadata"` with `#t=0.1`.
 
+*As built in UX-008:* every component above except `Recorder` (UX-021) is in `ui/media/` and on `/dev/ui` ("Media kit"). Additions: `AudioPlayer` has `compact` and `button` variants; the coordinator also offers `claimPlayback(stop)` for Web Audio players; `ComparePlayer` is built from `CompareTransport`, `SyncedVideo`, `SyncedVoice` and `useSyncedVideos`; `MediaStage` comes with `HighlightBoxes`, `SafeAreaOverlay` and `CaptionAreaOverlay`. Waveform peaks are decoded in the browser at 8 kHz once per URL, only when the player is in view, two at a time; files over 200 MB show a plain progress track (a 15-minute recording decodes in under 0.4 s without freezing the page). `VideoPlayer` shows `poster_url` and keeps the `#t=0.1` fallback for a poster that fails. `RangeTrimmer` and `Filmstrip` are built but adopted from UX-017 on.
+
 ### 4.14 Review workspace
 
 One full-width screen for every kind of review (D-9). It is opened from a step's **Open review**, from "Needs you", or from the palette, at `/projects/:id/review/:kind?item=…`. The step rail is hidden there, and the project bar stays.
@@ -1115,7 +1119,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | # | Change | Phase | Notes |
 |---|---|---|---|
 | B-1 | **Projects list summary:** `kind`, last activity time, a picture URL, the newest render's length, and step counts (done, total, needs you, problems, out of date, running) | UX-011 | Must keep the list fast (under 300 ms for 50 projects). Planning decides how: from stored state, from a cached board summary, or one cheap call per visible card. |
-| B-2 | **Poster frames** for clips, renders, previews and footage videos | UX-008 | One frame from early in the video, made by FFmpeg on first request and cached on disk beside the media (files-folder rules apply). A read-only endpoint, with the URL added to the payloads that list videos. |
+| B-2 | **Poster frames** for clips, renders, previews and footage videos | UX-008 | One frame from early in the video, made by FFmpeg on first request and cached on disk beside the media (files-folder rules apply). A read-only endpoint, with the URL added to the payloads that list videos. *Built:* `GET /api/media/poster/{folder}/{name}` (the stored path), a frame at 0.5 s up to 640 px wide, cached as `<folder>/posters/<stem>.<size>-<mtime>.jpg`, ETag and 304, `poster_url` (or `*_poster_url`) on 16 payload models. |
 | B-3 | **Review points:** a note on a rejection, and a preview URL on each target | UX-016 | `RejectedTarget` gains an optional `note`, which reaches the regenerated item like the feedback notes do today. Targets carry a picture or video URL when they have one. |
 | B-4 | **Per-scene step states** for the Overview's scenes matrix | UX-014 | Read-only. Built from the step adapters' targets. If it is too slow, the matrix is left out and the phase says so. |
 | B-5 | **Batch decision endpoints** (optional) | UX-017 to UX-022 | Only if the browser loop proves slow or needs to be all-or-nothing (D-8). |
@@ -1148,7 +1152,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 ## 5. Phase overview
 
-**Progress snapshot:** UX-001 to UX-007 completed. Ready now: UX-008, UX-009 and UX-012.
+**Progress snapshot:** UX-001 to UX-008 completed. Ready now: UX-009, UX-011 and UX-012.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
@@ -1159,7 +1163,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-005 | Feedback, confirmations and costs | frontend | builder | UX-004 | Completed |
 | UX-006 | One vocabulary | frontend | builder | UX-005 | Completed |
 | UX-007 | Selection and bulk actions | frontend | builder | UX-005 | Completed |
-| UX-008 | Media kit and poster frames | frontend + backend | builder | UX-004 | Not Started |
+| UX-008 | Media kit and poster frames | frontend + backend | builder | UX-004 | Completed |
 | UX-009 | App shell | frontend | builder | UX-002, UX-005 | Not Started |
 | UX-010 | Command palette and keyboard map | frontend | builder | UX-009 | Not Started |
 | UX-011 | Projects home | frontend + backend | builder | UX-006, UX-007, UX-008 | Not Started |
@@ -1895,7 +1899,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-008 — Media kit and poster frames
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** The players and viewers of §4.13 replace every native player and raw picture link. Every video gets a poster frame from the backend (B-2).
 
@@ -1938,13 +1942,61 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass, backend and frontend, and `gen:api` was run.
 
 **Completion checklist.**
-- [ ] `ui/media/` parts on `/dev/ui`
-- [ ] Poster route, cache, `poster_url` in payloads, `gen:api`
-- [ ] Every native player replaced; Lightbox for every picture
-- [ ] Waveform measured on a long file
-- [ ] Standard checks
+- [x] `ui/media/` parts on `/dev/ui`
+- [x] Poster route, cache, `poster_url` in payloads, `gen:api`
+- [x] Every native player replaced; Lightbox for every picture
+- [x] Waveform measured on a long file
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built, backend (B-2).*
+- `backend/app/services/posters.py` and `backend/app/api/media.py`: **`GET /api/media/poster/{folder}/{name}`**, where `{folder}/{name}` is the video's stored relative path (`98/<32 hex>.mp4`). It answers a JPEG with an `ETag` and `Cache-Control: private, max-age=86400`, **304** when `If-None-Match` matches (Starlette's `FileResponse` does not do this itself), 404 for a path that is not a stored video or a video FFmpeg cannot read, and 503 when the files folder is missing. Read-only: it never touches the database.
+- FFmpeg (through `services/ffmpeg.run_tool`, local, niced, with a time limit) takes one frame at 0.5 s (0 s if the video is shorter), scaled to 640 px wide and never upscaled (`scale='min(640,iw)':-2`). It writes to the temp folder and moves into place beside the media: `<files folder>/<folder>/posters/<stem>.<size>-<mtime_ns>.jpg`, so a replaced source gets a new poster and the old one is removed. A video FFmpeg cannot read gets a `.none` marker and is not tried again until it changes. One lock per poster and at most two FFmpeg runs at a time. `storage.delete_media` now also removes a video's posters (`POSTER_FOLDER`).
+- `services/posters.poster_url(path)` gives the URL for video files only (mp4, webm, mov, m4v, mkv), else `null`. **`poster_url` was added** (required, nullable) to: `StoryRenderOut`, `SceneRenderOut`, `ShotTakeOut`, `ShotGraphicAttemptOut`, `CalloutGraphicAttemptOut`, `LabVideoRunOut`, `GraphicTestCardResultOut`, `GraphicRenderOut`, `TakeMediaOut` (character-lab takes), evidence `PreviewOut` and `SoundbiteOut`, `FootagePreviewOut`, `FootageFileOut` and `FootageReviewPieceOut`; the audio-video tests have `SegmentOut.clip_poster_url`, `TestOut.mixed_poster_url` and `tts_only_poster_url`. `npm run gen:api` was run. No table changed, so no migration and no `DATABASE_STRUCTURE.md` change.
+- `backend/tests/test_posters.py` (6 tests): URL only for videos; made once, then read from disk; 1280 px becomes 640 × 360 and 320 px stays 320; an unreadable file is marked and not retried; bad paths refused; `delete_media` removes posters.
+
+*What was built, frontend (`frontend/src/ui/media/`, exported through `ui/index.ts`, styles token-only in `media.module.css`).*
+- `coordinator.ts`: the UX-001 coordinator moved in (`src/mediaCoordinator.ts` deleted; `main.tsx` imports it from here), plus `claimPlayback(stop)` so Web Audio players (the boundary-cut preview, and any later one) join "one thing at a time".
+- `MediaStage` (ratio, max height/width, neutral frame, empty text), `ContentFrame`, `HighlightBoxes`, `SafeAreaOverlay`, `CaptionAreaOverlay`; `ratio.ts` (`MediaRatio`, `containRect`).
+- `VideoPlayer`: the poster until the first play (on a poster error it falls back to `preload="metadata"` and `#t=0.1`), its own controls (play, timecode, frame step, speed and loop menu, mute, full screen), a `SeekTrack` with markers and spans, overlays, a `range` it plays within, `group` for compare groups, `handleRef` (play, pause, seek, playRange), compact below 380 px, an error state. Keys when focused: Space/K, ←/→ one frame (25 fps; Shift 1 s), M, F, Home, End.
+- `AudioPlayer`: variants `full`, `compact` (one line, for lists) and `button`; a canvas waveform with click to seek, a word track when timings exist, a "Could not be played" state. Keys: Space/K, ←/→ 1 s (Shift 5 s).
+- `waveform.ts`: peaks are worked out once per URL and cached for the tab (`loadPeaks`, `peaksOf`, `drawWaveform`; 1000 peaks). Loading starts only when the player is in view, two at a time.
+- `ImageThumb` (lazy, ratio or natural shape, highlight `rects`, a zoom affordance, a gallery it steps through) and `Lightbox` (full screen, wheel/+/−/0/drag/double-click zoom and pan, ←/→, highlight boxes, caption, "2 of 3", Esc, focus returned).
+- `ComparePlayer` with `CompareTransport`, `SyncedVideo`, `SyncedVoice` and `useSyncedVideos` (moved from `graphicsLab/`): two to four items on one transport, labels and an action (such as **Use this**) under each, one `data-media-group`.
+- `RangeTrimmer` (frame strip or waveform, drag handles, playhead, `,` / `.` one frame and Shift 0.5 s, one commit at drag end or 600 ms after the last nudge) and `Filmstrip` (thumbnails with a status dot, keys 1–9 and ←/→).
+- New icons in `ui/icons.ts`: `play`, `volume`, `muted`, `loop`, `fullscreen`, `exitFullscreen`, `zoomIn`, `zoomOut`, `zoomReset`, `close` (§4.3).
+- Gallery: `ui/gallery/MediaSections.tsx` ("Media kit" on `/dev/ui`), with real renders and recordings from the first projects, a generated tone, drawn pictures, broken files, a Web Audio specimen, the compare player, trimmer and filmstrip.
+
+*Adopted.*
+- **Videos → `VideoPlayer`**: `StoryRenderPanel`, `SceneRenderList`, `ShotTakesPanel`, `FootagePreview`, `FootageFilesSection` and `FootageReview` (with their range), `EvidencePreview` (caption area), `CalloutGraphicsCard`, `SoundbitePlayer` (rebuilt on `VideoPlayer` with spans and `playRange`), `GraphicsTestCardPanel`, `LabLibraryDrawer`, `TakeCard`, `VideoLabRunList`; the graphics lab's and story `GraphicsPanel`'s synced players use `SyncedVideo` / `SyncedVoice` with posters (`GraphicsVideoFrame` and `GraphicsPlaybackBar` are now thin glue).
+- **Sounds → `AudioPlayer`**: full in `SpeechUnitsPanel`, `SpeechUnitsView`, `CharacterVoicesPanel`, `NarratorVoicePanel`, `FullRecordingPanel`, `VoiceRecorder` (the take preview), `GenerationRequestsPanel`, `MusicPreviewPlayer`, `GraphicsVoicePanel`, `VoiceLabRunList`, `VoiceLibrary`, `VoiceAudition`; compact in `SoundKitRolePage`, `SoundEffectsPanel`, `MusicTakesPanel`, `MusicThemesPanel`, `LabLibraryDrawer`, `MusicTrialsPanel`, `MusicLabRunList`, `MusicEditPanel`, `AudioReferencePicker`; `VoicePreviewButton` is the `button` variant. `AvTestCard`'s Mixed / Speech-only pair is one `ComparePlayer` with a "Hear mixed / Hear speech only" switch.
+- **Pictures → `ImageThumb` + `Lightbox`**: `EvidenceReview` (`HighlightedImage` deleted; "Show context" is a two-picture Lightbox, context then screenshot, with the highlight boxes), `FootageReview`, `LabRunView` ("Open them full screen"), `ReferencePictureCard`, `ThumbnailCard`, `EnvironmentDefinitionsPanel`, `EnvironmentViewsPanel`, `LookStateImagesPanel`.
+- `BoundaryCutModal` draws with `peaksOf` / `drawWaveform` and calls `claimPlayback`.
+- `grep -rn "<video\|<audio" frontend/src | grep -v src/ui/media/` finds nothing.
+
+*Planning decides, settled.*
+- Owner delegated: decided the route is `GET /api/media/poster/{folder}/{name}` (the stored path, so every payload builds it the same way and no id lookup is needed), with `poster_url` beside each video URL in the payloads.
+- Owner delegated: decided the frame is taken at 0.5 s (past a black first frame), never upscaled, JPEG quality 4.
+- Owner delegated: decided the browser keeps a poster for a day, then checks it with the `ETag` (304); the disk cache is the real cache.
+- Owner delegated: decided the waveform is decoded in the browser at 8 kHz mono through `OfflineAudioContext`, loads only when in view, two at a time, and files over 200 MB (`MAX_WAVEFORM_BYTES`) show a plain progress track. Measured (`checks/waveform_measure.txt`, Chromium): a 21.8-minute 63 MB recording of project 94 took 348 ms to fetch, 167 ms to decode and 110 ms for peaks; a 13.5-minute one similar; a 15-minute 48 kHz stereo 172 MB file 358 ms decode and 158 ms peaks. No long task, worst frame gap 30 ms: the page does not freeze, so long files keep their waveform.
+- Owner delegated: decided `AvTestCard`'s pair is a `ComparePlayer` with a sound switch, since the two are the same picture with different sound.
+- Owner delegated: decided `ImageThumb` also replaces the picture links in the environment, look-state and thumbnail panels (they opened raw files too).
+- Owner delegated: decided `RangeTrimmer` and `Filmstrip` are built and on `/dev/ui` but not yet adopted: the boundary cut, sound-bite buttons and take rows they replace belong to the review and step phases (UX-017 on, UX-019, UX-021).
+- Owner delegated: decided `VoicePreviewButton` loses its own grape colour and uses the kit's button.
+
+*Done differently.*
+- An over-long docstring line already in `services/lab_deletion.py` was rewrapped so `ruff check` passes.
+- `FootageFilesSection`'s player is 260 px wide, not 240, so its controls fit.
+- `<audio>` remains only inside `ui/media/` (`SyncedVoice` and `AudioPlayer`); `<video>` only in `VideoPlayer` and `SyncedVideo`.
+- The browser cache was checked in a Playwright context without request routing, since routing turns the HTTP cache off.
+
+*How it was checked.*
+- Backend: `uv run ruff check .` and `ruff format --check .`, `pytest tests/test_posters.py` (6 passed), `docker compose up --build -d backend` healthy. Poster by curl: first request 366 ms (FFmpeg), second 5 ms from disk, `If-None-Match` 304, traversal and a `.png` 404; the file is 640 × 360 in `~/VisionAIStdData/media/98/posters/`. In the browser, the render page's 15 posters were 413 KB on the first visit and all from the browser cache on the second.
+- Interaction (`/private/tmp/claude-501/s/529532476948/scratchpad/ux008/interact.py` and `gallery_interact.py`, light and dark; non-GET requests aborted, none sent; log in `checks/interact_log.txt`): 15 videos with posters on the render page, frame step, one at a time (video and sound, 48 music players, Web Audio against an element both ways); the graphics compare group plays together; evidence thumbs with a highlight box in the Lightbox, Esc, and "Show context" as "1 of 2"; Lightbox zoom and stepping; filmstrip key 1; trimmer Shift+. moves 0.5 s; footage previews. No console errors.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass; `docker compose up --build -d backend frontend`, every service healthy. No paid call, remote job or generation was started.
+
+*Screenshots.* Before (light, 1440 × 900): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-008/before/`. After (light and dark, 1440 × 900, with `metrics.json`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-008/after/`. Full-height pages while building: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-008/iter1/`. Checks: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-008/checks/`.
 
 ---
 
@@ -3319,6 +3371,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-005 | Completed | Toasts (`notify`), one error toast with Retry for every failed mutation (`meta` + `MutationCache`), `ErrorState`, `QueryState` and skeletons, and `confirmAction` / `CostLine` / `PaidButton`: about 150 paid or remote-server actions now ask once with their count (Seedream with its price), deletes name their object, and no other question is red. |
 | 2026-12-17 | UX-006 | Completed | One status dictionary (`ui/status.ts`, `toStatus`, `StatusBadge`/`StatusDot`/`StatusIcon`) replaces about 60 status maps, the verbs and names of Appendix C are in place, `RegenerateDialog` is the one note dialog, the visuals pass says what it waits for with its command behind "How to run it", and every date and time goes through `format.ts`. |
 | 2026-12-17 | UX-007 | Completed | One selection kit (`ui/selection/`: `useSelection`, row checkboxes, `SelectAllHeader`, the floating `BulkActionBar`, `runBulk` with a progress toast, Cancel, Undo and Retry failed, `DeleteDialog`, `useListKeyboard`) replaces the delete-only kit and the four bulk modals on all ten lists, and Activity gains bulk Cancel, Resubmit and Purge over the per-job endpoints. |
+| 2026-12-17 | UX-008 | Completed | The media kit (`ui/media/`: `MediaStage`, `VideoPlayer`, `AudioPlayer` with cached waveforms, the coordinator with `claimPlayback`, `ImageThumb`, `Lightbox`, `ComparePlayer`, `RangeTrimmer`, `Filmstrip`) replaces every native player and raw picture link, and the backend makes poster frames locally with FFmpeg (`/api/media/poster/…`, cached on disk, `poster_url` in every payload that lists videos). |
 
 ---
 

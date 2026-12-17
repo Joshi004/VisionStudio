@@ -37,6 +37,7 @@ from app.jobs import dispatcher, pools, store
 from app.jobs.store import JobRow
 from app.providers import video_generator
 from app.services import video_lab, video_models
+from app.services.posters import poster_url
 from app.services.storage import media_url
 from app.services.video_models import LabVideoModel
 
@@ -180,6 +181,8 @@ class LabVideoRunOut(BaseModel):
     estimated_run_seconds: float | None
     # The finished clip, from /media (with Range requests, so it seeks). None until then.
     url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     size_bytes: int | None
     width: int | None
     height: int | None
@@ -284,6 +287,7 @@ def run_out(row: video_lab.RunRow, frame_urls: dict[tuple[str, int], str]) -> La
             pools.server_estimate_seconds(row.job) if row.job is not None else None
         ),
         url=media_url(run.path) if run.path is not None else None,
+        poster_url=poster_url(run.path),
         size_bytes=run.size_bytes,
         width=run.width,
         height=run.height,

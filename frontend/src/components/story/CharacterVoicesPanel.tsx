@@ -28,6 +28,7 @@ import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon, CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { AudioPlayer } from "../../ui/media";
 
 type CharacterVoicesPanelProps = {
   projectId: number;
@@ -142,7 +143,7 @@ function EntryRow({ entry, busy, onMake }: EntryRowProps) {
           </Text>
         )}
         {entry.voice !== null && (
-          <audio src={entry.voice.url} controls preload="metadata" style={{ width: "100%" }} />
+          <AudioPlayer src={entry.voice.url} label="The voice sample" />
         )}
       </Stack>
       <Button

@@ -3,7 +3,6 @@ import {
   Alert,
   Button,
   Group,
-  Image,
   List,
   Loader,
   Paper,
@@ -23,6 +22,7 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { CostIcon } from "../../ui/CostLine";
 import { confirmThen } from "../../ui/confirmAction";
 import { StatusBadge } from "../../ui/status";
+import { ImageThumb, ratioOf } from "../../ui/media";
 
 type ThumbnailCardProps = {
   projectId: number;
@@ -47,10 +47,6 @@ export function ThumbnailCard({
   const [headline, setHeadlineText] = useState(thumbnail.headline);
   const active = isJobActive(thumbnail.job);
   const headlineChanged = headline.trim() !== thumbnail.headline;
-  const ratio =
-    thumbnail.width && thumbnail.height
-      ? thumbnail.width / thumbnail.height
-      : 16 / 9;
 
   return (
     <Paper withBorder p="sm">
@@ -66,11 +62,12 @@ export function ThumbnailCard({
         </Group>
 
         {thumbnail.has_picture && thumbnail.url ? (
-          <Image
+          <ImageThumb
             src={thumbnail.url}
             alt={thumbnail.headline}
-            radius="sm"
-            style={{ aspectRatio: ratio }}
+            title={label}
+            caption={thumbnail.headline}
+            ratio={ratioOf(thumbnail.width, thumbnail.height)}
           />
         ) : (
           <Stack align="center" justify="center" gap="xs" py="xl">

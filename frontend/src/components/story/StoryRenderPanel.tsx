@@ -28,6 +28,7 @@ import { TimeAgo } from "../../ui/TimeAgo";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { useProjectPanels } from "./projectPanels";
 import { SceneRenderList } from "./SceneRenderList";
+import { VideoPlayer, ratioOf } from "../../ui/media";
 
 type StoryRenderPanelProps = {
   projectId: number;
@@ -353,12 +354,14 @@ export function StoryRenderPanel({
 
         {newest !== null && (
           <Stack gap={4}>
-            <video
+            <VideoPlayer
               key={newest.id}
               src={newest.url}
-              controls
-              preload="metadata"
-              style={{ maxWidth: 640, width: "100%" }}
+              poster={newest.poster_url}
+              ratio={ratioOf(newest.width, newest.height)}
+              duration={newest.duration_s}
+              maxWidth={640}
+              label={`Render ${newest.render_number}`}
             />
             <Group gap="xs">
               <Badge variant="outline" color="gray">

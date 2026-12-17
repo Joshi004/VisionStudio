@@ -31,6 +31,7 @@ import { pictureLabel } from "./referencePictureFormat";
 import { SceneSection } from "./SceneSection";
 import { formatSeconds } from "../../format";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { AudioPlayer } from "../../ui/media";
 
 type GenerationRequestsPanelProps = {
   projectId: number;
@@ -95,7 +96,9 @@ function AudioRow({ audio }: { audio: RequestAudio }) {
         {formatSeconds(audio.duration_s, 2)}.
       </Text>
       {audio.url !== null ? (
-        <audio controls preload="none" src={audio.url} style={{ height: 32 }} />
+        <div style={{ maxWidth: 420 }}>
+          <AudioPlayer src={audio.url} duration={audio.duration_s} variant="compact" label="The speech the shot hears" />
+        </div>
       ) : (
         <Text size="xs" c="red">
           The speech file is no longer stored.

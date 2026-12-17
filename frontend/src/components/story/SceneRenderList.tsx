@@ -20,6 +20,7 @@ import {
 import { formatBytes, formatClockTenths } from "../../format";
 import { StatusBadge, statusLabel, toStatus } from "../../ui/status";
 import { TimeAgo } from "../../ui/TimeAgo";
+import { VideoPlayer, ratioOf } from "../../ui/media";
 
 /** "0:04.3, 102 frames, 1280x720, 1.2 MB, with sound, 1 placeholder". */
 function renderText(render: SceneRender): string {
@@ -102,12 +103,14 @@ export function SceneVideo({ scene }: SceneVideoProps) {
     <Stack gap={4}>
       {newest !== null && (
         <>
-          <video
+          <VideoPlayer
             key={newest.id}
             src={newest.url}
-            controls
-            preload="metadata"
-            style={{ maxWidth: 480, width: "100%" }}
+            poster={newest.poster_url}
+            ratio={ratioOf(newest.width, newest.height)}
+            duration={newest.duration_s}
+            maxWidth={480}
+            label={`Scene render ${newest.render_number}`}
           />
           <Group gap="xs">
             <Badge variant="outline" color="gray">

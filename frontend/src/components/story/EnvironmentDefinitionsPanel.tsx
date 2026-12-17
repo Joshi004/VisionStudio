@@ -30,12 +30,12 @@ import { EnvironmentDefinitionView } from "../environmentLab/EnvironmentDefiniti
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { PromptHoverCard } from "./PromptHoverCard";
-import { tokens } from "../../ui/theme";
 import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon, CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { ImageThumb } from "../../ui/media";
 
 type EnvironmentDefinitionsPanelProps = {
   projectId: number;
@@ -91,19 +91,7 @@ function PictureBlock({ entry, busy, onRetry, onReplace }: PictureProps) {
       {picture.status === "ready" && picture.image !== null && (
         <div style={{ maxWidth: 420 }}>
           <PromptHoverCard imageId={picture.image.id} block>
-            <img
-              src={picture.image.url}
-              alt={`${entry.name}, reference picture`}
-              loading="lazy"
-              style={{
-                width: "100%",
-                aspectRatio: "16 / 9",
-                objectFit: "cover",
-                borderRadius: 4,
-                display: "block",
-                background: tokens.stage,
-              }}
-            />
+            <ImageThumb src={picture.image.url} alt={`${entry.name}, reference picture`} ratio="16:9" />
           </PromptHoverCard>
         </div>
       )}

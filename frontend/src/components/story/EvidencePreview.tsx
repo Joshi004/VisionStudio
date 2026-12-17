@@ -4,7 +4,7 @@ import { Button, Group, Stack, Switch, Text } from "@mantine/core";
 
 import { isJobActive } from "../../api/polling";
 import type { EvidenceReviewItem } from "../../api/evidence";
-import { tint, tokens } from "../../ui/theme";
+import { CaptionAreaOverlay, VideoPlayer, ratioOf } from "../../ui/media";
 import { StatusBadge } from "../../ui/status";
 
 type EvidencePreviewProps = {
@@ -76,35 +76,16 @@ export function EvidencePreview({ item, disabled, starting, onStart }: EvidenceP
               Preview it again to see how it looks now.
             </Text>
           )}
-          <div style={{ position: "relative", display: "inline-block", lineHeight: 0 }}>
-            <video
-              src={preview.video_url}
-              controls
-              preload="metadata"
-              style={{
-                display: "block",
-                maxWidth: "100%",
-                maxHeight: 360,
-                aspectRatio: `${preview.width} / ${preview.height}`,
-                background: tokens.stage,
-              }}
-            />
-            {showCaptions && (
-              <div
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  right: 0,
-                  top: `${preview.caption_top * 100}%`,
-                  height: `${(preview.caption_bottom - preview.caption_top) * 100}%`,
-                  boxSizing: "border-box",
-                  border: `1px dashed ${tint(tokens.onStage, 90)}`,
-                  backgroundColor: tint(tokens.stage, 30),
-                  pointerEvents: "none",
-                }}
-              />
-            )}
-          </div>
+          <VideoPlayer
+            src={preview.video_url}
+            poster={preview.poster_url}
+            ratio={ratioOf(preview.width, preview.height)}
+            maxHeight={360}
+            label="Preview"
+            overlay={
+              showCaptions ? <CaptionAreaOverlay top={preview.caption_top} bottom={preview.caption_bottom} /> : undefined
+            }
+          />
           <Switch
             size="xs"
             label="Show caption area"

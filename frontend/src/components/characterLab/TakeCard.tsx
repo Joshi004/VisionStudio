@@ -31,6 +31,7 @@ import {
 import { tokens } from "../../ui/theme";
 import { PaidButton } from "../../ui/PaidButton";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { AudioPlayer, VideoPlayer } from "../../ui/media";
 
 const FRAME_STYLE = {
   maxWidth: "100%",
@@ -84,13 +85,14 @@ function Result({ take }: { take: CharacterTake }) {
     return (
       <Stack gap={6}>
         {/* Keyed by the run, so another take always loads fresh. */}
-        <video
+        <VideoPlayer
           key={take.video?.run_id}
           src={clip}
-          controls
-          preload="metadata"
-          playsInline
-          style={{ width: "100%", maxHeight: 460, background: tokens.stage }}
+          poster={take.video?.poster_url ?? null}
+          ratio={take.orientation === "portrait" ? "9:16" : "16:9"}
+          maxHeight={460}
+          duration={take.video?.duration_s ?? null}
+          label={`Take ${take.id}`}
         />
         {h3 && <Frames take={take} />}
       </Stack>
@@ -112,7 +114,7 @@ function Result({ take }: { take: CharacterTake }) {
         )
       )}
       {speech !== null && (
-        <audio key={take.voice?.run_id} src={speech} controls preload="metadata" style={{ width: "100%" }} />
+        <AudioPlayer key={take.voice?.run_id} src={speech} label="The speech" duration={take.voice?.duration_s ?? null} preload="metadata" />
       )}
     </Stack>
   );

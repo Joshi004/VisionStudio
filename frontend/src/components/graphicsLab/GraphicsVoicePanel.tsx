@@ -3,6 +3,7 @@ import { Group, Paper, Stack, Text } from "@mantine/core";
 import type { GraphicVoice } from "../../api/graphicsLab";
 import { TIMING_SOURCE_LABELS, voiceStageText } from "./graphicsLabView";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { AudioPlayer } from "../../ui/media";
 
 type GraphicsVoicePanelProps = {
   voice: GraphicVoice;
@@ -53,7 +54,7 @@ export function GraphicsVoicePanel({ voice }: GraphicsVoicePanelProps) {
 
         {/* The speech alone, to compare with the times of the beats. */}
         {voice.speech_url !== null && (
-          <audio controls preload="none" src={voice.speech_url} style={{ width: "100%" }} />
+          <AudioPlayer src={voice.speech_url} label="The speech" />
         )}
       </Stack>
     </Paper>

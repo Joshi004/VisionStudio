@@ -5,8 +5,8 @@ import {
   IconArrowDown,
   IconArrowLeft,
   IconArrowRight,
-  IconArrowsSort,
   IconArrowUp,
+  IconArrowsSort,
   IconBan,
   IconBook2,
   IconBrandYoutube,
@@ -42,8 +42,10 @@ import {
   IconLock,
   IconLockOpen,
   IconMapPin,
+  IconMaximize,
   IconMessagePlus,
   IconMicrophone,
+  IconMinimize,
   IconMovie,
   IconMusic,
   IconPencil,
@@ -57,6 +59,7 @@ import {
   IconPresentation,
   IconRefresh,
   IconRefreshDot,
+  IconRepeat,
   IconRotateClockwise,
   IconSearch,
   IconServer2,
@@ -67,7 +70,12 @@ import {
   IconUpload,
   IconUsers,
   IconVideo,
+  IconVolume,
+  IconVolumeOff,
   IconX,
+  IconZoomIn,
+  IconZoomOut,
+  IconZoomReset,
 } from "@tabler/icons-react";
 import type { Icon } from "@tabler/icons-react";
 
@@ -147,6 +155,19 @@ export const Icons = {
   // Costs and where work runs (§4.12).
   paid: IconCoin,
   remoteServer: IconServer2,
+
+  // Media (§4.13, UX-008).
+  play: IconPlayerPlay,
+  volume: IconVolume,
+  muted: IconVolumeOff,
+  loop: IconRepeat,
+  fullscreen: IconMaximize,
+  exitFullscreen: IconMinimize,
+  zoomIn: IconZoomIn,
+  zoomOut: IconZoomOut,
+  zoomReset: IconZoomReset,
+  /** Closes a full-screen view (the Lightbox). */
+  close: IconX,
 
   // Help and the shell.
   help: IconHelpCircle,

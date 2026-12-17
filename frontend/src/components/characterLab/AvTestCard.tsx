@@ -1,4 +1,5 @@
-import { Alert, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { useState } from "react";
+import { Alert, Button, Group, Paper, SegmentedControl, Stack, Text } from "@mantine/core";
 
 import { useCopyAvTest, useRenderAvTest, type AvSegment, type AvTest } from "../../api/avLab";
 import type { JobSummary } from "../../api/jobs";
@@ -17,10 +18,8 @@ import {
   otherMarker,
 } from "./avLabView";
 import { ORIENTATION_LABELS } from "./characterLabView";
-import { tokens } from "../../ui/theme";
+import { AudioPlayer, ComparePlayer, VideoPlayer, ratioOf } from "../../ui/media";
 import { StatusBadge, toStatus } from "../../ui/status";
-
-const VIDEO_STYLE = { width: "100%", maxHeight: 460, background: tokens.stage } as const;
 
 function JobLine({ label, job, now }: { label: string; job: JobSummary | null; now: number }) {
   if (job === null) {
@@ -42,7 +41,7 @@ function JobLine({ label, job, now }: { label: string; job: JobSummary | null; n
   );
 }
 
-function Segment({ segment }: { segment: AvSegment }) {
+function Segment({ segment, orientation }: { segment: AvSegment; orientation: AvTest["orientation"] }) {
   return (
     <Paper withBorder p="sm">
       <Stack gap="xs">
@@ -70,17 +69,18 @@ function Segment({ segment }: { segment: AvSegment }) {
             <Text size="xs" c="dimmed">
               The part of the speech the clip hears
             </Text>
-            <audio src={segment.audio_url} controls preload="metadata" style={{ width: "100%" }} />
+            <AudioPlayer src={segment.audio_url} label={`The speech of part ${segment.position}`} variant="compact" preload="metadata" />
           </Stack>
         )}
         {segment.clip_url !== null && (
           <Stack gap={2}>
-            <video
+            <VideoPlayer
               src={segment.clip_url}
-              controls
-              preload="metadata"
-              playsInline
-              style={{ ...VIDEO_STYLE, maxHeight: 320 }}
+              poster={segment.clip_poster_url}
+              ratio={orientation === "portrait" ? "9:16" : "16:9"}
+              maxHeight={320}
+              duration={segment.clip_duration_s}
+              label={`Clip of part ${segment.position}`}
             />
             <Text size="xs" c="dimmed">
               Clip
@@ -95,45 +95,46 @@ function Segment({ segment }: { segment: AvSegment }) {
 }
 
 function Outputs({ test }: { test: AvTest }) {
+  // The two videos have the same picture: they play together on one transport, and one of the
+  // two sounds is heard at a time.
+  const [heard, setHeard] = useState<"mixed" | "speech">("mixed");
   if (test.mixed_url === null || test.tts_only_url === null) {
     return null;
   }
+  const fps = test.render?.fps ?? 24;
   return (
     <Stack gap="xs">
-      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-        <Stack gap={4}>
-          <Text size="sm" fw={600}>
-            Mixed
-          </Text>
-          <Text size="xs" c="dimmed">
-            The speech in the gaps, and each clip&apos;s own sound inside its part.
-          </Text>
-          <video
-            key={test.mixed_url}
-            src={test.mixed_url}
-            controls
-            preload="metadata"
-            playsInline
-            style={VIDEO_STYLE}
+      <Text size="xs" c="dimmed">
+        Mixed: the speech in the gaps, and each clip&apos;s own sound inside its part. Speech only: the
+        clips are muted and the speech plays from the start to the end.
+      </Text>
+      <ComparePlayer
+        items={[
+          { key: "mixed", label: "Mixed", src: test.mixed_url, poster: test.mixed_poster_url },
+          { key: "speech", label: "Speech only", src: test.tts_only_url, poster: test.tts_only_poster_url },
+        ]}
+        ratio={
+          test.render !== null
+            ? ratioOf(test.render.width, test.render.height)
+            : test.orientation === "portrait"
+              ? "9:16"
+              : "16:9"
+        }
+        fps={fps}
+        frames={test.render?.frames}
+        soundKey={heard}
+        controls={
+          <SegmentedControl
+            size="xs"
+            value={heard}
+            onChange={(value) => setHeard(value as "mixed" | "speech")}
+            data={[
+              { value: "mixed", label: "Hear mixed" },
+              { value: "speech", label: "Hear speech only" },
+            ]}
           />
-        </Stack>
-        <Stack gap={4}>
-          <Text size="sm" fw={600}>
-            Speech only
-          </Text>
-          <Text size="xs" c="dimmed">
-            The clips are muted. The speech plays from the start to the end.
-          </Text>
-          <video
-            key={test.tts_only_url}
-            src={test.tts_only_url}
-            controls
-            preload="metadata"
-            playsInline
-            style={VIDEO_STYLE}
-          />
-        </Stack>
-      </SimpleGrid>
+        }
+      />
       {test.render !== null && (
         <Text size="xs" c="dimmed">
           {test.render.frames} frames at {test.render.fps} fps ({formatSeconds(test.render.duration_s)}),{" "}
@@ -237,14 +238,14 @@ export function AvTestCard({
                 ? ` · words ${test.timing.source === "parakeet" ? "heard" : "estimated"} (${test.timing.match_percent}% matched)`
                 : ""}
             </Text>
-            <audio src={test.speech_url} controls preload="metadata" style={{ width: "100%" }} />
+            <AudioPlayer src={test.speech_url} label="The whole speech" duration={test.speech_duration_s} preload="metadata" />
           </Stack>
         )}
 
         {test.segments.length > 0 && (
           <Stack gap="xs">
             {test.segments.map((segment) => (
-              <Segment key={segment.position} segment={segment} />
+              <Segment key={segment.position} segment={segment} orientation={test.orientation} />
             ))}
           </Stack>
         )}

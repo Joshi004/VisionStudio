@@ -32,6 +32,7 @@ from app.db.session import SessionDep
 from app.jobs import dispatcher
 from app.services import footage_clips, footage_marks
 from app.services import footage_files as files_service
+from app.services.posters import poster_url
 from app.services.storage import media_url
 
 router = APIRouter()
@@ -88,6 +89,8 @@ class FootagePreviewOut(BaseModel):
     error: str | None
     # The 6 second video, under /media, once it is made.
     video_url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     # The video's own warnings, such as a cut that could not be kept off the edges.
     warnings: list[str]
     # It was made with other settings than a preview made now would have.
@@ -111,6 +114,8 @@ class FootageFileOut(BaseModel):
     error: str | None
     # The picture of an image, or the prepared video (null until a video is ready). Under /media.
     media_url: str | None
+    # A video's poster frame (UX-008); None for a picture.
+    poster_url: str | None
     strip_url: str | None
     strip: FootageFileStripOut | None
     width: int | None
@@ -183,6 +188,7 @@ def preview_out(preview: footage_clips.Preview | None) -> FootagePreviewOut | No
         status=cast(JobStatus, preview.status),
         error=preview.error,
         video_url=media_url(preview.media_path) if preview.media_path else None,
+        poster_url=poster_url(preview.media_path),
         warnings=preview.warnings,
         out_of_date=preview.out_of_date,
         width=preview.width,
@@ -200,6 +206,7 @@ def _file_out(view: files_service.FileView) -> FootageFileOut:
         status=cast(FileStatus, view.status),
         error=view.error,
         media_url=view.media_url,
+        poster_url=view.poster_url,
         strip_url=view.strip_url,
         strip=strip_out(view.strip),
         width=view.width,

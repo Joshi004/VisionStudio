@@ -36,6 +36,7 @@ import { CostIcon, CostLine } from "../../ui/CostLine";
 import { StatusBadge } from "../../ui/status";
 import { Disclosure } from "../../ui/Disclosure";
 import type { Cost } from "../../ui/cost";
+import { AudioPlayer } from "../../ui/media";
 
 type MusicThemesPanelProps = {
   projectId: number;
@@ -371,7 +372,7 @@ function Recording({ run }: { run: LabMusicRun | null }) {
     return null;
   }
   if (run.url !== null) {
-    return <audio controls preload="none" src={run.url} style={{ width: "100%" }} />;
+    return <AudioPlayer src={run.url} label={`Recording ${run.id}`} duration={run.duration_s} variant="compact" />;
   }
   if (isJobActive(run.job)) {
     return (

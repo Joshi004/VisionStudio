@@ -59,3 +59,5 @@ export { NOTE_MAX_CHARS, OVERWRITE_OWN_VERSION, RegenerateDialog } from "./Regen
 export type { RegenerateDialogProps } from "./RegenerateDialog";
 // Selection and bulk actions (UX-007, §4.10).
 export * from "./selection";
+// Media kit (UX-008, §4.13).
+export * from "./media";

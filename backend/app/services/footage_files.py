@@ -43,6 +43,7 @@ from app.db.models import FootageItem, Job, Project
 from app.jobs import store
 from app.services import footage_clips, footage_decisions, footage_marks, frame_images
 from app.services.ffmpeg import probe
+from app.services.posters import poster_url
 from app.services.storage import TempFile, TooLargeError, get_storage, media_url
 
 _logger = logging.getLogger(__name__)
@@ -438,6 +439,8 @@ class FileView:
     error: str | None
     # The picture of an image, or the prepared video (None until it is ready).
     media_url: str | None
+    # The video's poster frame (UX-008); None for a picture.
+    poster_url: str | None
     strip_url: str | None
     strip: dict[str, Any] | None
     width: int | None
@@ -482,6 +485,7 @@ def _view(item: FootageItem, use: dict[str, float] | None, busy: set[int]) -> Fi
             status=status,
             error=None,
             media_url=media_url(item.image_path) if item.image_path else None,
+            poster_url=None,
             strip_url=None,
             strip=None,
             width=width,
@@ -518,6 +522,7 @@ def _view(item: FootageItem, use: dict[str, float] | None, busy: set[int]) -> Fi
         status=status,
         error=error,
         media_url=media_url(item.video_path) if item.usable and item.video_path else None,
+        poster_url=poster_url(item.video_path) if item.usable else None,
         strip_url=media_url(item.strip_path) if item.usable and item.strip_path else None,
         strip=strip,
         width=width,

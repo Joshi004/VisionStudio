@@ -19,6 +19,7 @@ import { ErrorState } from "../../ui/ErrorState";
 import { Disclosure } from "../../ui/Disclosure";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { SkeletonCards } from "../../ui/Skeletons";
+import { AudioPlayer } from "../../ui/media";
 
 type RunCardProps = {
   run: LabMusicRun;
@@ -68,7 +69,7 @@ function RunCard({ run, now, catalog, onLoad, onEdit, selection, focused }: RunC
         {run.job && <JobActions job={run.job} />}
 
         {run.url !== null ? (
-          <audio controls preload="none" src={run.url} style={{ width: "100%" }} />
+          <AudioPlayer src={run.url} label={`Run ${run.id}`} variant="compact" />
         ) : isJobActive(run.job) ? (
           <Text size="xs" c="dimmed">
             Waiting for the sound. This page updates by itself. The first run on a model can take
@@ -96,7 +97,7 @@ function RunCard({ run, now, catalog, onLoad, onEdit, selection, focused }: RunC
               {sourceLine(run.source)}
             </Text>
             {run.source.type !== "run" && run.source.url !== null && (
-              <audio controls preload="none" src={run.source.url} style={{ width: "100%" }} />
+              <AudioPlayer src={run.source.url} label="The source" variant="compact" />
             )}
           </Stack>
         )}

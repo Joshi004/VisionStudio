@@ -67,6 +67,7 @@ from app.services import (
     shot_graphics,
     user_feedback,
 )
+from app.services.posters import poster_url
 from app.services.storage import media_url
 
 router = APIRouter()
@@ -119,6 +120,8 @@ class ShotGraphicAttemptOut(BaseModel):
     render_job: JobSummary | None
     # The finished video, from /media. None until the render job has stored it.
     url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     metrics: Any | None
     warnings: Any | None
     # Why it has no video, or None.
@@ -386,6 +389,7 @@ def _attempt_out(
         ),
         render_job=_job_out(entry.render_job, project),
         url=media_url(row.media_path) if row.media_path is not None else None,
+        poster_url=poster_url(row.media_path),
         metrics=row.metrics,
         warnings=row.warnings,
         last_error=entry.error,

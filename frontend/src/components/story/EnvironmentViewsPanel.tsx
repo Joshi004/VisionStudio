@@ -30,6 +30,7 @@ import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { StatusBadge, statusLabel, toStatus } from "../../ui/status";
+import { ImageThumb } from "../../ui/media";
 
 type EnvironmentViewsPanelProps = {
   projectId: number;
@@ -150,19 +151,7 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
               <Text size="sm" fw={500}>
                 Establishing view (the reference picture)
               </Text>
-              <img
-                src={entry.master.url}
-                alt={`${entry.name}, reference picture`}
-                loading="lazy"
-                style={{
-                  width: "100%",
-                  maxWidth: 420,
-                  aspectRatio: "16 / 9",
-                  objectFit: "cover",
-                  borderRadius: 4,
-                  display: "block",
-                }}
-              />
+              <ImageThumb src={entry.master.url} alt={`${entry.name}, reference picture`} ratio="16:9" style={{ maxWidth: 420 }} />
             </Stack>
           )}
           {entry.coverage.map((scene) => (

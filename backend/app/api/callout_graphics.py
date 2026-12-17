@@ -37,6 +37,7 @@ from app.db.session import SessionDep
 from app.jobs import dispatcher, store
 from app.jobs.store import JobRow
 from app.services import callout_graphics, callout_plan_writer, graphics_lab
+from app.services.posters import poster_url
 from app.services.storage import media_url
 
 router = APIRouter()
@@ -78,6 +79,8 @@ class CalloutGraphicAttemptOut(BaseModel):
     preview_job: JobSummary | None
     # The finished preview, from /media. None until the preview job has stored it.
     url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     metrics: Any | None
     warnings: Any | None
     # Why it has no preview, or None.
@@ -195,6 +198,7 @@ def _attempt_out(
         ),
         preview_job=_job_out(entry.preview_job, project),
         url=media_url(row.preview_path) if row.preview_path is not None else None,
+        poster_url=poster_url(row.preview_path),
         metrics=row.metrics,
         warnings=row.warnings,
         last_error=entry.error,

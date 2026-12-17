@@ -54,6 +54,7 @@ import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
 import { StatusBadge, statusLabel, toStatus } from "../../ui/status";
 import { formatSeconds } from "../../format";
+import { AudioPlayer } from "../../ui/media";
 
 type SpeechUnitsPanelProps = {
   projectId: number;
@@ -240,12 +241,14 @@ function TakeLine({
         )}
       </Group>
       {take.audio !== null && (
-        <audio
-          src={take.audio.url}
-          controls
-          preload="metadata"
-          style={{ width: "100%", maxWidth: 420 }}
-        />
+        <div style={{ maxWidth: 420 }}>
+          <AudioPlayer
+            src={take.audio.url}
+            duration={take.audio.measured_seconds}
+            variant="compact"
+            label="The speech of this scene"
+          />
+        </div>
       )}
       {take.reasons.map((reason) => (
         <Text key={reason} size="xs" c="yellow">

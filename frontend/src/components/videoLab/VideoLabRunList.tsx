@@ -23,8 +23,8 @@ import {
   runStats,
 } from "./videoLabView";
 import { ErrorState } from "../../ui/ErrorState";
-import { tokens } from "../../ui/theme";
 import { SkeletonCards } from "../../ui/Skeletons";
+import { VideoPlayer, ratioOf } from "../../ui/media";
 
 /** The badge colour of each model, so a group's runs can be told apart at a glance. */
 function modelColor(model: LabVideoRun["video_model"]): string {
@@ -137,13 +137,14 @@ function RunCard({
         {run.url !== null ? (
           <>
             {/* Keyed by the file, so another run always loads fresh. */}
-            <video
+            <VideoPlayer
               key={run.id}
               src={run.url}
-              controls
-              preload="metadata"
-              playsInline
-              style={{ width: "100%", maxHeight: 460, background: tokens.stage }}
+              poster={run.poster_url}
+              ratio={ratioOf(run.width, run.height)}
+              maxHeight={460}
+              duration={run.duration_s}
+              label={`Clip ${run.id}`}
             />
             <Text size="xs" c="dimmed">
               {runStats(run)}

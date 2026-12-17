@@ -29,6 +29,7 @@ from app.db.session import SessionDep
 from app.jobs import dispatcher, store
 from app.jobs.store import JobRow
 from app.services import av_lab
+from app.services.posters import poster_url
 from app.services.storage import media_url
 from app.services.video_lab import FirstFrameRef
 
@@ -120,6 +121,8 @@ class SegmentOut(BaseModel):
     # The part of the speech the clip hears (padded with silence to the clip's length).
     audio_url: str | None
     clip_url: str | None
+    # Poster frames of the videos (UX-008).
+    clip_poster_url: str | None
     clip_duration_s: float | None
     # Whether the clip has a sound track of its own (what the mixed video plays inside the part).
     clip_has_sound: bool | None
@@ -167,6 +170,9 @@ class TestOut(BaseModel):
     # The two videos, once rendered.
     mixed_url: str | None
     tts_only_url: str | None
+    # Poster frames of the two videos (UX-008).
+    mixed_poster_url: str | None
+    tts_only_poster_url: str | None
     render: RenderInfoOut | None
     can_render: bool
     # The test this one was copied from, if any.
@@ -222,6 +228,7 @@ def _segment_out(entry: av_lab.SegmentEntry) -> SegmentOut:
         take_id=segment.take_id,
         audio_url=media_url(slice_path) if slice_path else None,
         clip_url=media_url(clip.path) if clip is not None and clip.path else None,
+        clip_poster_url=poster_url(clip.path) if clip is not None else None,
         clip_duration_s=clip.duration_s if clip is not None else None,
         clip_has_sound=(clip.audio is not None) if clip is not None and clip.path else None,
     )
@@ -260,6 +267,8 @@ async def _tests_out(session: AsyncSession, tests: list[AvLabTest]) -> list[Test
                 segments=[_segment_out(entry) for entry in state.segments],
                 mixed_url=media_url(test.mixed_path) if test.mixed_path else None,
                 tts_only_url=media_url(test.tts_path) if test.tts_path else None,
+                mixed_poster_url=poster_url(test.mixed_path),
+                tts_only_poster_url=poster_url(test.tts_path),
                 render=_render_out(test.render_info),
                 can_render=state.can_render,
                 copied_from_id=test.copied_from_id,

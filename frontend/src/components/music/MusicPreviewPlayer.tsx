@@ -8,6 +8,7 @@ import {
 } from "../../api/musicPreview";
 import { isJobActive } from "../../api/polling";
 import { formatClockRange } from "../../format";
+import { AudioPlayer } from "../../ui/media";
 
 type MusicPreviewPlayerProps = {
   projectId: number;
@@ -58,7 +59,7 @@ export function MusicPreviewPlayer({
       )}
       {mine?.status === "succeeded" && mine.url !== null && (
         <Stack gap={2}>
-          <audio controls preload="metadata" src={mine.url} style={{ width: "100%" }} />
+          <AudioPlayer src={mine.url} label="Music preview" duration={mine.duration_s} preload="metadata" />
           {mine.window_start_s !== null && mine.window_end_s !== null && (
             <Text size="xs" c="dimmed">
               {formatClockRange(mine.window_start_s, mine.window_end_s)} of the
