@@ -48,6 +48,21 @@ export const PANEL_HELP = {
     about:
       "Review points are saved with this project, and none is on by default. A review point stops the run once, after its whole stage is made, so you can look at it, edit it, or reject what you want made again.\n\nThe points about single scenes (scene definition and events, staging, shot planning, generated shots) stop one scene at a time: the other scenes go on. Whatever you change goes through the usual out-of-date rules. A run keeps the review points it started with.",
   },
+  run_pause_points: {
+    summary: "Nothing ticked: the run does not stop to be looked at.",
+    about:
+      "The run pauses once a ticked step is complete for every character, scene or shot, and only if the run made something in it. Jobs that are running finish while it waits. **Continue** goes on.\n\nThe box beside a stage ticks all of its steps. Pauses are for this run only; review points are saved with the project.",
+  },
+  run_review: {
+    summary: "The run waits for you. Approve or reject each item; rejected items are made again.",
+    about:
+      "Look at what the run made: **Show** opens an item in the inspector, and the step itself has the full detail. You can change anything there: edits follow the usual out-of-date rules, and the run reads them when it continues.\n\n**Reject** what you want made again, with a note when you know what should change. The shot plans are planned again with your note; the other steps make the item again and keep the note with the run, so you see it at the next review. Rejecting something you wrote, or chose from the library, allows it to be replaced.\n\n**Continue** says what you decided before the run goes on. With rejected items the run makes them again and waits here once more; everything else counts as approved.",
+  },
+  full_recording: {
+    summary: "Read the whole script in one go; it is cut into one take per scene at your pauses.",
+    about:
+      "Read the whole script in one go, in the browser or from a file. The app transcribes it, finds where each scene begins from your pauses and cuts the recording into one take for each scene. Each scene can also be recorded on its own, from its row.\n\nA **tight scene change** has too little pause to cut at, or a word next to it was not heard. For each one, **Keep as is** cuts in the middle of the pause, **Set the cut point** lets you choose it on the waveform, or the part around it can be recorded again. **Keep all as is** decides every open one at once.\n\nA **part to record again** replaces the stretch of the recording between two pauses around a scene change. Record them all, then **Splice in** makes one new version of the recording that holds every accepted part. When most scene changes are tight, recording the whole video again with a clear pause at every pause sign is usually quicker.",
+  },
 } satisfies Record<string, PanelHelp>;
 
 export type PanelHelpKey = keyof typeof PANEL_HELP;

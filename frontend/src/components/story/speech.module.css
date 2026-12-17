@@ -1,0 +1,200 @@
+/* The speech workspace (UX-021): the scene list beside the open scene. Tokens only. */
+
+.workspace {
+  container-type: inline-size;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(220px, 272px) minmax(0, 1fr);
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+}
+
+/* A narrow step (1024 px windows): the list sits above the scene, in a short scrolling box. */
+@container (max-width: 700px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .list {
+    position: static;
+    max-height: 220px;
+  }
+}
+
+.list {
+  position: sticky;
+  top: var(--mantine-spacing-md);
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--app-surface);
+}
+
+.sceneRow {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+  padding: 6px 8px 6px 4px;
+  border-radius: var(--mantine-radius-sm);
+  cursor: pointer;
+}
+
+.sceneRow:hover {
+  background-color: var(--app-hover);
+}
+
+.sceneRow[data-open] {
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 12%, transparent);
+}
+
+.sceneRow[data-open] .sceneTitle {
+  font-weight: 600;
+}
+
+.sceneIndex {
+  min-width: 16px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-faint);
+  text-align: right;
+}
+
+.sceneTitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 20px;
+}
+
+.sceneName {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sceneName > :first-child {
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+.sceneLength {
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-faint);
+}
+
+.sceneLength[data-estimated] {
+  font-style: italic;
+}
+
+.scene {
+  min-width: 0;
+}
+
+.unit {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+  padding: 6px 8px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.unit[data-playing] {
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent);
+}
+
+.unitNumber {
+  padding-top: 4px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-faint);
+  text-align: center;
+}
+
+.unitTimes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-faint);
+  white-space: nowrap;
+}
+
+.take {
+  padding: var(--mantine-spacing-sm);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--app-surface);
+}
+
+.take[data-in-use] {
+  border-color: color-mix(in srgb, var(--mantine-color-teal-filled) 60%, transparent);
+}
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+
+.transcriptUnit {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.words {
+  line-height: 1.9;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.word {
+  padding: 1px 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.word:hover {
+  background-color: var(--app-hover);
+}
+
+.word[data-current] {
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 22%, transparent);
+  color: var(--app-text);
+}
+
+.word[data-said] {
+  color: var(--app-text);
+}
+
+.word[data-unsaid] {
+  color: var(--app-muted);
+}
+
+.partToRead {
+  white-space: pre-wrap;
+  padding: 2px 6px;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-yellow-light);
+}
+
+.boundaryWords {
+  font-size: var(--mantine-font-size-xs);
+}
+
+.boundaryCut {
+  color: var(--app-faint);
+  padding: 0 4px;
+}

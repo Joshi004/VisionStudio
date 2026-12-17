@@ -1,12 +1,16 @@
 import { useState } from "react";
 
-import { Alert, Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Group, Stack, Text, Tooltip } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import { useSoundbiteTrim, type EvidenceReviewItem } from "../../api/evidence";
 import { SoundbitePlayer } from "./SoundbitePlayer";
 import { formatClockRange, formatSeconds } from "../../format";
 import { StatusBadge } from "../../ui/status";
+import { useShortcut } from "../../ui/keyboard";
+import { ShortcutHint } from "../../ui/ShortcutHint";
+import { KEY_SCOPES } from "../shell/keyboardMap";
+import { MAX_CLIP_S, MIN_CLIP_S, RISKY_FLAG_CODES } from "./soundbiteCut";
 
 const FIDELITY_LABEL: Record<string, string> = {
   exact: "Exact words",
@@ -36,19 +40,6 @@ const MONTHS = [
   "December",
 ];
 
-// The flags that guard against a quote that changes meaning when it is cut. They are shown in red
-// at the top of the card, and Accept asks once more when one is there (SB-017).
-const RISKY_FLAG_CODES = [
-  "turn_after",
-  "reported_speech",
-  "hypothetical",
-  "admission_words",
-  "channel_not_publisher",
-];
-
-// The server checks all of these again; they only keep the Accept button honest.
-const MIN_CLIP_S = 3;
-const MAX_CLIP_S = 15;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-\d{2}$/;
 
 /** `2024-03-01` as `March 2024`, or the empty text when it is not a date. */
@@ -91,11 +82,20 @@ type Props = {
  * of the quote, and caption words that differ from the quote, are shown in red and ask once more
  * before Accept. A clip of a claim that is not a sound bite is shown read-only, as context.
  */
-export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept, onReject }: Props) {
-  const clip = item.soundbite;
+export function SoundbiteClipPanel(props: Props) {
+  const clip = props.item.soundbite;
+  if (clip === null || !props.item.usable) {
+    return null;
+  }
+  return <ClipPanel {...props} clip={clip} />;
+}
+
+type Clip = NonNullable<EvidenceReviewItem["soundbite"]>;
+
+function ClipPanel({ item, projectId, claim, disabled, onAccept, onReject, clip }: Props & { clip: Clip }) {
   const isBite = claim.want === "soundbite";
-  const saved = clip?.decision ?? null;
-  const heard = clip?.heard ?? null;
+  const saved = clip.decision ?? null;
+  const heard = clip.heard ?? null;
   const words = heard?.words ?? [];
   const match = heard?.match ?? null;
 
@@ -103,6 +103,9 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
   // "Are you sure?" because a flag guards the meaning of the quote.
   const [cutWords, setCutWords] = useState<CutWords | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // A and R decide on the clip under the pointer, or the one that holds the focus.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
 
   // The words of the cut: the owner's, else the accepted clip's, else the app's.
   const first = cutWords?.first_word ?? saved?.first_word ?? match?.first ?? null;
@@ -124,22 +127,29 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
   const trim = trimQuery.data;
   const trimReady = trim !== undefined && !trimQuery.isPlaceholderData;
 
-  if (clip === null || !item.usable) {
-    return null;
-  }
-
   const accepted = item.verdict === "accepted";
 
   // The cut: for words other than the proposed ones the server's answer (once it is there), else
   // the one stored with the accepted clip, else the one the app proposed.
   const cut = isBite && otherThanProposed ? (trimReady ? trim : null) : (saved ?? clip.proposed_trim);
   const length = cut !== null ? cut.out_s - cut.in_s : null;
-  const moveCut = (change: Partial<CutWords>) => {
-    if (first === null || last === null) {
+  // The cut's words as a range on the video, for the trimmer: its handles stop at word edges, and
+  // a drag sets the first and last word of the cut (the server then finds the quiet points).
+  const canTrim = isBite && first !== null && last !== null && words.length > 0;
+  const trimValue =
+    canTrim && words[first] !== undefined && words[last] !== undefined
+      ? { start: words[first].start, end: words[last].end }
+      : null;
+  const moveCut = (range: { start: number; end: number }) => {
+    if (words.length === 0) {
       return;
     }
+    const nearest = (target: number, edgeOf: (index: number) => number) =>
+      words.reduce((best, _word, index) => (Math.abs(edgeOf(index) - target) < Math.abs(edgeOf(best) - target) ? index : best), 0);
+    const nextFirst = nearest(range.start, (index) => words[index].start);
+    const nextLast = Math.max(nextFirst, nearest(range.end, (index) => words[index].end));
     setConfirming(false);
-    setCutWords({ first_word: change.first_word ?? first, last_word: change.last_word ?? last });
+    setCutWords({ first_word: nextFirst, last_word: nextLast });
   };
 
   // The lower third as the accepted clip has it, or as the app will make it.
@@ -206,8 +216,32 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
     );
   };
 
+  // A and R (UX-021): the same rules as the buttons, on the clip under the pointer or in focus.
+  const canAccept = !disabled && !confirming && blockers.length === 0 && !(accepted && !changed);
+  const keysOn = isBite && (hovered || focused);
+  useShortcut("a", () => canAccept && send(), {
+    scope: KEY_SCOPES.lists,
+    description: "Accept the sound bite clip",
+    enabled: keysOn,
+  });
+  useShortcut("r", () => !disabled && onReject(), {
+    scope: KEY_SCOPES.lists,
+    description: "Reject the sound bite clip",
+    enabled: keysOn,
+  });
+
   return (
-    <Stack gap="xs">
+    <Stack
+      gap="xs"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setFocused(false);
+        }
+      }}
+    >
       {wordsDiffer && (
         <Alert color="red" p="xs" title="The caption words differ from the quote">
           <Text size="xs">
@@ -236,6 +270,16 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
           windowLength={clip.window !== null ? clip.window.end_s - clip.window.start_s : null}
           quote={quoteSpan}
           cut={cutSpan}
+          trimmer={
+            trimValue !== null
+              ? {
+                  value: trimValue,
+                  snap: { starts: words.map((word) => word.start), ends: words.map((word) => word.end) },
+                  onChange: moveCut,
+                  disabled,
+                }
+              : null
+          }
         />
       )}
 
@@ -291,6 +335,7 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
                   <span
                     key={index}
                     style={{
+                      display: "inline-block",
                       marginRight: 4,
                       padding: "0 2px",
                       borderRadius: 3,
@@ -336,53 +381,19 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
         </Stack>
       )}
 
-      {isBite && first !== null && last !== null && words.length > 0 && (
+      {canTrim && match !== null && otherThanProposed && (
         <Group gap="xs">
           <Button
             size="compact-xs"
-            variant="default"
-            disabled={disabled || first <= 0}
-            onClick={() => moveCut({ first_word: first - 1 })}
+            variant="subtle"
+            disabled={disabled}
+            onClick={() => {
+              setConfirming(false);
+              setCutWords({ first_word: match.first, last_word: match.last });
+            }}
           >
-            Start earlier
+            Back to the proposed cut
           </Button>
-          <Button
-            size="compact-xs"
-            variant="default"
-            disabled={disabled || first >= last}
-            onClick={() => moveCut({ first_word: first + 1 })}
-          >
-            Start later
-          </Button>
-          <Button
-            size="compact-xs"
-            variant="default"
-            disabled={disabled || last <= first}
-            onClick={() => moveCut({ last_word: last - 1 })}
-          >
-            End earlier
-          </Button>
-          <Button
-            size="compact-xs"
-            variant="default"
-            disabled={disabled || last >= words.length - 1}
-            onClick={() => moveCut({ last_word: last + 1 })}
-          >
-            End later
-          </Button>
-          {match !== null && otherThanProposed && (
-            <Button
-              size="compact-xs"
-              variant="subtle"
-              disabled={disabled}
-              onClick={() => {
-                setConfirming(false);
-                setCutWords({ first_word: match.first, last_word: match.last });
-              }}
-            >
-              Back to the proposed cut
-            </Button>
-          )}
         </Group>
       )}
 
@@ -436,24 +447,28 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
       {isBite && (
         <Stack gap={4}>
           <Group gap="sm">
-            <Button
-              size="xs"
-              color="green"
-              variant={accepted ? "filled" : "light"}
-              disabled={disabled || confirming || blockers.length > 0 || (accepted && !changed)}
-              onClick={send}
-            >
-              {accepted ? (changed ? "Save new cut" : "Accepted") : "Accept"}
-            </Button>
-            <Button
-              size="xs"
-              color="gray"
-              variant={item.verdict === "rejected" ? "filled" : "light"}
-              disabled={disabled}
-              onClick={onReject}
-            >
-              Reject
-            </Button>
+            <Tooltip label={<ShortcutHint shortcut="a" label={accepted && changed ? "Save new cut" : "Accept"} />}>
+              <Button
+                size="xs"
+                color="green"
+                variant={accepted ? "filled" : "light"}
+                disabled={!canAccept}
+                onClick={send}
+              >
+                {accepted ? (changed ? "Save new cut" : "Accepted") : "Accept"}
+              </Button>
+            </Tooltip>
+            <Tooltip label={<ShortcutHint shortcut="r" label="Reject" />}>
+              <Button
+                size="xs"
+                color="gray"
+                variant={item.verdict === "rejected" ? "filled" : "light"}
+                disabled={disabled}
+                onClick={onReject}
+              >
+                Reject
+              </Button>
+            </Tooltip>
           </Group>
           {confirming && (
             <Alert color="red" p="xs" title="Are you sure?">

@@ -13,6 +13,8 @@ import {
   Lightbox,
   MediaStage,
   RangeTrimmer,
+  Recorder,
+  RecordingWindow,
   SafeAreaOverlay,
   VideoPlayer,
   claimPlayback,
@@ -349,11 +351,75 @@ export function MediaSection() {
             disabled
           />
         </Specimen>
+        <Specimen label="Snapping to word edges" note="the handles stop at the words; , and . move one word">
+          <SnapTrimmerDemo />
+        </Specimen>
       </SimpleGrid>
 
       <Specimen label="Filmstrip" note="1 to 9 pick a take; ← → move">
         <Filmstrip items={frames} value={film} onChange={setFilm} label="Takes" />
       </Specimen>
+
+      <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg">
+        <Specimen label="Recorder" note="Countdown, level meter, Pause; the take is kept until sent (UX-021)">
+          <Recorder onSend={() => undefined} sendLabel="Send (goes nowhere here)" />
+        </Specimen>
+        <Specimen label="Sending">
+          <Recorder onSend={() => undefined} busy />
+        </Specimen>
+        <Specimen label="Disabled, with the reason">
+          <Recorder onSend={() => undefined} disabledReason="Plan the speech for this scene first" />
+        </Specimen>
+      </SimpleGrid>
+      <Specimen label="RecordingWindow" note="One floating window for every recording; Escape closes only when nothing is held">
+        <RecordingWindowDemo />
+      </Specimen>
     </GallerySection>
+  );
+}
+
+// Six made-up words over six seconds, for the trimmer's `snap` (a sound bite's cut, UX-021).
+const DEMO_WORDS = [0.2, 1.1, 1.9, 2.8, 3.9, 4.7].map((start, index) => ({ start, end: start + 0.7 + (index % 2) * 0.1 }));
+
+function SnapTrimmerDemo() {
+  const [range, setRange] = useState<TrimRange>({ start: DEMO_WORDS[1].start, end: DEMO_WORDS[3].end });
+  return (
+    <RangeTrimmer
+      duration={6}
+      value={range}
+      onChange={setRange}
+      snap={{ starts: DEMO_WORDS.map((word) => word.start), ends: DEMO_WORDS.map((word) => word.end) }}
+      label="The cut"
+    />
+  );
+}
+
+function RecordingWindowDemo() {
+  const [opened, setOpened] = useState<null | "plain" | "error">(null);
+  return (
+    <Group gap="xs">
+      <Button variant="default" size="xs" onClick={() => setOpened("plain")}>
+        Open the window
+      </Button>
+      <Button variant="default" size="xs" onClick={() => setOpened("error")}>
+        Open it after a failed send
+      </Button>
+      <RecordingWindow
+        opened={opened !== null}
+        onClose={() => setOpened(null)}
+        title="Record scene 1 (gallery)"
+        hint="Read the lines below at your own pace."
+        storageKey="gallery-recording-window"
+        sending={false}
+        error={opened === "error" ? new Error("The upload stopped half way. Your take is still here; send it again.") : null}
+        onSend={() => setOpened(null)}
+        onUpload={() => setOpened(null)}
+      >
+        <Stack gap={6}>
+          <Text size="sm">This AI model lost almost 90% of its score. And nobody retrained it.</Text>
+          <Text size="sm">In April, an independent referee tested the new open model and gave it 31.</Text>
+        </Stack>
+      </RecordingWindow>
+    </Group>
   );
 }

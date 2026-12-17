@@ -13,6 +13,9 @@ export type SpeechSceneAudio = components["schemas"]["SpeechSceneAudioOut"];
 export type SpeechUnitAudio = components["schemas"]["SpeechUnitAudioOut"];
 export type SpeechTake = components["schemas"]["SpeechTakeOut"];
 export type SpeechAudioRunAll = components["schemas"]["SpeechAudioRunAllOut"];
+export type SceneSpeechWords = components["schemas"]["SceneSpeechWordsOut"];
+export type SpeechWords = components["schemas"]["SpeechWordsOut"];
+export type TakeSource = SpeechSceneAudio["take_source"];
 
 /**
  * Every speech-audio query of a project starts with this key (and the project's own), so saving
@@ -88,6 +91,33 @@ export function useSpeechAudio(projectId: number) {
   });
 }
 
+/**
+ * The timed words of one scene's stored speech (UX-021): the take in use and the other take,
+ * where each unit sits in the take in use, and each unit's words for a project that speaks unit
+ * by unit. Read-only; loaded for the open scene only, and again whenever the speech state is
+ * refreshed (its key starts with the speech audio's).
+ */
+export function useSceneSpeechWords(projectId: number, sceneId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: [...speechAudioKey(projectId), "words", sceneId] as const,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET(
+        "/api/projects/{project_id}/speech-audio/{scene_id}/words",
+        { params: { path: { project_id: projectId, scene_id: sceneId ?? "" } } },
+      );
+      if (!data) {
+        throw new ApiError(
+          detailMessage(error, `Could not load the timed words (HTTP ${response.status}).`),
+          response.status,
+        );
+      }
+      return data;
+    },
+    enabled: enabled && sceneId !== null && isValidProjectId(projectId),
+    staleTime: 30_000,
+  });
+}
+
 /** A refusal can mean something changed, so the state is loaded again either way. */
 function refreshAfterRun(queryClient: QueryClient, projectId: number) {
   return Promise.all([
@@ -154,67 +184,72 @@ export function useMakeOneSpeech(projectId: number) {
   });
 }
 
-/** Starts the take of one scene of a continuous explainer (again, also after a failure). */
+/**
+ * Starts the take of one scene of a continuous explainer (again, also after a failure). Also used
+ * by the bulk Generate, which reports each failure itself.
+ */
+export async function startSceneTake(projectId: number, sceneId: string) {
+  const { data, error, response } = await api.POST(
+    "/api/projects/{project_id}/speech-audio/{scene_id}/take/run",
+    { params: { path: { project_id: projectId, scene_id: sceneId } } },
+  );
+  if (!data) {
+    throw new ApiError(
+      detailMessage(error, `Could not start the take (HTTP ${response.status}).`),
+      response.status,
+    );
+  }
+  return data;
+}
+
+/** `startSceneTake` for one scene, with the error toast. */
 export function useMakeSceneTake(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { errorTitle: "Could not start the take" },
-    mutationFn: async (input: { sceneId: string }) => {
-      const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/speech-audio/{scene_id}/take/run",
-        {
-          params: {
-            path: { project_id: projectId, scene_id: input.sceneId },
-          },
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not start the take (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
-      }
-      return data;
-    },
+    mutationFn: (input: { sceneId: string }) => startSceneTake(projectId, input.sceneId),
     onSettled: () => refreshAfterRun(queryClient, projectId),
   });
 }
 
 /**
  * Switches one scene of a recorded explainer between its recorded take and its generated take
- * (REC-007). Nothing is made and nothing is deleted.
+ * (REC-007). Nothing is made and nothing is deleted. Also used by the bulk switch, which reports
+ * each failure in its own result.
  */
+export async function putSceneTakeSource(
+  projectId: number,
+  sceneId: string,
+  source: TakeSource,
+): Promise<void> {
+  const { error, response } = await api.PUT(
+    "/api/projects/{project_id}/speech-audio/{scene_id}/take/source",
+    {
+      params: { path: { project_id: projectId, scene_id: sceneId } },
+      body: { source },
+    },
+  );
+  // The answer has no body (204), so success is the status and not `data`.
+  if (!response.ok) {
+    throw new ApiError(
+      detailMessage(error, `Could not switch the take (HTTP ${response.status}).`),
+      response.status,
+    );
+  }
+}
+
+/** The speech state (and the words) are loaded again after takes were switched elsewhere. */
+export function refreshSpeechAudio(queryClient: QueryClient, projectId: number) {
+  return refreshAfterRun(queryClient, projectId);
+}
+
+/** `putSceneTakeSource` for one scene, with the error toast. */
 export function useSetSceneTakeSource(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { errorTitle: "Could not switch the take" },
-    mutationFn: async (input: {
-      sceneId: string;
-      source: "generated" | "recorded";
-    }) => {
-      const { error, response } = await api.PUT(
-        "/api/projects/{project_id}/speech-audio/{scene_id}/take/source",
-        {
-          params: {
-            path: { project_id: projectId, scene_id: input.sceneId },
-          },
-          body: { source: input.source },
-        },
-      );
-      // The answer has no body (204), so success is the status and not `data`.
-      if (!response.ok) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not switch the take (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
-      }
-    },
+    mutationFn: (input: { sceneId: string; source: TakeSource }) =>
+      putSceneTakeSource(projectId, input.sceneId, input.source),
     onSettled: () => refreshAfterRun(queryClient, projectId),
   });
 }

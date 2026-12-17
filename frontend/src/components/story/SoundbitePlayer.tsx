@@ -1,7 +1,14 @@
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { useRef, useState } from "react";
 
-import { VideoPlayer, type MediaSpan, type VideoPlayerHandle } from "../../ui/media";
+import {
+  RangeTrimmer,
+  VideoPlayer,
+  type MediaSpan,
+  type RangeTrimmerProps,
+  type TrimRange,
+  type VideoPlayerHandle,
+} from "../../ui/media";
 
 /** Seconds of the video before and after the cut that "Play with context" adds. */
 export const CONTEXT_S = 5;
@@ -18,6 +25,14 @@ type SoundbitePlayerProps = {
   quote: Span | null;
   // The cut (seconds in the video). Without it there are no "play" buttons.
   cut: Span | null;
+  // The cut's in and out points to drag (UX-021), with the edges they stop at. Its playhead
+  // follows the video, and a click on it seeks the video.
+  trimmer?: {
+    value: TrimRange;
+    snap?: RangeTrimmerProps["snap"];
+    onChange: (range: TrimRange) => void;
+    disabled?: boolean;
+  } | null;
 };
 
 /**
@@ -25,9 +40,10 @@ type SoundbitePlayerProps = {
  * the quote is (yellow) and where the cut is (green), and two buttons: the cut alone, and the cut
  * with a few seconds of its surroundings. The stored file is played as it is: no render.
  */
-export function SoundbitePlayer({ src, poster = null, windowLength, quote, cut }: SoundbitePlayerProps) {
+export function SoundbitePlayer({ src, poster = null, windowLength, quote, cut, trimmer = null }: SoundbitePlayerProps) {
   const player = useRef<VideoPlayerHandle | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
+  const [position, setPosition] = useState<number | null>(null);
   const limit = duration ?? windowLength ?? Number.POSITIVE_INFINITY;
 
   const spans: MediaSpan[] = [];
@@ -49,10 +65,28 @@ export function SoundbitePlayer({ src, poster = null, windowLength, quote, cut }
         label="The downloaded video"
         handleRef={player}
         onLoadedMetadata={(element) => setDuration(Number.isFinite(element.duration) ? element.duration : null)}
+        onTimeUpdate={setPosition}
       />
       <Text size="xs" c="dimmed">
         Yellow: where the app heard the quote. Green: the cut.
       </Text>
+
+      {trimmer !== null && Number.isFinite(limit) && (
+        <RangeTrimmer
+          duration={limit}
+          value={trimmer.value}
+          snap={trimmer.snap}
+          onChange={trimmer.onChange}
+          disabled={trimmer.disabled}
+          waveformUrl={src}
+          position={position}
+          onSeek={(seconds) => {
+            player.current?.seek(seconds);
+            setPosition(seconds);
+          }}
+          label="The cut"
+        />
+      )}
 
       {cut !== null && (
         <Group gap="xs">

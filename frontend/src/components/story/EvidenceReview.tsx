@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
   Alert,
@@ -15,12 +16,18 @@ import {
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
+import { api } from "../../api/client";
+import { ApiError, detailMessage } from "../../api/errors";
+import { pipelineBoardKey } from "../../api/pipelineBoard";
 import {
+  evidenceKey,
+  evidenceReviewKey,
   useEvidenceReview,
   useFinishEvidenceReview,
   useSaveEvidenceClaimDecision,
   useStartEvidencePreview,
   type EvidenceClaimDecision,
+  type EvidenceReview as EvidenceReviewData,
   type EvidenceReviewClaim,
   type EvidenceReviewItem,
   type SoundbiteDecision,
@@ -41,6 +48,16 @@ import {
 import { safeHref } from "./safeHref";
 import { StatusBadge, researchOutcome } from "../../ui/status";
 import { ImageThumb, Lightbox } from "../../ui/media";
+import { Icons } from "../../ui/icons";
+import {
+  BulkActionBar,
+  SelectionCheckbox,
+  runBulk,
+  useSelection,
+  type BulkAction,
+  type SelectionOf,
+} from "../../ui/selection";
+import { bulkAcceptProblem, isSoundbiteClip } from "./soundbiteCut";
 
 type EvidenceReviewProps = {
   projectId: number;
@@ -111,6 +128,9 @@ type PieceProps = {
   onShown: (shown: boolean) => void;
   previewStarting: boolean;
   onPreview: () => void;
+  /** Sound bite clips can be selected for bulk Accept and Reject (UX-021). */
+  selection?: SelectionOf<string>;
+  selectKey?: string;
 };
 
 function PieceCard({
@@ -124,6 +144,8 @@ function PieceCard({
   onShown,
   previewStarting,
   onPreview,
+  selection,
+  selectKey,
 }: PieceProps) {
   // The Lightbox of the context picture (0) and the screenshot (1), or null while closed.
   const [contextIndex, setContextIndex] = useState<number | null>(null);
@@ -136,6 +158,9 @@ function PieceCard({
     <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group gap="xs">
+          {selection !== undefined && selectKey !== undefined && (
+            <SelectionCheckbox selection={selection} itemKey={selectKey} label={`the clip ${item.evidence_id}`} />
+          )}
           <Text size="sm" fw={600}>
             {item.evidence_id}
           </Text>
@@ -334,6 +359,86 @@ function decisionOf(claim: EvidenceReviewClaim): EvidenceClaimDecision {
   };
 }
 
+type DecisionItem = EvidenceClaimDecision["items"][number];
+
+function isClipKeyOf(claim: EvidenceReviewClaim, itemKey: string): boolean {
+  return claim.items.some((item) => item.item_key === itemKey && item.kind === "video");
+}
+
+// What shows on video once `itemKey` is shown: a sound bite clip is shown alone, and nothing
+// is shown beside it (the server refuses both).
+function shownWith(claim: EvidenceReviewClaim, current: string[], itemKey: string): string[] {
+  const others = current.filter((entry) => entry !== itemKey);
+  if (isClipKeyOf(claim, itemKey)) {
+    return [itemKey];
+  }
+  return [...others.filter((entry) => !isClipKeyOf(claim, entry)), itemKey];
+}
+
+/** The claim's whole decision with one piece's verdict set (a PUT replaces the whole decision). */
+function verdictDecision(
+  claim: EvidenceReviewClaim,
+  itemKey: string,
+  verdict: "accepted" | "rejected",
+  soundbite?: SoundbiteDecision,
+  cut?: CutWords,
+): EvidenceClaimDecision {
+  const current = decisionOf(claim);
+  const item = claim.items.find((entry) => entry.item_key === itemKey);
+  const isBiteClaim = claim.want === "soundbite";
+  // A cut is only the owner's words: the server finds the times and fills in the details.
+  const items = [
+    ...current.items.filter((entry) => entry.item_key !== itemKey),
+    {
+      item_key: itemKey,
+      verdict,
+      ...(soundbite !== undefined ? { soundbite } : {}),
+      ...(cut !== undefined ? { cut } : {}),
+    },
+  ];
+  const others = current.shown.filter((entry) => entry !== itemKey);
+  // An accepted piece is shown by default; the owner can untick it. Saving new details of a
+  // clip that is already accepted keeps it as it was shown or not. A video that is only
+  // context is never shown, and a web page or PDF accepted beside a shown clip is not shown.
+  const wasAccepted = item?.verdict === "accepted";
+  const showNow =
+    verdict === "accepted" &&
+    (item?.kind !== "video" || isBiteClaim) &&
+    (wasAccepted ? current.shown.includes(itemKey) : true) &&
+    (isClipKeyOf(claim, itemKey) || !others.some((entry) => isClipKeyOf(claim, entry)));
+  const shown = showNow ? shownWith(claim, current.shown, itemKey) : others;
+  return { items, shown, no_proof_on_screen: shown.length > 0 ? false : current.no_proof_on_screen };
+}
+
+/** A sound bite clip's key in the selection: its claim and its piece. */
+function clipKey(claim: EvidenceReviewClaim, item: EvidenceReviewItem): string {
+  return `${claim.claim_id}/${item.item_key}`;
+}
+
+/** One piece's part of a claim's decision before a change, so the change can be undone. */
+type PieceBefore = { entry: DecisionItem | undefined; shown: string[]; noProof: boolean };
+
+function pieceBefore(claim: EvidenceReviewClaim, itemKey: string): PieceBefore {
+  const current = decisionOf(claim);
+  return {
+    entry: current.items.find((entry) => entry.item_key === itemKey),
+    shown: current.shown,
+    noProof: current.no_proof_on_screen,
+  };
+}
+
+/** The claim's decision with one piece back as it was (undecided when it had no verdict). */
+function restoredDecision(claim: EvidenceReviewClaim, itemKey: string, before: PieceBefore): EvidenceClaimDecision {
+  const current = decisionOf(claim);
+  const items = [
+    ...current.items.filter((entry) => entry.item_key !== itemKey),
+    ...(before.entry !== undefined ? [before.entry] : []),
+  ];
+  const accepted = new Set(items.filter((entry) => entry.verdict === "accepted").map((entry) => entry.item_key));
+  const shown = before.shown.filter((key) => accepted.has(key));
+  return { items, shown, no_proof_on_screen: shown.length > 0 ? false : before.noProof };
+}
+
 function ClaimCard({
   projectId,
   claim,
@@ -344,9 +449,12 @@ function ClaimCard({
   onPreview,
   words,
   onFold,
+  selection,
 }: {
   projectId: number;
   claim: EvidenceReviewClaim;
+  /** The selection of sound bite clips, for bulk Accept and Reject. */
+  selection?: SelectionOf<string>;
   editable: boolean;
   saving: boolean;
   onSave: (claimId: string, decision: EvidenceClaimDecision) => void;
@@ -367,56 +475,18 @@ function ClaimCard({
   );
   const save = (decision: EvidenceClaimDecision) => onSave(claim.claim_id, decision);
 
-  const isClipKey = (itemKey: string) =>
-    claim.items.some((item) => item.item_key === itemKey && item.kind === "video");
-
-  // What shows on video once `itemKey` is shown: a sound bite clip is shown alone, and nothing
-  // is shown beside it (the server refuses both).
-  const withShown = (current: string[], itemKey: string): string[] => {
-    const others = current.filter((entry) => entry !== itemKey);
-    if (isClipKey(itemKey)) {
-      return [itemKey];
-    }
-    return [...others.filter((entry) => !isClipKey(entry)), itemKey];
-  };
-
   const setVerdict = (
     itemKey: string,
     verdict: "accepted" | "rejected",
     soundbite?: SoundbiteDecision,
     cut?: CutWords,
-  ) => {
-    const current = decisionOf(claim);
-    const item = claim.items.find((entry) => entry.item_key === itemKey);
-    // A cut is only the owner's words: the server finds the times and fills in the details.
-    const items = [
-      ...current.items.filter((entry) => entry.item_key !== itemKey),
-      {
-        item_key: itemKey,
-        verdict,
-        ...(soundbite !== undefined ? { soundbite } : {}),
-        ...(cut !== undefined ? { cut } : {}),
-      },
-    ];
-    const others = current.shown.filter((entry) => entry !== itemKey);
-    // An accepted piece is shown by default; the owner can untick it. Saving new details of a
-    // clip that is already accepted keeps it as it was shown or not. A video that is only
-    // context is never shown, and a web page or PDF accepted beside a shown clip is not shown.
-    const wasAccepted = item?.verdict === "accepted";
-    const showNow =
-      verdict === "accepted" &&
-      (item?.kind !== "video" || isBiteClaim) &&
-      (wasAccepted ? current.shown.includes(itemKey) : true) &&
-      (isClipKey(itemKey) || !others.some(isClipKey));
-    const shown = showNow ? withShown(current.shown, itemKey) : others;
-    save({ items, shown, no_proof_on_screen: shown.length > 0 ? false : current.no_proof_on_screen });
-  };
+  ) => save(verdictDecision(claim, itemKey, verdict, soundbite, cut));
 
   const setShown = (itemKey: string, on: boolean) => {
     const current = decisionOf(claim);
     save({
       ...current,
-      shown: on ? withShown(current.shown, itemKey) : current.shown.filter((e) => e !== itemKey),
+      shown: on ? shownWith(claim, current.shown, itemKey) : current.shown.filter((e) => e !== itemKey),
       no_proof_on_screen: on ? false : current.no_proof_on_screen,
     });
   };
@@ -521,6 +591,8 @@ function ClaimCard({
             onShown={(on) => setShown(item.item_key, on)}
             previewStarting={previewingKey === item.item_key}
             onPreview={() => onPreview(item.item_key)}
+            selection={isSoundbiteClip(item, claim.want) ? selection : undefined}
+            selectKey={clipKey(claim, item)}
           />
         ))}
 
@@ -606,6 +678,97 @@ export function EvidenceReview({ projectId }: EvidenceReviewProps) {
   const onSave = (claimId: string, decision: EvidenceClaimDecision) =>
     save.mutate({ claimId, decision });
 
+  // Sound bite clips: selected on their cards, accepted or rejected together (UX-021).
+  const clips = claims.flatMap((claim) =>
+    claim.items
+      .filter((item) => isSoundbiteClip(item, claim.want))
+      .map((item) => ({ key: clipKey(claim, item), claimId: claim.claim_id, itemKey: item.item_key, item, claim })),
+  );
+  const shownCards = new Set(
+    items
+      .filter((entry) => entry.matches && (!entry.review.reviewed || folds.unfolded.has(entry.key)))
+      .map((entry) => entry.key),
+  );
+  const selection = useSelection({
+    orderedKeys: clips.filter((clip) => shownCards.has(clip.claimId)).map((clip) => clip.key),
+    knownKeys: clips.map((clip) => clip.key),
+  });
+  const bulkVerdict = useBulkClipVerdict(projectId);
+  const selectedClips = clips.filter((clip) => selection.has(clip.key));
+  const acceptable = selectedClips.filter(
+    (clip) => clip.item.verdict !== "accepted" && bulkAcceptProblem(clip.item, clip.claim.speaker) === null,
+  );
+  const rejectable = selectedClips.filter((clip) => clip.item.verdict !== "rejected");
+  // Why the first skipped clip is skipped: the tooltip names one reason for all.
+  const acceptSkip =
+    selectedClips
+      .filter((clip) => !acceptable.includes(clip))
+      .map((clip) =>
+        clip.item.verdict === "accepted" ? "are accepted already" : bulkAcceptProblem(clip.item, clip.claim.speaker),
+      )
+      .find((reason) => reason !== null) ?? undefined;
+
+  const runVerdict = (verdict: "accepted" | "rejected", targets: typeof clips) => {
+    // Pieces of one claim share one decision, so they are saved one at a time, each from the
+    // newest review the previous save returned.
+    const before = new Map<string, PieceBefore>();
+    const newestClaim = (claimId: string) => bulkVerdict.newest()?.claims.find((claim) => claim.claim_id === claimId);
+    const decide = (clip: (typeof clips)[number], make: (claim: EvidenceReviewClaim) => EvidenceClaimDecision) => {
+      const claim = newestClaim(clip.claimId);
+      if (claim === undefined) {
+        return Promise.reject(new Error("This claim is no longer in the review."));
+      }
+      return bulkVerdict.mutation.mutateAsync({ claimId: clip.claimId, decision: make(claim) });
+    };
+    void runBulk({
+      verb:
+        verdict === "accepted"
+          ? { label: "Accept", doing: "Accepting", done: "accepted" }
+          : { label: "Reject", doing: "Rejecting", done: "rejected" },
+      noun: ["sound bite clip", "sound bite clips"],
+      items: targets,
+      keyOf: (clip) => clip.key,
+      labelOf: (clip) => `${clip.claimId}: ${clip.item.evidence_id}`,
+      concurrency: 1,
+      run: (clip) =>
+        decide(clip, (claim) => {
+          before.set(clip.key, pieceBefore(claim, clip.itemKey));
+          return verdictDecision(claim, clip.itemKey, verdict);
+        }),
+      undo: {
+        verb: { label: "Undo", doing: "Undoing", done: "undone" },
+        run: (clip) =>
+          decide(clip, (claim) => {
+            const was = before.get(clip.key);
+            return was === undefined ? decisionOf(claim) : restoredDecision(claim, clip.itemKey, was);
+          }),
+      },
+    });
+  };
+
+  const bulkActions: BulkAction[] = [
+    {
+      id: "accept",
+      label: "Accept",
+      icon: Icons.accept,
+      applies: acceptable.length,
+      skipReason: acceptSkip,
+      noneReason: `None of the selected clips can be accepted together: they ${acceptSkip ?? "cannot be accepted"}. Accept them on their cards.`,
+      disabledReason: data?.editable === false ? "The review cannot be changed now." : null,
+      onRun: () => runVerdict("accepted", acceptable),
+    },
+    {
+      id: "reject",
+      label: "Reject",
+      icon: Icons.reject,
+      applies: rejectable.length,
+      skipReason: "are rejected already",
+      noneReason: "The selected clips are rejected already.",
+      disabledReason: data?.editable === false ? "The review cannot be changed now." : null,
+      onRun: () => runVerdict("rejected", rejectable),
+    },
+  ];
+
   const renderCard = (claim: EvidenceReviewClaim, onFold?: () => void) =>
     data === undefined ? null : (
       <ClaimCard
@@ -618,6 +781,7 @@ export function EvidenceReview({ projectId }: EvidenceReviewProps) {
         onPreview={(itemKey) => preview.mutate(itemKey)}
         words={words}
         onFold={onFold}
+        selection={selection}
       />
     );
 
@@ -721,6 +885,43 @@ export function EvidenceReview({ projectId }: EvidenceReviewProps) {
           </Button>
         </Group>
       )}
+      <BulkActionBar selection={selection} actions={bulkActions} />
     </Stack>
   );
+}
+
+/**
+ * Saves one claim's decision for a bulk Accept or Reject of sound bite clips. Its failures are
+ * listed in the bulk result dialog, so no toast. `newest` is the review as the last save left it.
+ */
+function useBulkClipVerdict(projectId: number) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    meta: { errorTitle: "Could not save the decision", errorShownInline: true },
+    mutationFn: async (input: { claimId: string; decision: EvidenceClaimDecision }) => {
+      const { data, error, response } = await api.PUT(
+        "/api/projects/{project_id}/evidence/review/claims/{claim_id}",
+        {
+          params: { path: { project_id: projectId, claim_id: input.claimId } },
+          body: input.decision,
+        },
+      );
+      if (!data) {
+        throw new ApiError(
+          detailMessage(error, `Could not save the decision (HTTP ${response.status}).`),
+          response.status,
+        );
+      }
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(evidenceReviewKey(projectId), data);
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: evidenceKey(projectId), exact: true }),
+        queryClient.invalidateQueries({ queryKey: pipelineBoardKey(projectId) }),
+      ]);
+    },
+  });
+  const newest = () => queryClient.getQueryData<EvidenceReviewData>(evidenceReviewKey(projectId));
+  return { mutation, newest };
 }

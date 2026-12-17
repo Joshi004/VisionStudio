@@ -1194,12 +1194,12 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-013 | Project bar and step rail | frontend | builder | UX-006, UX-009 | Completed |
 | UX-014 | Overview and "Needs you" | frontend + backend | builder | UX-008, UX-013 | Completed |
 | UX-015 | Step anatomy on every step | frontend | builder | UX-013 | Completed |
-| UX-016 | Run, review points and out of date | frontend + backend | builder | UX-007, UX-008, UX-015 | Not Started |
+| UX-016 | Run, review points and out of date | frontend + backend | builder | UX-007, UX-008, UX-015 | Completed |
 | UX-017 | The review screen, with graphics | frontend | builder; **owner checkpoint** | UX-007, UX-008, UX-015 | Not Started |
 | UX-018 | Evidence and footage review | frontend | builder | UX-017 | Not Started |
 | UX-019 | Shots: storyboard and takes | frontend | builder | UX-017 | Not Started |
 | UX-020 | Shots: one inspector | frontend | builder | UX-012, UX-019 | Not Started |
-| UX-021 | Speech and recording | frontend | builder | UX-007, UX-008, UX-015 | Not Started |
+| UX-021 | Speech and recording | frontend | builder | UX-007, UX-008, UX-015 | Completed |
 | UX-022 | Music and sound | frontend | builder | UX-017 | Not Started |
 | UX-023 | Render, thumbnail and publish | frontend | builder | UX-008, UX-012, UX-015 | Not Started |
 | UX-024 | Story text and mark-up | frontend (+ optional backend) | builder | UX-007, UX-012, UX-015 | Not Started |
@@ -2606,7 +2606,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-016 — Run, review points and out of date
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Starting a run, deciding a review point and bringing a project up to date become clear, safe and quick.
 
@@ -2655,13 +2655,41 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass, and `gen:api` was run.
 
 **Completion checklist.**
-- [ ] Start-a-run drawer; grouped pause points; cost summary
-- [ ] Run monitor; Stop asks
-- [ ] Review-point screen: previews, bulk, notes, Show in the inspector (B-3)
-- [ ] Out-of-date groups with selection and bulk
-- [ ] `gen:api`; standard checks
+- [x] Start-a-run drawer; grouped pause points; cost summary
+- [x] Run monitor; Stop asks
+- [x] Review-point screen: previews, bulk, notes, Show in the inspector (B-3)
+- [x] Out-of-date groups with selection and bulk
+- [x] `gen:api`; standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built.*
+- **Backend (B-3).** A rejection can carry a note: `RejectedTarget.note` (optional, cleaned by `user_feedback.clean`, 422 when too long) on both the run's review (`POST …/story-pipeline/continue`) and a scene's review. The run keeps the notes in its output as `rejected_notes[step][target]` (`DATABASE_STRUCTURE.md` §5); `plan_step` hands a remade target its note (`Target.note`), and **Plan the shots** passes it to `shot_plans.start_run(feedback=…)`, the step's existing feedback path. A rejection without a note forgets an old one. `ReviewTargetOut` gains `scene_id`, `picture_url`, `video_url`, `poster_url` and `note`: previews are read at review time (`services/review_previews.py`: character pictures, environment pictures and views, the chosen take of a generated shot with its poster), cached by project and step under the activity revision. Tests: `backend/tests/test_review_notes.py` (8). `npm run gen:api` run.
+- **Start a run** (`components/run/StartRunDrawer.tsx`, `RunDrawerProvider.tsx`, `runDrawer.ts`): a right-hand drawer opened from the project bar's **Run ▾** (Run everything / Run only what is out of date / Choose scenes…), the Run step's **Start a run…**, Out of date, the Overview and the palette. It is in the address (`?start=everything|out_of_date|scenes&startScene=…&startFrom=…&startStale=1`), so it survives a reload and Back closes it. Inside: "What to run" as `ChoiceCards`; scenes, "Make again from" and "Only what is out of date in these scenes"; "What it does" with the board's steps it works on and their counts; overwrite consent as a radio choice (Replace them / Keep them: the run does not start); **Pause after** grouped by stage (`PausePoints.tsx`: a box per stage that ticks all its steps, half-ticked when some are, the steps folded under it); the review points (saved with the project). A sticky footer holds the cost and remote-server summary, what it pauses and stops for, the reason it cannot start, and **Start the run**. The old `StartRunDialog` and the Run item's own start form are gone.
+- **The run monitor** (`RunMonitor.tsx`, `runStages.ts`): the run's scope, scenes, "made again from", start time and jobs made; "Now:" with the job going on (Open the job / The run's job, in the inspector); one line per stage with its icon, progress bar, n/m and the step going on, opening to its steps; the scene lanes as a compact numbered matrix (colour per state, tooltip, click opens the step at that scene with `?scene=`, legend with counts); problems folded. **Stop** asks ("Keep running" / "Stop the run").
+- **Review points** (`ReviewPointScreen.tsx`, `reviewItem.ts`, `ReviewTargetInspector.tsx`, `story/reviewChoices.ts`): one screen for the run's review and each scene's review. Targets by step with a preview (picture, or the clip's poster), selection with Approve / Reject… in the bulk bar, Approve/Reject per row, a note for one or for the selection (`RegenerateDialog`, saying honestly which step reads notes), the note under the label, and "Made again with your note: …" on a remade target. **Show** opens the target in the inspector (new kind `review:<scene>|<step>|<target>`: the video or picture, the decision and the note); choices live in a store keyed by run and review point, so nothing is lost. **Continue…** sums up first ("11 approved, 3 rejected with notes", with the cost when something is made again).
+- **Out of date** (`story/StalenessPanel.tsx`, `run/outOfDateModel.ts`): items grouped by step in the board's order, each with what changed and why (two reasons, then "and n more reasons"); the staleness list covers briefs, graphics and the video, and the board's other out-of-date steps are filled in from the scene renders (Render the scenes) and the Overview's cells (Draw the footage). Selection per item, per group and in all; **Accept as is…** per item and for the selection (asks first: it cannot be undone; then one at a time, with "Accepting…" per item); **Regenerate selected (n)…** opens the start drawer with those scenes and "only what is out of date"; **Open** per item (`?scene=`) and **Open the step** per group; the list waits for all its sources.
+- Help: `run_pause_points` and `run_review` in `help/panels.ts`; the Run and Out of date texts in `help/steps.ts`. Removed: `story/ReviewPointPanel.tsx`, `story/PipelineLaneList.tsx`, `board/StartRunDialog.tsx`, `runQuestion` in `runText.ts`.
+
+*Decisions.*
+- Owner delegated: decided starting moves to the drawer and the Run step becomes the monitor and the review screen, with **Start a run…** as its primary.
+- Owner delegated: decided a note reaches the model only where the step already reads feedback (Plan the shots); for the other review-point steps the note is kept with the run and shown at the next review, and the reject dialog says so.
+- Owner delegated: decided previews are read when the review is shown (cached by activity revision) instead of being stored with each target.
+- Owner delegated: decided "Accept as is" cannot be undone (it records a new version), so it asks first, once for the selection; the bulk runs one item at a time in list order.
+- Owner delegated: decided **Regenerate selected** goes through the run (the drawer, preset to those scenes and "only what is out of date", or the whole story's out-of-date work), because there is no per-item regenerate endpoint; the drawer shows what it will do before anything starts.
+- Owner delegated: decided overwrite consent is a radio choice, and "Keep them" blocks **Start the run** with its reason; the drawer asks once (its own button is the confirmation).
+- Owner delegated: decided the review points stay in the drawer, saved with the project (Q-U10 unchanged), and the scene choice stays in the drawer (the address keeps the preset it opened with; unknown scenes in a preset are dropped).
+- Owner delegated: decided no gallery entry: the new parts are domain components in `components/run/`, built from the kit.
+
+*Done differently.*
+- Pause points and the monitor's stages come from the board's step groups; while the board loads they show a placeholder instead of guessing.
+- `RunSceneButton` is unchanged (its "Regenerate from…" already confirms with the count).
+
+*How it was checked.*
+- Backend: `ruff check`, `ruff format --check`, `pytest tests/test_review_notes.py` (8 passed); rebuilt under the lock; previews checked read-only in the container (94: character and environment pictures; 91: shot clips with posters). Frontend: `eslint` and `tsc` clean in the files of this phase (other phases' work-in-progress files had errors at the time).
+- In a browser on a private Vite server (port 5516), every non-GET request aborted (none was attempted): the drawer from **Run ▾** for all three kinds, scenes and "Make again from" chosen, up to **Start the run** (not pressed); on 94 Out of date lists the 5 steps' items by group (briefs 1, graphics 1, footage 3, scene renders 19, video 1); no real item is acceptable now, so two acceptable items were faked in the response and **Accept as is…** was checked up to its confirmation, for one and for the selection; **Regenerate selected** opens the drawer preset; review points with a faked `story-pipeline` response (UX-001 rule): previews, bulk Reject with a note, **Show** in the inspector and back with choices kept, **Continue…** summary ("0 approved, 3 rejected with notes"), **Stop** asks (all cancelled). No console errors.
+
+*Screenshots.* Before: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-016/before/`. After (both themes and sizes, `metrics.json`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-016/after/`. Interaction checks (drawer, out of date, accept confirmation, review point, inspector, summary, stop): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-016/checks/`.
 
 ---
 
@@ -2938,7 +2966,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-021 — Speech and recording
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Speech is reviewed scene by scene, with real players and quick switches between the recorded and generated takes. Recording is safe and pleasant.
 
@@ -2977,13 +3005,37 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Three step views; A/B; switches per unit and in bulk
-- [ ] `Recorder`; one recording window type
-- [ ] Sound bites with `RangeTrimmer` and keys
-- [ ] Voice samples; matching checks
-- [ ] Standard checks
+- [x] Three step views; A/B; switches per unit and in bulk
+- [x] `Recorder`; one recording window type
+- [x] Sound bites with `RangeTrimmer` and keys
+- [x] Voice samples; matching checks
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built.*
+- **Backend (read-only, small).** `GET /projects/{id}/speech-audio/{scene_id}/words` (`api/speech_audio.py`): the scene's take and other take with their words (`source` "timed" or "estimated"), each unit's span inside the take (`take_timings.unit_spans`), and per-unit words for unit-by-unit projects; 404 for an unknown scene. Tests: `tests/test_speech_words.py`.
+- **One view per step** (`story/SpeechUnitsPanel.tsx` + `story/speech/`): search, All / Needs a look, a scene list (`SceneList`: status, title, length, selection) and the open scene (`SceneSpeech`, in the address as `?scene=`, J/K and ‹ › move scenes). *Plan the speech*: the units with speaker, emotion, part n of m and estimated vs measured length, each unit playable as its span of the take, **Edit the cuts** inline and Regenerate. *Speak the lines*: the recorded and generated takes as two cards (`SceneTakes`), **both playable** (one player at a time), **Use this** per take, Record again / Upload / Generate, and the units under them. *Time the words*: the take on `AudioPlayer` with its word track and a transcript by unit (current word lit, click seeks), Recorded/Generated switch, "What was heard". Bulk on the selection: Regenerate units (n), Use recorded (n) / Use generated (n) with Undo, Generate (n) (paid, asks once with the cost).
+- **`Recorder`** (`ui/media/Recorder.tsx`): countdown with a live level meter (too loud / no sound), elapsed time without pauses, Pause/Resume, Stop, the take with Record again (asks) and Send; holds the leave guard while anything is recorded. **`RecordingWindow`** (`ui/media/RecordingWindow.tsx`, replaces `common/FloatingWindow.tsx`): one floating, draggable window for the whole video, a scene and a part (the patch recording was a Modal); Escape closes it only when nothing is held, Close asks, a failed send keeps the take. Both on `/dev/ui` (Media kit). `AudioPlayer`'s word track draws ticks and the current word when words are too dense to read.
+- **Whole-video recording** (`FullRecordingPanel.tsx`): a section header with the state and actions; tight scene changes folded ("n to decide"/"All decided"); each change's "Or record it again: part" leads to the one **Parts to record again** list (the part was offered twice); "Keep all as is" kept.
+- **Sound bites** (`SoundbiteClipPanel.tsx`, `SoundbitePlayer.tsx`, `soundbiteCut.ts`, `EvidenceReview.tsx`): `RangeTrimmer` on the clip's waveform with a new `snap` prop (handles stop at word edges; , and . move a word) replaces the four nudge buttons; one drag and Save; the player seeks; A/R accept/reject the clip under the pointer or focus; Accept/Reject on the selection in the bulk bar with Undo.
+- **Voices:** the picked saved voice plays its sample in `NarratorVoicePanel` (options show their length). **Checks:** `SpeechUnitsEditor` refuses what the server refuses (the words must stay the same, in order): the line turns red, says which word, offers "Undo changes to this line", and Save is off.
+- Help: `full_recording` in `help/panels.ts`. Removed: `SpeechUnitsView.tsx`, `VoiceRecorder.tsx`, `FullRecordingModal.tsx`, `SceneRecordingModal.tsx`, `PatchRecordingModal.tsx`, `recordingPrompts.ts`, `common/FloatingWindow.tsx`.
+
+*Decisions.*
+- Owner delegated: decided to add the read-only words endpoint, since no endpoint served a take's timed words or the units' spans.
+- Owner delegated: decided the recorded/generated switch is per scene take (the server keeps one take source per scene, and every recorded explainer speaks a scene as one take); "per unit" is the unit's span inside that take, playable on its own.
+- Owner delegated: decided the whole-video recording sits above the scenes on Speak the lines and below them on the other two steps.
+- Owner delegated: decided a sound-bite bulk decision saves one clip at a time from the newest data, failures only in the result dialog; the A/R keys use the existing list scope.
+
+*Done differently.*
+- Project 98 has no generated take; A/B was checked with a generated take faked into the speech-audio answer.
+
+*How it was checked.*
+- Backend: `ruff check`, `ruff format --check`, `pytest tests/test_speech_words.py` (4 passed); rebuilt under the lock; the endpoint read on 98. Frontend: `eslint` and `tsc` clean in this phase's files (other phases' files had errors at the time); `npm run gen:api`.
+- In Chromium with the fake microphone on a private Vite server (5521), every non-GET aborted: 98's first screen shows scene 1's ten units with players; a unit plays its span; A/B plays both takes, one at a time; Use this sends the PUT; `?scene=` and J/K; countdown, Cancel, meter, Pause, Escape while recording and with a take (window stays), Record again asks, Send posts the take (86 KB, aborted) and the take stays with the error, Close asks; the whole-video and part windows; the editor check; transcript click seeks. 30/30 passed. Sound bites on 94 (two clips, decisions faked undecided): drag, keys, bulk bar and result.
+
+*Screenshots.* Before: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-021/before/`. After (both themes and sizes): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-021/after/`. Checks: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-021/checks/`, sound bites and voices: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-021/fork-soundbites/`.
 
 ---
 
@@ -3804,6 +3856,8 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-014 | Completed | A project opens on its Overview: progress by stage (each opening its first unfinished step) with the run that brings it up to date, "Needs you" gathering review points, scenes waiting for review, problems, the owner's steps, consent and suggestions to decide, the newest video with why it is out of date, recent activity, and a scenes matrix (B-4: per-scene step states from the board's targets) served with the rest by a new read-only `GET /api/projects/{id}/overview` cached by revision. |
 | 2026-12-17 | UX-015 | Completed | Every step opens with one `StepHeader` (name, status, progress, "updated n s ago", one primary action, ⋯, a summary with "About this step", notes and warnings folded, the blocking reason never folded); every panel hands its actions up through `PanelHeader` instead of repeating its title and paragraph, help lives in `help/steps.ts` and `help/panels.ts`, shared panels open on the step's part, and `OutOfDateNotice` / `OffNotice` replace the copies. |
 | 2026-12-17 | UX-030 | Completed | The lab libraries share `LibraryGrid` (search, archived filter, selection, bulk Archive with Undo and Delete through `DeleteDialog`), `LibraryItemPage` (header actions and tabs in the address, Usage and versions) and `CandidatePicker` (Use this, Lightbox, Compare); Characters and Environments are one template; a new Voices tab with samples, rename and delete (B-8: `GET /voices/{id}/deletion-preview`, `DELETE /voices/{id}`, refused while a character, a narrator or a speech uses it); Sound kit takes in the gallery with bulk Keep and confirmed Drop; drawers ask before dropping edits and keep audition samples; the audio–video text asks before clearing marked parts. |
+| 2026-12-17 | UX-016 | Completed | A run starts from one drawer (Run ▾, the Run step, Out of date, the Overview): what to run, scenes and "make again from", overwrite consent as a choice, pause points grouped by stage, cost above **Start the run**. The Run step is the monitor (a line per stage, the job going on, a scene matrix, Stop that asks) and the review screen (previews, selection, bulk Approve/Reject with a note, Show in the inspector, Continue sums up). Out of date groups items by step with selection, Accept as is (asks: not undoable) and Regenerate selected. B-3: rejection notes and target previews. |
+| 2026-12-17 | UX-021 | Completed | Speech is one view per step: a scene list and the open scene (units playable as spans of the take, both takes playable for A/B with Use this and bulk switches, a word track and transcript), `Recorder` and one `RecordingWindow` for every recording (Escape keeps a held take), the whole-video panel with one parts list, sound-bite cuts with a snapping `RangeTrimmer`, A/R keys and bulk decisions, voice samples, and an editor that refuses what the server refuses; backend: a read-only words endpoint. |
 
 ---
 

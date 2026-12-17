@@ -27,6 +27,13 @@ export type RangeTrimmerProps = {
   onSeek?: (seconds: number) => void;
   disabled?: boolean;
   label?: string;
+  /**
+   * Edges the handles stop at, in seconds (for example the start and end of each heard word): the
+   * in point snaps to the nearest of `starts`, the out point to the nearest of `ends`, while
+   * dragging and nudging. With it, , and . move a handle to the previous or next edge (Shift:
+   * five edges), and the range is never shorter than one edge apart instead of `minLength`.
+   */
+  snap?: { starts: readonly number[]; ends: readonly number[] };
 };
 
 type Handle = "start" | "end";
@@ -50,6 +57,7 @@ export function RangeTrimmer({
   onSeek,
   disabled = false,
   label = "Part used",
+  snap,
 }: RangeTrimmerProps) {
   const track = useRef<HTMLDivElement | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -109,6 +117,45 @@ export function RangeTrimmer({
     return { start: Math.round(start * 1000) / 1000, end: Math.round(end * 1000) / 1000 };
   }
 
+  /** The edges a handle may stop at, sorted, or null without `snap`. */
+  function edgesOf(handle: Handle): number[] | null {
+    if (snap === undefined) {
+      return null;
+    }
+    const list = handle === "start" ? snap.starts : snap.ends;
+    return list.length > 0 ? [...list].sort((a, b) => a - b) : null;
+  }
+
+  /** The moved handle on its nearest allowed edge, still before (or after) the other handle. */
+  function snapRange(range: TrimRange, moved: Handle): TrimRange {
+    const edges = edgesOf(moved);
+    if (edges === null) {
+      return clampRange(range, moved);
+    }
+    const allowed = edges.filter((edge) => (moved === "start" ? edge < range.end : edge > range.start));
+    if (allowed.length === 0) {
+      return moved === "start" ? { ...range, start: shown.start } : { ...range, end: shown.end };
+    }
+    const target = moved === "start" ? range.start : range.end;
+    const nearest = allowed.reduce((best, edge) => (Math.abs(edge - target) < Math.abs(best - target) ? edge : best));
+    return moved === "start" ? { start: nearest, end: range.end } : { start: range.start, end: nearest };
+  }
+
+  /** The handle moved `steps` edges along, or null without `snap`. */
+  function stepRange(handle: Handle, steps: number): TrimRange | null {
+    const edges = edgesOf(handle);
+    if (edges === null) {
+      return null;
+    }
+    const current = shown[handle];
+    let index = edges.reduce(
+      (best, edge, position) => (Math.abs(edge - current) < Math.abs(edges[best] - current) ? position : best),
+      0,
+    );
+    index = Math.min(Math.max(index + steps, 0), edges.length - 1);
+    return snapRange(handle === "start" ? { start: edges[index], end: shown.end } : { start: shown.start, end: edges[index] }, handle);
+  }
+
   function timeAt(clientX: number): number {
     const box = track.current?.getBoundingClientRect();
     if (!box || box.width === 0) {
@@ -139,7 +186,7 @@ export function RangeTrimmer({
       return;
     }
     const at = timeAt(event.clientX);
-    setDraft(clampRange(handle === "start" ? { start: at, end: shown.end } : { start: shown.start, end: at }, handle));
+    setDraft(snapRange(handle === "start" ? { start: at, end: shown.end } : { start: shown.start, end: at }, handle));
   }
 
   function onHandleUp(event: PointerEvent<HTMLDivElement>) {
@@ -157,10 +204,12 @@ export function RangeTrimmer({
     }
     event.preventDefault();
     const amount = direction * (event.shiftKey ? 0.5 : 1 / fps);
-    const next = clampRange(
-      handle === "start" ? { start: shown.start + amount, end: shown.end } : { start: shown.start, end: shown.end + amount },
-      handle,
-    );
+    const next =
+      stepRange(handle, direction * (event.shiftKey ? 5 : 1)) ??
+      clampRange(
+        handle === "start" ? { start: shown.start + amount, end: shown.end } : { start: shown.start, end: shown.end + amount },
+        handle,
+      );
     setDraft(next);
     if (nudgeTimer.current !== null) {
       window.clearTimeout(nudgeTimer.current);
@@ -230,7 +279,9 @@ export function RangeTrimmer({
           )}
         </Text>
         <Text size="xs" c="dimmed">
-          Drag the handles. With a handle chosen: , and . move it a frame, with Shift half a second.
+          {snap !== undefined
+            ? "Drag the handles: they stop at word edges. With a handle chosen: , and . move it one word, with Shift five."
+            : "Drag the handles. With a handle chosen: , and . move it a frame, with Shift half a second."}
         </Text>
       </Group>
     </div>

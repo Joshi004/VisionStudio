@@ -33,3 +33,8 @@ export type { RangeTrimmerProps, TrimRange } from "./RangeTrimmer";
 export { Filmstrip } from "./Filmstrip";
 export type { FilmstripItem, FilmstripProps } from "./Filmstrip";
 export { useFullscreen } from "./useFullscreen";
+export { Recorder } from "./Recorder";
+export type { RecorderPhase, RecorderProps } from "./Recorder";
+export { RecordingWindow } from "./RecordingWindow";
+export type { RecordingWindowProps } from "./RecordingWindow";
+export { DISCARD_RECORDING, RECORDER_MIME_TYPES, RECORD_AGAIN } from "./recorderPrompts";

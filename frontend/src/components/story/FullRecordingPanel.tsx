@@ -1,14 +1,5 @@
 import { useState } from "react";
-import {
-  Alert,
-  Button,
-  FileButton,
-  Group,
-  Loader,
-  Paper,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Alert, Button, FileButton, Group, Paper, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import { ErrorState } from "../../ui/ErrorState";
@@ -30,8 +21,8 @@ import {
   type SceneBoundary,
 } from "../../api/voiceRecordings";
 import { BoundaryCutModal } from "./BoundaryCutModal";
-import { FullRecordingModal } from "./FullRecordingModal";
-import { PatchRecordingModal } from "./PatchRecordingModal";
+import { FullRecordingWindow, PatchRecordingWindow } from "./recordingWindows";
+import classes from "./speech.module.css";
 import { formatClock, formatSeconds } from "../../format";
 import { StatusBadge, toStatus } from "../../ui/status";
 import { RECORDING_ACCEPT } from "./recordingFiles";
@@ -39,6 +30,11 @@ import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { AudioPlayer } from "../../ui/media";
+import { Disclosure } from "../../ui/Disclosure";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { SectionHeader } from "../../ui/PageHeader";
+import { panelHelp } from "../../help";
+import { SkeletonRows } from "../../ui/Skeletons";
 
 /** Transcribing a recording again is one job on the remote server. */
 const TRANSCRIBE_COST: Cost = { remoteJobs: 1, remoteUnit: "transcription" };
@@ -94,6 +90,11 @@ function regionKey(region: PatchRegion): string {
   return `${region.first_word}-${region.last_word}`;
 }
 
+/** The element id of a part's row, so a tight scene change can point at it. */
+function partRowId(region: PatchRegion): string {
+  return `recording-part-${regionKey(region)}`;
+}
+
 /** "Scene 3 to Scene 4": the scene changes a part covers. */
 function regionTitle(script: FullScript, region: PatchRegion): string {
   const first = region.boundaries[0];
@@ -128,10 +129,9 @@ type TightBoundaryCardProps = {
   boundary: SceneBoundary;
   /** False while the recording cannot take decisions (it is being split, for example). */
   canDecide: boolean;
-  /** The part of the recording that fixes this boundary (REC-006), and whether it can be recorded. */
+  /** The part of the recording that fixes this boundary (REC-006), listed under "Parts to record again". */
   region: PatchRegion | undefined;
-  canPatch: boolean;
-  onRecordPart: () => void;
+  partTitle: string | null;
 };
 
 /**
@@ -146,8 +146,7 @@ function TightBoundaryCard({
   boundary,
   canDecide,
   region,
-  canPatch,
-  onRecordPart,
+  partTitle,
 }: TightBoundaryCardProps) {
   const decide = useDecideBoundary(projectId, recordingId);
   const [cutOpen, setCutOpen] = useState(false);
@@ -176,11 +175,11 @@ function TightBoundaryCard({
           </Text>
           {badge}
         </Group>
-        <Text size="xs">
-          …{boundary.before_words}{" "}
-          <Text span c="dimmed">
+        <Text className={classes.boundaryWords}>
+          …{boundary.before_words}
+          <span className={classes.boundaryCut} aria-label="the scene change">
             |
-          </Text>{" "}
+          </span>
           {boundary.after_words}…
         </Text>
         {boundary.reasons.map((reason, index) => (
@@ -227,14 +226,20 @@ function TightBoundaryCard({
           >
             Set the cut point
           </Button>
-          <Button
-            size="compact-xs"
-            variant="default"
-            disabled={!canPatch || region === undefined}
-            onClick={onRecordPart}
-          >
-            Record this part
-          </Button>
+          {region !== undefined && partTitle !== null && (
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              title="The part to record again that covers this scene change"
+              onClick={() =>
+                document
+                  .getElementById(partRowId(region))
+                  ?.scrollIntoView({ behavior: "smooth", block: "center" })
+              }
+            >
+              Or record it again: {partTitle}
+            </Button>
+          )}
         </Group>
         {region?.patch_stage != null && region.patch_message != null && (
           <Text
@@ -307,7 +312,7 @@ function PartRow({
   onRetry,
 }: PartRowProps) {
   return (
-    <Paper withBorder p="xs" radius="sm">
+    <Paper withBorder p="xs" radius="sm" id={partRowId(region)}>
       <Stack gap={4}>
         <Group gap="xs" align="center">
           <Text size="xs" fw={600}>
@@ -344,7 +349,12 @@ function PartRow({
             </Text>
           )}
         <Group gap="xs">
-          <Button size="compact-xs" disabled={!canPatch} onClick={onRecord}>
+          <Button
+            size="compact-xs"
+            leftSection={<Icons.record size={ICON_SIZE.inline} />}
+            disabled={!canPatch}
+            onClick={onRecord}
+          >
             {region.patch_id === null ? "Record this part" : "Record it again"}
           </Button>
           <FileButton
@@ -431,17 +441,10 @@ function TightBoundaries({ projectId, script, newest }: TightBoundariesProps) {
 
   return (
     <Stack gap="xs">
-      <Text size="xs" c="dimmed">
-        A tight boundary has too little pause to cut at, or a word next to it
-        was not heard. For each one, keep the cut in the middle of the pause,
-        set the cut point yourself, or record the part around it again. A
-        recording that is cut where it should not be can also be recorded again
-        with a clear pause at the scene changes.
-      </Text>
       {mostlyTight && (
-        <Text size="xs" c="yellow">
-          Most of the scene changes are tight. It is probably quicker to record
-          the whole video again and pause clearly at every pause sign.
+        <Text size="xs" c="orange">
+          Most of the scene changes are tight. It is probably quicker to record the whole video
+          again and pause clearly at every pause sign.
         </Text>
       )}
       {newest.open_count > 0 && (
@@ -467,24 +470,14 @@ function TightBoundaries({ projectId, script, newest }: TightBoundariesProps) {
             boundary={boundary}
             canDecide={newest.can_decide}
             region={region}
-            canPatch={newest.can_patch}
-            onRecordPart={() => {
-              sendPatch.reset();
-              sendFile.reset();
-              setOpenKey(region === undefined ? null : regionKey(region));
-            }}
+            partTitle={region === undefined ? null : regionTitle(script, region)}
           />
         );
       })}
       {newest.regions.length > 0 && (
         <Stack gap="xs">
-          <Text size="xs" fw={600}>
+          <Text size="xs" fw={600} mt="xs">
             Parts to record again
-          </Text>
-          <Text size="xs" c="dimmed">
-            Each part replaces the stretch of the recording between two pauses
-            around a scene change. Record them all, then splice them in
-            together.
           </Text>
           {newest.regions.map((region) => (
             <PartRow
@@ -542,7 +535,7 @@ function TightBoundaries({ projectId, script, newest }: TightBoundariesProps) {
         </Stack>
       )}
       {openRegion !== null && (
-        <PatchRecordingModal
+        <PatchRecordingWindow
           opened
           onClose={() => setOpenKey(null)}
           region={openRegion}
@@ -592,75 +585,30 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
     );
   }
 
+  const help = panelHelp("full_recording");
+  const openTight = newest?.open_count ?? 0;
+  const partsWaiting = (newest?.regions ?? []).filter(
+    (region) => region.patch_stage !== null && region.patch_stage !== "accepted",
+  ).length;
+
   return (
-    <Paper withBorder p="sm" radius="sm">
+    <Paper withBorder p="sm">
       <Stack gap="xs">
-        <Text fw={600} size="sm">
-          Record the whole video
-        </Text>
-        <Text size="xs" c="dimmed">
-          Read the whole script in one go, in the browser or from a file. The
-          app finds where each scene begins from your pauses and cuts the
-          recording into one take for each scene. Or record scene by scene
-          below.
-        </Text>
-        {isLoading && <Loader size="xs" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the full recording"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {script?.blocked_reason != null && (
-          <Text size="xs" c="dimmed">
-            {script.blocked_reason}
-          </Text>
-        )}
-        <Group gap="xs">
-          <Button
-            size="compact-sm"
-            disabled={!canRecord}
-            onClick={() => {
-              sendRecording.reset();
-              setRecordingOpen(true);
-            }}
-          >
-            {newest === null ? "Record the whole video" : "Record it again"}
-          </Button>
-          <FileButton
-            onChange={(file) => {
-              if (file !== null) {
-                send("upload", file);
-              }
-            }}
-            accept={RECORDING_ACCEPT}
-          >
-            {(props) => (
-              <Button
-                {...props}
-                size="compact-sm"
-                variant="default"
-                loading={sendFile.isPending}
-                disabled={!canRecord}
-              >
-                Upload the whole video
-              </Button>
-            )}
-          </FileButton>
-        </Group>
-        {newest !== null && script !== undefined && (
-          <Stack gap={4}>
-            <Group gap="xs" align="center">
-              <StageBadge stage={newest.stage} />
-              <Text size="xs" c="dimmed">
-                Version {newest.version}, {formatClock(newest.duration_s)}
-              </Text>
-              {newest.can_retry && (
+        <SectionHeader
+          level="card"
+          title="Whole-video recording"
+          info={help?.about}
+          badge={newest !== null ? <StageBadge stage={newest.stage} /> : undefined}
+          description={
+            newest !== null
+              ? `Version ${newest.version}, ${formatClock(newest.duration_s)}${newest.origin === "upload" ? ", uploaded" : ""}`
+              : help?.summary
+          }
+          actions={
+            <>
+              {newest?.can_retry === true && (
                 <Button
-                  size="compact-xs"
+                  size="compact-sm"
                   variant="default"
                   loading={retry.isPending}
                   onClick={() =>
@@ -678,24 +626,70 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
                         )
                   }
                   rightSection={
-                    newest.stage === "split_failed" ? undefined : (
-                      <CostIcon cost={TRANSCRIBE_COST} size={12} />
-                    )
+                    newest.stage === "split_failed" ? undefined : <CostIcon cost={TRANSCRIBE_COST} size={12} />
                   }
                 >
                   {newest.stage === "split_failed" ? "Split now" : "Retry"}
                 </Button>
               )}
-            </Group>
+              <Button
+                size="compact-sm"
+                variant={newest === null ? "filled" : "default"}
+                leftSection={<Icons.record size={ICON_SIZE.inline} />}
+                disabled={!canRecord}
+                title={script?.blocked_reason ?? undefined}
+                onClick={() => {
+                  sendRecording.reset();
+                  setRecordingOpen(true);
+                }}
+              >
+                {newest === null ? "Record the whole video" : "Record it again"}
+              </Button>
+              <FileButton
+                onChange={(file) => {
+                  if (file !== null) {
+                    send("upload", file);
+                  }
+                }}
+                accept={RECORDING_ACCEPT}
+              >
+                {(props) => (
+                  <Button
+                    {...props}
+                    size="compact-sm"
+                    variant="default"
+                    leftSection={<Icons.upload size={ICON_SIZE.inline} />}
+                    loading={sendFile.isPending}
+                    disabled={!canRecord}
+                  >
+                    Upload
+                  </Button>
+                )}
+              </FileButton>
+            </>
+          }
+        />
+        {isLoading && <SkeletonRows count={1} />}
+        {isError && (
+          <ErrorState
+            size="sm"
+            title="Could not load the full recording"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
+        )}
+        {script?.blocked_reason != null && (
+          <Text size="xs" c="dimmed">
+            {script.blocked_reason}
+          </Text>
+        )}
+        {newest !== null && script !== undefined && (
+          <Stack gap={4}>
             {newest.stage !== "split" && (
               <Text
                 size="xs"
-                c={
-                  newest.stage === "transcribing" ||
-                  newest.stage === "splitting"
-                    ? "dimmed"
-                    : "red"
-                }
+                c={newest.stage === "transcribing" || newest.stage === "splitting" ? "dimmed" : "red"}
               >
                 {newest.message}
               </Text>
@@ -704,31 +698,39 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
               newest.match_percent !== null &&
               newest.threshold !== null &&
               newest.match_percent < newest.threshold && (
-                <Text size="xs" c="yellow">
-                  Only {newest.match_percent}% of the script's words matched
-                  what was heard ({newest.threshold}% expected). The timing uses
-                  the words that were heard, so check the scene cuts and
-                  captions around misheard words.
+                <Text size="xs" c="orange">
+                  Only {newest.match_percent}% of the script&apos;s words matched what was heard (
+                  {newest.threshold}% expected). The timing uses the words that were heard, so check
+                  the scene cuts and captions around misheard words.
                 </Text>
               )}
             {newest.script_changed && (
-              <Text size="xs" c="yellow">
-                The script was changed after this was recorded. A scene whose
-                text changed has to be recorded again.
+              <Text size="xs" c="orange">
+                The script was changed after this was recorded. A scene whose text changed has to be
+                recorded again.
               </Text>
             )}
             {newest.tight_count > 0 && (
-              <TightBoundaries
-                projectId={projectId}
-                script={script}
-                newest={newest}
-              />
+              <Disclosure
+                label="Tight scene changes"
+                count={newest.tight_count}
+                defaultOpened={openTight > 0 || partsWaiting > 0}
+                rightSection={
+                  openTight > 0 ? (
+                    <StatusBadge status="to_review" label={`${openTight} to decide`} />
+                  ) : (
+                    <StatusBadge status="done" label="All decided" />
+                  )
+                }
+              >
+                <TightBoundaries projectId={projectId} script={script} newest={newest} />
+              </Disclosure>
             )}
           </Stack>
         )}
       </Stack>
       {script !== undefined && (
-        <FullRecordingModal
+        <FullRecordingWindow
           opened={recordingOpen}
           onClose={() => setRecordingOpen(false)}
           projectId={projectId}

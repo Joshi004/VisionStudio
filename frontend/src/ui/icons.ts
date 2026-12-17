@@ -44,6 +44,7 @@ import {
   IconKeyboard,
   IconLayoutCards,
   IconLayoutColumns,
+  IconLink,
   IconLayoutDashboard,
   IconLayoutGrid,
   IconLayoutRows,
@@ -67,6 +68,7 @@ import {
   IconPhoto,
   IconPin,
   IconPlayerPause,
+  IconPlayerRecord,
   IconPlayerPlay,
   IconPlayerStop,
   IconPlayerTrackNext,
@@ -85,6 +87,7 @@ import {
   IconSun,
   IconTable,
   IconTrash,
+  IconUnlink,
   IconUpload,
   IconUsers,
   IconVideo,
@@ -166,6 +169,8 @@ export const Icons = {
   stop: IconPlayerStop,
   continue: IconPlayerTrackNext,
   pause: IconPlayerPause,
+  /** Start recording the voice (`Recorder`). */
+  record: IconPlayerRecord,
   preview: IconEye,
   openReview: IconListCheck,
   compare: IconLayoutColumns,
@@ -176,6 +181,9 @@ export const Icons = {
   add: IconPlus,
   /** Take out of a list, nothing destroyed (§4.11 "Remove"); also closes a chip or a tag. */
   remove: IconX,
+  /** Join a found character or place to a library item (UX-025); `unlink` removes the link. */
+  link: IconLink,
+  unlink: IconUnlink,
 
   // Costs and where work runs (§4.12).
   paid: IconCoin,

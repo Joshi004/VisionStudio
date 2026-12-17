@@ -26,6 +26,7 @@ import { StatusBadge, toStatus } from "../../ui/status";
 import { CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { AudioPlayer } from "../../ui/media";
+import { formatClock } from "../../format";
 import { panelHelp } from "../../help";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader } from "../../ui/step";
@@ -84,6 +85,9 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
     value: String(voice.id),
     label: voice.name,
   }));
+  const lengths = new Map((voices.data ?? []).map((voice) => [String(voice.id), voice.duration_s]));
+  // The saved voice picked in the list: its sample plays before it is used (UX-021).
+  const pickedVoice = (voices.data ?? []).find((voice) => String(voice.id) === picked) ?? null;
 
   return (
     <Stack gap="sm">
@@ -193,6 +197,18 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
               nothingFoundMessage="No saved voices"
               disabled={busy}
               style={{ flexGrow: 1 }}
+              renderOption={({ option }) => (
+                <Group justify="space-between" wrap="nowrap" gap="sm" style={{ flex: 1 }}>
+                  <Text size="sm" truncate>
+                    {option.label}
+                  </Text>
+                  {lengths.get(option.value) !== undefined && (
+                    <Text size="xs" c="dimmed" className="tabular-nums">
+                      {formatClock(lengths.get(option.value) ?? 0)}
+                    </Text>
+                  )}
+                </Group>
+              )}
             />
             <Button
               variant="default"
@@ -207,6 +223,21 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
               Use this
             </Button>
           </Group>
+          {pickedVoice !== null && (
+            <Stack gap={4}>
+              <AudioPlayer
+                src={pickedVoice.url}
+                duration={pickedVoice.duration_s}
+                variant="compact"
+                label={`The sample of ${pickedVoice.name}`}
+              />
+              {pickedVoice.transcript !== "" && (
+                <Text size="xs" c="dimmed" lineClamp={2}>
+                  &ldquo;{pickedVoice.transcript}&rdquo;
+                </Text>
+              )}
+            </Stack>
+          )}
         </Stack>
       </Paper>
 

@@ -110,6 +110,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/story-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Story
+         * @description What saving this story would do, before it is saved (UI/UX revamp B-7): the graphics it
+         *     drops and the claims, footage and graphic suggestions that would lose their words. Reads
+         *     only; a POST because the draft can be long.
+         */
+        post: operations["preview_story_api_projects__project_id__story_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/story-bible/run": {
         parameters: {
             query?: never;
@@ -643,6 +665,7 @@ export interface paths {
         /**
          * Edit Evidence Claim
          * @description Changes a claim's note, kind, `want` or `speaker`, or keeps or drops a proposal of GLM.
+         *     `kept: null` takes a proposal back to undecided.
          */
         patch: operations["edit_evidence_claim_api_projects__project_id__evidence_claims__claim_id__patch"];
         trace?: never;
@@ -985,7 +1008,8 @@ export interface paths {
         head?: never;
         /**
          * Edit Footage Mark
-         * @description Changes a mark's note or kind, or keeps or drops a proposal of GLM.
+         * @description Changes a mark's note or kind, or keeps or drops a proposal of GLM. `kept: null` takes a
+         *     proposal back to undecided.
          */
         patch: operations["edit_footage_mark_api_projects__project_id__footage_marks__mark_id__patch"];
         trace?: never;
@@ -5638,6 +5662,27 @@ export interface paths {
         };
         /** Get Speech Audio */
         get: operations["get_speech_audio_api_projects__project_id__speech_audio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/speech-audio/{scene_id}/words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Scene Words
+         * @description The timed words of one scene's stored speech, for the players' word track (UX-021). A
+         *     speech whose words are not timed (yet) is left out. Read-only.
+         */
+        get: operations["get_scene_words_api_projects__project_id__speech_audio__scene_id__words_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11723,7 +11768,7 @@ export interface components {
         /** GraphicProposalDecisionIn */
         GraphicProposalDecisionIn: {
             /** Kept */
-            kept: boolean;
+            kept: boolean | null;
         };
         /** GraphicProposalOut */
         GraphicProposalOut: {
@@ -14041,6 +14086,20 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** LostMarkOut */
+        LostMarkOut: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "owner" | "glm";
+            /** Kept */
+            kept: boolean | null;
         };
         /** LoudestMomentOut */
         LoudestMomentOut: {
@@ -18578,6 +18637,17 @@ export interface components {
             end_s: number;
             mood?: components["schemas"]["MoodOut"] | null;
         };
+        /** SceneSpeechWordsOut */
+        SceneSpeechWordsOut: {
+            /** Scene Id */
+            scene_id: string;
+            take: components["schemas"]["SpeechWordsOut"] | null;
+            other_take: components["schemas"]["SpeechWordsOut"] | null;
+            /** Take Spans */
+            take_spans: components["schemas"]["app__api__speech_audio__UnitSpanOut"][];
+            /** Units */
+            units: components["schemas"]["UnitWordsOut"][];
+        };
         /** SceneStagingOut */
         SceneStagingOut: {
             /** Scenes Version */
@@ -21119,6 +21189,22 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * SpeechWordsOut
+         * @description The timed words of one stored speech (EXPLAINER-007). `estimated` means too few words
+         *     matched what was heard, so each word got its share of the speech's length.
+         */
+        SpeechWordsOut: {
+            /** Url */
+            url: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "timed" | "estimated";
+            /** Words */
+            words: components["schemas"]["TimedWordOut"][];
+        };
         /** SpliceOut */
         SpliceOut: {
             /** Splice Job Id */
@@ -21495,6 +21581,32 @@ export interface components {
             max_tries: number;
             /** Remake Steps */
             remake_steps: components["schemas"]["PipelineStepOut"][];
+        };
+        /**
+         * StoryPreviewIn
+         * @description The story as it would be saved: the editor's draft.
+         */
+        StoryPreviewIn: {
+            /** Script Text */
+            script_text: string | null;
+        };
+        /**
+         * StoryPreviewOut
+         * @description What saving the story would do to the words marked on it (B-7). Nothing is saved.
+         */
+        StoryPreviewOut: {
+            /** Changed */
+            changed: boolean;
+            /** Graphics Dropped */
+            graphics_dropped: components["schemas"]["GraphicSuggestionOut"][];
+            /** Graphics Kept */
+            graphics_kept: number;
+            /** Claims Lost */
+            claims_lost: components["schemas"]["LostMarkOut"][];
+            /** Footage Lost */
+            footage_lost: components["schemas"]["LostMarkOut"][];
+            /** Proposals Lost */
+            proposals_lost: components["schemas"]["LostMarkOut"][];
         };
         /** StoryRenderOut */
         StoryRenderOut: {
@@ -22349,6 +22461,18 @@ export interface components {
             height: number;
         };
         /**
+         * TimedWordOut
+         * @description One script word of a speech and when it is said, in seconds from the start of the file.
+         */
+        TimedWordOut: {
+            /** Text */
+            text: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        };
+        /**
          * TimelineOut
          * @description The condensed story timeline, in seconds from the start of the story.
          */
@@ -22360,7 +22484,7 @@ export interface components {
             /** Shots */
             shots: components["schemas"]["ShotSpanOut"][];
             /** Units */
-            units: components["schemas"]["UnitSpanOut"][];
+            units: components["schemas"]["app__api__music_plan__UnitSpanOut"][];
             /** Events */
             events: components["schemas"]["EventSpanOut"][];
             /** Gaps */
@@ -22558,27 +22682,11 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
-        /** UnitSpanOut */
-        UnitSpanOut: {
-            /** Ref */
-            ref: string;
-            /** Scene Id */
-            scene_id: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "narration" | "dialogue";
-            /** Speaker */
-            speaker: string | null;
-            /** Off Screen */
-            off_screen: boolean;
-            /** Text */
-            text: string;
-            /** Start S */
-            start_s: number;
-            /** End S */
-            end_s: number;
+        /** UnitWordsOut */
+        UnitWordsOut: {
+            /** Unit Id */
+            unit_id: string;
+            words: components["schemas"]["SpeechWordsOut"];
         };
         /**
          * UnplacedOverlayOut
@@ -23394,6 +23502,40 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** UnitSpanOut */
+        app__api__music_plan__UnitSpanOut: {
+            /** Ref */
+            ref: string;
+            /** Scene Id */
+            scene_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "narration" | "dialogue";
+            /** Speaker */
+            speaker: string | null;
+            /** Off Screen */
+            off_screen: boolean;
+            /** Text */
+            text: string;
+            /** Start S */
+            start_s: number;
+            /** End S */
+            end_s: number;
+        };
+        /**
+         * UnitSpanOut
+         * @description Where one speech unit sits inside its scene's take, in seconds from the take's start.
+         */
+        app__api__speech_audio__UnitSpanOut: {
+            /** Unit Id */
+            unit_id: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -23653,6 +23795,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            /** @description No project has this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A value breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_story_api_projects__project_id__story_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoryPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryPreviewOut"];
                 };
             };
             /** @description No project has this id. */
@@ -36382,6 +36568,47 @@ export interface operations {
                 };
             };
             /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_scene_words_api_projects__project_id__speech_audio__scene_id__words_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneSpeechWordsOut"];
+                };
+            };
+            /** @description No such project or scene. */
             404: {
                 headers: {
                     [name: string]: unknown;

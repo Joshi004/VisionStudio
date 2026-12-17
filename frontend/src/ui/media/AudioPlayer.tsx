@@ -1,5 +1,5 @@
 import { Button, Text, useComputedColorScheme } from "@mantine/core";
-import { useInViewport, useMergedRef } from "@mantine/hooks";
+import { useElementSize, useInViewport, useMergedRef } from "@mantine/hooks";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref } from "react";
 
 import { formatClock, formatClockTenths } from "../../format";
@@ -10,6 +10,9 @@ import classes from "./media.module.css";
 import { SeekTrack } from "./SeekTrack";
 import { isTypingTarget } from "./useFullscreen";
 import { drawWaveform, loadPeaks, waveformColors, type Peaks } from "./waveform";
+
+/** Below this many pixels per word the word track draws ticks and the word being said. */
+const DENSE_WORD_PX = 28;
 
 /** A word of a sound and when it is said, for the word track. */
 export type TimedWord = { start: number; end: number; text: string };
@@ -80,6 +83,7 @@ export function AudioPlayer({
   const [loadedDuration, setLoadedDuration] = useState<number | null>(null);
   const [peaks, setPeaks] = useState<{ url: string; peaks: Peaks | null } | null>(null);
   const [failed, setFailed] = useState(false);
+  const { ref: wordsRef, width: wordsWidth } = useElementSize<HTMLDivElement>();
 
   const [shownSrc, setShownSrc] = useState(src);
   if (shownSrc !== src) {
@@ -320,19 +324,50 @@ export function AudioPlayer({
           <SeekTrack duration={total} position={time} onSeek={seek} label={`Position in ${label}`} />
         )}
         {words !== null && words.length > 0 && total !== null && (
-          <div className={classes.words} aria-hidden>
-            {words.map((word, index) => (
-              <span
-                key={index}
-                className={classes.word}
-                data-current={(time >= word.start && time < word.end) || undefined}
-                style={{ left: `${(word.start / total) * 100}%`, width: `${(Math.max(word.end - word.start, 0.05) / total) * 100}%` }}
-                title={`${word.text} · ${formatClockTenths(word.start)}`}
-                onClick={() => seek(word.start)}
-              >
-                {word.text}
-              </span>
-            ))}
+          <div ref={wordsRef} className={classes.words} aria-hidden>
+            {wordsWidth > 0 && wordsWidth / words.length < DENSE_WORD_PX ? (
+              // Too many words to write them all: a tick per word, and the word being said.
+              <>
+                {words.map((word, index) => (
+                  <span
+                    key={index}
+                    className={classes.wordTick}
+                    data-current={(time >= word.start && time < word.end) || undefined}
+                    style={{ left: `${(word.start / total) * 100}%` }}
+                    title={`${word.text} · ${formatClockTenths(word.start)}`}
+                    onClick={() => seek(word.start)}
+                  />
+                ))}
+                {(() => {
+                  const current = words.find((word) => time >= word.start && time < word.end);
+                  if (current === undefined) {
+                    return null;
+                  }
+                  const at = Math.min(Math.max((current.start / total) * 100, 0), 100);
+                  return (
+                    <span
+                      className={classes.wordNow}
+                      style={at > 50 ? { right: `${100 - at}%` } : { left: `${at}%` }}
+                    >
+                      {current.text}
+                    </span>
+                  );
+                })()}
+              </>
+            ) : (
+              words.map((word, index) => (
+                <span
+                  key={index}
+                  className={classes.word}
+                  data-current={(time >= word.start && time < word.end) || undefined}
+                  style={{ left: `${(word.start / total) * 100}%`, width: `${(Math.max(word.end - word.start, 0.05) / total) * 100}%` }}
+                  title={`${word.text} · ${formatClockTenths(word.start)}`}
+                  onClick={() => seek(word.start)}
+                >
+                  {word.text}
+                </span>
+              ))
+            )}
           </div>
         )}
       </div>
