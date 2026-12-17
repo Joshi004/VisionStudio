@@ -44,8 +44,11 @@ const WORKSPACE_ICONS: Record<string, AppIcon> = {
  */
 const REVIEWS = [
   { kind: "graphics", step: "graphics", review: true },
-  { kind: "evidence", step: "evidence", review: false },
-  { kind: "footage", step: "footage", review: false },
+  { kind: "clips", step: "shot_generation", review: true },
+  { kind: "evidence", step: "evidence", review: true },
+  { kind: "footage", step: "footage", review: true },
+  { kind: "music", step: "music_generation", review: true },
+  { kind: "sounds", step: "sound_effects", review: true },
 ] as const;
 
 export type PaletteContext = {

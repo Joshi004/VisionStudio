@@ -46,7 +46,7 @@ LAB_TABS = (
 
 # The review screens (ui/review, UX-017 on): /projects/:id/review/:kind. A kind is added here when
 # its adapter exists (evidence and footage UX-018, clips UX-019, music and sounds UX-022).
-REVIEW_KINDS = ("graphics",)
+REVIEW_KINDS = ("graphics", "evidence", "footage", "clips", "music", "sounds")
 
 # The project items that are not pipeline steps (boardSteps.ts WORKSPACE_ITEMS).
 WORKSPACE_ITEMS = ("story_text", "cast", "run", "thumbnail", "youtube", "out_of_date")

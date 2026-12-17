@@ -1,0 +1,434 @@
+/* The clips step (UX-019): the storyboard, its list view, the takes and the heard words. Tokens only. */
+
+.wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* --- A scene's strip -------------------------------------------------------------------------- */
+
+.strips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+}
+
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  scroll-margin-top: calc(var(--app-sticky-top, 0px) + 12px);
+  border-radius: var(--mantine-radius-md);
+  transition: background-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.strip[data-highlighted] {
+  padding: var(--mantine-spacing-sm);
+  margin: calc(var(--mantine-spacing-sm) * -1);
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mantine-primary-color-filled) 35%, transparent);
+}
+
+.stripHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px var(--mantine-spacing-sm);
+  min-height: 32px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.stripIndex {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding-inline: 6px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--mantine-radius-sm);
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stripTitle {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-md);
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.stripBadges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stripActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.stripVideo {
+  max-width: 520px;
+  padding-bottom: var(--mantine-spacing-xs);
+}
+
+/* --- The storyboard ----------------------------------------------------------------------------- */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-surface);
+  scroll-margin-top: calc(var(--app-sticky-top, 0px) + 12px);
+}
+
+.card[data-highlighted] {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+.card[data-error] {
+  border-color: var(--mantine-color-red-outline);
+}
+
+.cardMedia {
+  background-color: var(--app-stage);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.cardName {
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cardName:hover {
+  text-decoration: underline;
+}
+
+.cardMeta {
+  color: var(--app-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardFlags {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.cardWords {
+  display: -webkit-box;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--app-text);
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+.cardWords:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+.cardDescription {
+  color: var(--app-muted);
+  font-style: italic;
+}
+
+.cardTakes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.takeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 24px;
+  height: 22px;
+  padding-inline: 6px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-sm);
+  background-color: transparent;
+  color: var(--app-muted);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.takeChip:hover {
+  background-color: var(--app-hover);
+}
+
+.takeChip[data-active] {
+  border-color: var(--mantine-primary-color-filled);
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+.takeChip:focus-visible,
+.useTake:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.useTake {
+  height: 22px;
+  margin-left: auto;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.useTake:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cardError {
+  color: var(--mantine-color-red-text);
+  font-size: 12px;
+  line-height: 16px;
+  word-break: break-word;
+}
+
+.flag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--mantine-radius-xs);
+  color: var(--app-muted);
+}
+
+.flag[data-tone="warning"] {
+  color: var(--mantine-color-orange-text);
+}
+
+.flag[data-tone="failed"] {
+  color: var(--mantine-color-red-text);
+}
+
+/* --- A take's poster, which plays where it is -------------------------------------------------- */
+
+.poster,
+.posterEmpty {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--app-stage);
+  color: var(--app-on-stage);
+  font-size: 12px;
+}
+
+.poster {
+  cursor: pointer;
+}
+
+.poster img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.playMark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: color-mix(in srgb, black 55%, transparent);
+  color: white;
+  opacity: 0.85;
+  transition: opacity var(--app-motion-fast) var(--app-ease-out), transform var(--app-motion-fast) var(--app-ease-out);
+}
+
+.poster:hover .playMark,
+.poster:focus-visible .playMark {
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+.poster:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
+}
+
+.posterOverlay {
+  position: absolute;
+  inset: auto 6px 6px auto;
+}
+
+/* --- The list view ----------------------------------------------------------------------------- */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rowThumb {
+  display: block;
+  flex-shrink: 0;
+  width: 48px;
+  height: 27px;
+  border-radius: var(--mantine-radius-xs);
+  background-color: var(--app-stage);
+  object-fit: contain;
+}
+
+.rowDetail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.rowOpen {
+  margin: 0 0 8px 28px;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-left: 2px solid var(--app-border);
+}
+
+.hint {
+  display: inline-flex;
+  color: var(--app-faint);
+  cursor: help;
+}
+
+/* --- One take ------------------------------------------------------------------------------------ */
+
+.takeRow {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: var(--mantine-spacing-md);
+  padding-block: 6px;
+}
+
+.takeRow + .takeRow {
+  border-top: 1px solid var(--app-border);
+  padding-top: var(--mantine-spacing-sm);
+}
+
+.takeMedia {
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+}
+
+.takeInfo {
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .takeRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --- The heard words against the line --------------------------------------------------------- */
+
+.heard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px var(--mantine-spacing-sm);
+  align-items: baseline;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-md);
+  line-height: 24px;
+}
+
+.heard[data-compact] {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.heardLabel {
+  color: var(--app-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.heardText {
+  word-break: break-word;
+}
+
+/* A word with no partner on the other side: an icon and a wavy underline, not colour alone. */
+.differs {
+  text-decoration: underline wavy var(--mantine-color-orange-text);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.differsIcon {
+  margin-right: 2px;
+  vertical-align: -1px;
+  color: var(--mantine-color-orange-text);
+}

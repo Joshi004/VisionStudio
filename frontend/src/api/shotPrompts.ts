@@ -154,6 +154,36 @@ export function useCompileScenePrompts(projectId: number) {
   });
 }
 
+type CompileOneTarget = {
+  sceneId: string;
+  shotId: string;
+  confirmReplaceManual: boolean;
+  feedback?: string;
+};
+
+async function postCompileOne(projectId: number, target: CompileOneTarget) {
+  const { data, error, response } = await api.POST(
+    "/api/projects/{project_id}/shot-prompts/{scene_id}/{shot_id}/run",
+    {
+      params: {
+        path: {
+          project_id: projectId,
+          scene_id: target.sceneId,
+          shot_id: target.shotId,
+        },
+      },
+      body: {
+        confirm_replace_manual: target.confirmReplaceManual,
+        feedback: target.feedback,
+      },
+    },
+  );
+  if (!data) {
+    throw startError(error, response.status);
+  }
+  return data;
+}
+
 /**
  * Starts the job that compiles one shot's prompt. `confirmReplaceManual` is true only after the
  * user agreed to add a prompt from the model on top of one they wrote. `feedback` is the user's
@@ -164,35 +194,22 @@ export function useCompileOnePrompt(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { errorTitle: "Could not start the shot prompt" },
-    mutationFn: async (target: {
-      sceneId: string;
-      shotId: string;
-      confirmReplaceManual: boolean;
-      feedback?: string;
-    }) => {
-      const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/shot-prompts/{scene_id}/{shot_id}/run",
-        {
-          params: {
-            path: {
-              project_id: projectId,
-              scene_id: target.sceneId,
-              shot_id: target.shotId,
-            },
-          },
-          body: {
-            confirm_replace_manual: target.confirmReplaceManual,
-            feedback: target.feedback,
-          },
-        },
-      );
-      if (!data) {
-        throw startError(error, response.status);
-      }
-      return data;
-    },
+    mutationFn: (target: CompileOneTarget) => postCompileOne(projectId, target),
     onSettled: () => refreshAfterRun(queryClient, projectId),
   });
+}
+
+/** The same as a plain request (UX-019: the clips review and the storyboard, per shot). */
+export async function requestCompileOnePrompt(
+  queryClient: QueryClient,
+  projectId: number,
+  target: CompileOneTarget,
+) {
+  try {
+    return await postCompileOne(projectId, target);
+  } finally {
+    await refreshAfterRun(queryClient, projectId);
+  }
 }
 
 /** Saves one shot's edited prompt pieces as its next version, written by the user. */

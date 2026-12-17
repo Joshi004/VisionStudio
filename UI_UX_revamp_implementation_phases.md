@@ -1199,7 +1199,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-016 | Run, review points and out of date | frontend + backend | builder | UX-007, UX-008, UX-015 | Completed |
 | UX-017 | The review screen, with graphics | frontend | builder; **owner checkpoint** | UX-007, UX-008, UX-015 | Completed |
 | UX-018 | Evidence and footage review | frontend | builder | UX-017 | Not Started |
-| UX-019 | Shots: storyboard and takes | frontend | builder | UX-017 | Not Started |
+| UX-019 | Shots: storyboard and takes | frontend | builder | UX-017 | Completed |
 | UX-020 | Shots: one inspector | frontend | builder | UX-012, UX-019 | Not Started |
 | UX-021 | Speech and recording | frontend | builder | UX-007, UX-008, UX-015 | Completed |
 | UX-022 | Music and sound | frontend | builder | UX-017 | Not Started |
@@ -1212,8 +1212,8 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-029 | Lab frame and playgrounds | frontend | builder | UX-007, UX-008, UX-009 | Completed |
 | UX-030 | Lab libraries | frontend + backend | builder | UX-012, UX-029 | Completed |
 | UX-031 | Performance | frontend (+ optional backend) | builder; **owner agrees to any new package** | UX-016 to UX-030 | Not Started |
-| UX-032 | Accessibility and keyboard | frontend | builder | UX-016 to UX-030 | Not Started |
-| UX-033 | Classic view and final sweep | frontend | builder; **owner decides the classic view** | UX-031, UX-032 | Not Started |
+| UX-032 | Accessibility and keyboard | frontend | builder | UX-016 to UX-030 | Deferred (owner decides later) |
+| UX-033 | Classic view and final sweep | frontend | builder; **owner decides the classic view** | UX-031 (UX-032 deferred) | Not Started |
 | UX-034 | Owner review | **Owner** | owner; builder prepares | UX-033 | Not Started |
 
 **Milestones.** The app is complete and usable after every phase (D-16). The milestones say what the owner notices.
@@ -2903,7 +2903,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-019 — Shots: storyboard and takes
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Clips are judged by watching them. Every shot appears in a storyboard with its poster, and every take can be played and compared before it is chosen.
 
@@ -2951,13 +2951,31 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] `ShotTakesPanel` split into rules, actions, `ShotCard`, `SceneStrip`
-- [ ] Storyboard and list views; filters; search
-- [ ] Selection and bulk Regenerate
-- [ ] Clips adapter
-- [ ] Standard checks
+- [x] `ShotTakesPanel` split into rules, actions, `ShotCard`, `SceneStrip`
+- [x] Storyboard and list views; filters; search
+- [x] Selection and bulk Regenerate
+- [x] Clips adapter
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.** Completed 2026-12-17.
+
+- **What was built.**
+  - `ShotTakesPanel` (1,434 lines) is split into `components/story/takes/`: `takeRules.ts` (the pure rules: `canSelect`, `selectRefusal`, `takeChoice`, `failedACheck`, `takeWarnings`, `failureLines`, `clipState` (the review state), `needsChoice`, `heardDiffers`, `hasWarnings`, `nextGoodTake`, `anywayTake`, `generateRefusal`, the storyboard filters `SHOT_FILTERS`/`inShotFilter`, and `heardDiff`, a word-level longest-common-run diff of the line against the heard words), `shotItems.ts` (`useShotItems`: every shot with its scene, key `scene_id/shot_n`, shared by the step and the review), `useShotTakesActions.ts` (pending state and errors per shot; Generate/Regenerate asks with its cost; **Use this take** with an Undo toast that uses the earlier take again; voice source; prompt rewrite; `generateMany` for a scene's failed shots through `runBulk`), `ShotCard.tsx` (the storyboard tile), `SceneStrip.tsx` (one scene's shots under its header with counts, the scene video unfolding under it, and a ⋯ menu: Run this scene, Regenerate failed shots (n), Generate missing (n), Push to the front / Stop pushing, Render scene, Check silent takes (n), Regenerate the scene from… (sub-menu)), `ShotListRow.tsx` (the list view: one `FoldedRow` per shot that unfolds every take, the voice, notes and the prompt tools), `TakeRow.tsx`, `TakePlayer.tsx` (a poster with a play button that becomes the app's `VideoPlayer` and starts: fifty posters load and no video until one is played), `TakeBadges.tsx` (the check badges), `HeardWords.tsx`, `ShotPromptTools.tsx` + `useShotPrompt.ts` (newer prompt to read, hand editor with Save and generate, "Regenerate the prompt with a note"), `shotFlags.ts`, `takes.module.css`. `RunSceneButton`'s flow moved into `story/sceneRun.tsx` (`useSceneRun`) so the strip's ⋯ menu can run it; the button is unchanged.
+  - **The step** is the storyboard by default (`?view=list` for the list; `STEP_VIEW_PARAM`): every shot's tile shows its poster, number, length, number of takes, words (the line; the description in italics for a silent shot), status and flag icons (Needs a choice, Failed, Out of date, Heard text differs, Used with a warning, Continues), each icon with its words. A tile with more than one take has a take switch (1, 2, 3, the one in use pinned) that shows and plays another take without using it, and **Use this take** / **Use anyway**. Toolbar: search of the words (`/`), filter chips with counts in `?filter=` (All, Needs a choice, Failed, Out of date, Heard text differs, Has warnings, Being made, Not made yet; empty ones hidden), the grid/list switch and Select all; selection with the bulk bar (**Regenerate**, paid, asks with the count; **Use the newest good take**, with Undo). Header: **Open review · n** (primary when nothing is missing), Generate all / Generate missing (paid), Check takes; Score dialogue again and Check silent takes moved to ⋯. The shared busy flag is gone: each request is pending and fails on its shot or its scene.
+  - **`?scene=`** is honoured: the strip is scrolled to and tinted, and kept visible under any filter. `SceneRenderStrip`'s tiles and the Overview's matrix already link here with `?scene=`.
+  - **The clips adapter**, `components/review/clips/` (`clipsAdapter.ts`, `ClipFocus.tsx`, `ClipDetails.tsx`, `clipDialogs.tsx`, `clipsReview.module.css`), registered in `reviewKinds.ts` and `ReviewOfKind.tsx` (`/projects/:id/review/clips`), in the palette ("Open review: clips") and in `shoot.py`'s `REVIEW_KINDS`. Focus: the line and the heard words (each word with no partner marked with an icon and a wavy underline, plus "n words of the line not heard · n heard that the line does not have · 84.6% match, 80% wanted"), the takes switch, the clip with its own sound on the docked `CompareTransport` the keys drive (Shift+← → move a second); **C** puts up to four takes side by side on one transport, each with its checks, its heard words and **Use this take**. Decisions: Enter **Use take n** (the newest take that passed and is not in use), **A** Use take n anyway (only when no good take waits), **1–9** use take n (oldest first; tooltip says it stops automatic retries), **N** Regenerate (new seed, paid, asks), **Shift+N** Regenerate with a note (rewrites the prompt, one paid call; the new prompt is then read in the details with **Generate with this prompt**), **E** Edit the prompt (`GuardedModal` with the hand editor). Undo of a take = the earlier take is used again. Details: the shot, the voice in the video, the prompt (who wrote it, folded text, a newer prompt to read), every take with its checks and problems.
+  - API: `useAllShotTakes` (`GET /shot-takes` with every scene's shots; ~0.4 s, 100–220 KB on projects 98/94) replaces the one-open-scene `useShotTakes`; `useGenerateOneShot`, `useSelectTake` and `useSetVoiceSource` became plain requests (`requestGenerateOneShot`, `requestSelectTake`, `requestSetVoiceSource`, `refreshShotTakes`); `requestCompileOnePrompt` added beside `useCompileOnePrompt`. No backend change.
+- **Owner delegated: decided …**
+  - Review states: working (a take being made or checked), failed (the newest take failed a check, or the last try failed with no clip), changed (out of date), to review (no take in use, two takes heard the same words, or not checked), decided (a take in use). Clips have no reviewed mark (no endpoint), so "Heard text differs" and "Has warnings" are storyboard filters and tile flags, not "to review" (they would never leave it); a tile opens the review at that shot with `filter=all`.
+  - Shots with nothing made and no job stay out of the review (nothing to watch); their tile has no open link, and **Generate** is in its ⋯.
+  - Bulk actions from today's endpoints: Regenerate (paid, count) and Use the newest good take (Undo). Push, render and silent checks stay per scene in the strip's ⋯.
+  - The kind is `clips` and its folder `components/review/clips/` (after the kind's name, like graphics), not `review/shots/`.
+  - Regenerate with a note in the review rewrites the prompt only (the endpoint makes no clip); the owner reads the new prompt and generates from the details.
+  - `SceneSection` is untouched: the other four shot steps still use it (UX-020 owns them).
+- **Done differently.** Undo of **Use anyway** uses the earlier take again, but the failed take keeps its "used anyway" mark (backend `accepted_at` is not cleared), and automatic retries stopped by a choice do not restart. Project 98 has no shot with two takes that have clips (its one two-take shot has a failed take 1), so the use-and-undo check ran on project 94 (scene 12, shot 8).
+- **Seams for UX-020 and UX-026.** `ShotCard` and `ShotListRow` take `onOpen(item)` (today the review; UX-020 can point it at `?item=shot:…`) and `ShotCard` takes `menuExtra`. `SceneStrip` takes any children, so UX-026's scene workspace can show one scene's strip with `useShotItems` filtered by scene. `takeRules.ts`, `HeardWords`, `TakeRow`, `ShotPromptTools`/`useShotPrompt` and `useShotTakesActions` are ready for the inspector's Takes and Prompt tabs.
+- **Checks.** `npm run lint`, `npm run typecheck` and the build (`tsc -b`, `vite build` to a scratch folder) pass. On the dev server (Playwright, every write blocked but one): project 98's storyboard shows 51 tiles with posters on the first screen; on project 94 `?scene=` scrolls to and tints scene 12; a tile plays take 1 of a shot whose take 2 is in use with no request sent; the list view unfolds a shot's two takes with players; two selected tiles → bulk Regenerate asks "Regenerate 2 shots? · Starts 2 clips on the remote server" (cancelled); the review at scene 12 shot 8: C plays two takes in sync (2.00 s / 2.01 s), N asks with "1 clip" (cancelled), 1 used take 1 and U restored take 2 (the only two requests sent; the shot is as it was before). No console errors. Screenshots (few, by the owner's rule): before `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-019/before/`, after `…/shots/UX-019/after/` (storyboard light, dark and 1024 wide; `?scene=`; list view open; bulk confirmation; review single and compare).
+
 
 ---
 
@@ -3788,7 +3806,9 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-032 — Accessibility and keyboard
 
-**Status:** Not Started
+**Status:** Deferred
+
+> **Owner decision (2026-12-17):** skipped for now. The owner will decide later whether to do this phase. UX-033 goes ahead without it.
 
 **Objective.** Everything works with the keyboard and a screen reader, and no state is shown by colour alone.
 
@@ -3973,6 +3993,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-025 | Completed | A character or a place is one card in the inspector (link, definition, pictures, looks, voice, relations; views and states), opened from the new Characters and Environments project items or any step list; the six lists share `EntityRow` with selection and bulk actions; `LinksPanel<kind>` replaces the two link panels; the cast shows pictures; the Story Bible reads as sections with a diff |
 | 2026-12-17 | UX-024 | Completed | The story editor keeps its draft, asks before leaving and, before saving, says which steps go out of date and which graphics and marks lose their words (B-7: a read-only `POST /projects/{id}/story-preview`); the mark-up is the text with focusable marks beside a list (layer and decision filters, selection, bulk Keep and Dismiss with Undo through `kept: null`, Remove… that asks) and a mark inspector; Suggest… is a split button that states its cost; a running suggestion locks only its own layer. |
 | 2026-12-17 | UX-017 | Completed | The review screen (`/projects/:id/review/:kind`, `ui/review/`: queue with scene groups, chips, search and selection; focus; details; one-row decision bar; J/K, Space, ←/→, Enter, 1–9, N, E, C, U, X, `/`, Esc; auto-advance, prefetch, undo, end summary) with graphics as its first adapter (beats lit in the words, Compare tries in sync, the brief readable in the details, bulk Mark reviewed / Regenerate with one note / Use the newest try); the graphics and graphic briefs steps became compact lists with **Open review**; callouts stay out until they have a reviewed mark and a pick. |
+| 2026-12-17 | UX-019 | Completed | Generate the clips became a storyboard (poster tiles that play any take without using it, take switch, flags, filters, search, list view, `?scene=`, selection with bulk Regenerate and Use the newest good take) split out of `ShotTakesPanel` into `story/takes/`, with the clips review (`/projects/:id/review/clips`: heard words against the line, takes compared on one transport, Use take 1–9 / Use anyway with Undo, Regenerate, Regenerate with a note, Edit the prompt). |
 
 ---
 
