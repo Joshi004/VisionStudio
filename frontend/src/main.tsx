@@ -10,6 +10,7 @@ import "@fontsource-variable/inter";
 // Mantine's styles go in the `mantine` cascade layer, so the theme's CSS overrides them cleanly.
 import "@mantine/core/styles.layer.css";
 import "@mantine/notifications/styles.layer.css";
+import "@mantine/spotlight/styles.layer.css";
 import "./ui/theme/global.css";
 
 import { installMediaCoordinator } from "./ui/media/coordinator";

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { CloseButton, Group, Mark, Stack, Text, TextInput } from "@mantine/core";
 
 import { highlightRanges } from "./spokenMatch";
+import { PAGE_SEARCH_PROPS } from "../../ui/keyboard";
 
 type SpokenSearchProps = {
   value: string;
@@ -25,6 +26,7 @@ export function SpokenSearch({ value, onChange, matched, total }: SpokenSearchPr
           style={{ flex: 1 }}
           placeholder="Search the spoken words"
           aria-label="Search the spoken words"
+          {...PAGE_SEARCH_PROPS}
           value={value}
           onChange={(event) => onChange(event.currentTarget.value)}
           onKeyDown={(event) => {

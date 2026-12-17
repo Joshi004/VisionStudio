@@ -40,11 +40,15 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { PipelineLaneList } from "./PipelineLaneList";
 import { ReviewPointPanel } from "./ReviewPointPanel";
 import { reviewChoicesKey } from "./reviewChoices";
+import { runCostText, runDescription, runQuestion } from "./runText";
 import { STOP_RUN } from "./stopRun";
 import { CostIcon } from "../../ui/CostLine";
 import { confirmAction } from "../../ui/confirmAction";
 import { StatusBadge, toStatus } from "../../ui/status";
 import { TimeAgo } from "../../ui/TimeAgo";
+import { urlParam, useUrlParam } from "../../ui/useUrlState";
+
+const SCOPE_PARAM = urlParam.oneOf<PipelineScope>(["all", "out_of_date"], "all");
 
 type StoryPipelinePanelProps = {
   projectId: number;
@@ -100,7 +104,9 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
   const [pauseAfter, setPauseAfter] = useState<string[]>([]);
   const [showPauses, setShowPauses] = useState(false);
   const [allowOverwrite, setAllowOverwrite] = useState(false);
-  const [scope, setScope] = useState<PipelineScope>("all");
+  // In the address (`?scope=out_of_date`), so the command palette can open the run with only
+  // what is out of date chosen. Nothing starts until the button is pressed and confirmed.
+  const [scope, setScope] = useUrlParam("scope", SCOPE_PARAM);
   const regenerating = scope === "out_of_date";
   // What is out of date is expensive to work out; it is asked only when this choice needs it.
   const staleness = useStaleness(projectId, { enabled: regenerating });
@@ -141,24 +147,10 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
         ? (data?.remake_steps.find((step) => step.key === selection.remakeFrom)?.label ??
           selection.remakeFrom)
         : null;
-    const remakeText =
-      remakeStep !== null
-        ? ` It regenerates ${remakeStep.toLowerCase()} for every target of these scenes, and everything after it that this makes out of date.`
-        : "";
-    const what = regenerating
-      ? outOfDateCount === 0
-        ? `It looks at ${sceneText}.`
-        : `It regenerates the ${outOfDateCount} out-of-date ${outOfDateCount === 1 ? "item" : "items"}${sceneRun ? ` of ${sceneText}` : ""}, with what that makes necessary, and renders.`
-      : sceneRun
-        ? `It makes the missing work of ${sceneText} (and the story-wide work that is missing), then renders each scene.`
-        : "It runs every stage in order and makes whatever is missing, up to the rendered video.";
+    const choice = { scope, sceneCount: sceneIds.length, outOfDateCount, remakeStep };
     const confirmed = await confirmAction({
-      title: regenerating
-        ? "Regenerate what is out of date?"
-        : sceneRun
-          ? `Run the pipeline for ${sceneText}?`
-          : "Run the whole pipeline?",
-      body: `${what}${remakeText} This starts paid model calls and clips, speech and pictures on the remote server; how many depends on what is missing, and a failed step is tried up to ${data?.max_tries ?? 3} times. You can stop the run at any time.`,
+      title: runQuestion(choice),
+      body: `${runDescription(choice)} ${runCostText(data?.max_tries ?? 3)}`,
       confirmLabel: "Start the run",
     });
     if (confirmed) {

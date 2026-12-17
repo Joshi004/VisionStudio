@@ -14,6 +14,8 @@ import { describeError } from "../../api/errors";
 import { formatSeconds } from "../../format";
 import { uploadError } from "../../api/projects";
 import { claimPlayback, drawWaveform, peaksOf, waveformColors, type Peaks } from "../../ui/media";
+import { useShortcut } from "../../ui/keyboard";
+import { KEY_SCOPES } from "../shell/keyboardMap";
 import {
   PREVIEW_SPAN_S,
   recordingExcerptUrl,
@@ -106,6 +108,7 @@ function CutEditor({
   const release = useRef<(() => void) | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const track = useRef<HTMLDivElement | null>(null);
+  const slider = useRef<HTMLDivElement | null>(null);
 
   // Loads and decodes the part of the recording.
   useEffect(() => {
@@ -176,6 +179,20 @@ function CutEditor({
   function clampCut(seconds: number): number {
     return Math.min(Math.max(toMillis(seconds), windowStart), windowEnd);
   }
+
+  // The cut-point slider's keys, listed in the keyboard map (§4.5). They work while it has the focus.
+  const moveCut = (seconds: number) => setCut((current) => clampCut(current + seconds));
+  const sliderKeys = { scope: KEY_SCOPES.cut, within: slider } as const;
+  useShortcut("left", () => moveCut(-KEY_STEP_S), { ...sliderKeys, description: "Move the cut 5 milliseconds earlier" });
+  useShortcut("right", () => moveCut(KEY_STEP_S), { ...sliderKeys, description: "Move the cut 5 milliseconds later" });
+  useShortcut("shift+left", () => moveCut(-KEY_STEP_S * 10), {
+    ...sliderKeys,
+    description: "Move the cut 50 milliseconds earlier",
+  });
+  useShortcut("shift+right", () => moveCut(KEY_STEP_S * 10), {
+    ...sliderKeys,
+    description: "Move the cut 50 milliseconds later",
+  });
 
   function moveToPixel(clientX: number) {
     const box = track.current?.getBoundingClientRect();
@@ -274,16 +291,7 @@ function CutEditor({
             aria-valuemin={windowStart}
             aria-valuemax={windowEnd}
             aria-valuenow={cut}
-            onKeyDown={(event) => {
-              const step = event.shiftKey ? KEY_STEP_S * 10 : KEY_STEP_S;
-              if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                setCut(clampCut(cut - step));
-              } else if (event.key === "ArrowRight") {
-                event.preventDefault();
-                setCut(clampCut(cut + step));
-              }
-            }}
+            ref={slider}
             style={{
               position: "absolute",
               top: 0,

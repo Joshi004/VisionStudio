@@ -6,6 +6,8 @@ import { Outlet, useMatches, useNavigate } from "react-router";
 import { setToastNavigator } from "../ui/notify";
 import { UnsavedChangesGuard } from "./common/UnsavedChangesGuard";
 import { BlockingBanner } from "./shell/BlockingBanner";
+import { GlobalShortcuts } from "./shell/GlobalShortcuts";
+import { CommandPalette } from "./shell/palette/CommandPalette";
 import { Sidebar } from "./shell/Sidebar";
 import { TopBar } from "./shell/TopBar";
 import { contentWidth, projectIdOf } from "./shell/routeHandle";
@@ -64,6 +66,9 @@ export function AppLayout() {
       </AppShell.Navbar>
       <AppShell.Main className={classes.main}>
         <UnsavedChangesGuard />
+        {/* The global keys and ⌘K (§4.5). */}
+        <GlobalShortcuts />
+        <CommandPalette projectId={projectId} onSystemStatus={() => setStatusOpened(true)} />
         <BlockingBanner
           blockers={status.blockers}
           settled={status.settled}

@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
 import {
   Box,
   Button,
@@ -14,6 +14,8 @@ import {
 
 import { EVIDENCE_KINDS, type EvidenceKind } from "../../api/evidenceClaims";
 import { FOOTAGE_KINDS, type FootageKind } from "../../api/footageMarks";
+import { useShortcut } from "../../ui/keyboard";
+import { KEY_SCOPES } from "../shell/keyboardMap";
 import type { StorySelection } from "./storyMarks";
 
 export type MarkAction = "evidence" | "graphic" | "both" | "footage";
@@ -101,53 +103,30 @@ export function SelectionToolbar({
   const bothOk = canEvidence && canGraphic && evidenceOk && graphicOk;
   const footageOk = canFootage && footageBlockedReason === null && !busy;
 
-  useEffect(() => {
-    const options = evidenceOptions(hint, kind);
+  // The mark-up keys (§4.5), listed in the keyboard map. They give way while typing in a field.
+  const markupKeys = { scope: KEY_SCOPES.markup } as const;
+  useShortcut("esc", onCancel, { ...markupKeys, description: "Clear the selection" });
+  useShortcut("e", () => onMark("evidence", evidenceOptions(hint, kind), NO_FOOTAGE, NO_GRAPHIC_NOTE), {
+    ...markupKeys,
+    description: "Mark as evidence",
+    enabled: evidenceOk,
+  });
+  useShortcut("g", () => setShowGraphic(true), {
+    ...markupKeys,
+    description: "Mark as a graphic (add a note)",
+    enabled: graphicOk,
+  });
+  useShortcut(
+    "b",
     // Both carries the graphic's note when its row is open.
-    const graphicOptions = showGraphic ? { note: graphicNote } : NO_GRAPHIC_NOTE;
-    function onKeyDown(event: KeyboardEvent) {
-      const target = event.target;
-      if (
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement
-      ) {
-        return;
-      }
-      const key = event.key.toLowerCase();
-      if (key === "escape") {
-        onCancel();
-      } else if (key === "e" && evidenceOk) {
-        event.preventDefault();
-        onMark("evidence", options, NO_FOOTAGE, NO_GRAPHIC_NOTE);
-      } else if (key === "g" && graphicOk) {
-        event.preventDefault();
-        setShowGraphic(true);
-      } else if (key === "b" && bothOk) {
-        event.preventDefault();
-        onMark("both", options, NO_FOOTAGE, graphicOptions);
-      } else if (key === "f" && footageOk) {
-        event.preventDefault();
-        setShowFootage(true);
-      }
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [
-    evidenceOk,
-    graphicOk,
-    bothOk,
-    footageOk,
-    hint,
-    kind,
-    showGraphic,
-    graphicNote,
-    onMark,
-    onCancel,
-  ]);
+    () => onMark("both", evidenceOptions(hint, kind), NO_FOOTAGE, showGraphic ? { note: graphicNote } : NO_GRAPHIC_NOTE),
+    { ...markupKeys, description: "Mark as evidence and a graphic", enabled: bothOk },
+  );
+  useShortcut("f", () => setShowFootage(true), {
+    ...markupKeys,
+    description: "Mark as footage (add a note)",
+    enabled: footageOk,
+  });
 
   function markFootage() {
     if (footageOk) {

@@ -19,7 +19,17 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return false;
 }
 
-/** Whether a dialog, a drawer or a menu is open: it owns the keys while it is. */
+function anyShown(selector: string): boolean {
+  // A popover or menu that is kept mounted while closed has no layout: it does not count.
+  return [...document.querySelectorAll(selector)].some((element) => element.getClientRects().length > 0);
+}
+
+/** Whether a dialog, a drawer, a popover or a menu is open: it owns the keys while it is. */
 export function overlayIsOpen(): boolean {
-  return document.querySelector("[role='dialog'], [role='menu']") !== null;
+  return anyShown("[role='dialog'], [role='menu']");
+}
+
+/** Whether a modal dialog or drawer is open (a popover or a menu is not modal). */
+export function modalIsOpen(): boolean {
+  return anyShown("[role='dialog'][aria-modal='true']");
 }

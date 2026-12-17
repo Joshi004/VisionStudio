@@ -31,6 +31,8 @@ export type { TimeAgoProps } from "./TimeAgo";
 export { useNow } from "./useNow";
 export { FilterChips } from "./FilterChips";
 export type { FilterChipOption, FilterChipsProps } from "./FilterChips";
+export { FilterMenu } from "./FilterMenu";
+export type { FilterMenuOption, FilterMenuProps } from "./FilterMenu";
 export { urlParam, useUrlParam, useUrlState } from "./useUrlState";
 export type { UrlCodec, UrlStateOptions, UrlUpdate, UrlValues } from "./useUrlState";
 // Feedback, confirmations and costs (UX-005, §4.12).
@@ -61,3 +63,7 @@ export type { RegenerateDialogProps } from "./RegenerateDialog";
 export * from "./selection";
 // Media kit (UX-008, §4.13).
 export * from "./media";
+// Keyboard shortcuts and the page search (UX-010, §4.5).
+export * from "./keyboard";
+// Forms, the save bar and the leave guard (UX-012, §4.15).
+export * from "./forms";

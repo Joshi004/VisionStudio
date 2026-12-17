@@ -99,6 +99,7 @@ const ICON_GROUPS: { title: string; concepts: IconConcept[] }[] = [
       "help",
       "info",
       "keyboard",
+      "systemStatus",
       "moreActions",
       "filter",
       "sort",

@@ -1,7 +1,11 @@
 /**
- * The keyboard map the help menu shows: the keys that work today, by where they work. Each entry
- * is one or more shortcuts in the `ui/shortcuts.ts` notation ("mod+a", "shift+left"), or a plain
- * gesture ("Shift + click"). UX-010 adds the global keys (⌘K, G then P, [ and ]) at the top.
+ * The keyboard map the `?` dialog shows (§4.5): every key of the app, by where it works. Each
+ * entry is one or more shortcuts in the `ui/shortcuts.ts` notation ("mod+a", "shift+left",
+ * "g p" for G then P), or a plain gesture ("Shift + click").
+ *
+ * Shortcuts added with `useShortcut` are listed in the group of their `scope` as well, so a key
+ * a component registers shows even if it is missing here; the dialog marks the groups that work
+ * on the open page. Keep this map and the registered descriptions in step.
  */
 export type KeyboardEntry = {
   /** Alternatives that do the same: ["j", "down"]. */
@@ -11,10 +15,57 @@ export type KeyboardEntry = {
   does: string;
 };
 
-export type KeyboardGroup = { title: string; where: string; entries: KeyboardEntry[] };
+export type KeyboardGroup = {
+  /** The `scope` that `useShortcut` uses for these keys. */
+  scope: string;
+  title: string;
+  where: string;
+  entries: KeyboardEntry[];
+};
+
+/** The scopes of the keys the app registers. */
+export const KEY_SCOPES = {
+  everywhere: "everywhere",
+  project: "project",
+  lists: "lists",
+  markup: "markup",
+  cut: "cut",
+  video: "video",
+  sound: "sound",
+  pictures: "pictures",
+  gallery: "gallery",
+} as const;
 
 export const KEYBOARD_MAP: KeyboardGroup[] = [
   {
+    scope: KEY_SCOPES.everywhere,
+    title: "Everywhere",
+    where: "Not while typing in a field",
+    entries: [
+      { keys: ["mod+k"], does: "Search and commands" },
+      { keys: ["?"], does: "Keyboard shortcuts" },
+      { keys: ["g p"], does: "Go to Projects" },
+      { keys: ["g a"], does: "Go to Activity" },
+      { keys: ["g l"], does: "Go to the Lab" },
+      { keys: ["g s"], does: "Go to Settings" },
+      { keys: ["/"], does: "Search on this page" },
+      { keys: ["esc"], does: "Close the dialog, drawer or menu" },
+    ],
+  },
+  {
+    scope: KEY_SCOPES.project,
+    title: "In a project",
+    where: "A project's page",
+    entries: [
+      { keys: ["["], does: "Previous step" },
+      { keys: ["]"], does: "Next step" },
+      { keys: ["j", "down"], does: "Next row of the step rail" },
+      { keys: ["k", "up"], does: "Previous row of the step rail" },
+      { keys: ["enter"], does: "Open the row of the step rail" },
+    ],
+  },
+  {
+    scope: KEY_SCOPES.lists,
     title: "Lists",
     where: "Activity, Projects and the lists you can select in",
     entries: [
@@ -29,6 +80,28 @@ export const KEYBOARD_MAP: KeyboardGroup[] = [
     ],
   },
   {
+    scope: KEY_SCOPES.markup,
+    title: "Mark-up",
+    where: "Story text, with words selected",
+    entries: [
+      { keys: ["e"], does: "Mark as evidence" },
+      { keys: ["g"], does: "Mark as a graphic (add a note)" },
+      { keys: ["b"], does: "Mark as evidence and a graphic" },
+      { keys: ["f"], does: "Mark as footage (add a note)" },
+      { keys: ["esc"], does: "Clear the selection" },
+    ],
+  },
+  {
+    scope: KEY_SCOPES.cut,
+    title: "Cut point",
+    where: "The cut-point slider between two recordings, when it has the focus",
+    entries: [
+      { keys: ["left", "right"], does: "Move the cut 5 milliseconds" },
+      { keys: ["shift+left", "shift+right"], does: "Move the cut 50 milliseconds" },
+    ],
+  },
+  {
+    scope: KEY_SCOPES.video,
     title: "Video",
     where: "A video player that has the focus",
     entries: [
@@ -41,6 +114,7 @@ export const KEYBOARD_MAP: KeyboardGroup[] = [
     ],
   },
   {
+    scope: KEY_SCOPES.sound,
     title: "Sound",
     where: "A sound player that has the focus",
     entries: [
@@ -50,6 +124,7 @@ export const KEYBOARD_MAP: KeyboardGroup[] = [
     ],
   },
   {
+    scope: KEY_SCOPES.pictures,
     title: "Pictures",
     where: "A picture opened full screen",
     entries: [
@@ -60,3 +135,8 @@ export const KEYBOARD_MAP: KeyboardGroup[] = [
     ],
   },
 ];
+
+/** A group's title for a scope the map does not name. */
+export function scopeTitle(scope: string): string {
+  return KEYBOARD_MAP.find((group) => group.scope === scope)?.title ?? scope.charAt(0).toUpperCase() + scope.slice(1);
+}

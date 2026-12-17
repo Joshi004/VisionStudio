@@ -552,6 +552,8 @@ Status icons are in the §4.11 table.
 
 Sizes are `ICON_SIZE`: `badge` 12 (added: a 12 px icon in a 20 px badge), `inline` 14, `button` 16, `nav` 18, `header` 20. The stroke is set once in `ui/theme/global.css` (`.tabler-icon { stroke-width: 1.75 }`), so call sites give only the size. `.app-spin` turns the running icon (and stops under reduced motion).
 
+*Added in UX-010*: `systemStatus` (`IconHeartbeat`), the system status where it is named in a list (the command palette).
+
 *Added in UX-009* for the shell: `collapseSidebar` / `expandSidebar` (`IconLayoutSidebarLeftCollapse` / `IconLayoutSidebarLeftExpand`), `themeSystem` / `themeLight` / `themeDark` (`IconDeviceDesktop` / `IconSun` / `IconMoon`), `reload` (`IconReload`, Refresh all and Check now; not Regenerate), `notFound` (`IconFileUnknown`), `chosen` (`IconCheck`, the chosen item of a menu) and `crumbSeparator` (`IconChevronRight`).
 
 *Added in UX-008* for the media kit: `play` (`IconPlayerPlay`), `volume` / `muted` (`IconVolume` / `IconVolumeOff`), `loop` (`IconRepeat`), `fullscreen` / `exitFullscreen` (`IconMaximize` / `IconMinimize`), `zoomIn` / `zoomOut` / `zoomReset` (`IconZoomIn` / `IconZoomOut` / `IconZoomReset`) and `close` (`IconX`, closing a viewer).
@@ -624,6 +626,10 @@ Recently used entries come first.
 **List keys** (any list with selection): J/K or ↓/↑ move, X selects, Shift+click selects a range, ⌘A selects everything the filter shows, Enter opens.
 
 **Review keys:** see §4.14.
+
+*As built in UX-010.* The palette is `components/shell/palette/CommandPalette.tsx` on `@mantine/spotlight` with its own store (`paletteStore.ts`: `openCommandPalette`), opened by ⌘K and the top bar's **Search…** field (`SearchButton.tsx`). Entries come from `usePaletteEntries` and are ranked by `paletteSections` (`paletteSearch.ts`): every typed word must appear in the label, description, group or keywords; the group with the best match comes first, eight rows per group. With nothing typed it shows Recent, Actions and Pages. Recent is the last twelve entry ids in `visionaistd.paletteRecent` (five shown, the matching ones first). Groups: Actions (New project opens the new-project dialog in place; Run only what is out of date opens `pipeline/run?scope=out_of_date` with that choice made and asks nothing until Regenerate is pressed and confirmed; Open review: graphics, evidence or footage opens that step until UX-017; Show failed jobs; Switch theme; Use the system theme; Keyboard shortcuts), This project (Overview, the project items, every step with its `StatusIcon`, project settings, the classic view), Scenes (`useScenes`, asked only while the palette is open; a scene opens the Scenes step at `?scene=<id>`, which scrolls to it and tints it, until UX-026), Projects, Pages (with System status, which opens the status popover), Lab and Settings (the groups from `GET /api/settings`, Secrets and Backups). No entry starts paid, remote-server or destructive work.
+
+Keys are registered with `useShortcut(keys, handler, { scope, description, enabled, within, inFields, whileOverlay })` (`ui/keyboard/`): one document listener, keys matched with `@mantine/hooks`' hotkey matcher, sequences as "g p", a symbol ("?", "/", "[") matched as typed, the newest registration winning (so G in mark-up beats G then P). Keys never fire in a text field, textarea, select or editable element, nor while a visible dialog, drawer, popover or menu is open, unless `inFields` (only ⌘K), `whileOverlay` or `within` (an element that has the focus, such as the cut-point slider) say so. The `?` dialog (`KeyboardShortcutsDialog`) shows `keyboardMap.ts` merged with every registered shortcut by scope. `/` focuses the field marked `{...PAGE_SEARCH_PROPS}`, else a search input or a field whose placeholder starts with "Search", else opens the palette. `[` and `]` follow the board's order and skip switched-off steps. ⌘K over another modal does nothing, so no question is left open behind it.
 
 ### 4.6 Projects home and new project
 
@@ -1122,7 +1128,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 | # | Change | Phase | Notes |
 |---|---|---|---|
-| B-1 | **Projects list summary:** `kind`, last activity time, a picture URL, the newest render's length, and step counts (done, total, needs you, problems, out of date, running) | UX-011 | Must keep the list fast (under 300 ms for 50 projects). Planning decides how: from stored state, from a cached board summary, or one cheap call per visible card. |
+| B-1 | **Projects list summary:** `kind`, last activity time, a picture URL, the newest render's length, and step counts (done, total, needs you, problems, out of date, running) | UX-011 | Must keep the list fast (under 300 ms for 50 projects). Planning decides how: from stored state, from a cached board summary, or one cheap call per visible card. *Built (UX-011):* the cheap facts from stored state in six queries, and the step counts (`?steps=true` only) from the board cached under the activity revision, made in the background (`services/project_summaries.py`). |
 | B-2 | **Poster frames** for clips, renders, previews and footage videos | UX-008 | One frame from early in the video, made by FFmpeg on first request and cached on disk beside the media (files-folder rules apply). A read-only endpoint, with the URL added to the payloads that list videos. *Built:* `GET /api/media/poster/{folder}/{name}` (the stored path), a frame at 0.5 s up to 640 px wide, cached as `<folder>/posters/<stem>.<size>-<mtime>.jpg`, ETag and 304, `poster_url` (or `*_poster_url`) on 16 payload models. |
 | B-3 | **Review points:** a note on a rejection, and a preview URL on each target | UX-016 | `RejectedTarget` gains an optional `note`, which reaches the regenerated item like the feedback notes do today. Targets carry a picture or video URL when they have one. |
 | B-4 | **Per-scene step states** for the Overview's scenes matrix | UX-014 | Read-only. Built from the step adapters' targets. If it is too slow, the matrix is left out and the phase says so. |
@@ -1169,9 +1175,9 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-007 | Selection and bulk actions | frontend | builder | UX-005 | Completed |
 | UX-008 | Media kit and poster frames | frontend + backend | builder | UX-004 | Completed |
 | UX-009 | App shell | frontend | builder | UX-002, UX-005 | Completed |
-| UX-010 | Command palette and keyboard map | frontend | builder | UX-009 | Not Started |
-| UX-011 | Projects home | frontend + backend | builder | UX-006, UX-007, UX-008 | Not Started |
-| UX-012 | New project and project settings | frontend | builder | UX-001, UX-006 | Not Started |
+| UX-010 | Command palette and keyboard map | frontend | builder | UX-009 | Completed |
+| UX-011 | Projects home | frontend + backend | builder | UX-006, UX-007, UX-008 | Completed |
+| UX-012 | New project and project settings | frontend | builder | UX-001, UX-006 | Completed |
 | UX-013 | Project bar and step rail | frontend | builder | UX-006, UX-009 | Not Started |
 | UX-014 | Overview and "Needs you" | frontend + backend | builder | UX-008, UX-013 | Not Started |
 | UX-015 | Step anatomy on every step | frontend | builder | UX-013 | Not Started |
@@ -2087,7 +2093,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-010 — Command palette and keyboard map
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** ⌘K reaches every project, step, scene, lab tab, setting and common action. `?` lists every shortcut, and the global keys of §4.5 work.
 
@@ -2115,18 +2121,45 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Spotlight with every source and action
-- [ ] Shortcut registry and the `?` dialog
-- [ ] Global keys; existing shortcuts registered
-- [ ] Standard checks
+- [x] Spotlight with every source and action
+- [x] Shortcut registry and the `?` dialog
+- [x] Global keys; existing shortcuts registered
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change).* `@mantine/spotlight` 9.7.0 added (D-1), its styles in `main.tsx`.
+- **Palette** (`components/shell/palette/`): `CommandPalette` (Spotlight compound API with its own store in `paletteStore.ts`: `openCommandPalette`, `closeCommandPalette`, `commandPaletteOpened`), mounted once by `AppLayout`; the top bar's **Search…** field (`SearchButton.tsx`, with ⌘K drawn) opens it. `usePaletteEntries` builds the entries and is mounted only while the palette is open; `paletteSearch.ts` (`paletteSections`) ranks them; `paletteRecent.ts` keeps the last twelve used ids in `visionaistd.paletteRecent`. Sources: **Actions** (New project, which opens `CreateProjectModal` in place on any page; Run only what is out of date; Open review: graphics, evidence, footage, only when the step exists and is not switched off, each with its status; Show failed jobs → `/activity?status=failed`; Switch theme; Use the system theme; Keyboard shortcuts), **This project** (Overview, the six project items, every step grouped as on the board with its `StatusIcon` and group, Project settings, Classic view), **Scenes** ("Scene 4 · Names, Engines and Luggage" with its description), **Projects**, **Pages** (Projects, Activity, Lab, Settings with their G-keys drawn, and System status, which opens the status popover), **Lab** (the nine tabs from `LAB_TABS`) and **Settings** (each group of `GET /api/settings`, then Secrets and Backups, as `/settings?tab=`). Rows are 40 px with the concept icon, a one-line description ending in an ellipsis, and the chosen row in the quiet iris fill; the footer shows the keys.
+- **Shortcut registry** (`ui/keyboard/`, exported from `ui/index.ts`): `useShortcut(keys, handler, { scope, description, enabled, within, inFields, whileOverlay })` over `registerShortcut` in `registry.ts`, one document listener, keys matched with `@mantine/hooks`' `getHotkeyHandler`, sequences ("g p", 1.5 s), symbols matched as typed, newest registration first; `useRegisteredShortcuts` for the dialog; `PAGE_SEARCH_PROPS` and `focusPageSearch` for `/`.
+- **`?` dialog** (`KeyboardShortcutsDialog.tsx`, open state in `keyboardDialog.ts`): `keyboardMap.ts` (now with a `scope` per group: Everywhere, In a project, Lists, Mark-up, Cut point, Video, Sound, Pictures) merged with every registered shortcut by scope, so a key a component registers appears even if the map lacks it (UX-013's step-rail keys already show this way). The help menu item opens the same dialog and shows `?`.
+- **Global keys** (`GlobalShortcuts.tsx`, mounted by `AppLayout`): ⌘K, `?`, G then P / A / L / S, `/`, and `[` / `]` (`projectSteps.ts`: the board's order, Overview first, switched-off steps skipped, only on the board's pages). Esc stays with Mantine (dialogs, drawers, menus) and the bulk bar (selection), as listed.
+- **Existing shortcuts registered**: the mark-up keys of `SelectionToolbar` (E, G, B, F, Esc; scope `markup`) and the cut-point slider of `BoundaryCutModal` (←/→ 5 ms, with Shift 50 ms; `within` the slider) now use `useShortcut`; their own `keydown` code is gone.
+- **Small supporting changes**: `StoryPipelinePanel` keeps its scope in the address (`?scope=out_of_date`, `useUrlParam`); `ScenesPanel` scrolls to and tints the scene named by `?scene=`; `SpokenSearch` is marked as the page search; `ui/selection/keys.ts` `overlayIsOpen` counts only overlays on screen (a closed, kept-mounted popover blocked every key on `/dev/ui`) and gains `modalIsOpen`; icon `systemStatus` (`IconHeartbeat`, §4.3).
+- **Gallery**: "Command palette and keys" on `/dev/ui` (`ui/gallery/KeyboardSections.tsx`): the search field, open buttons, a live `useShortcut` (Shift+D, with a switch for the disabled state) and a page-search field showing the typing guard.
+
+*Planning decides, settled.*
+- Scenes come from `useScenes` (`GET /api/projects/{id}/scenes`): the query the Scenes step and the Run panel already share, no model call, and it is asked only while the palette is open on a project. The pipeline board, the projects list and the settings usually come from the cache.
+- Owner delegated: decided "Run only what is out of date" never starts a run from the palette: it opens Run the whole story with "Only what is out of date" chosen (its description says how many steps have out-of-date work), and the run's own Regenerate button and confirmation start it. No palette entry starts paid, remote-server or destructive work.
+- Owner delegated: decided "Open review" opens the graphics, evidence or footage step until UX-017's review screen exists, and a scene opens the Scenes step at that scene (`?scene=`) until UX-026's scene workspace exists.
+- Owner delegated: decided ⌘K also works while typing in a field (it types nothing) and over a popover or menu, but does nothing over another modal so no question is left open behind it; every other key is ignored in fields and over any open overlay.
+- Owner delegated: decided `/` focuses the marked page search, else a search input or a field whose placeholder starts with "Search" (so the Projects and step-rail searches work without edits), and opens the palette on a page with none.
+- Owner delegated: decided "Recent" shows five of the last twelve used entries, the matching ones first when searching; with nothing typed the palette shows Recent, Actions and Pages, and typing searches everything, the group with the best match first, eight rows per group.
+- Owner delegated: decided Switch theme toggles light and dark from what is shown, with a separate "Use the system theme".
+
+*Done differently.*
+- `useShortcut` is built on `@mantine/hooks`' hotkey matcher (`getHotkeyHandler`) with one shared listener rather than one `useHotkeys` per hook: `useHotkeys` has no sequences and no precedence, and G for Graphic in mark-up must win over G then P.
+- The `?` dialog does not mark which groups work on the open page: the list and player keys are bound to their elements, not registered, so the mark would be wrong for them.
+- The New project action renders `CreateProjectModal` (UX-012's dialog, `opened` / `onClose`) from the palette, so it opens on any page without leaving it.
+
+*How it was checked.* `/private/tmp/claude-501/s/529532476948/scratchpad/ux010/interact.py`, light and dark, against a Vite dev server (every non-GET request aborted; none was made): ⌘K opens with the first row chosen; Enter opens the best match; Recent comes first after use; steps with status icons, scenes, Open review, a Lab tab, a Settings group and a project are found; "Nothing matches"; a scene opens the Scenes step tinted; Run only what is out of date opens the run with that scope chosen and sends nothing; `]` then `[`; `?` lists all eight groups; G then A / S / L / P; `/` focuses the spoken-words search and the Projects search and opens the palette on Activity; `?`, G and A typed in a field do nothing; the gallery's Shift+D counts outside the field only; New project opens the dialog (closed, not submitted); System status opens the popover; Switch theme and back to the system theme; Show failed jobs. 42 checks pass in each theme; no console errors. Standard checks: `npm run lint`, `npm run typecheck` and `npm run build` pass on the whole frontend. Built in a parallel round: the checks ran on a Vite dev server (port 5510) proxied to the running app; the frontend container is rebuilt by the orchestrator.
+
+*Screenshots.* Before (Projects, Activity, Settings, Lab, project 98's board, Scenes and speech, both themes and sizes): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-010/before/`. After (the same pages with the graphics step and `/dev/ui`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-010/after/`. Checks (palette states, the keyboard map, the pointed scene, the run with its scope, New project, System status, the gallery, both themes): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-010/checks/`.
 
 ---
 
 ### UX-011 — Projects home
 
-**Status:** Not Started
+**Status:** Completed (2026-12-17)
 
 **Objective.** The projects page of §4.6. Cards show a picture, the kind, progress, the "needs you" count and the last activity. The page has search, filters and sort, and keeps the table as an option.
 
@@ -2158,19 +2191,62 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass, and `gen:api` was run.
 
 **Completion checklist.**
-- [ ] B-1 summary, `gen:api`
-- [ ] Cards, table, search, filters, sort in the address
-- [ ] ⋯ menu; bulk delete on the new kit
-- [ ] Empty state; skeletons
-- [ ] Standard checks
+- [x] B-1 summary, `gen:api`
+- [x] Cards, table, search, filters, sort in the address
+- [x] ⋯ menu; bulk delete on the new kit
+- [x] Empty state; skeletons
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built, backend (B-1).*
+- `GET /api/projects` (`backend/app/api/projects.py`) now gives each `ProjectSummary` its `kind`, `last_activity_at`, `picture_url` with `picture_source` (`thumbnail`, `render` or `presenter`), `render_seconds` (the newest render's length), its jobs now (`queued` with the paused ones, `running`, `pipeline_active`) and, only when asked with **`?steps=true`**, `steps` (`ProjectStepsOut`: `done`, `total`, `needs_you`, `problems`, `out_of_date`, `running`) with `steps_current`. The sidebar, the Lab and Activity keep calling it without `steps`, so they never start any counting. No table changed, so no migration and no `DATABASE_STRUCTURE.md` entry.
+- `backend/app/services/project_summaries.py`:
+  - `facts(session, projects)` makes the cheap facts in six queries, whatever the number of projects: the activity of every project (`services/activity.snapshots`, a batched form of `snapshot` that gives the very same revision), the newest job times, the chosen thumbnail (`thumbnails.chosen`), the newest `story_render` (its poster through `posters.poster_url`, and `duration_s`), and an explainer's presenter (the first cast character's current look, `face` angle, else `front`).
+  - The picture falls back as §4.6 says: chosen thumbnail, newest render's poster, presenter, then nothing (the page draws the kind's icon).
+  - Last activity is the newest of: the project's creation, its jobs' created / started / finished times, and its last saved change in this backend process (`db/activity.written_at`, kept beside the write counter; lost on a restart, when the job times still count).
+  - Step counts (`tally(board)`) come from the pipeline board and are cached in memory under the project's activity revision. The board endpoint stores the counts of every board it makes (`remember`), and the list answers from the cache, saying whether the counts are current. A project whose counts are missing or old is queued, and one background task (`project-step-counts`, stopped at shutdown in `main.py`) counts the queued projects one at a time, each in its own read-only session with the state memo on. It waits 0.5 s before starting, so the answer that queued them goes out first, and a project is counted again at most every 15 s (`MIN_RECOUNT_S`).
+  - `needs_you` counts the steps with the board status `owner`, plus one while a run waits at a review point or is paused; `problems` counts `attention`; `total` leaves out the steps that are off.
+- `backend/tests/test_project_summaries.py` (5 tests): the batched revisions equal `snapshot`; the picture fallback (a story's cast is not its picture), the render length and the last activity; the tally without the off steps; counts current only at their revision, the 15 s limit, and `forget_others`. All 364 backend tests pass.
+- `npm run gen:api` was run (`ProjectStepsOut` and the new `ProjectSummary` fields in `frontend/src/api/schema.d.ts`).
+
+*What was built, frontend.*
+- `api/projects.ts`: `useProjectsOverview()` (key `["projects", "overview"]`, `?steps=true`) asks again every 5 s while any project's counts are not current or it has jobs going on, and stops otherwise. The paged `useProjectsPage` and `loadAllProjects` are gone (every project is loaded, and filtered and sorted in the browser).
+- `pages/ProjectsPage.tsx` with `components/projects/home/`:
+  - `ProjectCard`: the picture on the stage at 16:9 with the newest render's length over its corner (`ProjectPicture`, falling back to `Icons.explainerKind` / `Icons.storyKind` when there is no picture or it does not load), the name (a link) and the ⋯ menu, "Explainer · 16:9" and "Updated 2 h ago" (`TimeAgo`), the steps bar with one part per status (`ProjectProgress`: done, out of date, needs you, problems, running, in the dictionary's colours; "41 of 46 steps" or "Done"; a skeleton while the counts are first made), and the status words with their dots (`ProjectSignals`: Running, "1 needs you", "2 problems", "5 out of date"). A click on the card opens the project; ⌘-click and Shift-click select (`cardClick.ts` keeps links, buttons, the checkbox and menu items to their own clicks).
+  - `ProjectsTable`: a thumbnail, name, kind and shape, progress, status, video length, last activity, created and the ⋯ menu; it scrolls sideways below about 1300 px.
+  - `ProjectMenu`: Open, Settings, Delete… (red, at the bottom of the menu, behind a divider). Delete… opens the existing `DeleteProjectModal`; the red **Delete** on every row is gone.
+  - The toolbar: search by name (with a clear button), the kind (`Select`: All kinds, Story, Explainer), the state chips with counts (`FilterChips`: All, Needs you, Running, Done), the sort (Last activity, Name, Created) and the cards-or-table switch. Search, kind, state and sort are in the address (`useUrlState`, `PROJECTS_URL` in `projectsFilter.ts`: `?q=`, `?kind=`, `?state=`, `?sort=`); the switch is remembered in the browser (`visionaistd.projectsLayout`).
+  - Selection on the UX-007 kit: the checkbox on hover (over the picture on a card, its own column in the table), J/K/X/⌘A and Enter, the `BulkActionBar` with **Delete…** into `DeleteDialog` through `useProjectsDeletion`. What the search or a filter hides stays selected and is counted as hidden.
+  - Empty states: "No projects yet" with **New project**; "No projects match" with **Clear the search and filters**. Skeleton cards (`SkeletonCards` with a 16:9 frame) or rows on the first load.
+  - **New project** opens `CreateProjectModal` (`opened`, `onClose`), which UX-012 rebuilt as the five-step dialog in the same file.
+- Icons (`ui/icons.ts`, §4.3): `open` (`IconArrowUpRight`), `viewCards` (`IconLayoutCards`), `viewTable` (`IconTable`). The kind icons are UX-012's `storyKind` / `explainerKind`.
+
+*Planning decides, settled.*
+- Owner delegated: decided how the list stays fast: the cheap facts from stored state in a fixed number of queries, and the step counts from the board cached under the activity revision and made in the background, with `steps` asked for only by the projects home. Building every board in the request was measured at 0.2 to 1.8 s per project (about 10 s for nine).
+- Owner delegated: decided "Needs you" on the cards shows the owner's steps and review points ("1 needs you", orange) and problems ("2 problems", red) as two words, and the **Needs you** filter takes both, as the Overview's "Needs you" does (§4.8).
+- Owner delegated: decided the presenter's picture is the `face` angle of the current look (else `front`), and only for an explainer.
+- Owner delegated: decided the list is loaded whole and filtered, sorted and selected in the browser (no pages): nine projects today, 50 in the target.
+- Owner delegated: decided the single delete keeps the full `DeleteProjectModal` (it lists the characters and environments the project made), and the bulk delete keeps `DeleteDialog`.
+
+*Timing.* Measured on the running app (curl through nginx): `GET /api/projects?steps=true` takes 70 to 110 ms for the nine projects once the counts are current (90 ms before this phase without any of the new fields). Inside the backend, `facts` takes about 55 to 65 ms for nine projects and the same for 54 (the nine repeated six times), since its six queries do not grow with the count; for 50 projects the list should stay near 100 ms. After a change (a restart, or any write that is not a project's, which changes every revision), the counts are made again in the background at about 1 s per project (about 50 s for 50), and while that runs a list request can take 0.3 to 0.9 s, because the board's work shares the backend's event loop. The page shows the cached cards meanwhile.
+
+*Done differently.*
+- The card shows the length of the newest render over the picture, not on its own line, and the relative time on the kind line ("Updated 2 h ago"), so every card has the same five lines.
+- `db/activity.py` gained `written_at` (the last counted commit's time per project), outside the files listed, for "last activity".
+
+*How it was checked.*
+- Views (`/private/tmp/claude-501/s/529532476948/scratchpad/ux011/views.py`, read-only, every non-GET request aborted): cards, `?state=needs_you`, `?q=qwen&sort=name`, `?q=zzzz&kind=story` (no match) and the table, in both themes at 1440 × 900 and 1100 × 800, loaded from the address (so they survive a reload). No console errors.
+- Delete (`delete_check.py`): three projects made for the check ("ZZ UX-011 check A/B/C", stories, through the API); A deleted through its ⋯ menu and `DeleteProjectModal`, B and C selected and deleted through the bar's `DeleteDialog` ("Delete 2 projects"); none is left. Only those three delete requests were let through.
+- Standard checks: `uv run ruff check .`, `ruff format --check .`, `pytest` (364 passed); `docker compose up --build -d backend`, healthy, `npm run gen:api`; `npm run lint`, `npm run typecheck`, `npm run build` pass. The page was checked on a Vite dev server (port 5511) against the running backend, as the parallel round asks. No paid call, remote job or generation was started.
+
+*Screenshots.* Before (1440 × 900 and 1100 × 800, light and dark): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-011/before/`. After: the screenshot set `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-011/after/set/` and the views `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-011/after/views/`. While building: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-011/iter1/`. Delete check: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-011/checks/`.
 
 ---
 
 ### UX-012 — New project and project settings
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** New project becomes the five-step dialog of §4.6. Project settings are rebuilt on `FormShell`, with the sticky save bar and the leave guard (§4.15).
 
@@ -2201,13 +2277,48 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] `ui/forms/`: FormShell, SaveBar, field errors, leave guard
-- [ ] Five-step new project, every field mapped
-- [ ] Project settings on FormShell
-- [ ] Old and new projects compared
-- [ ] Standard checks
+- [x] `ui/forms/`: FormShell, SaveBar, field errors, leave guard
+- [x] Five-step new project, every field mapped
+- [x] Project settings on FormShell
+- [x] Old and new projects compared
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change, no new package).*
+- **`ui/forms/`** (exported from `ui/index.ts`):
+  - `FormShell` (`FormShell.tsx`): a `<form>` of sections with the leave guard (`useUnsavedChanges(dirty, leavePrompt)`), Enter in a field saves when nothing stops it, `problems` (why Save cannot be pressed), `error` (a failed save that names no field), and `onLoadNewer` (the yellow "Changed somewhere else" alert with **Load the newer version**). `FormSection` (heading, one line, ⓘ), `SaveBar` (sticky at the bottom of the viewport inside the form's column while something changed: "● Unsaved changes · [Discard changes] [Save]"; when Save is disabled it says why in its tooltip and as a list on the bar; "Not saved: …" for a failed save; `inline` for the gallery), `LockMark` (the lock with its reason on hover), `FieldLabel` (label + lock + ⓘ), `LockedValue` (a choice made at creation, read-only with the lock), `LOCKED_LATER`.
+  - `ChoiceCards` + `ShapeFrame` (`ChoiceCards.tsx`): a radio group drawn as cards, each with a picture, a name, one line and an optional "what you get" list; 1, 2 or 3 columns; lock, ⓘ, error, disabled options.
+  - `useFormDraft(saved)` (`useFormDraft.ts`): the draft over saved values. A clean draft follows newer saved values quietly; a dirty one is kept and `hasNewer` / `loadNewer()` offer the newer version (the UX-002 risk); `acceptSaved(values)` after a save; the diff is taken against `base` (what the draft started from), so a change saved elsewhere is not sent back.
+  - `serverError(error, labels)` / `errorFor(error, field)` (`fieldErrors.ts`): the server's `detail` is matched to fields by the label it starts with (longest wins; one label may name two fields, "Generation size …"); a message that names no field stays with the form.
+  - The leave guard moved here: `ui/forms/useUnsavedChanges.ts` (same API; `confirmAction` directly). The 22 importers now import it from `ui/forms`; `hooks/useUnsavedChanges.ts` is a one-line re-export kept because `PipelineBoardPage` (UX-013, built in parallel) still imports the old path. Extended to modals and drawers: `GuardedModal` / `GuardedDrawer` (`guardedOverlays.tsx`) are their own unsaved scope, so the X, Escape and a click outside ask before the changes inside are lost; `useGuardedClose(scope, onClose, prompt?)` and `useRequestClose()` (`guardedClose.ts`) give a **Cancel** button the same question.
+- **New project** (`components/projects/CreateProjectModal.tsx`, same export and props, so the projects page and the command palette open it unchanged): a `GuardedModal` (720 px) with a Mantine `Stepper` of five steps, Format → Kind → Speech and voice → Visuals → Review (`newProject/NewProjectSteps.tsx`), state and rules in `newProject/newProjectForm.ts` (`FIELD_STEP`, `stepProblems`, `createBody`, `rememberedSettings`, `CREATE_FIELD_LABELS`), presenter and set in `newProject/PresenterFields.tsx`. Cards: the orientation as frames of the video's shape (`16:9`, `9:16`, with the size and what it is for), the kind with its icon (`Icons.storyKind`, `Icons.explainerKind`, new in `ui/icons.ts`) and a three-line "what you get", the speech with a narrator and a characters icon (the silent one faint), and the voice, voice source, captions and callout style as cards. The lock (tooltip "It cannot be changed after the project is created.") marks Orientation, Kind, Presenter, Set, Speech, Voice and Graphics. Defaults come from the last project (`lastProjectSettings.ts`, unchanged; AI suggestions still start off); **Reset to defaults** stays. **Enter is Next** (and Create project on Review) from a field, a switch or a card, never in a text area or an open list; each new step takes the focus and scrolls to the top. Next is disabled with the reason in its tooltip and beside it ("Give the project a name.", "Choose landscape or portrait.", "Choose a presenter for the explainer."); a step header opens any step already reached. Review lists every choice by step with the locks and an **Edit** per step. Closing with changes asks "Discard this new project?" (**Keep editing** / **Discard**); after **Create project** the new project opens without asking. A failed create shows inline (`errorShownInline` on `useCreateProject`): a message naming a field opens that step and shows at the field, others in a red Alert above the buttons. Shared card lists in `projectChoices.ts`, pictures in `projectVisuals.tsx`, words in `projectWords.ts` (`SWITCH_HELP`, `aspectText`, `videoFormatText`).
+- **Project settings** (`ProjectSettingsForm.tsx`, `pages/ProjectSettingsPage.tsx`): `PageHeader` "Project settings" and a `FormShell` with the wizard's sections: **Format** (name; the orientation, locked; the **video format chip** "16:9 · 24 fps" with the sizes in its popover, `VideoFormatChip.tsx`, Appendix C.3; the five numbers under a **Sizes and frame rate** disclosure that opens by itself on an error), **Kind** (kind, presenter and set, locked, from the cast), **Speech and voice** (speech or voice, locked; voice source cards; delivery), **Visuals** (presenter on camera: staging and outfit; on screen: graphics as a disabled switch with the lock and "On"/"Off" in its line, evidence, footage, sound effects, AI suggestions; captions and callouts), and **Music** (music, ambience). Each field has one line; the longer help moved behind ⓘ, and once a field is changed its line says what saving does ("Saving makes every presenter shot out of date."). The browser checks the name, the sizes (range, multiple of 64, even, the orientation's shape) and the frame rate with the server's words (`checkDraft` in `settingsDraft.ts`), at the field and in the save bar; the server's errors go to their fields through `SETTINGS_FIELD_LABELS`. `changedFields(base, draft)` sends only what the owner changed; a save shows the toast "Settings saved." The form is no longer keyed by `settingsKey` (removed), so a draft survives a change saved elsewhere.
+- **Gallery:** "Forms" on `/dev/ui` (`ui/gallery/FormSections.tsx`): a working `FormShell` (change, empty name, save, change the saved values elsewhere), `SaveBar` ready / saving / disabled with reasons / failed, `ChoiceCards` with a disabled option and an error, `LockedValue`, and a `GuardedModal` that asks on Escape.
+
+*Field map (old dialog → step).* 1 Orientation → Format; 2 Name → Format; 3 Kind → Kind; 4 Speech (story) → Speech and voice; 4 Presenter, 5 Set → Kind; Presenter staging, Presenter outfit → Visuals; 6 Voice, Voice source, Presenter delivery → Speech and voice; Graphics, Evidence, Footage, Sound effects, AI suggestions → Visuals; 7 Captions, Callouts, Callout style → Visuals; Reset to defaults → the dialog's footer. Nothing was dropped; the request is built exactly as before (`createBody`).
+
+*Planning decides, settled.*
+- The field map above. Owner delegated: decided the presenter and the set belong to **Kind** (they are what makes an explainer and are locked), and staging and outfit to **Visuals** (how the presenter looks on camera).
+- Owner delegated: decided a story's Visuals step says in one line that it has no visual choices to make now, rather than skipping a step, so both kinds see the same five steps.
+- Owner delegated: decided project settings adds a **Music** section after the wizard's four (the wizard never asked about music; both switches can change at any time), and shows no Visuals section for a story.
+- Owner delegated: decided the dialog's **Cancel** keeps its name and asks "Discard this new project?" when something was chosen (a new project has no saved state to "discard changes" to); the settings use **Discard changes** (§4.11).
+- Owner delegated: decided the Generation size line becomes the chip on project settings now; the board's header line belongs to UX-013's project bar, which can reuse `VideoFormatChip`.
+- Owner delegated: decided `hooks/useUnsavedChanges.ts` stays as a re-export while a parallel phase still imports it; the next phase that touches `PipelineBoardPage` should import from `ui/forms` and delete it.
+- Owner delegated: decided a character that cannot present and an environment without a picture are listed as "Mike (not ready to present)" / "… (no picture yet)" instead of only greyed, so the reason is visible.
+
+*Done differently.*
+- `§4.3` gains `storyKind` (`IconMasksTheater`) and `explainerKind` (`IconChalkboard`); per the parallel-build rules §4 itself was not edited, so the icon table should list them.
+- "Load more characters / environments" → **Load more** (§4.11).
+
+*How it was checked.*
+- **Old and new projects compared through the API.** Before any change, the old dialog (Playwright, `ux012/old_dialog.py`) created "UX-012 old explainer" (101: landscape, explainer, presenter Mike, set Studio 01, staging and delivery text, footage off, AI suggestions on, YouTube caption file, motion callouts) and "UX-012 old story" (102: landscape, story, no dialogue); their `GET /api/projects/{id}` and `/cast` were saved and the projects deleted (`POST /api/projects/{id}/delete`, nothing else deleted). The wizard (`ux012/wizard.py --create`, through the keyboard: Enter for Next and for **Create project**) made "UX-012 new explainer" and "UX-012 new story" with the same choices: all 33 fields of the project payload apart from id, name and created time are equal, and so is the cast (Mike and Studio 01 as `as_is`; none for the story) (`ux012/compare.txt`). After creating, the new project opened without the leave question. All four projects were deleted afterwards (204, nothing else deleted; Mike and Studio 01 still in the libraries).
+- Wizard (read-only run, non-GET aborted, light and dark): Next disabled with its reason at the start; Enter moves on; Escape on Review asks and **Keep editing** keeps everything; **Edit** opens a step; Enter four times from Format reaches Review with the focus on **Create project**; no console errors.
+- Settings (`ux012/settings.py`, project 98, every non-GET aborted, light and dark): no bar at first; a change shows the bar; an empty name disables Save with "Name cannot be empty." at the field and on the bar; Generation width 1000 shows "must be a multiple of 64" at the field; a changed staging says "Saving makes every presenter shot out of date."; leaving for Activity asks and **Keep editing** stays; Save (aborted) shows "Not saved: …" on the bar, with no toast; a newer version (music off, answered in the browser) while dirty keeps the draft and offers it, and **Load the newer version** loads it and clears the bar; **Discard changes** restores; a clean form follows a newer version quietly and leaves without asking; no console errors.
+- Gallery (`ux012/gallery.py`): the Forms section in both themes; the guarded modal asks on Escape.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass; `docker compose up --build -d frontend` (once, under the docker lock, before the parallel rules moved checks to a private Vite server) left every service healthy. The after set and the later checks ran on a private Vite dev server on port 5512 against the running backend.
+
+*Screenshots.* Before: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-012/before/` (Projects, project settings of 94 and 98; the old dialog in `/private/tmp/claude-501/s/529532476948/scratchpad/ux012/old_dialog_*.png`). After: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-012/after/`. Checks (every wizard step in both themes, the settings states, a story's settings, the gallery): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-012/checks/`.
 
 ---
 
@@ -3412,6 +3523,9 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-007 | Completed | One selection kit (`ui/selection/`: `useSelection`, row checkboxes, `SelectAllHeader`, the floating `BulkActionBar`, `runBulk` with a progress toast, Cancel, Undo and Retry failed, `DeleteDialog`, `useListKeyboard`) replaces the delete-only kit and the four bulk modals on all ten lists, and Activity gains bulk Cancel, Resubmit and Purge over the per-job endpoints. |
 | 2026-12-17 | UX-008 | Completed | The media kit (`ui/media/`: `MediaStage`, `VideoPlayer`, `AudioPlayer` with cached waveforms, the coordinator with `claimPlayback`, `ImageThumb`, `Lightbox`, `ComparePlayer`, `RangeTrimmer`, `Filmstrip`) replaces every native player and raw picture link, and the backend makes poster frames locally with FFmpeg (`/api/media/poster/…`, cached on disk, `poster_url` in every payload that lists videos). |
 | 2026-12-17 | UX-009 | Completed | The app shell (`components/shell/`): a 232/64 px sidebar with icons, Recent (five projects, in the browser) and the Demo lab; a top bar with breadcrumbs from route handles (project and step menus), the Jobs count and popover, the system status dot and popover over health and the remote server, a theme menu and help (shortcuts, About, Refresh all); one dismissable blocking banner; error pages in the shell; 960 px reading pages. `BackendStatus` and `GpuBanner` are gone. |
+| 2026-12-17 | UX-010 | Completed | The command palette (⌘K and the top bar's Search, on `@mantine/spotlight`) finds projects, the open project's steps with their status and its scenes, pages, Lab tabs and Settings groups, with Recent first and actions that never start paid work; `useShortcut` (`ui/keyboard/`) registers every key for the `?` dialog, and G then P/A/L/S, `[` / `]` and `/` work, never while typing. |
+| 2026-12-17 | UX-012 | Completed | `ui/forms/` (`FormShell`, the sticky `SaveBar` that says why Save is disabled, `ChoiceCards`, `LockedValue`, `useFormDraft` that keeps a draft over a change saved elsewhere, server field errors, the leave guard moved here and extended to `GuardedModal`/`GuardedDrawer`), New project as a five-step dialog with picture cards, locks, last-project defaults and Enter for Next (same API result as the old dialog), and project settings rebuilt on `FormShell` with the video format chip. |
+| 2026-12-17 | UX-011 | Completed | The projects home: cards (picture, kind and shape, steps bar, needs you, last activity) or a table, search, kind and state filters and sort in the address, a ⋯ menu (Open, Settings, Delete…), bulk delete on the selection kit, empty states and skeletons; the backend list gains B-1 (kind, last activity, picture, render length, jobs, and step counts cached by activity revision and made in the background). |
 
 ---
 

@@ -6,10 +6,12 @@ import {
   IconArrowLeft,
   IconArrowRight,
   IconArrowUp,
+  IconArrowUpRight,
   IconArrowsSort,
   IconBan,
   IconBook2,
   IconBrandYoutube,
+  IconChalkboard,
   IconChartDots3,
   IconCheck,
   IconChecks,
@@ -31,21 +33,27 @@ import {
   IconFilter,
   IconFlask,
   IconHandStop,
+  IconHeartbeat,
   IconHelpCircle,
   IconHistory,
   IconHourglass,
   IconInbox,
   IconInfoCircle,
   IconKeyboard,
+  IconLayoutCards,
   IconLayoutColumns,
+  IconLayoutDashboard,
   IconLayoutGrid,
+  IconLayoutRows,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconListCheck,
+  IconListDetails,
   IconLoader2,
   IconLock,
   IconLockOpen,
   IconMapPin,
+  IconMasksTheater,
   IconMaximize,
   IconMessagePlus,
   IconMicrophone,
@@ -73,6 +81,7 @@ import {
   IconSlideshow,
   IconSparkles,
   IconSun,
+  IconTable,
   IconTrash,
   IconUpload,
   IconUsers,
@@ -131,6 +140,10 @@ export const Icons = {
   thumbnail: IconPhoto,
   publish: IconBrandYoutube,
 
+  // What a project makes (its kind, UX-012): the new-project cards, a project without a picture.
+  storyKind: IconMasksTheater,
+  explainerKind: IconChalkboard,
+
   // Verbs (§4.11).
   generate: IconSparkles,
   regenerate: IconRefresh,
@@ -181,10 +194,17 @@ export const Icons = {
   /** The info mark of `InfoHint`: more about the thing next to it. */
   info: IconInfoCircle,
   keyboard: IconKeyboard,
+  /** The system status (the top bar's dot), where it is named in a list: the command palette. */
+  systemStatus: IconHeartbeat,
   moreActions: IconDots,
   filter: IconFilter,
   sort: IconArrowsSort,
   search: IconSearch,
+  /** Open an item's own page from a menu (a project's ⋯ menu, UX-011). */
+  open: IconArrowUpRight,
+  /** A list shown as cards or as a table (the projects home's view switch, UX-011). */
+  viewCards: IconLayoutCards,
+  viewTable: IconTable,
   /** A link that leaves the app (opens in a new tab). */
   external: IconExternalLink,
   empty: IconInbox,
@@ -203,6 +223,10 @@ export const Icons = {
   chosen: IconCheck,
   /** Between breadcrumbs. */
   crumbSeparator: IconChevronRight,
+  /** The project workspace (UX-013): the Overview entry, the step rail's drawer, the classic view. */
+  overview: IconLayoutDashboard,
+  steps: IconListDetails,
+  classicView: IconLayoutRows,
 
   // Direction and disclosure.
   back: IconArrowLeft,

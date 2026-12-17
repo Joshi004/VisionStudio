@@ -1,0 +1,163 @@
+/*
+ * The command palette (§4.5): Mantine's Spotlight in the app's tokens. Rows are 40 px with the
+ * concept icon on the left and a status icon or a shortcut on the right; the chosen row gets the
+ * quiet iris fill of the sidebar, not the full primary colour.
+ */
+
+.content {
+  background-color: var(--app-raised);
+  border: 1px solid var(--app-border);
+}
+
+.search {
+  height: 52px;
+  font-size: var(--mantine-font-size-md);
+  color: var(--app-text);
+}
+
+.actionsList {
+  border-top-color: var(--app-border);
+}
+
+/* The rows take the list's width, so a long description ends in an ellipsis instead of widening
+   the scroll area. */
+.actionsList :global(.mantine-ScrollArea-content) {
+  width: 100%;
+  min-width: 0 !important;
+}
+
+.actionsGroup {
+  margin-top: 6px;
+}
+
+.actionsGroup:first-child {
+  margin-top: 2px;
+}
+
+/* The group's name, in the Label role of §4.1. */
+.actionsGroup::before {
+  padding: 6px 10px 4px;
+  color: var(--app-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.action {
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--mantine-radius-md);
+  color: var(--app-text);
+  transition: background-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.action:hover {
+  background-color: var(--app-hover);
+}
+
+.action[data-selected] {
+  background-color: var(--mantine-color-iris-light);
+  color: var(--app-text);
+  --action-description-color: var(--app-muted);
+  --action-description-opacity: 1;
+}
+
+.actionSection[data-position="left"] {
+  margin-inline-end: 12px;
+  color: var(--app-muted);
+}
+
+.action[data-selected] .actionSection[data-position="left"] {
+  color: var(--mantine-color-iris-light-color);
+}
+
+.actionSection[data-position="right"] {
+  margin-inline-start: 12px;
+}
+
+.actionBody {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.actionLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--mantine-font-size-md);
+  line-height: 20px;
+}
+
+.actionDescription {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 16px;
+}
+
+.empty {
+  padding: 28px 16px;
+  color: var(--app-muted);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-md);
+  border-top-color: var(--app-border);
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.footerKeys {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.footerKey {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The top bar's search field that opens the palette (§4.4): it looks like a field, it is a button. */
+.searchButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 240px;
+  height: 32px;
+  margin-inline-end: 6px;
+  padding-inline: 10px 6px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-canvas);
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-sm);
+  transition:
+    border-color var(--app-motion-fast) var(--app-ease-out),
+    color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.searchButton:hover {
+  border-color: var(--app-border-strong);
+  color: var(--app-muted);
+}
+
+.searchButtonText {
+  flex: 1;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 1200px) {
+  .searchButton {
+    width: 180px;
+  }
+}

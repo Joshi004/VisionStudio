@@ -1,5 +1,5 @@
-import { Fragment, useState } from "react";
-import { Anchor, Menu, Modal, SimpleGrid, Stack, Text } from "@mantine/core";
+import { useState } from "react";
+import { Anchor, Menu, Modal, Stack, Text } from "@mantine/core";
 
 import { useHealth } from "../../api/health";
 import { formatDateTime } from "../../format";
@@ -10,58 +10,8 @@ import { ShortcutHint } from "../../ui/ShortcutHint";
 import { ICON_SIZE, Icons } from "../../ui/icons";
 import { notify } from "../../ui/notify";
 import { AppLogo } from "./AppLogo";
-import { KEYBOARD_MAP, type KeyboardEntry } from "./keyboardMap";
+import { openKeyboardShortcuts } from "./keyboardDialog";
 import classes from "./shell.module.css";
-
-function EntryKeys({ entry }: { entry: KeyboardEntry }) {
-  if (entry.gesture) {
-    return (
-      <Text size="sm" c="dimmed">
-        {entry.gesture}
-      </Text>
-    );
-  }
-  return (
-    <span className={classes.shortcutKeys}>
-      {(entry.keys ?? []).map((keys, index) => (
-        <Fragment key={keys}>
-          {index > 0 && (
-            <Text span size="xs" c="dimmed">
-              or
-            </Text>
-          )}
-          <ShortcutHint shortcut={keys} />
-        </Fragment>
-      ))}
-    </span>
-  );
-}
-
-/** Every key that works today, by where it works (`keyboardMap.ts`). */
-export function KeyboardShortcutsDialog({ opened, onClose }: { opened: boolean; onClose: () => void }) {
-  return (
-    <Modal opened={opened} onClose={onClose} title="Keyboard shortcuts" size="xl">
-      <SimpleGrid cols={2} spacing="xl" verticalSpacing="lg">
-        {KEYBOARD_MAP.map((group) => (
-          <Stack key={group.title} gap={6}>
-            <div>
-              <Text fw={600}>{group.title}</Text>
-              <Text size="xs" c="dimmed">
-                {group.where}
-              </Text>
-            </div>
-            {group.entries.map((entry) => (
-              <div key={entry.does} className={classes.shortcutRow}>
-                <Text size="sm">{entry.does}</Text>
-                <EntryKeys entry={entry} />
-              </div>
-            ))}
-          </Stack>
-        ))}
-      </SimpleGrid>
-    </Modal>
-  );
-}
 
 /** The app's name, when this copy was built, and the versions the backend reports. */
 export function AboutDialog({ opened, onClose }: { opened: boolean; onClose: () => void }) {
@@ -104,7 +54,7 @@ export function AboutDialog({ opened, onClose }: { opened: boolean; onClose: () 
  * every page's data again. Pages update by themselves, so it is rarely needed.
  */
 export function HelpMenu() {
-  const [dialog, setDialog] = useState<"keys" | "about" | null>(null);
+  const [aboutOpened, setAboutOpened] = useState(false);
   const { refresh, isRefreshing } = useRefreshAll();
 
   async function refreshAll() {
@@ -119,10 +69,14 @@ export function HelpMenu() {
           <IconAction icon={Icons.help} label="Help" size="lg" iconSize={ICON_SIZE.nav} />
         </Menu.Target>
         <Menu.Dropdown>
-          <Menu.Item leftSection={<Icons.keyboard size={ICON_SIZE.button} />} onClick={() => setDialog("keys")}>
+          <Menu.Item
+            leftSection={<Icons.keyboard size={ICON_SIZE.button} />}
+            rightSection={<ShortcutHint shortcut="?" />}
+            onClick={openKeyboardShortcuts}
+          >
             Keyboard shortcuts
           </Menu.Item>
-          <Menu.Item leftSection={<Icons.info size={ICON_SIZE.button} />} onClick={() => setDialog("about")}>
+          <Menu.Item leftSection={<Icons.info size={ICON_SIZE.button} />} onClick={() => setAboutOpened(true)}>
             About Vision AI STD
           </Menu.Item>
           <Menu.Divider />
@@ -135,8 +89,7 @@ export function HelpMenu() {
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>
-      <KeyboardShortcutsDialog opened={dialog === "keys"} onClose={() => setDialog(null)} />
-      <AboutDialog opened={dialog === "about"} onClose={() => setDialog(null)} />
+      <AboutDialog opened={aboutOpened} onClose={() => setAboutOpened(false)} />
     </>
   );
 }

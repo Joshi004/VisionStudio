@@ -26,6 +26,9 @@ import { RegenerateSection, StatusSection } from "./VocabularySections";
 import { SelectionSection } from "./SelectionSections";
 import { MediaSection } from "./MediaSections";
 import { ShellSection } from "./ShellSections";
+import { KeyboardSection } from "./KeyboardSections";
+import { FormsSection } from "./FormSections";
+import { FilterMenuSection } from "./FilterMenuSections";
 
 const CONTENTS = [
   { id: "colour", label: "Colour" },
@@ -46,12 +49,15 @@ const CONTENTS = [
   { id: "actions", label: "Icon actions" },
   { id: "facts", label: "Facts and times" },
   { id: "filters", label: "Filters" },
+  { id: "filter-menus", label: "Filter menus" },
   { id: "toasts", label: "Toasts and confirmations" },
   { id: "load-states", label: "Loading, errors and empty" },
   { id: "regenerate", label: "Regenerate with a note" },
   { id: "selection", label: "Selection and bulk actions" },
   { id: "media", label: "Media kit" },
   { id: "shell", label: "App shell" },
+  { id: "keyboard", label: "Command palette and keys" },
+  { id: "forms", label: "Forms" },
 ];
 
 /**
@@ -98,12 +104,15 @@ export function DevUiPage() {
       <ActionSection />
       <FactsSection />
       <FilterSection />
+      <FilterMenuSection />
       <ToastSection />
       <LoadStateSection />
       <RegenerateSection />
       <SelectionSection />
       <MediaSection />
       <ShellSection />
+      <KeyboardSection />
+      <FormsSection />
     </Stack>
   );
 }
