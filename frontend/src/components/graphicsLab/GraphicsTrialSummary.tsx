@@ -168,7 +168,7 @@ export function GraphicsTrialSummary({
   return (
     <Stack gap="md">
       <Group justify="space-between">
-        <BackLink onClick={onBack}>All runs</BackLink>
+        <BackLink onClick={onBack}>All trial sets</BackLink>
         {sets.length > 1 && (
           <Select
             size="xs"

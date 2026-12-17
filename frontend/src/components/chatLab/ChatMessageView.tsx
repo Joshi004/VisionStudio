@@ -4,6 +4,8 @@ import { Alert, Badge, Button, Collapse, Group, Loader, Paper, Stack, Text } fro
 import type { ChatMessage, ChatModel } from "../../api/chatLab";
 import { useCancelJob } from "../../api/jobs";
 import { isJobActive } from "../../api/polling";
+import { IconAction } from "../../ui/IconAction";
+import { Icons } from "../../ui/icons";
 import { MarkdownText } from "../../ui/MarkdownText";
 
 type ChatMessageViewProps = {
@@ -38,10 +40,30 @@ function tokenText(usage: ChatMessage["usage"]): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
+/** Copies a message's text as it was written (Markdown), and shows a check for a moment. */
+function CopyMessage({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <IconAction
+      icon={copied ? Icons.copied : Icons.copy}
+      label={copied ? "Copied" : "Copy the message (Markdown)"}
+      size="sm"
+      disabled={text === ""}
+      onClick={() => {
+        void navigator.clipboard.writeText(text).then(() => {
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+    />
+  );
+}
+
 function UserMessage({ message }: { message: ChatMessage }) {
   return (
-    <Group justify="flex-end">
-      <Paper withBorder p="sm" maw="85%" bg="var(--mantine-color-blue-light)">
+    <Group justify="flex-end" align="flex-start" gap={4} wrap="nowrap">
+      <CopyMessage text={message.content} />
+      <Paper withBorder p="sm" maw="85%" bg="var(--mantine-color-iris-light)">
         <Text style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{message.content}</Text>
       </Paper>
     </Group>
@@ -133,6 +155,7 @@ function AssistantMessage({
         )}
 
         <Group gap="xs">
+          {message.content !== "" && !active && <CopyMessage text={message.content} />}
           {job?.can_cancel && (
             <Button
               size="compact-xs"

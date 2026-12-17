@@ -7,7 +7,7 @@ import { isJobActive } from "../../api/polling";
 import { useNow } from "../../hooks/useNow";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { LicenseBadge, LicenseNotice } from "./MusicLicense";
+import { LicenseBadge } from "./MusicLicense";
 import { hintFor, isShortText, rangeText, type FieldValue, type ModelValues } from "./musicLabView";
 import { tokens } from "../../ui/theme";
 
@@ -147,14 +147,14 @@ export function MusicModelFields({
   return (
     <Paper withBorder p="sm">
       <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
+        <Group justify="space-between" align="center" gap="xs">
           <Group gap="xs">
             <Text size="sm" fw={600}>
               {info.label}
             </Text>
             <LicenseBadge model={info} />
           </Group>
-          <Group gap="xs">
+          <Group gap="xs" ml="auto">
             {current && (
               <Group gap="xs">
                 <JobStatusBadge job={current} />
@@ -163,13 +163,24 @@ export function MusicModelFields({
                 </Text>
               </Group>
             )}
-            <Button size="compact-sm" variant="light" onClick={onWrite} disabled={!canWrite || active} loading={starting}>
-              Write with the language model
+            <Button
+              size="compact-xs"
+              variant="light"
+              onClick={onWrite}
+              disabled={!canWrite || active}
+              loading={starting}
+              title={canWrite ? "The language model writes this model's fields from the description (a paid call)." : "Write a description first."}
+            >
+              Write the fields
             </Button>
           </Group>
         </Group>
 
-        <LicenseNotice model={info} />
+        {info.license_level !== "open" && (
+          <Text size="xs" c={info.license_level === "non_commercial" ? "red" : "orange"}>
+            {info.license_note}
+          </Text>
+        )}
 
         {current?.status === "failed" && current.error && (
           <Alert color="red" title="The fields could not be written">

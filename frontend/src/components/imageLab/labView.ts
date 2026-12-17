@@ -436,3 +436,9 @@ export function sizeText(run: LabRun): string {
 export function runStatus(status: LabRun["status"]): StatusKey {
   return toStatus(status, "job");
 }
+
+/** The file name a result is saved under: `image-lab-run-12-1.png`. */
+export function imageFileName(runId: number, image: Pick<LabImage, "mime" | "output_index">): string {
+  const extension = image.mime === "image/png" ? "png" : image.mime === "image/webp" ? "webp" : "jpg";
+  return `image-lab-run-${runId}-${(image.output_index ?? 0) + 1}.${extension}`;
+}

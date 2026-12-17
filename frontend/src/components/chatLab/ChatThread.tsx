@@ -40,9 +40,17 @@ export function ChatThread({ chat, models, retrying, onRetry, onCancelled }: Cha
     following.current = true;
   }, [chat?.id]);
 
+  if (messages.length === 0) {
+    return (
+      <Center style={{ flex: 1, minHeight: 160 }}>
+        <Text c="dimmed">Pick a model and write a message to start.</Text>
+      </Center>
+    );
+  }
+
   return (
     <ScrollArea
-      h="60vh"
+      style={{ flex: 1, minHeight: 0 }}
       viewportRef={viewport}
       onScrollPositionChange={({ y }) => {
         const element = viewport.current;
@@ -52,25 +60,19 @@ export function ChatThread({ chat, models, retrying, onRetry, onCancelled }: Cha
         }
       }}
     >
-      {messages.length === 0 ? (
-        <Center h="55vh">
-          <Text c="dimmed">Pick a model and write a message to start.</Text>
-        </Center>
-      ) : (
-        <Stack gap="md" pr="sm" pb="sm">
-          {messages.map((message, index) => (
-            <ChatMessageView
-              key={message.id}
-              message={message}
-              isLast={index === messages.length - 1}
-              models={models}
-              retrying={retrying}
-              onRetry={onRetry}
-              onCancelled={onCancelled}
-            />
-          ))}
-        </Stack>
-      )}
+      <Stack gap="md" pr="sm" pb="sm">
+        {messages.map((message, index) => (
+          <ChatMessageView
+            key={message.id}
+            message={message}
+            isLast={index === messages.length - 1}
+            models={models}
+            retrying={retrying}
+            onRetry={onRetry}
+            onCancelled={onCancelled}
+          />
+        ))}
+      </Stack>
     </ScrollArea>
   );
 }

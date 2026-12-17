@@ -428,7 +428,7 @@ These are good, and the new design builds on them:
 | D-9 | **One review screen** with an adapter per kind: graphics, evidence, footage, clip takes, music takes, sound effects. Step panels keep a compact list and an **Open review** button. |
 | D-10 | **Live updates.** The open step follows the project's activity revision. No "Press Refresh" text remains, and the global Refresh moves into the top bar's menu. |
 | D-11 | **Paid, remote-server and destructive actions:** every paid or remote-server action says what it starts (the count, and the cost when it is known) and asks once. A destructive action names what goes and uses red. A confirmation that loses nothing is never red. |
-| D-12 | **The board stays the project's page** and gains an Overview. The classic view keeps working until UX-033: shared changes reach it, but it gets no new features. The owner then decides whether it is removed. |
+| D-12 | **The board stays the project's page** and gains an Overview. The classic view keeps working until UX-033: shared changes reach it, but it gets no new features. **Owner decision (2026-12-17): the classic view is kept and is not changed by this revamp.** It is neither removed nor reworked and gets no dedicated effort; shared changes that reach it are fine. |
 | D-13 | **No automated UI test suite**, as in `Implementation_phases.md` D-11. Checking means the standard checks, the screenshot set (§4.19) and the manual flows each phase lists. |
 | D-14 | **Where new UI lives:** shared UI goes in `frontend/src/ui/` (with `media/`, `review/` and `selection/` subfolders). Help texts go in `frontend/src/help/`. Domain panels stay in `frontend/src/components/`. |
 | D-15 | **Desktop only.** The main target is 1280 px and wider, and 1024 px stays usable. Below 1200 px the step list becomes a drawer. |
@@ -556,6 +556,8 @@ Sizes are `ICON_SIZE`: `badge` 12 (added: a 12 px icon in a 20 px badge), `inlin
 
 *Added in UX-013* for the workspace: `overview` (`IconLayoutDashboard`, the Overview entry), `steps` (`IconListDetails`, the button that opens the rail's drawer) and `classicView` (`IconLayoutRows`).
 
+*Added in UX-012* for the project's kind: `storyKind` (`IconMasksTheater`) and `explainerKind` (`IconChalkboard`), on the new-project cards and as the picture of a project card that has none (UX-011).
+
 *Added in UX-009* for the shell: `collapseSidebar` / `expandSidebar` (`IconLayoutSidebarLeftCollapse` / `IconLayoutSidebarLeftExpand`), `themeSystem` / `themeLight` / `themeDark` (`IconDeviceDesktop` / `IconSun` / `IconMoon`), `reload` (`IconReload`, Refresh all and Check now; not Regenerate), `notFound` (`IconFileUnknown`), `chosen` (`IconCheck`, the chosen item of a menu) and `crumbSeparator` (`IconChevronRight`).
 
 *Added in UX-008* for the media kit: `play` (`IconPlayerPlay`), `volume` / `muted` (`IconVolume` / `IconVolumeOff`), `loop` (`IconRepeat`), `fullscreen` / `exitFullscreen` (`IconMaximize` / `IconMinimize`), `zoomIn` / `zoomOut` / `zoomReset` (`IconZoomIn` / `IconZoomOut` / `IconZoomReset`) and `close` (`IconX`, closing a viewer).
@@ -596,7 +598,7 @@ Sizes are `ICON_SIZE`: `badge` 12 (added: a 12 px icon in a 20 px badge), `inlin
 - **Banners.** A full-width banner appears only when work is blocked: the remote server is unreachable, or the API changed and jobs are waiting. It is one line plus **Details** and an action ("Review in Settings"), and it can be dismissed until the state changes. "Busy" shows only on the status dot.
 - **Page titles** in the browser tab: `Graphics · Gema4VsQwen4 — Vision AI STD`.
 
-*As built in UX-009* (`frontend/src/components/shell/`, `components/AppLayout.tsx`): `AppShell` with `layout="alt"`, so the sidebar is full height with the brand row in it and the top bar (52 px) beside it. Routes carry `handle: { crumb, width }` (`routeHandle.ts`); crumbs are `page`, `project` (menu: this project, Recent, All projects), `step` (menu: Overview, the project items, every step with its status icon) and `labTab`. Recent is five `{id, name}` in local storage, checked against the projects list. The Jobs button reads `GET /api/jobs?status=running&status=queued` (`useActiveJobs`), refreshed after every successful action. The status dot is `summarizeSystem` over `/api/health` and `/api/gpu/status`: rows Backend, Database, Files folder, FFmpeg, Database snapshot, Remote server and Remote server API, each with a dictionary key and a link (`/settings?tab=Remote+server` or `?tab=Backups`). The banner also covers a backend that does not answer or is degraded, and an API change only while jobs wait for it. Reading pages (Settings, project settings, the classic view) are 960 px and centred. The theme is an icon menu (System, Light, Dark); help holds Keyboard shortcuts (`keyboardMap.ts`, the keys that exist today), About (build time, database revision, FFmpeg) and Refresh all. Error pages sit inside the shell and use `EmptyState`.
+*As built in UX-009* (`frontend/src/components/shell/`, `components/AppLayout.tsx`): `AppShell` with `layout="alt"`, so the sidebar is full height with the brand row in it and the top bar (52 px) beside it. Routes carry `handle: { crumb, width }` (`routeHandle.ts`); crumbs are `page`, `project` (menu: this project, Recent, All projects), `step` (menu: Overview, the project items, every step with its status icon) and `labTab`. Recent is five `{id, name}` in local storage, checked against the projects list. The Jobs button reads `GET /api/jobs?status=running&status=queued` (`useActiveJobs`), refreshed after every successful action. The status dot is `summarizeSystem` over `/api/health` and `/api/gpu/status`: rows Backend, Database, Files folder, FFmpeg, Database snapshot, Remote server and Remote server API, each with a dictionary key and a link (`/settings?tab=Backups`; since UX-027 the remote server rows link to the System page, `/system#remote-server` and `/system#remote-server-api`). The banner also covers a backend that does not answer or is degraded, and an API change only while jobs wait for it. Reading pages (Settings, project settings, the classic view) are 960 px and centred. *Since UX-027:* the sidebar has a fifth main item, **System** (`/system`, `Icons.systemStatus`), under Settings; the status popover's header has **Open System**, and the banner's action opens System ("Open System" for an unreachable server, "Review the API" while jobs wait for an API change). The command palette lists the System page beside "System status" (UX-014). The theme is an icon menu (System, Light, Dark); help holds Keyboard shortcuts (`keyboardMap.ts`, the keys that exist today), About (build time, database revision, FFmpeg) and Refresh all. Error pages sit inside the shell and use `EmptyState`.
 
 ### 4.5 Command palette and keyboard
 
@@ -1094,6 +1096,7 @@ Image                     Try an image model by hand.  ⓘ  [Seedream ≈ $0.035
   - search, filters and sort;
   - selection with bulk Delete, Set verdict, Compare and Download.
 - **One verdict control** (Good / Usable / Bad, plus a note that shows it saved) for every playground and the graphics lab. It replaces `MusicRunRating` and `GraphicsRenderVerdict`.
+- *Built (UX-029):* the skeleton is `components/lab/playground/` (`LabShell`, `RunForm`, `RunGallery`, `MediaCard`, `RunDrawer`, `VerdictControl`, `RunCompare`). The verdict is shown where the backend stores one (Music, Graphics); Image, Video and Voice runs need a `verdict`/`note` column first. Until UX-030's Voices tab, saved voices are the Voice playground's "Saved voices" sub-tab.
 
 **The library skeleton:**
 - **A library grid** with search, an archived filter and Select. Bulk archive or delete goes through one delete dialog, replacing the four delete modals.
@@ -1108,7 +1111,7 @@ Image                     Try an image model by hand.  ⓘ  [Seedream ≈ $0.035
 - **Activity:**
   - The jobs list comes first.
   - Status tabs with counts: Running, Queued, Failed, All.
-  - Filter chips for project and job type, kept in the address. Times are relative.
+  - Filter chips for project and job type, kept in the address. Times are relative. *As built in UX-027:* the chips are the shared `ui/FilterMenu` (a chip such as "Project: AI Simplified ×" that opens a searchable list, single or multiple choice), with **Clear filters**; the address is `?status=running|queued|failed&project=<id>|lab&type=…&group=project&page=`.
   - Rows can be grouped by project.
   - Selecting jobs allows bulk **Cancel**, **Resubmit** and **Purge on the remote server**, looping over today's per-job endpoints.
   - The job detail opens in the inspector drawer.
@@ -1120,6 +1123,8 @@ Image                     Try an image model by hand.  ⓘ  [Seedream ≈ $0.035
   - the API contract with its fingerprints and approval.
 
   All of these move here from Activity and Settings.
+
+  *As built in UX-027:* the page is `/system` (`pages/SystemPage.tsx`, a 960 px reading page with **Check now**), with five sections, each with an anchor the links use: **Status** (`#status`), **Job capacity** (`#capacity`), **Scheduler health** (`#scheduler`), **Remote server connection** (`#remote-server`) and **Remote server API** (`#remote-server-api`); `systemStatus.ts` names them (`SYSTEM_PAGE`, `SYSTEM_REMOTE_SERVER`, `SYSTEM_REMOTE_SERVER_API`). Activity's header has a **System** button, and the status popover's header **Open System**.
 - **Settings:**
   - A left navigation with groups: Story and speech, Shots and clips, Music, Graphics, Language models, Image model, Limits, YouTube, Secrets, Backups.
   - A search over setting names and descriptions.
@@ -1198,7 +1203,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-026 | Scenes | frontend | builder | UX-012, UX-019 | Not Started |
 | UX-027 | Activity and System | frontend | builder | UX-007, UX-009 | Completed |
 | UX-028 | Settings | frontend | builder | UX-009, UX-012 | Completed |
-| UX-029 | Lab frame and playgrounds | frontend | builder | UX-007, UX-008, UX-009 | Not Started |
+| UX-029 | Lab frame and playgrounds | frontend | builder | UX-007, UX-008, UX-009 | Completed |
 | UX-030 | Lab libraries | frontend + backend | builder | UX-012, UX-029 | Not Started |
 | UX-031 | Performance | frontend (+ optional backend) | builder; **owner agrees to any new package** | UX-016 to UX-030 | Not Started |
 | UX-032 | Accessibility and keyboard | frontend | builder | UX-016 to UX-030 | Not Started |
@@ -3302,7 +3307,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-029 — Lab frame and playgrounds
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** The lab page groups its tabs, keeps its state in the address and stops hidden tabs from polling. The six playgrounds share one skeleton.
 
@@ -3353,12 +3358,59 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Frame: groups, address state, one mounted tab, remembered forms
-- [ ] Skeleton: `LabShell`, `RunForm`, `RunGallery`, `RunDrawer`, `VerdictControl`, Compare
-- [ ] Image, Video, Voice, Music, Graphics, Text moved
-- [ ] Standard checks
+- [x] Frame: groups, address state, one mounted tab, remembered forms
+- [x] Skeleton: `LabShell`, `RunForm`, `RunGallery`, `RunDrawer`, `VerdictControl`, Compare
+- [x] Image, Video, Voice, Music, Graphics, Text moved
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change, no new package).*
+- **The frame** (`pages/LabPage.tsx`, `components/lab/labTabs.ts`, `components/lab/labTabMemory.ts`):
+  - One `PageHeader` ("Lab", one line, the rest behind ⓘ) with **Media library** (the old "Library" drawer, `LabLibraryDrawer`, unchanged).
+  - The tab bar has two groups, **Libraries** (Characters, Environments, Sound kit) and **Playgrounds** (Image, Video, Voice, Music, Graphics, Text), with faint group names and a rule between them; below 1200 px the names hide so the bar does not wrap. `LAB_TABS` carries `group`; `LAB_GROUPS`.
+  - Only the visible tab is mounted (`Tabs keepMounted={false}`).
+  - Each tab's address parameters are remembered per browser tab (`rememberTabSearch` / `labTabAddress`, `sessionStorage` `visionaistd.lab.tabSearch`), and the tab bar and the Media library's "send to a tab" go to the tab's remembered address, so the open run, sub-tab, filters and search come back.
+  - Each playground's form is kept in `LabPage` (so the Media library can still fill another tab's form) with `useRememberedForm(lab, DEFAULT_FORM)`: `localStorage` `visionaistd.lab.form.<lab>`, laid over the defaults (`mergeStored`, so an old copy never breaks a form), written 400 ms after the last change and on `pagehide`.
+- **The playground skeleton** (`components/lab/playground/`, exported from its `index.ts`, styles token-only in `playground.module.css`):
+  - `LabShell`: the header line (sub-tabs as a `SegmentedControl`, one line of description, the help behind ⓘ, a price at the right), then the form in a sticky 400 px column (460 px with `wideForm`) beside the results. The column's height is fitted to the room left in the window (`useFormColumnHeight`, re-measured on scroll, resize and body resize), so the run button is in view on the first screen. Below 1200 px the form comes first.
+  - `RunForm`: the basic fields, **Advanced** (a `Disclosure`, open state remembered, "Advanced (2 changed)"), **Presets** (save these settings under a name, load, delete; `usePresets`, `localStorage` `visionaistd.lab.presets.<lab>`), **Reset** (confirms), and a sticky foot with the summary line (`summaryLine`: "2 runs on the remote server · a few minutes each") and the `PaidButton`, which asks once with the cost, and says why it is disabled.
+  - `RunGallery` + `MediaCard`: one gallery of identical cards (`ImagePreview`, `VideoPreview` = poster with a play mark and the length, never a video element; `AudioPreview` = the compact player, which keeps its clicks; `PendingPreview`), the title, the prompt in two lines, `RunStatus` (the status badge, the place in line from UX-027's `queuePosition` while waiting, the time), the `VerdictBadge`, a ⋯ menu of quick actions. Search, filter chips (`FilterMenu`) and sort are in the address (`q`, one parameter per filter, `sort`); "12 of the 40 runs loaded · Load more to search older ones"; empty and no-match states; selection with the UX-007 kit (hover checkbox, J/K/X/⌘A/Enter, bulk bar). Bulk actions: Delete (as before, `LabSampleBulkActions`, which gained an optional `actions` prop), and per lab Compare (`compareAction`, 2 to 4 with a result), verdicts (`setVerdictAction`: "Verdict: Good/Usable/Bad", "Clear the verdict", run one by one with **Undo** to each run's own verdict) and Download (`downloadAction`).
+  - `RunDrawer` at `?run=` (`useOpenRun`, push history so Back closes it): title and status, **Load into the form**, **Use as…**, **Delete…**, Previous/Next through the gallery as shown, the viewer or player, and `WhatWasSent` (the prompt, the settings as a `KeyValueList`, the exact request and answer folded under Technical).
+  - `VerdictControl` (Good / Usable / Bad, pressed again to clear, saved at once; a note saved when the field is left or on Enter; "Saving…" then "Saved"; the error under it; disabled with a reason). It replaces `MusicRunRating`'s `Verdict` and `GraphicsRenderVerdict` (deleted). `verdicts.ts` has `VERDICTS`, `VERDICT_FILTER_OPTIONS`, `matchesVerdict`.
+  - `RunCompare` at `?compare=12,15` (`useCompareRuns`, `idListParam`): videos on one `ComparePlayer` transport; pictures in a row that open in one Lightbox; sounds heard in turn at the same place ("Keep the place").
+  - `labViews` / `useLabView`: a playground's sub-tab at `?view=`.
+- **Per lab:**
+  - **Image** (`lab/ImageLabPanel.tsx`, `imageLab/ImageRunForm.tsx`, `imageLab/LabRunView.tsx` now the drawer body): Qwen-Image / Seedream with their basic fields first and Seed, Steps, model name, watermark, image field shape, file field name and Extra JSON under Advanced; the references tray only in the modes that send references. The nine-column History table became the gallery (filters Status, Model); a Seedream call opens its run in the drawer when it answers; Use as… "Reference in the form" and "First frame of a video clip" (through the Lab page's library actions). `LabForm.tsx`, `QwenFields.tsx` and `LabHistory.tsx` are deleted.
+  - **Video** (`lab/VideoLabPanel.tsx`, `videoLab/VideoLabForm.tsx`, new `VideoRunView.tsx`, `useVideoRun.ts`, `videoRunText.ts`): the form in the 460 px column (the H3 reference composer needs it), recipe, seed, H3 steps and the negative prompt under Advanced; runs are no longer grouped by prompt: a card's ⋯ and the drawer offer "Compare the n clips of this click" (synced). The drawer loads its run on its own (`useVideoRun`), shows the job's Cancel while active, and Load into the form loads the click's group as before (not for lip-synced clips, which says why). `VideoLabRunList.tsx` deleted.
+  - **Voice** (`lab/VoiceLabPanel.tsx`, `voiceLab/VoiceLabForm.tsx`, new `VoiceRunView.tsx`): sub-tabs **Runs** and **Saved voices** (`?view=voices`, `VoiceLibrary` full width until UX-030's Voices tab); filters Status and Mode; Use as… "A saved voice…" (`SaveVoiceModal`); audio Compare. `VoiceLabRunList.tsx` deleted.
+  - **Music** (`lab/MusicLabPanel.tsx`, new `musicLab/MusicEditForm.tsx`, `MusicRunDetail.tsx`, `MusicRunPicker.tsx`, `MusicRunVerdict.tsx`, `useMusicRun.ts`): sub-tabs **Generate**, **Edit**, **Trials**. Generate and Edit are `RunForm`s beside the same gallery (filters Status, Model, Kind, Made by, Verdict); **`MusicRunPicker`** (a searchable list of finished runs with model, description and length, and a compact preview of the chosen one) replaces typing run numbers, for the edit's source and both runs of a join (it still stores `runNumber`, so remembered forms stay valid); "Edit this run" switches to Edit with the run chosen in one address change. Bulk verdicts with Undo, audio Compare, Download. `MusicRunRating.tsx` keeps only `Measurements` and `OutsideWindowLine` (the project music panels import them); `MusicEditPanel.tsx` and `MusicLabRunList.tsx` deleted. Trials use `VerdictControl` and an `EmptyState`.
+  - **Graphics** (`lab/GraphicsLabPanel.tsx`, `graphicsLab/*`): sub-tabs **Runs**, **Trials**, **Test card** (`?view=`; an old `?trial=` address opens Trials). Runs: the form (a run without a voice costs nothing and starts at once; with a voice it asks) beside the gallery of runs (the line on the stage, filters Status and Orientation). A run still opens as its page at `?run=` (the 2-4 engine comparison with its own synced playback), with a back link "All runs" or "Back to trial set n". `useOpenGraphicsRun` / `useOpenGraphicsTrial` now use `useUrlParam`. `GraphicsRunList.tsx` and `GraphicsRenderVerdict.tsx` deleted.
+  - **Text** (`lab/ChatLabPanel.tsx`, `chatLab/*`, new `useFillHeight.ts`): the open chat at `?chat=` (a new chat replaces the address with its id once its first message makes it), the list and thread fill the window (no fixed 55vh/60vh), a search over chat titles (`?q=`), **Copy** on every message (its Markdown), Rename… / Delete… with icons, Enter to send, the ask-once paid approval kept.
+- **Gallery:** "Lab playground" on `/dev/ui` (`ui/gallery/PlaygroundSections.tsx`): `VerdictControl` in four states (none, with a note, failing to save, disabled), five `MediaCard`s (picture with a verdict, clip, waiting, failed, selected and open), a `RunForm` with presets, a live `RunGallery` of made-up runs with filters, Compare and verdicts, its loading, error and empty states, the drawer and Compare. Nothing is sent.
+
+*Planning decides, settled.*
+- Owner delegated: decided `VerdictControl` is used where the backend stores a verdict (Music runs and trials, Graphics renders). Image, Video and Voice runs have no verdict in the database, and UX-029 has no backend change: adding one is a small backend change for a later phase (a `verdict`/`note` on the three lab run tables), and storing verdicts in the browser would be a second, fragile record.
+- Owner delegated: decided the skeleton lives in `components/lab/playground/` (lab-only parts that know lab deletions and jobs), with its gallery entry on `/dev/ui`.
+- Owner delegated: decided the Sound kit sits in the Libraries group with Characters and Environments (it keeps kit takes); the Voices library tab is UX-030's, so until then the saved voices are the Voice playground's "Saved voices" sub-tab.
+- Owner delegated: decided a tab's address is remembered per browser tab (`sessionStorage`) and restored by the tab bar and the Media library; a link to `/lab/<tab>` opens the tab as linked.
+- Owner delegated: decided forms are remembered per lab in `localStorage` with presets beside them; Reset asks first (it clears typed text).
+- Owner delegated: decided video cards show the poster, never a player, so a gallery of dozens of clips loads no video; the player is in the drawer and Compare.
+- Owner delegated: decided the run drawer stays modal; the Graphics run page, trials and sub-tabs are pages, so the tab bar is used across them directly.
+- Owner delegated: decided the gallery's search and filters work on the runs loaded so far (the run APIs page by 20 and have no search), and say so with Load more.
+- Owner delegated: decided the §4.16 sketch's grid/list view switch is left out: the runs are one card gallery; the list view of Activity-style tables is not needed for 20-run pages.
+
+*Done differently.*
+- "Hidden labs make no requests" is checked with a request recorder rather than the network panel by eye: each tab, from load and for 6 s, asked only its own lab's endpoints besides the shell's (`checks/interact_log.txt`).
+- Graphics runs keep their full page at `?run=` instead of the drawer: the engine comparison does not fit in a drawer.
+- Video's form uses the 460 px column.
+- The classic view was not touched (owner decision).
+
+*How it was checked.*
+- Interaction check (`/private/tmp/claude-501/s/529532476948/scratchpad/ux029/interact.py`, every non-GET request aborted, none was made): `/lab/image?run=1423&status=succeeded&q=thumbnail` opens the drawer; Esc closes it and Back reopens it; leaving for Video and pressing the Image tab brings back the run, filter and search; a reload keeps them; Graphics `?run=3` → Text tab → Graphics tab returns to the run page; Music `?view=edit&status=succeeded` survives a switch; a typed prompt survives a reload (then cleared); each tab asks only its own lab API. The forks' own checks (made-up runs answered in the browser for Video, the Music picker and "Edit this run") are in `shots/UX-029/iter-av/`, `iter-music/`, `iter-gt/`. No console errors from the lab code. No run, brief, message or field-writing was started.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass. Checked on a Vite dev server (port 5529) against the running app; the orchestrator rebuilds the frontend container.
+
+*Screenshots.* Before (light and dark, 1440 × 900): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-029/before/`. After (every Lab tab and `/dev/ui`, both themes and sizes, with `metrics.json`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-029/after/`. Drawers, Compare, sub-tabs and states while building: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-029/iter/`, `iter-av/`, `iter-music/`, `iter-gt/`. Checks and the gallery section: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-029/checks/`.
 
 ---
 
@@ -3510,6 +3562,8 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 **Status:** Not Started
 
+> **Owner decision (2026-12-17):** the classic view stays as it is. This phase does not remove, restyle or rework it and spends no dedicated effort on it (shared changes that reach it are fine); it does the final sweep.
+
 **Objective.** Settle the classic view, and leave the app consistent.
 
 **Starting points.**
@@ -3629,6 +3683,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-013 | Completed | The project workspace frame: a sticky project bar (name, kind and format chips, the run state with "n of m" opening the run's job in the new `?item=`/`?tab=` inspector, Continue/Stop, Run ▾ with three confirming run dialogs, ⋯), a step rail with groups that open themselves, rollups, filter chips, search, Project and Publish items, J/K/Enter and a folded icon mode, a drawer below 1200 px, and `--app-sticky-top` instead of fixed offsets. |
 | 2026-12-17 | UX-028 | Completed | Settings get a left navigation of eleven groups under three headings with "n changed", a search over every setting's name and description that leads to the field, "Changed" with the default and Reset on each setting, technical settings under Advanced, and one `FormShell` per group that saves several changes at once (in an order the shot-length checks accept); old `?tab=` names still work and the connection test now links to System. |
 | 2026-12-17 | UX-027 | Completed | Activity is the jobs list first: Running / Queued / Failed / All tabs with counts, project and job type filter menus (`FilterMenu`) and grouping by project in the address, each waiting job's place in line, and the job in the `?item=` inspector; the capacity, scheduler health, status checks, connection test and API approval moved to a new System page (`/system`, in the sidebar), which the status popover and banner open.
+| 2026-12-17 | UX-029 | Completed | The Lab groups its tabs into Libraries and Playgrounds, mounts only the visible tab, keeps each tab's run, sub-tab and filters in the address across tab switches, and remembers each form in the browser; the six playgrounds share one skeleton (`LabShell`, `RunForm` with Advanced, presets and the paid button, a `RunGallery` of `MediaCard`s with search, filters and bulk Compare/verdict/Download/Delete, the `RunDrawer` at `?run=`, `VerdictControl`, synced Compare), with Music's Generate/Edit/Trials and run picker, Graphics' Runs/Trials/Test card, and the Text lab's chat in the address, full height, search and copy. |
 
 ---
 

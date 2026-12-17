@@ -3,6 +3,7 @@ import { Button, Group, Paper, Stack, Text } from "@mantine/core";
 import {
   useAskEngineAgain,
   useRenderGraphicAgain,
+  useUpdateGraphicsRender,
   type GraphicEngine,
   type GraphicRender,
   type GraphicResolved,
@@ -11,12 +12,12 @@ import { GraphicsAttemptList } from "./GraphicsAttemptList";
 import { GraphicsComponentCode } from "./GraphicsComponentCode";
 import { GraphicsMotionEvents } from "./GraphicsMotionEvents";
 import { GraphicsRenderMetrics } from "./GraphicsRenderMetrics";
-import { GraphicsRenderVerdict } from "./GraphicsRenderVerdict";
 import { GraphicsSoundsSwitch } from "./GraphicsSoundsSwitch";
 import { GraphicsTemplateSpec } from "./GraphicsTemplateSpec";
 import { GraphicsVideoFrame } from "./GraphicsVideoFrame";
 import { renderState } from "./graphicsLabView";
 import { PaidButton } from "../../ui/PaidButton";
+import { VerdictControl } from "../lab/playground";
 import { StatusBadge } from "../../ui/status";
 
 /** The engines that draw from a template spec (GFX-006). They share one model call. */
@@ -166,7 +167,7 @@ export function GraphicsEngineCard({
                 {shown.last_error}
               </Text>
             )}
-            <GraphicsRenderVerdict key={shown.id} render={shown} />
+            <RenderVerdict key={shown.id} render={shown} />
           </>
         )}
 
@@ -214,5 +215,18 @@ export function GraphicsEngineCard({
         )}
       </Stack>
     </Paper>
+  );
+}
+
+/** The verdict of the render shown: the lab's one verdict control (§4.16). */
+function RenderVerdict({ render }: { render: GraphicRender }) {
+  const update = useUpdateGraphicsRender();
+  return (
+    <VerdictControl
+      verdict={render.verdict}
+      note={render.note}
+      notePlaceholder="A note: what you saw"
+      onSave={(body) => update.mutateAsync({ renderId: render.id, body })}
+    />
   );
 }

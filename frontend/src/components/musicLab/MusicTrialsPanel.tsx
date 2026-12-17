@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   Alert,
   Badge,
+  Code,
   Group,
   List,
   Loader,
@@ -26,7 +27,8 @@ import {
   type TrialAnswer,
 } from "../../api/musicLab";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { Measurements, OutsideWindowLine, Verdict } from "./MusicRunRating";
+import { Measurements, OutsideWindowLine } from "./MusicRunRating";
+import { MusicRunVerdict } from "./MusicRunVerdict";
 import { sentLines } from "./musicLabView";
 import {
   ANSWER_LABELS,
@@ -35,6 +37,7 @@ import {
   runLabel,
   TRIAL_GROUPS,
 } from "./musicTrialsView";
+import { EmptyState } from "../../ui/EmptyState";
 import { ErrorState } from "../../ui/ErrorState";
 import { Disclosure } from "../../ui/Disclosure";
 import { formatSeconds } from "../../format";
@@ -125,7 +128,7 @@ function OutputCard({
           </Stack>
         </Disclosure>
 
-        {run.url !== null && <Verdict run={run} />}
+        {run.url !== null && <MusicRunVerdict run={run} />}
       </Stack>
     </Paper>
   );
@@ -279,12 +282,14 @@ export function MusicTrialsPanel() {
 
   return (
     <Stack gap="md">
-      <Text size="sm" c="dimmed">
-        Each card is one question about the models. Read what to verify, play the source audio, then
-        play what came out and rate each result Good, Usable or Bad. Finish a card with your answer
-        to its question, and a note: those answers decide how the music pipeline is built. Nothing
-        on this screen starts a paid run.
-      </Text>
+      {all.length > 0 && (
+        <Text size="sm" c="dimmed">
+          Each card is one question about the models. Read what to verify, play the source audio, then
+          play what came out and rate each result Good, Usable or Bad. Finish a card with your answer
+          to its question, and a note: those answers decide how the music pipeline is built. Nothing
+          on this screen starts a paid run.
+        </Text>
+      )}
 
       {trials.isLoading && <Loader size="sm" />}
       {trials.isError && (
@@ -296,10 +301,15 @@ export function MusicTrialsPanel() {
         />
       )}
       {trials.data && all.length === 0 && (
-        <Alert color="gray" title="No cases yet">
-          The cases are written to the app by the trial helper (<code>music_lab_trials/round2.py sync</code>
-          ).
-        </Alert>
+        <EmptyState
+          framed
+          title="No trial cases yet."
+          description={
+            <>
+              The cases are written to the app by the trial helper (<Code>music_lab_trials/round2.py sync</Code>).
+            </>
+          }
+        />
       )}
 
       {all.length > 0 && (

@@ -20,13 +20,13 @@ import {
 } from "./musicLabView";
 import { formatClockRange, formatSeconds } from "../../format";
 
-/** Where the sound to edit comes from: an earlier run (by its number), or a saved recording or join. */
+/** Where the sound to edit comes from: an earlier run, or a saved recording or join. */
 export type SourceMode = "run" | "saved";
 
 /** The edit form as it is held: every box is text, and an empty box means "not given". */
 export type MusicEditFormState = {
   sourceMode: SourceMode;
-  /** The number of the run to edit, as typed. */
+  /** The id of the run to edit, as text (chosen in the run picker; kept as text so remembered forms stay valid). */
   runNumber: string;
   /** The saved recording or join to edit, as the id of the source, or null. */
   sourceId: number | null;
@@ -67,7 +67,7 @@ export function editModelOf(catalog: MusicCatalog, state: MusicEditFormState): M
   return models.find((entry) => entry.model === state.model) ?? models[0] ?? null;
 }
 
-/** The number typed for a run, or null when it is empty or not a whole number. */
+/** The chosen run's id, or null when none is chosen. */
 export function runNumberOf(state: MusicEditFormState): number | null {
   return wholeNumber(state.runNumber);
 }
@@ -92,7 +92,7 @@ export function editProblem(
     return "Choose what to do with the sound.";
   }
   if (state.sourceMode === "run" && runNumberOf(state) === null) {
-    return "Type the number of the run to edit.";
+    return "Choose the run to edit.";
   }
   if (state.sourceMode === "saved" && state.sourceId === null) {
     return "Choose a recording or a join to edit, or upload one.";

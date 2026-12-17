@@ -20,6 +20,8 @@ import { BackLink } from "../../ui/BackLink";
 type GraphicsRunPageProps = {
   runId: number;
   onBack: () => void;
+  /** The back link's words: "All runs", or "Back to trial set 3" for a run opened from a trial. */
+  backLabel?: string;
   /** Opens another run (Regenerate makes one). */
   onOpenRun: (id: number) => void;
 };
@@ -30,7 +32,7 @@ type GraphicsRunPageProps = {
  * new run, and also the two retired template cards (EXG-008) for an older run that has them. A
  * landscape run shows the cards two by two, a portrait run in four columns.
  */
-export function GraphicsRunPage({ runId, onBack, onOpenRun }: GraphicsRunPageProps) {
+export function GraphicsRunPage({ runId, onBack, backLabel = "All runs", onOpenRun }: GraphicsRunPageProps) {
   const run = useGraphicsRun(runId);
   const data = run.data;
 
@@ -75,7 +77,7 @@ export function GraphicsRunPage({ runId, onBack, onOpenRun }: GraphicsRunPagePro
   return (
     <Stack gap="md">
       <Group justify="space-between">
-        <BackLink onClick={onBack}>All runs</BackLink>
+        <BackLink onClick={onBack}>{backLabel}</BackLink>
         {data && <DeleteLabSampleButton kind="graphic_run" sampleId={data.id} onDeleted={onBack} />}
       </Group>
 

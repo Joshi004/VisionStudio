@@ -757,3 +757,8 @@ function referenceOf(frame: LabVideoRun["first_frame"]): ReferenceItem | null {
     label: frame.source === "lab" ? `lab image ${frame.id}` : `project frame ${frame.id}`,
   };
 }
+
+/** How many clips one press makes: one per model, or the one reference clip. */
+export function clipCount(state: Pick<VideoLabFormState, "kind" | "models">): number {
+  return state.kind === "h3_reference" ? 1 : state.models.length;
+}

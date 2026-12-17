@@ -182,7 +182,7 @@ export function VoiceLibrary() {
       )}
       {voices.data && voices.data.length === 0 && (
         <Text size="sm" c="dimmed">
-          No saved voices yet. Add a recording, or save a speech from a run below.
+          No saved voices yet. Add a recording, or save a speech from a run of the Runs tab.
         </Text>
       )}
       {voices.data?.map((voice) => (

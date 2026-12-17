@@ -1,66 +1,11 @@
-import { useState } from "react";
-import { SegmentedControl, Stack, Text, TextInput, Group } from "@mantine/core";
+/*
+ * What was measured in a Music lab run. The verdict that used to live here is the playgrounds'
+ * one `VerdictControl` (UX-029); the project's music panels read `Measurements` from here.
+ */
+import { Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
-import {
-  useRunMeasurements,
-  useRunOutsideWindow,
-  useUpdateMusicRun,
-  type LabMusicRun,
-  type MusicVerdict,
-} from "../../api/musicLab";
+import { useRunMeasurements, useRunOutsideWindow, type LabMusicRun } from "../../api/musicLab";
 import { measurementLine, outsideWindowLine } from "./musicEditView";
-
-const VERDICTS: { value: MusicVerdict; label: string }[] = [
-  { value: "good", label: "Good" },
-  { value: "usable", label: "Usable" },
-  { value: "bad", label: "Bad" },
-];
-
-/** What you decided after listening, and a note to yourself. Saved as soon as you choose. */
-export function Verdict({ run }: { run: LabMusicRun }) {
-  const update = useUpdateMusicRun();
-  const [note, setNote] = useState(run.note ?? "");
-
-  function saveNote() {
-    const trimmed = note.trim();
-    if (trimmed !== (run.note ?? "")) {
-      update.mutate({ runId: run.id, body: { note: trimmed === "" ? null : trimmed } });
-    }
-  }
-
-  return (
-    <Stack gap={4}>
-      <Group gap="xs" wrap="nowrap">
-        <SegmentedControl
-          size="xs"
-          // Nothing is selected while there is no verdict: "none" matches no button.
-          value={run.verdict ?? "none"}
-          onChange={(value) => {
-            // Pressing the chosen button again clears the verdict.
-            const verdict = value === run.verdict ? null : (value as MusicVerdict);
-            update.mutate({ runId: run.id, body: { verdict } });
-          }}
-          data={[{ value: "none", label: "?", disabled: true }, ...VERDICTS]}
-        />
-        <TextInput
-          size="xs"
-          placeholder="A note: what you heard"
-          value={note}
-          onChange={(event) => setNote(event.currentTarget.value)}
-          onBlur={saveNote}
-          maxLength={1000}
-          style={{ flex: 1 }}
-        />
-      </Group>
-      {update.isError && (
-        <Text size="xs" c="red">
-          {describeError(update.error)}
-        </Text>
-      )}
-    </Stack>
-  );
-}
 
 /** What was measured in the sound (its length, its silences, its loudest moment, its ending). */
 export function Measurements({ run }: { run: LabMusicRun }) {

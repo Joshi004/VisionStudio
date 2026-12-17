@@ -29,6 +29,7 @@ import { ShellSection } from "./ShellSections";
 import { KeyboardSection } from "./KeyboardSections";
 import { FormsSection } from "./FormSections";
 import { FilterMenuSection } from "./FilterMenuSections";
+import { PlaygroundSection } from "./PlaygroundSections";
 
 const CONTENTS = [
   { id: "colour", label: "Colour" },
@@ -58,6 +59,7 @@ const CONTENTS = [
   { id: "shell", label: "App shell" },
   { id: "keyboard", label: "Command palette and keys" },
   { id: "forms", label: "Forms" },
+  { id: "playground", label: "Lab playground" },
 ];
 
 /**
@@ -113,6 +115,7 @@ export function DevUiPage() {
       <ShellSection />
       <KeyboardSection />
       <FormsSection />
+      <PlaygroundSection />
     </Stack>
   );
 }

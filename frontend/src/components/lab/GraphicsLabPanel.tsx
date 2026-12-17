@@ -1,17 +1,35 @@
-import type { Dispatch, SetStateAction } from "react";
-import { Paper, Stack, Text, Title } from "@mantine/core";
+import { useMemo, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { Paper } from "@mantine/core";
 
-import { useCreateGraphicsRun } from "../../api/graphicsLab";
+import { useCreateGraphicsRun, useGraphicsRuns, type GraphicRunSummary } from "../../api/graphicsLab";
 import { GraphicsLabForm } from "../graphicsLab/GraphicsLabForm";
-import { GraphicsRunList } from "../graphicsLab/GraphicsRunList";
 import { GraphicsRunPage } from "../graphicsLab/GraphicsRunPage";
 import { GraphicsTestCardPanel } from "../graphicsLab/GraphicsTestCardPanel";
 import { GraphicsTrialPanel } from "../graphicsLab/GraphicsTrialPanel";
 import { GraphicsTrialSummary } from "../graphicsLab/GraphicsTrialSummary";
-import { toRequest, type GraphicsLabFormState } from "../graphicsLab/graphicsLabView";
+import {
+  ORIENTATION_LABELS,
+  runStatus,
+  snippet,
+  stateText,
+  toRequest,
+  type GraphicsLabFormState,
+} from "../graphicsLab/graphicsLabView";
 import { useOpenGraphicsRun } from "../graphicsLab/useOpenGraphicsRun";
 import { useOpenGraphicsTrial } from "../graphicsLab/useOpenGraphicsTrial";
-import { confirmThen } from "../../ui/confirmAction";
+import { Icons } from "../../ui/icons";
+import { TimeAgo } from "../../ui/TimeAgo";
+import { urlParam, useUrlState } from "../../ui/useUrlState";
+import {
+  LabShell,
+  MediaCard,
+  PendingPreview,
+  RunGallery,
+  RunStatus,
+  labViews,
+  useLabView,
+  type GalleryFilter,
+} from "./playground";
 
 type GraphicsLabPanelProps = {
   /** The form lives in the Lab page, so changing tabs never loses what was typed. */
@@ -19,97 +37,175 @@ type GraphicsLabPanelProps = {
   onFormChange: Dispatch<SetStateAction<GraphicsLabFormState>>;
 };
 
+const VIEWS = [
+  { value: "runs", label: "Runs" },
+  { value: "trials", label: "Trials" },
+  { value: "testcard", label: "Test card" },
+] as const;
+type GraphicsView = (typeof VIEWS)[number]["value"];
+const VIEW_CODEC = labViews(VIEWS.map((view) => view.value));
+/** A sub-tab switch changes the view and closes an open run and trial set in one step. */
+const SWITCH_SCHEMA = { view: VIEW_CODEC, run: urlParam.id(), trial: urlParam.id() };
+
+const DESCRIPTIONS: Record<GraphicsView, string> = {
+  runs: "Make a graphic for one line of an explainer script, drawn by code.",
+  trials: "Run the ten excerpts of Appendix A through the engines and count the results.",
+  testcard: "Check that the motion service draws exactly what it is asked.",
+};
+
+const INFO = `Graphics drawn by code (charts, diagrams and text cards) for one line of an explainer script.
+
+- **Runs:** type a line and make a run. Its page holds the director's brief (a paid model call, made only when you press its button) and the engine cards side by side, with one playback bar for all of them. Older runs also show the retired template engines.
+- **Trials:** the trial batch runs ten excerpts through the engines and sums up how each did.
+- **Test card:** a free video from the motion service with a frame counter and the safe area, to check the service.
+
+Making a run with no voice costs nothing; with a saved voice it starts a speech job on the remote server. A run belongs to no project.`;
+
+const FILTERS: GalleryFilter<GraphicRunSummary>[] = [
+  {
+    param: "status",
+    name: "Status",
+    options: [
+      { value: "new", label: "No brief written" },
+      { value: "busy", label: "Running" },
+      { value: "brief_ready", label: "Brief written" },
+      { value: "failed", label: "Failed" },
+    ],
+    test: (run, value) =>
+      value === "busy"
+        ? run.state === "making_voice" || run.state === "writing_brief"
+        : value === "failed"
+          ? run.state === "voice_failed" || run.state === "brief_failed"
+          : run.state === value,
+  },
+  {
+    param: "orientation",
+    name: "Orientation",
+    options: [
+      { value: "landscape", label: "Landscape" },
+      { value: "portrait", label: "Portrait" },
+    ],
+    test: (run, value) => run.orientation === value,
+  },
+];
+
+const keyOf = (run: GraphicRunSummary) => run.id;
+const searchText = (run: GraphicRunSummary) => `${run.id} ${run.line_text}`;
+
 /**
- * The Graphics tab: deterministic graphics (charts, diagrams and text cards drawn by code) made
- * from one line of an explainer script by four engines, to be compared side by side. A line becomes
- * a run, whose page holds the director's brief (a paid call, from a click) and four engine cards.
- * The panel is the list, or one run's page when the address says which (`?run=`), or a trial
- * set's summary (`?trial=`, GFX-012; a run opened from it goes over it and closing the run returns
- * to it). It belongs to no project.
+ * The Graphics lab (§4.16), in three sub-tabs kept in the address (`?view=`):
+ * - **Runs**: the form beside the gallery of runs. A run opens as its page (`?run=`): the brief
+ *   and the two to four engine cards with one playback bar, too large for a drawer.
+ * - **Trials**: the trial batch and its sets; a set's summary is at `?trial=`, and a run opened
+ *   from it returns to it.
+ * - **Test card**: the motion service's free test card.
+ * It belongs to no project.
  */
 export function GraphicsLabPanel({ form, onFormChange }: GraphicsLabPanelProps) {
+  const [chosenView] = useLabView(VIEW_CODEC);
+  const [, switchView] = useUrlState(SWITCH_SCHEMA);
   const [openId, openRun] = useOpenGraphicsRun();
   const [openSet, openTrial] = useOpenGraphicsTrial();
+  const runs = useGraphicsRuns();
   const create = useCreateGraphicsRun();
+  const all = useMemo(() => runs.data?.pages.flat() ?? [], [runs.data]);
+  // An older address had a trial set without a view: it opens the Trials view.
+  const view: GraphicsView = openSet !== null && chosenView === "runs" ? "trials" : chosenView;
 
+  const shell = (children: ReactNode, withForm: boolean) => (
+    <LabShell
+      description={DESCRIPTIONS[view]}
+      info={INFO}
+      views={VIEWS}
+      view={view}
+      onView={(next) => switchView({ view: next, run: null, trial: null })}
+      form={
+        withForm ? (
+          <GraphicsLabForm
+            state={form}
+            onChange={onFormChange}
+            making={create.isPending}
+            onMake={() => create.mutate(toRequest(form), { onSuccess: (run) => openRun(run.id) })}
+          />
+        ) : undefined
+      }
+    >
+      {children}
+    </LabShell>
+  );
+
+  // A run's page, opened from the gallery or from a trial set's summary.
   if (openId !== null) {
-    return (
-      <Stack maw={1100}>
-        <GraphicsRunPage runId={openId} onBack={() => openRun(null)} onOpenRun={openRun} />
-      </Stack>
+    return shell(
+      <GraphicsRunPage
+        runId={openId}
+        onBack={() => openRun(null)}
+        backLabel={view === "trials" && openSet !== null ? `Back to trial set ${openSet}` : "All runs"}
+        onOpenRun={openRun}
+      />,
+      false,
     );
   }
 
-  if (openSet !== null) {
-    return (
-      <Stack maw={1100}>
+  if (view === "trials") {
+    return shell(
+      openSet !== null ? (
         <GraphicsTrialSummary
           setNo={openSet}
           onBack={() => openTrial(null)}
           onOpenTrial={openTrial}
           onOpenRun={openRun}
         />
-      </Stack>
+      ) : (
+        <Paper withBorder p="md" maw={1100}>
+          <GraphicsTrialPanel onOpenTrial={openTrial} />
+        </Paper>
+      ),
+      false,
     );
   }
 
-  return (
-    <Stack gap="lg" maw={1100}>
-      <Text size="sm" c="dimmed">
-        Type one line of an explainer script and make a run. A run is where the graphic for that line
-        is made as a generated component. Older runs also show the retired template engines.
-        Making a run with no
-        voice costs nothing; with a saved voice it starts a speech job on the remote server. Writing
-        the brief is a paid model call that starts only when you press the button. A run belongs to
-        no project.
-      </Text>
+  if (view === "testcard") {
+    return shell(
+      <Paper withBorder p="md" maw={1100}>
+        <GraphicsTestCardPanel />
+      </Paper>,
+      false,
+    );
+  }
 
-      <Paper withBorder p="md">
-        <GraphicsLabForm
-          state={form}
-          onChange={onFormChange}
-          making={create.isPending}
-          onMake={() => {
-            const make = () =>
-              create.mutate(toRequest(form), {
-                onSuccess: (run) => openRun(run.id),
-              });
-            if (form.voiceId === null) {
-              // Without a voice a run costs nothing, so it is made at once.
-              make();
-              return;
-            }
-            confirmThen(
-              {
-                title: "Generate this run with a voice?",
-                body: "The saved voice reads the line on the remote server, then its words are timed. The brief is written only when you press its button.",
-                cost: { remoteJobs: 1, remoteUnit: "speech", remoteUnitPlural: "speeches" },
-                confirmLabel: "Generate",
-              },
-              make,
-            );
-          }}
+  return shell(
+    <RunGallery
+      items={all}
+      keyOf={keyOf}
+      searchText={searchText}
+      filters={FILTERS}
+      query={runs}
+      onOpen={openRun}
+      deleteKind="graphic_run"
+      noun="runs"
+      minCardWidth={220}
+      skeletonRatio={16 / 9}
+      emptyDescription="Type a line and press Generate. Every run stays here until you delete it."
+      renderCard={(run, card) => (
+        <MediaCard
+          itemKey={run.id}
+          selection={card.selection}
+          focused={card.focused}
+          open={card.open}
+          onOpen={() => openRun(run.id)}
+          label={`run ${run.id}`}
+          preview={<PendingPreview ratio={16 / 9}>{snippet(run.line_text, 180)}</PendingPreview>}
+          title={`Run ${run.id} · ${ORIENTATION_LABELS[run.orientation]}`}
+          status={<RunStatus status={runStatus(run.state)} detail={stateText(run.state)} />}
+          meta={<TimeAgo time={run.created_at} size="xs" c="inherit" />}
+          actions={[
+            { label: "Open", icon: Icons.open, onClick: () => openRun(run.id) },
+            { label: "Delete…", icon: Icons.delete, destructive: true, onClick: card.askDelete },
+          ]}
         />
-      </Paper>
-
-
-      <Paper withBorder p="md">
-        <GraphicsRunList onOpen={openRun} />
-      </Paper>
-
-      <Paper withBorder p="md">
-        <Stack gap="xs">
-          <Title order={4}>Trial batch</Title>
-          <GraphicsTrialPanel onOpenTrial={openTrial} />
-        </Stack>
-      </Paper>
-
-      <Paper withBorder p="md">
-        <Stack gap="xs">
-          <Title order={4}>Motion service test card</Title>
-          <GraphicsTestCardPanel />
-        </Stack>
-      </Paper>
-    </Stack>
+      )}
+    />,
+    true,
   );
 }
