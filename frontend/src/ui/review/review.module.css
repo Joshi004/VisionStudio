@@ -231,6 +231,17 @@
   color: var(--app-muted);
 }
 
+/* A kind with no stills (music): the checkbox takes the still's place. */
+.queueRow[data-no-thumb] {
+  grid-template-columns: 20px minmax(0, 1fr) 18px;
+}
+
+.queueCheck {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .queueThumb {
   position: relative;
   width: 64px;

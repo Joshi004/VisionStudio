@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
@@ -55,126 +55,84 @@ export function useMusicTakes(projectId: number) {
   });
 }
 
-function useRefreshAfter(projectId: number) {
-  const queryClient = useQueryClient();
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: musicTakesKey(projectId) }),
-      invalidateAfterJobAction(queryClient),
-    ]);
+/** Loads the takes again (and the jobs, which a request may have started). */
+function refreshMusicTakes(queryClient: QueryClient, projectId: number) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: musicTakesKey(projectId) }),
+    invalidateAfterJobAction(queryClient),
+  ]);
 }
+
+/*
+ * The requests, as plain functions (UX-022): the music review and the bulk runner call them per
+ * take. Each settles once the takes have been loaded again.
+ */
 
 /**
  * Makes the takes of every item that needs them, or of one item (`itemId`).
  * `confirmReplaceOwner` is true only after the owner agreed to replace a take they chose.
  */
-export function useRunMusicTakes(projectId: number) {
-  const refresh = useRefreshAfter(projectId);
-  return useMutation({
-    meta: { errorTitle: "Could not start the takes" },
-    mutationFn: async (input: {
-      itemId?: string;
-      confirmReplaceOwner: boolean;
-    }) => {
-      const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/music-takes/run",
-        {
-          params: {
-            path: { project_id: projectId },
-            query: input.itemId === undefined ? {} : { item_id: input.itemId },
-          },
-          body: { confirm_replace_owner: input.confirmReplaceOwner },
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not start the takes (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
-      }
-      return data;
+export async function requestRunMusicTakes(
+  queryClient: QueryClient,
+  projectId: number,
+  input: { itemId?: string; confirmReplaceOwner: boolean },
+) {
+  const { data, error, response } = await api.POST("/api/projects/{project_id}/music-takes/run", {
+    params: {
+      path: { project_id: projectId },
+      query: input.itemId === undefined ? {} : { item_id: input.itemId },
     },
-    onSuccess: refresh,
+    body: { confirm_replace_owner: input.confirmReplaceOwner },
   });
+  if (!data) {
+    throw new ApiError(detailMessage(error, `Could not start the takes (HTTP ${response.status}).`), response.status);
+  }
+  await refreshMusicTakes(queryClient, projectId);
+  return data;
 }
 
 /** Selects a take, also one that failed its check. */
-export function useSelectMusicTake(projectId: number) {
-  const refresh = useRefreshAfter(projectId);
-  return useMutation({
-    meta: { errorTitle: "Could not use this take" },
-    mutationFn: async (takeId: number) => {
-      const { error, response } = await api.POST(
-        "/api/projects/{project_id}/music-takes/{take_id}/select",
-        { params: { path: { project_id: projectId, take_id: takeId } } },
-      );
-      // The answer has no body (204), so success is the status and not `data`.
-      if (!response.ok) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not select the take (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
-      }
-    },
-    onSuccess: refresh,
+export async function requestSelectMusicTake(queryClient: QueryClient, projectId: number, takeId: number) {
+  const { error, response } = await api.POST("/api/projects/{project_id}/music-takes/{take_id}/select", {
+    params: { path: { project_id: projectId, take_id: takeId } },
   });
+  // The answer has no body (204), so success is the status and not `data`.
+  if (!response.ok) {
+    throw new ApiError(detailMessage(error, `Could not select the take (HTTP ${response.status}).`), response.status);
+  }
+  await refreshMusicTakes(queryClient, projectId);
 }
 
 /** Rejects a take with a note: the model rewrites its prompt and a new take is made. */
-export function useRejectMusicTake(projectId: number) {
-  const refresh = useRefreshAfter(projectId);
-  return useMutation({
-    meta: { errorTitle: "Could not reject the take" },
-    mutationFn: async (input: { takeId: number; note: string }) => {
-      const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/music-takes/{take_id}/reject",
-        {
-          params: { path: { project_id: projectId, take_id: input.takeId } },
-          body: { note: input.note },
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not reject the take (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
-      }
-      return data;
-    },
-    onSuccess: refresh,
+export async function requestRejectMusicTake(queryClient: QueryClient, projectId: number, takeId: number, note: string) {
+  const { data, error, response } = await api.POST("/api/projects/{project_id}/music-takes/{take_id}/reject", {
+    params: { path: { project_id: projectId, take_id: takeId } },
+    body: { note },
   });
+  if (!data) {
+    throw new ApiError(detailMessage(error, `Could not reject the take (HTTP ${response.status}).`), response.status);
+  }
+  await refreshMusicTakes(queryClient, projectId);
+  return data;
 }
 
 /** Locks the selected take, or removes the lock. */
-export function useLockMusicTake(projectId: number) {
-  const refresh = useRefreshAfter(projectId);
+export async function requestLockMusicTake(queryClient: QueryClient, projectId: number, takeId: number, locked: boolean) {
+  const params = { path: { project_id: projectId, take_id: takeId } };
+  const path = "/api/projects/{project_id}/music-takes/{take_id}/lock";
+  const { error, response } = locked ? await api.POST(path, { params }) : await api.DELETE(path, { params });
+  if (!response.ok) {
+    throw new ApiError(detailMessage(error, `Could not change the lock (HTTP ${response.status}).`), response.status);
+  }
+  await refreshMusicTakes(queryClient, projectId);
+}
+
+/** Makes the takes of every item that needs them, or of one item (`itemId`). */
+export function useRunMusicTakes(projectId: number) {
+  const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not change the lock" },
-    mutationFn: async (input: { takeId: number; locked: boolean }) => {
-      const params = { path: { project_id: projectId, take_id: input.takeId } };
-      const path = "/api/projects/{project_id}/music-takes/{take_id}/lock";
-      const { error, response } = input.locked
-        ? await api.POST(path, { params })
-        : await api.DELETE(path, { params });
-      if (!response.ok) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not change the lock (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
-      }
-    },
-    onSuccess: refresh,
+    meta: { errorTitle: "Could not start the takes" },
+    mutationFn: (input: { itemId?: string; confirmReplaceOwner: boolean }) =>
+      requestRunMusicTakes(queryClient, projectId, input),
   });
 }

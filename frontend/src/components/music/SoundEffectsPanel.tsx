@@ -1,79 +1,52 @@
-import { useState } from "react";
-import {
-  Alert,
-  Button,
-  Group,
-  Paper,
-  SimpleGrid,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Button, Stack, Tooltip } from "@mantine/core";
+import { Link, useNavigate } from "react-router";
 
 import { ErrorState } from "../../ui/ErrorState";
-import { isJobActive } from "../../api/polling";
-import {
-  useLockSoundEffectTake,
-  useRejectSoundEffectTake,
-  useRunSoundEffects,
-  useSelectSoundEffectTake,
-  useSoundEffects,
-  type SoundEffect,
-  type SoundEffectTake,
-} from "../../api/soundEffects";
-import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { Measurements } from "../musicLab/MusicRunRating";
-import { tokens } from "../../ui/theme";
+import { useRunSoundEffects } from "../../api/soundEffects";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
-import { RegenerateDialog } from "../../ui/RegenerateDialog";
-import { StatusBadge } from "../../ui/status";
-import { Disclosure } from "../../ui/Disclosure";
-import { PaidButton } from "../../ui/PaidButton";
-import { AudioPlayer } from "../../ui/media";
 import { EmptyState } from "../../ui/EmptyState";
-import { SkeletonCards } from "../../ui/Skeletons";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { PaidButton } from "../../ui/PaidButton";
+import { isOpen, reviewPath } from "../../ui/review";
+import { SkeletonRows } from "../../ui/Skeletons";
 import { OffNotice, PanelHeader, type StepNote } from "../../ui/step";
 import { stepHelp } from "../../help";
-
-// The longest note the server accepts (`NOTE_MAX_CHARS`).
-const NOTE_MAX_CHARS = 1000;
+import { listenBulk } from "../review/music/listenAdapter";
+import { listenState } from "../review/music/listenItems";
+import { ListenList } from "../review/music/ListenList";
+import { SOUNDS_API, useSoundItems } from "../review/sfx/sfxAdapter";
 
 type SoundEffectsPanelProps = {
   projectId: number;
 };
 
+const BULK = listenBulk({ api: SOUNDS_API });
+const ONE_SET = { paidCalls: 1, remoteJobs: 1, remoteUnit: "set of takes", remoteUnitPlural: "sets of takes" };
+
 /**
- * The project's sound effect (EXM-006): the sound played at every piece of evidence. The
- * graphics no longer have one of their own: since SND-007 they sound from the channel's sound
- * kit, planned from each graphic's motion. The model writes a prompt, several takes are
- * recorded, every take is checked, and the first that passes is selected. You can select another
- * take, reject one with a note (the model then rewrites the prompt), lock the selected one, or
- * make a sound again. Generating starts only from the buttons here or from a pipeline run. When
- * the switch is off the panel only says so.
+ * The Sound effects step (EXM-006, UX-022): the project's own sound, played at every piece of
+ * evidence (the graphics sound from the channel's sound kit since SND-007). The model writes a
+ * prompt, several takes are recorded and checked, and the first that passes is used. The step
+ * is a compact list like the music's; **Open review** opens the listening review, where the takes
+ * play on one transport and are chosen, locked or rejected with a note. Generating starts only
+ * from the buttons here or from a pipeline run. When the switch is off the step only says so.
  */
 export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
-    useSoundEffects(projectId);
+  const navigate = useNavigate();
+  const { items, sounds } = useSoundItems(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = sounds;
   const run = useRunSoundEffects(projectId);
 
   const switchedOff = data !== undefined && !data.sound_effects;
   const nothingNeeded = data !== undefined && data.sound_effects && !data.wanted;
   const blocked = data?.blocked_reason ?? null;
-  const sounds = data?.sounds ?? [];
-  const anyActive = sounds.some((sound) => sound.active);
-  const anyWork = sounds.some((sound) => sound.action !== null && !sound.active);
-  const toMake = sounds.filter((sound) => sound.action !== null && !sound.active).length;
-  const makeOne = (role: SoundEffect["role"]) =>
-    confirmThen(
-      {
-        title: "Generate takes for this sound?",
-        body: "The model writes the prompt, then several takes are recorded and checked. The earlier takes stay.",
-        cost: { paidCalls: 1, remoteJobs: 1, remoteUnit: "set of takes", remoteUnitPlural: "sets of takes" },
-        confirmLabel: "Generate",
-      },
-      () => run.mutate({ role }),
-    );
+  const anyActive = items.some((item) => item.active);
+  // What "Generate missing" makes: the sounds the server says need takes (not a new round of a made one).
+  const toMake = (data?.wanted ? data.sounds : []).filter((sound) => sound.action !== null && !sound.active).length;
+  const anyTakes = items.some((item) => item.takes.length > 0);
+  const open = items.filter((item) => isOpen(listenState(item)));
+  const first = open[0] ?? items.find((item) => item.takes.length > 0);
 
   const notes: StepNote[] =
     data && data.wanted && blocked === null
@@ -85,6 +58,36 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
         ]
       : [];
 
+  const generateButton = (
+    <PaidButton
+      variant={anyTakes ? "default" : "filled"}
+      cost={{ paidCalls: toMake, remoteJobs: toMake, remoteUnit: "set of takes", remoteUnitPlural: "sets of takes" }}
+      confirm={{
+        title: `Generate ${toMake} sound ${toMake === 1 ? "effect" : "effects"}?`,
+        body: "For each sound the model writes the prompt, then several takes are recorded and checked; the first that passes is used.",
+        confirmLabel: "Generate",
+      }}
+      onConfirm={() => run.mutate({})}
+      loading={run.isPending || anyActive}
+      disabled={isLoading || isError || blocked !== null || toMake === 0}
+    >
+      {anyTakes ? `Generate missing (${toMake})` : "Generate all"}
+    </PaidButton>
+  );
+  const reviewButton =
+    anyTakes && first !== undefined ? (
+      <Tooltip label="Listen to the takes on one transport and choose with the keys" openDelay={400}>
+        <Button
+          component={Link}
+          to={reviewPath(projectId, "sounds", first.key)}
+          variant={open.length > 0 ? "filled" : "default"}
+          leftSection={<Icons.openReview size={ICON_SIZE.button} />}
+        >
+          {open.length > 0 ? `Open review · ${open.length}` : "Open review"}
+        </Button>
+      </Tooltip>
+    ) : undefined;
+
   return (
     <Stack gap="sm">
       <PanelHeader
@@ -93,38 +96,11 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
         updatedAt={dataUpdatedAt}
         blocked={switchedOff || nothingNeeded ? null : blocked}
         notes={notes}
-        primary={
-          switchedOff || nothingNeeded ? undefined : (
-            <PaidButton
-              cost={{
-                paidCalls: toMake,
-                remoteJobs: toMake,
-                remoteUnit: "set of takes",
-                remoteUnitPlural: "sets of takes",
-              }}
-              confirm={{
-                title: `Generate ${toMake} sound ${toMake === 1 ? "effect" : "effects"}?`,
-                body: "For each sound the model writes the prompt, then several takes are recorded and checked; the first that passes is used.",
-                confirmLabel: "Generate",
-              }}
-              onConfirm={() => run.mutate({})}
-              loading={run.isPending || anyActive}
-              disabled={isLoading || isError || blocked !== null || !anyWork}
-            >
-              {sounds.every((sound) => sound.takes.length === 0)
-                ? "Generate all"
-                : `Generate missing (${toMake})`}
-            </PaidButton>
-          )
-        }
+        primary={switchedOff || nothingNeeded ? undefined : (reviewButton ?? generateButton)}
+        secondary={switchedOff || nothingNeeded || reviewButton === undefined || toMake === 0 ? undefined : generateButton}
       />
       {switchedOff && (
-        <OffNotice
-          what="Sound effects"
-          plural
-          settingsTo={`/projects/${projectId}/settings`}
-          purpose="to make them"
-        />
+        <OffNotice what="Sound effects" plural settingsTo={`/projects/${projectId}/settings`} purpose="to make them" />
       )}
       {nothingNeeded && (
         <EmptyState
@@ -132,332 +108,45 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
           description="The project has no evidence, so it needs no sound of its own. Its graphics sound from the sound kit."
         />
       )}
-      {isLoading && <SkeletonCards count={1} cols={1} lines={3} />}
+      {isLoading && <SkeletonRows count={2} />}
       {isError && (
-        <ErrorState
-          size="sm"
-          title="Could not load the sound effects"
-          error={error}
-          onRetry={refetch}
-          retrying={isRefetching}
+        <ErrorState size="sm" title="Could not load the sound effects" error={error} onRetry={refetch} retrying={isRefetching} />
+      )}
+      {items.length > 0 && (
+        <ListenList
+          projectId={projectId}
+          items={items}
+          noun={["sound", "sounds"]}
+          label="Filter the sounds"
+          bulk={BULK}
+          onOpen={(item) => void navigate(reviewPath(projectId, "sounds", item.key))}
+          actions={(item) =>
+            item.action !== null && !item.active ? (
+              <Button
+                variant="subtle"
+                color="gray"
+                size="compact-xs"
+                rightSection={<CostIcon cost={ONE_SET} size={12} />}
+                loading={run.isPending}
+                disabled={blocked !== null || item.blockedReason !== null}
+                onClick={() =>
+                  confirmThen(
+                    {
+                      title: "Generate takes for this sound?",
+                      body: "The model writes the prompt, then several takes are recorded and checked. The earlier takes stay.",
+                      cost: ONE_SET,
+                      confirmLabel: "Generate",
+                    },
+                    () => run.mutate({ role: item.id as "evidence" | "graphic" }),
+                  )
+                }
+              >
+                {item.action === "retry" ? "Retry" : item.action === "generate" ? "Generate" : "Regenerate"}
+              </Button>
+            ) : null
+          }
         />
       )}
-
-      {data?.wanted &&
-        sounds.map((sound) => (
-          <SoundCard
-            key={sound.role}
-            projectId={projectId}
-            sound={sound}
-            onMake={() => makeOne(sound.role)}
-            making={run.isPending}
-          />
-        ))}
     </Stack>
-  );
-}
-
-function statusBadge(sound: SoundEffect) {
-  if (sound.active) {
-    return <StatusBadge status="running" />;
-  }
-  if (sound.locked) {
-    return <StatusBadge status="locked" />;
-  }
-  if (sound.done) {
-    return <StatusBadge status="done" />;
-  }
-  if (sound.takes.length === 0) {
-    return <StatusBadge status="not_started" />;
-  }
-  return <StatusBadge status="to_review" detail="Listen to the takes and use one." />;
-}
-
-function makeLabel(sound: SoundEffect) {
-  if (sound.action === "retry") {
-    return "Retry";
-  }
-  if (sound.action === "generate") {
-    return "Generate";
-  }
-  return "Regenerate";
-}
-
-type SoundCardProps = {
-  projectId: number;
-  sound: SoundEffect;
-  onMake: () => void;
-  making: boolean;
-};
-
-function SoundCard({ projectId, sound, onMake, making }: SoundCardProps) {
-  const select = useSelectSoundEffectTake(projectId);
-  const lock = useLockSoundEffectTake(projectId);
-  // The take the owner is writing a note for. None when closed.
-  const [rejecting, setRejecting] = useState<SoundEffectTake | null>(null);
-  const job = sound.prompt_job;
-  const busy = sound.active || select.isPending || lock.isPending;
-
-  return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Group gap="xs">
-              <Title order={5}>{sound.label}</Title>
-              {statusBadge(sound)}
-            </Group>
-            <Text size="xs" c="dimmed">
-              Round {sound.round}
-              {sound.retries_used > 0
-                ? `. Retries used: ${sound.retries_used}`
-                : ""}
-            </Text>
-          </Stack>
-          <Button
-            variant="default"
-            size="xs"
-            onClick={onMake}
-            rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
-            loading={making}
-            disabled={sound.active || sound.locked || sound.blocked_reason !== null}
-          >
-            {makeLabel(sound)}
-          </Button>
-        </Group>
-
-        {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-        {job?.status === "failed" && (
-          <Alert color="red" title="The prompt could not be written">
-            {job.error ?? "The job failed."}
-          </Alert>
-        )}
-        {sound.last_error !== null && !sound.done && (
-          <Alert color="orange" title="No take is in use">
-            {sound.last_error}
-          </Alert>
-        )}
-        {sound.blocked_reason !== null && !sound.done && (
-          <Text size="sm" c="dimmed">
-            {sound.blocked_reason}
-          </Text>
-        )}
-
-        {sound.takes.length > 0 && (
-          <SimpleGrid cols={{ base: 1, md: 2 }}>
-            {sound.takes.map((take) => (
-              <TakeCard
-                key={take.id}
-                take={take}
-                soundLocked={sound.locked}
-                busy={busy}
-                onSelect={() => select.mutate(take.id)}
-                onReject={() => setRejecting(take)}
-                onLock={(locked) => lock.mutate({ takeId: take.id, locked })}
-              />
-            ))}
-          </SimpleGrid>
-        )}
-
-        <RejectModal
-          projectId={projectId}
-          take={rejecting}
-          onClose={() => setRejecting(null)}
-        />
-      </Stack>
-    </Paper>
-  );
-}
-
-/** The player, or why there is none yet. */
-function Recording({ run }: { run: SoundEffectTake["run"] }) {
-  if (run === null) {
-    return null;
-  }
-  if (run.url !== null) {
-    return (
-      <AudioPlayer src={run.url} label={`Recording ${run.id}`} duration={run.duration_s} variant="compact" />
-    );
-  }
-  if (isJobActive(run.job)) {
-    return (
-      <Text size="xs" c="dimmed">
-        Waiting for the sound. This page updates by itself.
-      </Text>
-    );
-  }
-  return null;
-}
-
-function takeBadge(take: SoundEffectTake) {
-  if (take.rejected) {
-    return <StatusBadge status="rejected" />;
-  }
-  if (take.selected) {
-    const by = take.selected_by === "owner" ? "Picked by you" : "Picked by the checks";
-    return take.locked ? (
-      <StatusBadge status="locked" detail={`In use. ${by}.`} />
-    ) : (
-      <StatusBadge status="in_use" detail={by} />
-    );
-  }
-  switch (take.status) {
-    case "generating":
-      return <StatusBadge status="running" detail="Recording" />;
-    case "checking":
-      return <StatusBadge status="running" detail="Checking" />;
-    case "failed":
-      return <StatusBadge status="failed" />;
-    case "check_failed":
-      return <StatusBadge status="warning" label="Did not pass" />;
-    default:
-      return <StatusBadge status="done" label="Passed" />;
-  }
-}
-
-type TakeCardProps = {
-  take: SoundEffectTake;
-  soundLocked: boolean;
-  busy: boolean;
-  onSelect: () => void;
-  onReject: () => void;
-  onLock: (locked: boolean) => void;
-};
-
-function TakeCard({
-  take,
-  soundLocked,
-  busy,
-  onSelect,
-  onReject,
-  onLock,
-}: TakeCardProps) {
-  const { run } = take;
-  const hasSound = run?.url != null;
-  const canSelect = hasSound && !take.rejected && !take.selected && !soundLocked;
-  const canReject = hasSound && !take.rejected && !soundLocked;
-  const canLock = take.selected && !take.locked && hasSound;
-
-  return (
-    <Paper
-      withBorder
-      p="sm"
-      style={
-        take.selected
-          ? { borderColor: tokens.brand }
-          : undefined
-      }
-    >
-      <Stack gap="xs">
-        <Group justify="space-between">
-          <Text size="sm" fw={600}>
-            Round {take.round}, {take.requested_s} s
-          </Text>
-          {takeBadge(take)}
-        </Group>
-        <Recording run={run} />
-        {run !== null && <Measurements run={run} />}
-        {take.check !== null && take.check.passed && (
-          <Text size="xs" c="green">
-            Passed the checks.
-          </Text>
-        )}
-        {take.problems.length > 0 && (
-          <Text size="xs" c="orange">
-            {take.problems.join(" ")}
-          </Text>
-        )}
-        {take.rejected && take.reject_note !== null && (
-          <Text
-            size="xs"
-            c="dimmed"
-            style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
-          >
-            Your note: {take.reject_note}
-          </Text>
-        )}
-        <Disclosure label="Technical">
-          <Text
-            size="xs"
-            ff="monospace"
-            style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
-          >
-            {`What was sent, seed ${take.seed}:\n${JSON.stringify(take.fields, null, 2)}`}
-          </Text>
-        </Disclosure>
-        <Group gap="xs">
-          {canSelect && (
-            <Button
-              variant="default"
-              size="xs"
-              disabled={busy}
-              onClick={onSelect}
-            >
-              Use this
-            </Button>
-          )}
-          {canReject && (
-            <Button
-              variant="default"
-              size="xs"
-              color="red"
-              disabled={busy}
-              onClick={onReject}
-              rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
-            >
-              Reject
-            </Button>
-          )}
-          {canLock && (
-            <Button
-              variant="default"
-              size="xs"
-              disabled={busy}
-              onClick={() => onLock(true)}
-            >
-              Lock
-            </Button>
-          )}
-          {take.locked && (
-            <Button
-              variant="default"
-              size="xs"
-              disabled={busy}
-              onClick={() => onLock(false)}
-            >
-              Unlock
-            </Button>
-          )}
-        </Group>
-      </Stack>
-    </Paper>
-  );
-}
-
-function RejectModal({
-  projectId,
-  take,
-  onClose,
-}: {
-  projectId: number;
-  take: SoundEffectTake | null;
-  onClose: () => void;
-}) {
-  const reject = useRejectSoundEffectTake(projectId);
-  return (
-    <RegenerateDialog
-      opened={take !== null}
-      onClose={onClose}
-      title="Reject this take and regenerate"
-      description="Say what is wrong with the sound. The model reads your note, the prompt and what was measured, writes a new prompt, and a new take is made from it. The rejected take stays."
-      note="required"
-      noteLabel="What is wrong"
-      noteDescription="It is used once, for this new prompt."
-      maxLength={NOTE_MAX_CHARS}
-      cost={{ paidCalls: 1, remoteJobs: 1, remoteUnit: "set of takes", remoteUnitPlural: "sets of takes" }}
-      onSubmit={(note = "") =>
-        take === null ? undefined : reject.mutateAsync({ takeId: take.id, note })
-      }
-    />
   );
 }

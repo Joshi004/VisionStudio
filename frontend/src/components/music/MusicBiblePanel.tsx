@@ -85,8 +85,11 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
   const startChoose = (version: number, directionId: string) =>
     confirmThen(
       {
-        title: "Write the Bible for this direction?",
-        body: "The model expands this direction into a new Music Bible version. The current version stays in the list.",
+        title: "Rewrite the Music Bible for this direction?",
+        body:
+          data?.latest?.source === "manual"
+            ? "The model rewrites the Music Bible from this direction, as a new version above your edited one. Your version stays in the list of versions. The themes, plan and cues made from the Bible go out of date."
+            : "The model rewrites the Music Bible from this direction, as a new version. The current version stays in the list of versions. The themes, plan and cues made from the Bible go out of date.",
         cost: CHOOSE_COST,
         confirmLabel: "Use this direction",
       },

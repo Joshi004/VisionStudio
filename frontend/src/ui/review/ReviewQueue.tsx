@@ -51,6 +51,10 @@ export type ReviewQueueProps = {
   decidedStatus?: StatusKey;
   /** Under the rows: why the list is empty. */
   empty?: ReactNode;
+  /** The search box's words. Default "Search the spoken words". */
+  searchLabel?: string;
+  /** The rows show a still (default). Without, the checkbox takes the still's place (music). */
+  thumbnails?: boolean;
 };
 
 /**
@@ -74,6 +78,8 @@ export function ReviewQueue({
   plural,
   decidedStatus = "reviewed",
   empty,
+  searchLabel = "Search the spoken words",
+  thumbnails = true,
 }: ReviewQueueProps) {
   const scroll = useRef<HTMLDivElement | null>(null);
 
@@ -132,6 +138,7 @@ export function ReviewQueue({
         selection={selection}
         queryWords={queryWords}
         decidedStatus={decidedStatus}
+        thumbnails={thumbnails}
       />,
     );
   }
@@ -141,8 +148,8 @@ export function ReviewQueue({
       <div className={classes.queueHead}>
         <TextInput
           size="sm"
-          placeholder="Search the spoken words"
-          aria-label="Search the spoken words"
+          placeholder={searchLabel}
+          aria-label={searchLabel}
           leftSection={<Icons.search size={ICON_SIZE.inline} />}
           {...PAGE_SEARCH_PROPS}
           value={draft}
@@ -224,6 +231,7 @@ function QueueRow({
   selection,
   queryWords,
   decidedStatus,
+  thumbnails = true,
 }: {
   row: ReviewQueueRow;
   focused: boolean;
@@ -231,6 +239,7 @@ function QueueRow({
   selection: SelectionOf<string>;
   queryWords: string[];
   decidedStatus: StatusKey;
+  thumbnails?: boolean;
 }) {
   const status = stateStatus(row.state, decidedStatus);
   return (
@@ -239,14 +248,21 @@ function QueueRow({
       data-queue-key={row.key}
       data-current={focused || undefined}
       data-decided={row.state === "decided" || undefined}
+      data-no-thumb={!thumbnails || undefined}
       role="listitem"
       aria-current={focused || undefined}
       onClick={() => onFocus(row.key)}
     >
-      <div className={classes.queueThumb} style={{ aspectRatio: String(row.ratio) }}>
-        {row.thumb !== null && <img src={row.thumb} alt="" loading="lazy" draggable={false} />}
-        <SelectionCheckbox selection={selection} itemKey={row.key} label={`${row.label}: ${row.words}`} overlay size="xs" />
-      </div>
+      {thumbnails ? (
+        <div className={classes.queueThumb} style={{ aspectRatio: String(row.ratio) }}>
+          {row.thumb !== null && <img src={row.thumb} alt="" loading="lazy" draggable={false} />}
+          <SelectionCheckbox selection={selection} itemKey={row.key} label={`${row.label}: ${row.words}`} overlay size="xs" />
+        </div>
+      ) : (
+        <div className={classes.queueCheck}>
+          <SelectionCheckbox selection={selection} itemKey={row.key} label={`${row.label}: ${row.words}`} size="xs" />
+        </div>
+      )}
       <div className={classes.queueText}>
         <span className={classes.queueLabel}>
           {row.label}

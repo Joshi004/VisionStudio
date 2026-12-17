@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
@@ -53,119 +53,85 @@ export function useSoundEffects(projectId: number) {
   });
 }
 
-function useRefreshAfter(projectId: number) {
-  const queryClient = useQueryClient();
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: soundEffectsKey(projectId) }),
-      invalidateAfterJobAction(queryClient),
-    ]);
+/** Loads the sounds again (and the jobs, which a request may have started). */
+function refreshSoundEffects(queryClient: QueryClient, projectId: number) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: soundEffectsKey(projectId) }),
+    invalidateAfterJobAction(queryClient),
+  ]);
+}
+
+/*
+ * The requests, as plain functions (UX-022): the sound effects review and the bulk runner call
+ * them per take. Each settles once the sounds have been loaded again.
+ */
+
+/** Makes the sounds that have no takes, or a new round of one sound (`role`). */
+export async function requestRunSoundEffects(queryClient: QueryClient, projectId: number, role?: SoundEffectRole) {
+  const { data, error, response } = await api.POST("/api/projects/{project_id}/sound-effects/run", {
+    params: { path: { project_id: projectId }, query: role === undefined ? {} : { role } },
+  });
+  if (!data) {
+    throw new ApiError(
+      detailMessage(error, `Could not start the sound effects (HTTP ${response.status}).`),
+      response.status,
+    );
+  }
+  await refreshSoundEffects(queryClient, projectId);
+  return data;
+}
+
+/** Selects a take, also one that failed its check. */
+export async function requestSelectSoundEffectTake(queryClient: QueryClient, projectId: number, takeId: number) {
+  const { error, response } = await api.POST("/api/projects/{project_id}/sound-effects/{take_id}/select", {
+    params: { path: { project_id: projectId, take_id: takeId } },
+  });
+  // The answer has no body (204), so success is the status and not `data`.
+  if (!response.ok) {
+    throw new ApiError(detailMessage(error, `Could not select the take (HTTP ${response.status}).`), response.status);
+  }
+  await refreshSoundEffects(queryClient, projectId);
+}
+
+/** Rejects a take with a note: the model rewrites the prompt and new takes are made. */
+export async function requestRejectSoundEffectTake(
+  queryClient: QueryClient,
+  projectId: number,
+  takeId: number,
+  note: string,
+) {
+  const { data, error, response } = await api.POST("/api/projects/{project_id}/sound-effects/{take_id}/reject", {
+    params: { path: { project_id: projectId, take_id: takeId } },
+    body: { note },
+  });
+  if (!data) {
+    throw new ApiError(detailMessage(error, `Could not reject the take (HTTP ${response.status}).`), response.status);
+  }
+  await refreshSoundEffects(queryClient, projectId);
+  return data;
+}
+
+/** Locks the selected take, or removes the lock. */
+export async function requestLockSoundEffectTake(
+  queryClient: QueryClient,
+  projectId: number,
+  takeId: number,
+  locked: boolean,
+) {
+  const params = { path: { project_id: projectId, take_id: takeId } };
+  const path = "/api/projects/{project_id}/sound-effects/{take_id}/lock";
+  const { error, response } = locked ? await api.POST(path, { params }) : await api.DELETE(path, { params });
+  if (!response.ok) {
+    throw new ApiError(detailMessage(error, `Could not change the lock (HTTP ${response.status}).`), response.status);
+  }
+  await refreshSoundEffects(queryClient, projectId);
 }
 
 /** Makes the sounds that have no takes, or a new round of one sound (`role`). */
 export function useRunSoundEffects(projectId: number) {
-  const refresh = useRefreshAfter(projectId);
+  const queryClient = useQueryClient();
   return useMutation({
     meta: { errorTitle: "Could not start the sound effects" },
-    mutationFn: async (input: { role?: SoundEffectRole }) => {
-      const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/sound-effects/run",
-        {
-          params: {
-            path: { project_id: projectId },
-            query: input.role === undefined ? {} : { role: input.role },
-          },
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not start the sound effects (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
-      }
-      return data;
-    },
-    onSuccess: refresh,
-  });
-}
-
-/** Selects a take, also one that failed its check. */
-export function useSelectSoundEffectTake(projectId: number) {
-  const refresh = useRefreshAfter(projectId);
-  return useMutation({
-    meta: { errorTitle: "Could not use this take" },
-    mutationFn: async (takeId: number) => {
-      const { error, response } = await api.POST(
-        "/api/projects/{project_id}/sound-effects/{take_id}/select",
-        { params: { path: { project_id: projectId, take_id: takeId } } },
-      );
-      // The answer has no body (204), so success is the status and not `data`.
-      if (!response.ok) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not select the take (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
-      }
-    },
-    onSuccess: refresh,
-  });
-}
-
-/** Rejects a take with a note: the model rewrites the prompt and new takes are made. */
-export function useRejectSoundEffectTake(projectId: number) {
-  const refresh = useRefreshAfter(projectId);
-  return useMutation({
-    meta: { errorTitle: "Could not reject the take" },
-    mutationFn: async (input: { takeId: number; note: string }) => {
-      const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/sound-effects/{take_id}/reject",
-        {
-          params: { path: { project_id: projectId, take_id: input.takeId } },
-          body: { note: input.note },
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not reject the take (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
-      }
-      return data;
-    },
-    onSuccess: refresh,
-  });
-}
-
-/** Locks the selected take, or removes the lock. */
-export function useLockSoundEffectTake(projectId: number) {
-  const refresh = useRefreshAfter(projectId);
-  return useMutation({
-    meta: { errorTitle: "Could not change the lock" },
-    mutationFn: async (input: { takeId: number; locked: boolean }) => {
-      const params = { path: { project_id: projectId, take_id: input.takeId } };
-      const path = "/api/projects/{project_id}/sound-effects/{take_id}/lock";
-      const { error, response } = input.locked
-        ? await api.POST(path, { params })
-        : await api.DELETE(path, { params });
-      if (!response.ok) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not change the lock (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
-      }
-    },
-    onSuccess: refresh,
+    mutationFn: (input: { role?: SoundEffectRole }) => requestRunSoundEffects(queryClient, projectId, input.role),
   });
 }

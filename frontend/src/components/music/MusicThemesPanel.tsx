@@ -37,6 +37,7 @@ import { AudioPlayer } from "../../ui/media";
 import { SkeletonCards } from "../../ui/Skeletons";
 import { OffNotice, OutOfDateNotice, PanelHeader, type StepNote } from "../../ui/step";
 import { stepHelp } from "../../help";
+import { SentFields } from "../review/music/ListenDetails";
 
 type MusicThemesPanelProps = {
   projectId: number;
@@ -228,24 +229,10 @@ function recordLabel(theme: MusicThemeEntry) {
   return theme.version === null ? "Generate" : "Regenerate";
 }
 
-function fieldsLine(fields: MusicThemeEntry["fields"]) {
-  if (fields === null) {
-    return "";
-  }
-  const parts = [
-    fields.bpm !== undefined ? `${String(fields.bpm)} bpm` : null,
-    typeof fields.keyscale === "string" ? fields.keyscale : null,
-    fields.time_signature !== undefined ? `${String(fields.time_signature)} time` : null,
-    fields.duration !== undefined ? `${String(fields.duration)} s` : null,
-  ];
-  return parts.filter((part) => part !== null).join(", ");
-}
-
 function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
   const choose = useChooseThemeCandidate(projectId);
   const regenerate = useRegenerateThemeVersion(projectId);
   const job = theme.job;
-  const caption = typeof theme.fields?.caption === "string" ? theme.fields.caption : null;
   const recorded = new Set(theme.versions.map((version) => version.emotion));
   const missing = theme.emotions.filter((emotion) => !recorded.has(emotion));
 
@@ -293,11 +280,9 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
           />
         )}
 
-        {caption !== null && (
-          <Disclosure label="Technical">
-            <Text size="xs" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-              {`What was sent: ${fieldsLine(theme.fields)}\n${caption}`}
-            </Text>
+        {theme.fields !== null && Object.keys(theme.fields).length > 0 && (
+          <Disclosure label="What was sent">
+            <SentFields fields={theme.fields} />
           </Disclosure>
         )}
 

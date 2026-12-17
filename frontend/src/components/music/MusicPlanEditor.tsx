@@ -20,6 +20,7 @@ import type {
   MusicPlanState,
   MusicPlanTimeline,
 } from "../../api/musicPlan";
+import { confirmThen } from "../../ui/confirmAction";
 import { EditorActions } from "../story/editorParts";
 import {
   END_STYLE_LABELS,
@@ -181,6 +182,18 @@ export function MusicPlanEditor({
     });
   };
 
+  // Removing a cue takes its anchors and joins with it: it asks first.
+  const removeCue = (cue: MusicPlanCueInput) =>
+    confirmThen(
+      {
+        title: `Remove ${cue.id.startsWith("new_") ? "this new cue" : cue.id}?`,
+        body: "Its anchors and its joins go with it. Nothing is saved until you press Save, and Cancel keeps the plan as it was.",
+        confirmLabel: "Remove the cue",
+        destructive: true,
+      },
+      () => setCues((now) => now.filter((item) => item.id !== cue.id)),
+    );
+
   const addCue = () => {
     const first = defaultAnchor(timeline);
     setCues([
@@ -231,7 +244,8 @@ export function MusicPlanEditor({
         reason. Where two score cues (or two beds) meet, say how they join.
       </Text>
 
-      {sorted.map((cue) => (
+      {/* The cards keep their order while being edited (time order is applied when it saves). */}
+      {cues.map((cue) => (
         <Paper key={cue.id} withBorder p="sm">
           <Stack gap="xs">
             <Group justify="space-between">
@@ -242,7 +256,7 @@ export function MusicPlanEditor({
                 variant="default"
                 size="xs"
                 aria-label={`Remove ${cue.id}`}
-                onClick={() => setCues(cues.filter((item) => item.id !== cue.id))}
+                onClick={() => removeCue(cue)}
               >
                 Remove
               </Button>
@@ -368,9 +382,18 @@ export function MusicPlanEditor({
                 <Button
                   variant="default"
                   size="xs"
-                  onClick={() => changeCue(cue.id, { posts: null })}
+                  onClick={() =>
+                    confirmThen(
+                      {
+                        title: "Clear the rises of this cue?",
+                        body: "The music no longer rises in the pauses after these lines. Nothing is saved until you press Save.",
+                        confirmLabel: "Clear the rises",
+                      },
+                      () => changeCue(cue.id, { posts: null }),
+                    )
+                  }
                 >
-                  Clear posts
+                  Clear the rises
                 </Button>
               </Group>
             )}

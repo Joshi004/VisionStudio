@@ -33,6 +33,7 @@ import {
 } from "./musicPlanView";
 import { formatClock, formatSeconds } from "../../format";
 import { PaidButton } from "../../ui/PaidButton";
+import { Disclosure } from "../../ui/Disclosure";
 import { StatusBadge } from "../../ui/status";
 import type { StatusKey } from "../../ui/status";
 import { confirmThen } from "../../ui/confirmAction";
@@ -208,16 +209,18 @@ function AuditView({ audit }: { audit: MusicCuesAudit }) {
           {!audit.current && <StatusBadge status="out_of_date" detail="Older than the prompts" />}
         </Group>
         {audit.fixes.length > 0 && (
-          <List size="sm">
-            {audit.fixes.map((fix) => (
-              <List.Item key={`${fix.item}-${fix.wording}`}>
-                <b>
-                  {fix.item}, wording {fix.wording}:
-                </b>{" "}
-                {fix.problem}
-              </List.Item>
-            ))}
-          </List>
+          <Disclosure label="What the audit fixed" count={audit.fixes.length}>
+            <List size="sm">
+              {audit.fixes.map((fix) => (
+                <List.Item key={`${fix.item}-${fix.wording}`}>
+                  <b>
+                    {fix.item}, wording {fix.wording}:
+                  </b>{" "}
+                  {fix.problem}
+                </List.Item>
+              ))}
+            </List>
+          </Disclosure>
         )}
       </Stack>
     </Paper>
@@ -247,11 +250,12 @@ function CueEntry({
 }) {
   const { cue, row } = entry;
   const status = cueStatus(entry);
+  const warnings = row ? warningsOf(row.items) : 0;
   return (
     <Stack gap={4}>
       <Group justify="space-between" align="flex-start" wrap="nowrap">
         <Group gap="xs" wrap="nowrap" align="flex-start">
-          <Badge size="sm" variant="light" color={KIND_COLORS[cue.kind] ?? "gray"}>
+          <Badge size="sm" variant="light" color={KIND_COLORS[cue.kind] ?? "gray"} style={{ flexShrink: 0 }}>
             {KIND_LABELS[cue.kind] ?? cue.kind}
           </Badge>
           <Text size="sm">
@@ -260,7 +264,7 @@ function CueEntry({
             {cue.summary}
           </Text>
         </Group>
-        <Group gap="xs" wrap="nowrap">
+        <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
           <StatusBadge status={status.status} label={status.label} detail={status.detail} />
           {entry.makes_audio && (
             <Button
@@ -314,12 +318,31 @@ function CueEntry({
           </Text>
         </Alert>
       )}
-      {row && <DetailView detail={row.detail} timeline={timeline} />}
-      {row?.items.map((item) => (
-        <ItemView key={item.id} item={item} />
-      ))}
+      {row && (
+        <Disclosure
+          label="Details and prompts"
+          count={row.items.reduce((sum, item) => sum + item.wordings.length, 0)}
+          rightSection={
+            warnings > 0 ? (
+              <StatusBadge status="warning" size="sm" label={`${warnings} ${warnings === 1 ? "warning" : "warnings"}`} />
+            ) : undefined
+          }
+        >
+          <Stack gap="xs" pt={4}>
+            <DetailView detail={row.detail} timeline={timeline} />
+            {row.items.map((item) => (
+              <ItemView key={item.id} item={item} />
+            ))}
+          </Stack>
+        </Disclosure>
+      )}
     </Stack>
   );
+}
+
+/** How many warnings the prompts of a cue carry. */
+function warningsOf(items: MusicCueItem[]): number {
+  return items.reduce((sum, item) => sum + item.wordings.reduce((count, wording) => count + wording.warnings.length, 0), 0);
 }
 
 function anchorText(timeline: MusicPlanTimeline | null, anchor: MusicPlanAnchor): string {

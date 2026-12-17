@@ -3136,7 +3136,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-022 — Music and sound
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Music and sound effects are chosen by listening: takes on one transport, waveforms, the place in the story, and quick decisions. Music takes shrinks from 16,100 px to a few screens.
 
@@ -3181,13 +3181,40 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Music and sound-effect adapters; listening mode
-- [ ] Compact cue lists; bulk
-- [ ] Timeline strips with a playhead
-- [ ] Confirmations for the Bible and anchors
-- [ ] Standard checks
+- [x] Music and sound-effect adapters; listening mode
+- [x] Compact cue lists; bulk
+- [x] Timeline strips with a playhead
+- [x] Confirmations for the Bible and anchors
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.** Completed 2026-12-17.
+
+- **What was built.**
+  - The listening kinds, `components/review/music/`: `listenItems.ts` (the shared `ListenItem` / `ListenTake` model, `listenState`, `makeTakeFocus` — the focused take per item, kept outside React so S/L/R act on it — and `MUSIC_TAKE_FOCUS` / `SOUND_TAKE_FOCUS`), `listenAdapter.tsx` (`makeListenAdapter`: decisions and bulk for both kinds, the Reject dialog through `RegenerateDialog`), `ListenFocus.tsx` (the cue, its place in the story as a bar with the first line it plays under, one transport — the focused take's `AudioPlayer` with its waveform — and the takes as rows; switching keeps the second and the play state; "Hear it in the story" through `MusicPreviewPlayer`), `ListenDetails.tsx` (Plays under, the take's check and measurements, **What was sent** readable as `SentFields`), `ListenViews.tsx`, `ListenList.tsx` (the steps' compact list), `musicAdapter.ts` (`useMusicItems`: `GET /music-takes` placed by `GET /music-plan`, grouped by the scene the cue starts in, story order) and `components/review/sfx/sfxAdapter.ts` (`useSoundItems`, `GET /sound-effects`). Kinds `music` (step `music_generation`) and `sounds` (step `sound_effects`) are in `reviewKinds.ts` and `ReviewOfKind.tsx`, the palette ("Open review: music / sounds"), the `?` dialog (S, L, R) and `shoot.py` `REVIEW_KINDS`.
+  - Keys: 1–9 focus a take (`local` decision), S and Enter **Use this** (the focused take; auto-advance), L **Lock** / Unlock (the take in use; decides when locking), R **Reject…** (paid: a note, a rewritten prompt, a new take on the remote server), ⋯ **Generate / Regenerate takes** (remote, asks). Space plays, ← → one second, Shift five. Undo: Use this → the take in use before (`…/select`); Lock ↔ Unlock.
+  - Bulk (review and steps): **Lock the take in use** (Undo: unlock) and **Use the newest take** (Undo: the earlier take).
+  - Requests as plain functions: `api/musicTakes.ts` `requestRunMusicTakes`, `requestSelectMusicTake`, `requestRejectMusicTake`, `requestLockMusicTake`; `api/soundEffects.ts` the same four. The old per-card mutation hooks went with the cards.
+  - Steps: `MusicTakesPanel` and `SoundEffectsPanel` are `ListenList`s (state, name, what it should sound like, the take in use, **Play**, per-row Generate/Retry/Regenerate with its cost; filters All / Needs a choice / Changed / Failed / Being made / Chosen; search; `?scene=` scrolls and tints; selection and the bulk bar) with **Open review · n** as the primary action and Generate missing as the secondary.
+  - Timelines: `music/MusicTimeline.tsx` (+ `musicTimeline.module.css`, `musicHearing.ts`): lanes with a playhead; a cue with a take is a button that plays it from where the story uses it (plan: from the cue's start to its end; placement: the take's in and out samples at its exact second); a second click pauses. `MusicPlanStrip` and `MusicPlacementStrip` build their lanes on it.
+  - Asking first: **Use this direction…** says it rewrites the Music Bible (and that the owner's edited version stays when it is newest) with its cost; the plan editor's **Remove** (a cue with its anchors and joins) and **Clear the rises** ask; the editor's cards keep their order while editing (time order is applied on save).
+  - Readable details: cue details and prompts behind "Details and prompts" (with a warnings count), the audit's fixes folded; the plan's critics folded; placement's "How it was placed", Joins, fallbacks, the model's choices and the mix folded; themes' "Technical" became **What was sent** (`SentFields`); kind badges no longer truncate.
+  - `ui/review/` (additive, §4.14 "As built (UX-022)"): `ReviewDecision.local`, a main decision's own non-Enter key, `ReviewAdapter.noThumbnails` and `searchLabel` (`ReviewQueue` props `thumbnails`, `searchLabel`).
+- **Owner delegated: decided …**
+  - The review is always in listening mode: the takes share one transport and switch at the same second, so C (compare) is not used for music; playing takes at once would be noise.
+  - A cue counts as decided when the owner picked its take or locked it; the take the checks picked waits "to review" until heard (all 16 on project 98). Enter and S both mean **Use this**; on the take the checks picked it confirms it as the owner's pick.
+  - Lock acts on the take in use, not the focused take (the backend locks only the selected take); it does not auto-advance.
+  - Items group by the scene the cue starts in; the sound effects are one group. Queue rows have no still (`noThumbnails`).
+  - The step lists default to All (like graphics); "Needs a choice" = to review + changed + failed.
+  - Sound effects keep "Regenerate" on a made sound (a new round), as before.
+  - "Removing an anchor asks" was read as removing a cue (its anchors go with it) and clearing its rises; anchors themselves are fields that are changed, not removed.
+- **Done differently.**
+  - Undo of **Use this** selects the earlier take again, so that take becomes "picked by you" (the backend has no way back to "picked by the checks"). The check restored the database rows exactly afterwards.
+  - No audio prefetch for the next item (music takes are 5–15 MB FLAC files); the waveform loads when the take is shown.
+- **Checks.**
+  - `npm run lint`, `npm run typecheck`, and the build (`tsc -b`, `vite build` to a scratch folder) pass.
+  - Project 98 at 1440 × 900: the Music takes step is 1,549 px tall (13,992 before), Detail the music cues 2,093 px (8,178), Plan the music 2,842 px (3,823).
+  - On the review (Playwright, every other write aborted): 2 focuses take 2; R opens the Reject dialog (closed); S sent `POST …/music-takes/278/select` and moved on to cue 3; U sent `POST …/277/select` and came back to cue 1. Takes 277–279 were then restored in the database to their exact `selected_at` / `selected_by` (277 auto). Clicking cue 4 on the plan and on the placement timeline played its take (from 1:28) with the playhead moving. The graphics review still shows its 42 stills and its bar. No console errors.
+  - Screenshots (few, per the owner): before `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-022/before/` (seven music steps, light 1440), after `…/shots/UX-022/after/` (the steps, the review in light, dark and 1024 wide, the timelines while playing).
 
 ---
 

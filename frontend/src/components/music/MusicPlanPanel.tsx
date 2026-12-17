@@ -38,6 +38,7 @@ import {
   refLabel,
 } from "./musicPlanView";
 import { formatClock, formatClockRange, formatSeconds } from "../../format";
+import { Disclosure } from "../../ui/Disclosure";
 import { StatusBadge } from "../../ui/status";
 import { PaidButton } from "../../ui/PaidButton";
 import { SkeletonRows } from "../../ui/Skeletons";
@@ -193,7 +194,7 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
           />
         </Paper>
       )}
-      {shown && !editing && <MusicPlanView plan={shown} />}
+      {shown && !editing && <MusicPlanView projectId={projectId} plan={shown} />}
       {viewingOlder && olderVersion.isError && (
         <ErrorState
           size="sm"
@@ -223,8 +224,8 @@ function sourceLabel(source: string) {
   return source === "manual" ? "written by you" : "written by the model";
 }
 
-/** The plan as text over the time strip, then its numbers and what the critics said. */
-function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
+/** The plan's timeline over the plan as text, then its numbers and what the critics said (folded). */
+function MusicPlanView({ projectId, plan }: { projectId: number; plan: MusicPlanOut }) {
   const { content, facts, timeline } = plan;
   const joinFrom = new Map(content.boundaries.map((item) => [item.from_cue, item]));
   const soundRequests = content.sound_requests;
@@ -240,7 +241,7 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
               of story
             </Text>
           </Group>
-          <MusicPlanStrip timeline={timeline} cues={content.cues} />
+          <MusicPlanStrip projectId={projectId} version={plan.version} timeline={timeline} cues={content.cues} />
         </Stack>
       </Paper>
 
@@ -330,56 +331,57 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
 
       {plan.rounds.length > 0 && (
         <Paper withBorder p="md">
-          <Stack gap="sm">
-            <Title order={5}>What the critics said</Title>
-            {plan.rounds.map((round) => (
-              <Stack key={round.round} gap={4}>
-                <Group gap="xs">
-                  <Text size="sm" fw={600}>
-                    {round.critiques.length === 1 && round.critiques[0].lens === "cue_detail"
-                      ? "Revision from the cues"
-                      : `Round ${round.round}`}
-                  </Text>
-                  <Badge size="sm" variant="light" color={round.revised ? "blue" : "gray"}>
-                    {round.revised ? "Revised" : "Not revised"}
-                  </Badge>
-                </Group>
-                {round.failure && (
-                  <Text size="xs" c="orange">
-                    The reviser failed, the earlier plan was kept: {round.failure}
-                  </Text>
-                )}
-                {round.critiques.map((critique) => (
-                  <Stack key={critique.lens} gap={2}>
-                    <Group gap="xs">
-                      <Text size="sm">{LENS_LABELS[critique.lens] ?? critique.lens}</Text>
-                      {critique.verdict === "ok" ? (
-                        <StatusBadge status="done" label="Fine" />
-                      ) : critique.verdict === "change" ? (
-                        <StatusBadge status="warning" label="Changes asked" />
-                      ) : (
-                        <StatusBadge status="failed" />
+          <Disclosure label="What the critics said" count={plan.rounds.length}>
+            <Stack gap="sm" pt="xs">
+              {plan.rounds.map((round) => (
+                <Stack key={round.round} gap={4}>
+                  <Group gap="xs">
+                    <Text size="sm" fw={600}>
+                      {round.critiques.length === 1 && round.critiques[0].lens === "cue_detail"
+                        ? "Revision from the cues"
+                        : `Round ${round.round}`}
+                    </Text>
+                    <Badge size="sm" variant="light" color={round.revised ? "blue" : "gray"}>
+                      {round.revised ? "Revised" : "Not revised"}
+                    </Badge>
+                  </Group>
+                  {round.failure && (
+                    <Text size="xs" c="orange">
+                      The reviser failed, the earlier plan was kept: {round.failure}
+                    </Text>
+                  )}
+                  {round.critiques.map((critique) => (
+                    <Stack key={critique.lens} gap={2}>
+                      <Group gap="xs">
+                        <Text size="sm">{LENS_LABELS[critique.lens] ?? critique.lens}</Text>
+                        {critique.verdict === "ok" ? (
+                          <StatusBadge status="done" label="Fine" />
+                        ) : critique.verdict === "change" ? (
+                          <StatusBadge status="warning" label="Changes asked" />
+                        ) : (
+                          <StatusBadge status="failed" />
+                        )}
+                      </Group>
+                      {critique.failure && (
+                        <Text size="xs" c="orange">
+                          {critique.failure}
+                        </Text>
                       )}
-                    </Group>
-                    {critique.failure && (
-                      <Text size="xs" c="orange">
-                        {critique.failure}
-                      </Text>
-                    )}
-                    {critique.notes.length > 0 && (
-                      <List size="xs">
-                        {critique.notes.map((note, index) => (
-                          <List.Item key={index}>
-                            <b>{note.target}:</b> {note.problem} {note.suggestion}
-                          </List.Item>
-                        ))}
-                      </List>
-                    )}
-                  </Stack>
-                ))}
-              </Stack>
-            ))}
-          </Stack>
+                      {critique.notes.length > 0 && (
+                        <List size="xs">
+                          {critique.notes.map((note, index) => (
+                            <List.Item key={index}>
+                              <b>{note.target}:</b> {note.problem} {note.suggestion}
+                            </List.Item>
+                          ))}
+                        </List>
+                      )}
+                    </Stack>
+                  ))}
+                </Stack>
+              ))}
+            </Stack>
+          </Disclosure>
         </Paper>
       )}
     </Stack>
@@ -390,7 +392,7 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
 function CueLine({ cue }: { cue: MusicPlanCue }) {
   return (
     <Group gap="xs" wrap="nowrap" align="flex-start">
-      <Badge size="sm" variant="light" color={KIND_COLORS[cue.kind] ?? "gray"}>
+      <Badge size="sm" variant="light" color={KIND_COLORS[cue.kind] ?? "gray"} style={{ flexShrink: 0 }}>
         {KIND_LABELS[cue.kind] ?? cue.kind}
       </Badge>
       <Text size="sm">

@@ -22,6 +22,7 @@ import {
 } from "../../api/musicPlacement";
 import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
+import { Disclosure } from "../../ui/Disclosure";
 import { MusicPlacementStrip } from "./MusicPlacementStrip";
 import { MusicPreviewPlayer } from "./MusicPreviewPlayer";
 import {
@@ -210,7 +211,7 @@ function MusicPlacementView({
               placed on {formatClock(content.timeline.total_s)} of story
             </Text>
           </Group>
-          <MusicPlacementStrip content={content} />
+          <MusicPlacementStrip projectId={projectId} content={content} />
           <ScenePreviews projectId={projectId} content={content} />
         </Stack>
       </Paper>
@@ -295,96 +296,100 @@ function MusicPlacementView({
 
       {content.joins.length > 0 && (
         <Paper withBorder p="md">
-          <Stack gap={4}>
-            <Title order={5}>Joins</Title>
-            <List size="sm">
-              {content.joins.map((join) => (
-                <List.Item key={`${join.from_cue}-${join.to_cue}`}>
-                  {join.from_cue} to {join.to_cue}: a{" "}
-                  {JOIN_LABELS[join.type] ?? join.type} at {exact(join.point_s)}
-                  , {exact(join.length_s)} long
-                  {join.made_as !== join.type
-                    ? `, made as a ${JOIN_LABELS[join.made_as] ?? join.made_as}`
-                    : ""}
-                  .{join.notes.length > 0 ? ` ${join.notes.join(" ")}` : ""}
-                </List.Item>
-              ))}
-            </List>
-          </Stack>
+          <Disclosure label="Joins">
+            <Stack gap={4} pt={4}>
+              <List size="sm">
+                {content.joins.map((join) => (
+                  <List.Item key={`${join.from_cue}-${join.to_cue}`}>
+                    {join.from_cue} to {join.to_cue}: a{" "}
+                    {JOIN_LABELS[join.type] ?? join.type} at {exact(join.point_s)}
+                    , {exact(join.length_s)} long
+                    {join.made_as !== join.type
+                      ? `, made as a ${JOIN_LABELS[join.made_as] ?? join.made_as}`
+                      : ""}
+                    .{join.notes.length > 0 ? ` ${join.notes.join(" ")}` : ""}
+                  </List.Item>
+                ))}
+              </List>
+  </Stack>
+          </Disclosure>
         </Paper>
       )}
 
       {withFallbacks.length > 0 && (
         <Paper withBorder p="md">
-          <Stack gap={4}>
-            <Title order={5}>Where it was not straightforward</Title>
-            {withFallbacks.map((item) => (
-              <Stack key={item.item_id} gap={0}>
-                <Text size="sm" fw={600}>
-                  {item.cue_id}: {item.summary}
-                </Text>
-                <List size="xs">
-                  {item.fallbacks.map((note, index) => (
-                    <List.Item key={index}>{note}</List.Item>
-                  ))}
-                </List>
-              </Stack>
-            ))}
-          </Stack>
+          <Disclosure label="Where it was not straightforward">
+            <Stack gap={4} pt={4}>
+              {withFallbacks.map((item) => (
+                <Stack key={item.item_id} gap={0}>
+                  <Text size="sm" fw={600}>
+                    {item.cue_id}: {item.summary}
+                  </Text>
+                  <List size="xs">
+                    {item.fallbacks.map((note, index) => (
+                      <List.Item key={index}>{note}</List.Item>
+                    ))}
+                  </List>
+                </Stack>
+              ))}
+  </Stack>
+          </Disclosure>
         </Paper>
       )}
 
       {content.choices.length > 0 && (
         <Paper withBorder p="md">
-          <Stack gap={4}>
-            <Title order={5}>What the model chose</Title>
-            <List size="sm">
-              {content.choices.map((choice) => (
-                <List.Item key={choice.id}>
-                  {choice.cue_id},{" "}
-                  {choice.edge === "at" ? "the sound" : `the ${choice.edge}`}:{" "}
-                  {choice.picked}
-                  {choice.reason ? ` (${choice.reason})` : ""}
-                </List.Item>
-              ))}
-            </List>
-          </Stack>
+          <Disclosure label="What the model chose">
+            <Stack gap={4} pt={4}>
+              <List size="sm">
+                {content.choices.map((choice) => (
+                  <List.Item key={choice.id}>
+                    {choice.cue_id},{" "}
+                    {choice.edge === "at" ? "the sound" : `the ${choice.edge}`}:{" "}
+                    {choice.picked}
+                    {choice.reason ? ` (${choice.reason})` : ""}
+                  </List.Item>
+                ))}
+              </List>
+  </Stack>
+          </Disclosure>
         </Paper>
       )}
 
       {(content.h3_sounds.length > 0 || content.mix_requests.length > 0) && (
         <Paper withBorder p="md">
-          <Stack gap={4}>
-            <Title order={5}>For the mix</Title>
-            {content.h3_sounds.length > 0 && (
-              <>
-                <Text size="sm">Sounds made with the clips, found at:</Text>
-                <List size="sm">
-                  {content.h3_sounds.map((sound) => (
-                    <List.Item key={sound.cue_id}>
-                      {sound.cue_id} at {exact(sound.chosen_s)}:{" "}
-                      {sound.description}
-                    </List.Item>
-                  ))}
-                </List>
-              </>
-            )}
-            {content.mix_requests.length > 0 && (
-              <>
-                <Text size="sm">
-                  Swells of an ambience bed that hide a start or a stop:
-                </Text>
-                <List size="sm">
-                  {content.mix_requests.map((request, index) => (
-                    <List.Item key={index}>
-                      {request.cue_id} at {exact(request.second)},{" "}
-                      {exact(request.length_s)}: {request.reason}
-                    </List.Item>
-                  ))}
-                </List>
-              </>
-            )}
-          </Stack>
+          <Disclosure label="For the mix">
+            <Stack gap={4} pt={4}>
+              {content.h3_sounds.length > 0 && (
+                <>
+                  <Text size="sm">Sounds made with the clips, found at:</Text>
+                  <List size="sm">
+                    {content.h3_sounds.map((sound) => (
+                      <List.Item key={sound.cue_id}>
+                        {sound.cue_id} at {exact(sound.chosen_s)}:{" "}
+                        {sound.description}
+                      </List.Item>
+                    ))}
+                  </List>
+                </>
+              )}
+              {content.mix_requests.length > 0 && (
+                <>
+                  <Text size="sm">
+                    Swells of an ambience bed that hide a start or a stop:
+                  </Text>
+                  <List size="sm">
+                    {content.mix_requests.map((request, index) => (
+                      <List.Item key={index}>
+                        {request.cue_id} at {exact(request.second)},{" "}
+                        {exact(request.length_s)}: {request.reason}
+                      </List.Item>
+                    ))}
+                  </List>
+                </>
+              )}
+  </Stack>
+          </Disclosure>
         </Paper>
       )}
     </Stack>
@@ -410,6 +415,7 @@ function PlacedLine({
           size="sm"
           variant="light"
           color={KIND_COLORS[item.kind] ?? "gray"}
+          style={{ flexShrink: 0 }}
         >
           {KIND_LABELS[item.kind] ?? item.kind}
         </Badge>
@@ -421,32 +427,36 @@ function PlacedLine({
           : {item.summary}
         </Text>
       </Group>
-      {item.start && <EdgeLine label="Starts" edge={item.start} />}
-      {item.end && <EdgeLine label="Stops" edge={item.end} />}
-      {item.moment && (
-        <Text size="xs" c="dimmed">
-          Lands on {item.moment.description} (
-          {LADDER_LABELS[item.moment.ladder_step] ?? "found"}, by{" "}
-          {CHOSEN_BY_LABELS[item.moment.chosen_by] ?? item.moment.chosen_by}).
-        </Text>
-      )}
-      {(item.join_in || item.join_out) && (
-        <Text size="xs" c="dimmed">
-          {item.join_in
-            ? `Comes in from ${item.join_in.cue_id} (${JOIN_LABELS[item.join_in.type] ?? item.join_in.type}). `
-            : ""}
-          {item.join_out
-            ? `Goes out into ${item.join_out.cue_id} (${JOIN_LABELS[item.join_out.type] ?? item.join_out.type}).`
-            : ""}
-        </Text>
-      )}
-      {item.slide_s !== 0 && (
-        <Text size="xs" c="dimmed">
-          Moved {exact(Math.abs(item.slide_s))}{" "}
-          {item.slide_s > 0 ? "later" : "earlier"} to line up with the planned
-          change of mood.
-        </Text>
-      )}
+      <Disclosure label="How it was placed">
+        <Stack gap={2} pt={2}>
+          {item.start && <EdgeLine label="Starts" edge={item.start} />}
+          {item.end && <EdgeLine label="Stops" edge={item.end} />}
+          {item.moment && (
+            <Text size="xs" c="dimmed">
+              Lands on {item.moment.description} (
+              {LADDER_LABELS[item.moment.ladder_step] ?? "found"}, by{" "}
+              {CHOSEN_BY_LABELS[item.moment.chosen_by] ?? item.moment.chosen_by}).
+            </Text>
+          )}
+          {(item.join_in || item.join_out) && (
+            <Text size="xs" c="dimmed">
+              {item.join_in
+                ? `Comes in from ${item.join_in.cue_id} (${JOIN_LABELS[item.join_in.type] ?? item.join_in.type}). `
+                : ""}
+              {item.join_out
+                ? `Goes out into ${item.join_out.cue_id} (${JOIN_LABELS[item.join_out.type] ?? item.join_out.type}).`
+                : ""}
+            </Text>
+          )}
+          {item.slide_s !== 0 && (
+            <Text size="xs" c="dimmed">
+              Moved {exact(Math.abs(item.slide_s))}{" "}
+              {item.slide_s > 0 ? "later" : "earlier"} to line up with the planned
+              change of mood.
+            </Text>
+          )}
+        </Stack>
+      </Disclosure>
       {item.notes.map((note) => (
         <Text key={note} size="xs" c="orange">
           {note}
