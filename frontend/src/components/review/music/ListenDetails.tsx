@@ -133,7 +133,7 @@ export function ListenDetails({ item, store }: ListenViewProps) {
             </Text>
           )}
           {take.run !== null && <Measurements run={take.run} />}
-          <Disclosure label="What was sent">
+          <Disclosure label="Technical">
             <WhatWasSent take={take} />
           </Disclosure>
         </section>

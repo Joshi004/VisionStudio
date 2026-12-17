@@ -697,7 +697,7 @@ Projects                                [Search projects…] [Kind ▾] [Sort: L
   - Idle, Running (with the current step and "n of m"), Paused, Waiting for you, or Reviewing.
   - **Continue** and **Stop** appear here, and Stop asks first.
   - **Run ▾** is a split button: Run everything, Run only what is out of date, Choose scenes…. Each opens the confirmation of §4.12 with what it will start.
-  - **⋯** holds Project settings, Classic view (until UX-033) and Delete project….
+  - **⋯** holds Project settings and Delete project…. (The classic view was removed in UX-033.)
 - **Step rail.**
   - Steps are grouped by stage. A group can collapse, and shows "done of total" with an icon for its worst status. The collapse state is remembered per project.
   - **The steps that matter open themselves:** groups with work that needs the owner, a problem, or a running job.
@@ -775,6 +775,7 @@ Each graphic is drawn as code from its brief and the project's theme.  ⓘ About
   - **one** primary action;
   - up to two secondary actions;
   - **⋯** holding the rest: "Regenerate all", "Write the briefs again", version history, open the job.
+  - When the name and the actions do not fit side by side (a narrow window, the inspector open), the actions move under the name, right-aligned (UX-033).
 - **Line 2:** a summary of at most 100 characters, and **ⓘ About this step**. That opens a popover, or a side panel for long texts, with today's paragraph, edited for the new layout (no "above" or "below").
 - **Line 3:** the backend's `notes` and the panel's warnings as **collapsed** groups with counts.
   - Opening them shows a short list, each line with an icon and, where it fits, a link to the item.
@@ -1179,7 +1180,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 ## 5. Phase overview
 
-**Progress snapshot:** UX-001 to UX-031 completed; UX-032 deferred by the owner. Ready now: UX-033.
+**Progress snapshot:** UX-001 to UX-031 and UX-033 completed; UX-032 deferred by the owner. Ready now: UX-034 (owner review).
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
@@ -1215,7 +1216,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-030 | Lab libraries | frontend + backend | builder | UX-012, UX-029 | Completed |
 | UX-031 | Performance | frontend (+ optional backend) | builder; **owner agrees to any new package** | UX-016 to UX-030 | Completed |
 | UX-032 | Accessibility and keyboard | frontend | builder | UX-016 to UX-030 | Deferred (owner decides later) |
-| UX-033 | Classic view and final sweep | frontend | builder; **owner decides the classic view** | UX-031 (UX-032 deferred) | Not Started |
+| UX-033 | Classic view and final sweep | frontend | builder; **owner decides the classic view** | UX-031 (UX-032 deferred) | Completed |
 | UX-034 | Owner review | **Owner** | owner; builder prepares | UX-033 | Not Started |
 
 **Milestones.** The app is complete and usable after every phase (D-16). The milestones say what the owner notices.
@@ -3991,7 +3992,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-033 — Classic view and final sweep
 
-**Status:** Not Started
+**Status:** Completed
 
 > **Owner decision (2026-12-17, revised the same day):** drop the classic view entirely. This phase removes it (its page, route, toggle and every link to it, plus code only it used), and does the final sweep.
 
@@ -4021,13 +4022,45 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Coverage checked
-- [ ] Owner's decision carried out
-- [ ] Sweep greps
-- [ ] Final screenshot set
-- [ ] Standard checks
+- [x] Coverage checked
+- [x] Owner's decision carried out
+- [x] Sweep greps
+- [x] Final screenshot set
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*Coverage.* Every panel of the classic view (`ProjectPage.tsx`: 36 collapsible panels) already had a place on the board: each `CollapsiblePanel` maps to a `StepPanel` case (story text, cast, run, out of date, the 46 steps the board lists, thumbnail, YouTube), and every key `GET /api/projects/{id}/pipeline-board` returns has a case (checked against projects 100 and 91). The only thing the classic view had alone was `StageList`, a static "Pipeline / Not available yet" placeholder list from before the stages existed; the rail and the Overview replace it, so it was dropped, not moved. Nothing had to move to the board.
+
+*Classic view removed (owner decision).*
+- Deleted: `pages/ProjectPage.tsx`, `components/story/StageList.tsx`, `storyStages.ts`, `CollapsiblePanel.tsx`, `projectPanels.ts` (the open-panels memory and its context), `ShotReferencesEditor.tsx` and `ShotDefinitionView.tsx` (used only by the classic view's unfolded rows); `Icons.classicView`.
+- Route: `/projects/:id/classic` is `pages/ClassicViewRedirect.tsx`: it opens the board with the same query (`?scene=`, `?item=`), and an old step anchor (`#pipeline-step-music_plan`) opens that step.
+- Gone: the project bar's ⋯ "Classic view" item, the palette's "Classic view" entry, the board's "You can also use the classic view." error text, `tools/ui-screens` page `p<id>_classic`. There was no keyboard key, setting or backend preference for it (backend untouched).
+- Code only the classic view used, removed: the inline fallbacks of `useEntityOpener`, `useSceneOpener`, `useShotOpener` and the story-name chips (rows now always open the inspector; `inline`, `setInlineTab`, `inWorkspace` and `SceneWorkspace`'s `withTabs` are gone, and 8 entity panels lost their unfolded card); the shot rows of Prompts, References, Generation planning and Shot definitions lost their inline Show/Edit/"Regenerate with a note…" (the inspector's tabs have them) and their save/feedback wiring; `StoryMarkup`'s own mark inspector and `useHasWorkspaceInspector`; `RunDrawerScope` (the workspace and the review screen have a `RunDrawerProvider`); `part` is required on `SpeechUnitsPanel`, `ShotPlansPanel`, `ShotDefinitionsPanel`, `StoryRenderPanel` (no "both" mode; `SceneRenderStrip` lost `withTitle`); `CalloutPlanPanel`'s look and graphics cards (their own step); `ShotDefinitionEditor`'s `onCancel`; `StoryRenderPanel`'s Publish and "Open Generate the clips" are links to the steps.
+- `StepPanel`'s default case: every board step has a case, so it now only catches a step added by a newer backend: "This page does not know this step yet" with **Reload**.
+- `grep -rni classic frontend/src tools/ui-screens frontend/src/help` finds only the redirect (`router.tsx`, `ClassicViewRedirect.tsx`).
+
+*The sweep (greps over `frontend/src`).*
+- "Press Refresh": none (one comment saying never to).
+- Inline colours: fixed `ThumbnailUploadModal`'s crop scrim (`tint("#000")` → `tint(tokens.stage)`). Exceptions: the gallery's canvas fixtures, `waveform.ts` canvas fallbacks behind CSS variables, `calloutPlanView.ts` render role colours (as in UX-003), "`pop #17`" (a sound id in text).
+- Native players: none outside `ui/media/`.
+- Status maps: only `ui/status.ts` plus kind/filter lists: `JOB_STATUSES`, `JOB_COUNT_STATUSES`, gallery `STATUS_FILTERS`/`STATES`, `STATE_FILTERS`/`STATE_LABELS` (projects filter), `LOOK_STATUSES` and `STEP_STATUS` (typed `StatusKey`), `STATUS_OF` (an accessor), `ShotDefinitionEditor`'s `STATE_KEY`, `LOOK_STATE_KIND_LABELS`, `otherTabs` `HOW` and lab `VERDICTS` (kind/rating maps, §4.16).
+- Unicode icons: none. What remains are arrow key names in text and tooltips ("Alt+↑", "Previous (←)") and "⋯" naming the menu in help sentences.
+- `Title order={4}` as section headings: 9 turned into `SectionHeader` (Character and Environment pages, Sound kit roles, Graphics run and trial summary, Story Bible versions, `ArtifactViewer`). Left: the gallery's own headings and specimens, and 4 drawer titles (`component="span"`).
+- Alerts that report events: none; `BriefEditorModal`'s "Saved as brief vN" stays because it explains a partial failure (the graphic was not started), not an event.
+- §4.11 / Appendix C words (the UX-006 list): fixed what later phases brought back: "Make again from" → **Regenerate from** (start drawer), "Needs a choice" → **To review** (clips filter, shot flag, music list), "Not made yet" / "No brief yet" → **Not started**, "Import again" → **Import evidence / Import footage**, "What was sent" → **Technical** (music themes, listen details), "To decide" → the dictionary's **To review**, sound kit "Drop…" → **Delete…** (it deletes the file for good). Left: "Retry the picture…" (only after a failure), "Fold the steps to icons" / "Fold the takes" (folding a list, not the old Fold = Mark reviewed), "Make the graphics" as a step name in the gallery, "Character Lab" in a cast confirmation, two sentences that begin "Not made yet." / "Not recorded yet." as explanations.
+
+*Fixed from the screenshots.* With the inspector open at 1440 the step header squeezed the title to a few letters a line ("Gener / ate the / clips"); `.lineOne` now wraps, the title breaks only between words, and the actions move under it, right-aligned (`ui/step/step.module.css`).
+
+*Owner delegated.*
+- Decided `StageList` is dropped, not moved: the rail and the Overview already say what each step is and where it stands.
+- Decided the redirect keeps the query and turns an old `#pipeline-step-<key>` anchor into that step's address.
+- Decided the shot rows keep only **Open** (to the inspector's tab) and Generate/Regenerate; editing and "Regenerate with a note…" live on the inspector's tabs, as on every other per-shot step since UX-020.
+- Decided the final set is 18 shots (owner: lean): light 1440 of projects, Overview, Generate the clips, the clips review, the shot inspector, Settings, Lab (Image), System; dark 1440 of the first five; 1024 × 768 light of projects, Overview, the step, the review and Settings.
+
+*Done differently.* UX-032 (accessibility) was deferred by the owner, so this phase depended only on UX-031. No "before" set: the classic view is gone and the final set is the record; behaviour was checked with DOM scripts instead (redirects, menu and palette, the 31 changed steps open with no console error, rows open `?item=scene:`/`shot:`/`mark:`, Render links to YouTube). The old `visionaistd.project.<id>.openPanels` browser key is no longer read; it is harmless. Appendix B now lists `/projects/:id/classic` as removed (redirects to the board).
+
+*Checks.* `npm run lint`, `npm run typecheck`, `npm run build` (entry chunk 540 KB); backend `ruff check`, `ruff format --check`, `pytest` (407 passed; backend unchanged); `docker compose up --build -d backend frontend`, both healthy. Final set: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-033/final/` (18 PNGs, no console errors on any). Scripts: `/private/tmp/claude-501/s/529532476948/scratchpad/ux033/`.
 
 ---
 
@@ -4067,7 +4100,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | Q-U1 | Light, dark, or follow the system by default? | Follow the system, with a remembered switch (D-4). |
 | Q-U2 | The brand colour | Iris, `#5B5BD6`. The owner decides in UX-003. |
 | Q-U3 | Body text: 14 px or 15 px? | 14 px. The owner decides in UX-003. |
-| Q-U4 | Remove the classic view once the board covers everything? | Decided in UX-033. Until then it keeps working. |
+| Q-U4 | Remove the classic view once the board covers everything? | **Decided (owner, 2026-12-17):** removed in UX-033; `/projects/:id/classic` redirects to the board. |
 | Q-U5 | Bulk decisions: a loop in the browser, or batch endpoints? | The loop (D-8). A batch endpoint (B-5) only where a phase shows the need. |
 | Q-U6 | Should the review screen move to the next item after a decision by default? | Yes, remembered per kind. |
 | Q-U7 | New project: steps in a dialog, or a full page? | A dialog with steps. |
@@ -4130,6 +4163,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-020 | Completed | A shot is seen and changed in one place: the `shot:` inspector (`?item=shot:<scene>/<shot>&tab=…`) with Overview (words, where each part stands, the plan with a one-shot plan editor, characters with pictures), Definition (on `FormShell`, Save says why), References (Lightbox with **Use this**), Request, Prompt (readable, with a word diff against the prompt an earlier take used), Takes (compare on one transport, Use this take) and Checks (Fix this cut, Fix all); the six shot steps open it at their tab and every shot editor says why Save is disabled. |
 | 2026-12-17 | UX-026 | Completed | A scene is one place: the scene list (Find the scenes, with each scene's state per stage from B-4) and the four scene steps open the `scene:` workspace in the inspector with Definition, Events, Looks and states, Staging, Speech and Shots (the scene's storyboard strip); characters, places, zones and events show by name and picture (`EntityChip`), never by id; the editors are on `FormShell` with sortable events and an "after event" picker; selected scenes regenerate in one go (or run from the drawer); palette scene entries open the workspace. |
 | 2026-12-17 | UX-031 | Completed | Every page loads on demand (entry chunk 1,043 → 532 KB, first load 1.9 MB → 0.4–0.5 MB transferred with gzip), long review queues and the mark-up list draw only the rows near the screen (`VirtualRows`, search still finds every item; marks gained a search), pictures are small WebP copies (B-6: projects home 11.2 MB → 275 KB), and the board is kept by revision with shared builds, the Overview reads the newest render from it, and the database pool no longer runs out under parallel load. |
+| 2026-12-17 | UX-033 | Completed | The classic view is gone (page, route → redirect to the board, menu and palette entries, and the code only it used: inline row fallbacks, `RunDrawerScope`, open-panel memory, part-less panel modes), the sweep greps are clean or listed with reasons (Appendix C words, `SectionHeader` for section titles, one scrim colour), and an 18-shot final set exists. |
 
 ---
 
@@ -4147,7 +4181,7 @@ Every route and step, what it shows today, what it becomes, and the phases that 
 | `/projects/:id/pipeline/:step` | Step list and panel | Project bar, step rail, step anatomy | UX-013, UX-015 |
 | `/projects/:id/review/:kind` | — (new) | The review screen (§4.14) | UX-017 to UX-022 |
 | `/projects/:id/settings` | A long form with Save at the bottom | `FormShell` with the save bar | UX-012 |
-| `/projects/:id/classic` | 36 collapsible panels | Kept, then decided | UX-033 |
+| `/projects/:id/classic` | 36 collapsible panels | Removed: redirects to the board (owner decision) | UX-033 |
 | `/activity` | Filters, capacity and scheduler panels, then jobs | Jobs first | UX-007, UX-027 |
 | `/system` | — (new) | Capacity, scheduler, status, connection, contract | UX-027 |
 | `/lab/:tab` | Nine equal tabs | Libraries and Playgrounds (§4.16) | UX-029, UX-030 |

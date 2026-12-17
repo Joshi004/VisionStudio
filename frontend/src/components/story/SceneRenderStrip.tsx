@@ -16,8 +16,6 @@ import classes from "./finish.module.css";
 
 type SceneRenderStripProps = {
   projectId: number;
-  /** Draw a "Scene renders" heading (the classic view, under the video). */
-  withTitle?: boolean;
 };
 
 /** Where a scene's tile leads: its row in the storyboard (Generate the clips). */
@@ -95,7 +93,7 @@ function SceneTile({ projectId, scene, focused }: { projectId: number; scene: Sc
  * poster, length and status. A tile opens the scene in the storyboard (Generate the clips), where
  * it is played and rendered again, so there is no second set of players here.
  */
-export function SceneRenderStrip({ projectId, withTitle = false }: SceneRenderStripProps) {
+export function SceneRenderStrip({ projectId }: SceneRenderStripProps) {
   const { data, isLoading, isError, error, refetch, isRefetching } = useSceneRenders(projectId);
   const [params] = useSearchParams();
   const focusedScene = params.get("scene");
@@ -116,7 +114,7 @@ export function SceneRenderStrip({ projectId, withTitle = false }: SceneRenderSt
   const scenes = data.scenes;
   const anyRendered = scenes.some((scene) => scene.renders.length > 0 || scene.job !== null);
   if (!anyRendered) {
-    return withTitle ? null : (
+    return (
       <EmptyState
         icon={Icons.render}
         title="No scene renders yet"
@@ -127,8 +125,7 @@ export function SceneRenderStrip({ projectId, withTitle = false }: SceneRenderSt
   }
   return (
     <section aria-label="Scene renders">
-      <Group justify={withTitle ? "space-between" : "flex-start"} mb="xs" gap="xs">
-        {withTitle && <Text fw={600}>Scene renders</Text>}
+      <Group justify="flex-start" mb="xs" gap="xs">
         <Text size="sm" c="dimmed">
           {summary(scenes)}
         </Text>

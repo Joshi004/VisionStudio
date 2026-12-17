@@ -14,11 +14,9 @@ import { byId, useEntityList } from "../entities/useEntityList";
 import { matchScene, SCENE_PARAM, usePointedRow } from "./sceneList";
 import { useSceneOpener } from "./sceneOpener";
 import type { SceneTab } from "./sceneStages";
-import { SceneWorkspace } from "./SceneWorkspace";
 import { canStart, isMade, ONE_COST, STAGE, type StageEntry, type StageRunner } from "./stageActions";
 
 type SceneStepListProps<E extends StageEntry> = {
-  projectId: number;
   entries: readonly E[];
   runner: StageRunner;
   /** The workspace tab a row opens at. */
@@ -35,7 +33,7 @@ type SceneStepListProps<E extends StageEntry> = {
  * opens the scene workspace at this step's tab; selected scenes can be made again in one go.
  * `?scene=` scrolls to and marks a scene.
  */
-export function SceneStepList<E extends StageEntry>({ projectId, entries, runner, tab, projectBlocked, summary }: SceneStepListProps<E>) {
+export function SceneStepList<E extends StageEntry>({ entries, runner, tab, projectBlocked, summary }: SceneStepListProps<E>) {
   const opener = useSceneOpener();
   const [pointed] = useUrlParam("scene", SCENE_PARAM);
   const [search, setSearch] = useState("");
@@ -99,9 +97,6 @@ export function SceneStepList<E extends StageEntry>({ projectId, entries, runner
                 focused={list.keyboard.focusedKey === entry.id}
               >
                 {summary?.(entry)}
-                {opener.inline?.id === entry.id && (
-                  <SceneWorkspace projectId={projectId} sceneId={entry.id} tab={opener.inline.tab} onTab={opener.setInlineTab} withTabs />
-                )}
               </EntityRow>
             );
           })}

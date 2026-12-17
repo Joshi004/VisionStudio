@@ -1,18 +1,14 @@
-import { useMatches } from "react-router";
-
 import { EntityChip, EntityChips } from "../../ui/EntityChip";
 import { useInspector } from "../board/useInspector";
 import { entityItem, type EntityKind } from "../entities/entityOpener";
 import { useProjectIdParam } from "../entities/entityTabs";
 import { useLinkedPicture } from "../entities/pictures";
-import { routeHandle } from "../shell/routeHandle";
 import { useStoryNames, type StoryNames } from "./storyNamesData";
 
-/** Opens a character's or place's card in the inspector, when the page has one (not the classic view). */
-function useCardOpener(kind: EntityKind, id: string): (() => void) | undefined {
+/** Opens a character's or place's card in the project's inspector. */
+function useCardOpener(kind: EntityKind, id: string): () => void {
   const inspector = useInspector();
-  const inWorkspace = useMatches().some((match) => routeHandle(match).width === "workspace");
-  return inWorkspace ? () => inspector.open(entityItem(kind, id), "overview") : undefined;
+  return () => inspector.open(entityItem(kind, id), "overview");
 }
 
 type ChipProps = {

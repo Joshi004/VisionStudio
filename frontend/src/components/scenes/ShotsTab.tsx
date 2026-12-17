@@ -93,8 +93,8 @@ export function ShotsTab({ projectId, sceneId }: ShotsTabProps) {
   else if (checkSilentSpeech.isPending) busy = "Starting the speech check";
 
   const openInReview = (item: ShotItem) => void navigate(`${reviewPath(projectId, "clips", item.key)}&filter=all`);
-  // As on the storyboard (UX-020): in the workspace a tile opens the shot in the inspector at its
-  // takes (Back returns to this scene); the review stays in its ⋯. The classic view opens the review.
+  // As on the storyboard (UX-020): a tile opens the shot in the inspector at its takes (Back
+  // returns to this scene); the review stays in its ⋯.
   const openShot = (item: ShotItem) => shotOpener.open(item.scene.id, item.entry.shot.id, "takes");
   const reviewItem = (item: ShotItem) =>
     reviewable(item) ? (
@@ -169,9 +169,10 @@ export function ShotsTab({ projectId, sceneId }: ShotsTabProps) {
                 actions={actions}
                 selection={selection}
                 words={[]}
-                {...(shotOpener.inWorkspace
-                  ? { onOpen: openShot, openHint: "Open the shot", openIcon: Icons.open, menuExtra: reviewItem(item) }
-                  : { onOpen: reviewable(item) ? openInReview : undefined, openHint: "Open in the review" })}
+                onOpen={openShot}
+                openHint="Open the shot"
+                openIcon={Icons.open}
+                menuExtra={reviewItem(item)}
               />
             ))}
           </div>

@@ -17,7 +17,6 @@ import { BulkActionBar, SelectAllHeader } from "../../ui/selection";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader, StepToolbar } from "../../ui/step";
 import { toStatus } from "../../ui/status";
-import { CharacterCard } from "../entities/CharacterCard";
 import {
   characterName,
   useCharacterActions,
@@ -51,14 +50,13 @@ function progressText(entry: VoiceEntry): string | null {
 }
 
 type RowProps = {
-  projectId: number;
   entry: VoiceEntry;
   actions: CharacterActions;
   list: ReturnType<typeof useEntityList<VoiceEntry>>;
   opener: ReturnType<typeof useEntityOpener>;
 };
 
-function VoiceRow({ projectId, entry, actions, list, opener }: RowProps) {
+function VoiceRow({ entry, actions, list, opener }: RowProps) {
   const name = characterName(entry);
   const picture = useCharacterPicture(entry.character_id, entry.pinned_version, name);
   const progress = progressText(entry);
@@ -91,7 +89,6 @@ function VoiceRow({ projectId, entry, actions, list, opener }: RowProps) {
       {entry.voice !== null && (
         <AudioPlayer src={entry.voice.url} label={`The voice of ${name}`} duration={entry.voice.duration_s} variant="compact" />
       )}
-      {opener.inline === entry.id && <CharacterCard projectId={projectId} id={entry.id} tab="overview" />}
     </EntityRow>
   );
 }
@@ -165,7 +162,7 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
       {entries.length > 0 && (
         <EntityList ref={listRef} aria-label="Character voices">
           {entries.map((entry) => (
-            <VoiceRow key={entry.id} projectId={projectId} entry={entry} actions={actions} list={list} opener={opener} />
+            <VoiceRow key={entry.id} entry={entry} actions={actions} list={list} opener={opener} />
           ))}
         </EntityList>
       )}

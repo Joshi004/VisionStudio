@@ -153,7 +153,6 @@ def page_list(base: str, projects: list[int]) -> list[tuple[str, str]]:
         prefix = f"p{project_id}"
         pages.append((f"{prefix}_board", f"/projects/{project_id}"))
         pages.append((f"{prefix}_settings", f"/projects/{project_id}/settings"))
-        pages.append((f"{prefix}_classic", f"/projects/{project_id}/classic"))
         for key in WORKSPACE_ITEMS:
             pages.append((f"{prefix}_{key}", f"/projects/{project_id}/pipeline/{key}"))
         # The steps are read from the board (a GET), so a new step is captured without an edit here.

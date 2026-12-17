@@ -5,8 +5,8 @@ import type { StepNote } from "./StepNotes";
 /**
  * What the step header lends the panel below it (§4.9). The board's open step provides it; the
  * panel's `PanelHeader` reads it and, instead of drawing a title of its own, hands its actions,
- * notes, blocking reason and "updated" time up to the header. Without it (the classic view, or a
- * section of a step made of two panels) a `PanelHeader` draws itself as a section heading.
+ * notes, blocking reason and "updated" time up to the header. Without it (a section of a step
+ * made of two panels) a `PanelHeader` draws itself as a section heading.
  */
 export type StepChrome = {
   /** Where the panel's actions go: line 1 of the header, on the right. */

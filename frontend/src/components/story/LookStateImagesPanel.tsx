@@ -56,7 +56,7 @@ type RowProps = {
   item: LookStateImageItem;
   actions: ReturnType<typeof useLookStateActions>;
   list: ReturnType<typeof useEntityList<LookStateImageItem>>;
-  onOpen?: () => void;
+  onOpen: () => void;
   active: boolean;
 };
 
@@ -210,8 +210,7 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
               item={item}
               actions={actions}
               list={list}
-              // The classic view has no inspector: the row opens nothing there.
-              onOpen={characters.inWorkspace ? () => open(item) : undefined}
+              onOpen={() => open(item)}
               active={item.kind === "look" ? characters.isActive(item.subject_id) : places.isActive(item.subject_id)}
             />
           ))}

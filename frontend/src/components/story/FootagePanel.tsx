@@ -171,7 +171,7 @@ export function FootagePanel({ project }: FootagePanelProps) {
         loading={importResults.isPending}
         disabled={data?.can_import !== true}
       >
-        {latestImport === null ? "Import footage" : "Import again"}
+        Import footage
       </Button>
     ) : null;
   const continueButton = (

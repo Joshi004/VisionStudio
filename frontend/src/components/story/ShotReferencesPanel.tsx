@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   Badge,
   Button,
-  Collapse,
   Group,
   Paper,
   Stack,
@@ -13,21 +12,16 @@ import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { shotsNotLoaded } from "../../api/sceneQuery";
 import {
-  useSaveShotReferences,
   useSelectAllReferences,
   useSelectOneShotReferences,
   useSelectSceneReferences,
   useShotReferences,
-  type ReferencePicture,
   type SceneShotReferences,
   type ShotReferenceEntry,
 } from "../../api/shotReferences";
 import { PromptHoverCard } from "./PromptHoverCard";
-import { ReferencePictureCard } from "./ReferencePictureCard";
-import { pictureLabel } from "./referencePictureFormat";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneSection } from "./SceneSection";
-import { ShotReferencesEditor } from "./ShotReferencesEditor";
 import { CostIcon } from "../../ui/CostLine";
 import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
@@ -47,24 +41,6 @@ const FRAMING_LABELS: Record<string, string> = {
   medium: "medium",
   wide: "wide",
 };
-
-/** One picture of the manifest, with its place in the order and why it was chosen. */
-function Thumbnail({ picture }: { picture: ReferencePicture }) {
-  return (
-    <ReferencePictureCard picture={picture} caption={`${picture.order}. ${pictureLabel(picture)}`}>
-      {picture.fallback && (
-        <Text size="xs" c="dimmed">
-          default look (fallback)
-        </Text>
-      )}
-      {picture.reason != null && (
-        <Text size="xs" c="dimmed" style={{ wordBreak: "break-word" }}>
-          {picture.reason}
-        </Text>
-      )}
-    </ReferencePictureCard>
-  );
-}
 
 /** How the manifest was chosen, in a few words. */
 function methodLabel(manifest: NonNullable<ShotReferenceEntry["manifest"]>) {
@@ -88,30 +64,15 @@ type ShotRowProps = {
   entry: ShotReferenceEntry;
   busy: boolean;
   onSelect: () => void;
-  saving: boolean;
-  saveError: unknown;
-  onStartEdit: () => void;
-  onSave: (labImageIds: number[], done: () => void) => void;
-  /** Opens the shot in the inspector (the workspace, UX-020); the classic view unfolds it here. */
-  onOpen?: () => void;
+  /** Opens the shot in the inspector (UX-020). */
+  onOpen: () => void;
 };
 
 /**
- * One shot: its status, why it is out of date, and the pictures it is generated from, which can
- * be chosen by hand.
+ * One shot: its status, why it is out of date, and how its pictures were chosen. The pictures,
+ * and choosing them by hand, are on the shot's References tab (Open).
  */
-function ShotRow({
-  entry,
-  busy,
-  onSelect,
-  saving,
-  saveError,
-  onStartEdit,
-  onSave,
-  onOpen,
-}: ShotRowProps) {
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
+function ShotRow({ entry, busy, onSelect, onOpen }: ShotRowProps) {
   const { shot, manifest, version } = entry;
   const chosen = entry.status !== "not_selected";
   const choosing = isJobActive(entry.job);
@@ -196,44 +157,19 @@ function ShotRow({
           ))}
         </Stack>
         <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-          {onOpen && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              leftSection={<Icons.open size={ICON_SIZE.inline} />}
-              onClick={onOpen}
-            >
-              Open
-            </Button>
-          )}
-          {!onOpen && manifest !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? "Hide the references" : "Show the references"}
-            </Button>
-          )}
-          {!onOpen && manifest !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              disabled={!entry.can_run || busy || choosing || editing}
-              onClick={() => {
-                onStartEdit();
-                setOpen(false);
-                setEditing(true);
-              }}
-            >
-              Edit
-            </Button>
-          )}
+          <Button
+            size="compact-xs"
+            variant="default"
+            leftSection={<Icons.open size={ICON_SIZE.inline} />}
+            onClick={onOpen}
+          >
+            Open
+          </Button>
           <Button
             size="compact-xs"
             variant="default"
             disabled={
-              !entry.can_run || busy || editing || entry.status === "selected"
+              !entry.can_run || busy || entry.status === "selected"
             }
             onClick={onSelect}
             rightSection={<CostIcon cost={{ paidCalls: 1, upTo: true }} size={12} />}
@@ -242,26 +178,6 @@ function ShotRow({
           </Button>
         </Group>
       </Group>
-      {editing && manifest !== null && (
-        <Paper withBorder p="md" radius="sm">
-          <ShotReferencesEditor
-            manifest={manifest}
-            saving={saving}
-            error={saveError}
-            onSave={(ids) => onSave(ids, () => setEditing(false))}
-            onCancel={() => setEditing(false)}
-          />
-        </Paper>
-      )}
-      {manifest !== null && !editing && (
-        <Collapse expanded={open}>
-          <Group gap="md" align="flex-start" pt={4}>
-            {manifest.references.map((picture) => (
-              <Thumbnail key={picture.order} picture={picture} />
-            ))}
-          </Group>
-        </Collapse>
-      )}
     </Stack>
   );
 }
@@ -274,12 +190,8 @@ type SceneRowProps = {
   busy: boolean;
   onSelectScene: () => void;
   onSelectShot: (shot: ShotReferenceEntry) => void;
-  saving: boolean;
-  saveError: unknown;
-  onStartEdit: () => void;
-  onSave: (shotId: string, labImageIds: number[], done: () => void) => void;
   /** Opens a shot in the inspector (the workspace, UX-020). */
-  onOpenShot?: (shotId: string) => void;
+  onOpenShot: (shotId: string) => void;
 };
 
 /**
@@ -294,10 +206,6 @@ function SceneRow({
   busy,
   onSelectScene,
   onSelectShot,
-  saving,
-  saveError,
-  onStartEdit,
-  onSave,
   onOpenShot,
 }: SceneRowProps) {
   const { total, by_status: byStatus, active, todo } = scene.summary;
@@ -345,11 +253,7 @@ function SceneRow({
           entry={entry}
           busy={busy}
           onSelect={() => onSelectShot(entry)}
-          saving={saving}
-          saveError={saveError}
-          onStartEdit={onStartEdit}
-          onSave={(ids, done) => onSave(entry.shot.id, ids, done)}
-          onOpen={onOpenShot ? () => onOpenShot(entry.shot.id) : undefined}
+          onOpen={() => onOpenShot(entry.shot.id)}
         />
       ))}
     </SceneSection>
@@ -374,7 +278,6 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
   const selectAll = useSelectAllReferences(projectId);
   const selectScene = useSelectSceneReferences(projectId);
   const selectOne = useSelectOneShotReferences(projectId);
-  const save = useSaveShotReferences(projectId);
   const opener = useShotOpener();
   // The shot whose pictures the user chose, waiting for "yes, choose them again".
   const [confirming, setConfirming] = useState<{
@@ -508,16 +411,7 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
                           }),
                       )
                 }
-                saving={save.isPending}
-                saveError={save.error}
-                onStartEdit={() => save.reset()}
-                onSave={(shotId, labImageIds, done) =>
-                  save.mutate(
-                    { sceneId: scene.id, shotId, labImageIds },
-                    { onSuccess: done },
-                  )
-                }
-                onOpenShot={opener.inWorkspace ? (shotId) => opener.open(scene.id, shotId, "references") : undefined}
+                onOpenShot={(shotId) => opener.open(scene.id, shotId, "references")}
               />
             ))}
           </Stack>

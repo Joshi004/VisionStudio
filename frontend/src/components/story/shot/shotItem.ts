@@ -1,8 +1,6 @@
 import { useCallback } from "react";
-import { useMatches } from "react-router";
 
 import { useInspector } from "../../board/useInspector";
-import { routeHandle } from "../../shell/routeHandle";
 
 /*
  * The shot in the inspector (UX-020): `?item=shot:<scene id>/<shot id>&tab=<tab>`. A shot's id
@@ -40,15 +38,9 @@ export function parseShotRef(id: string): ShotRef | null {
   return { sceneId: id.slice(0, at), shotId: id.slice(at + 1) };
 }
 
-/**
- * Opens a shot in the inspector at one of its tabs. The project's workspace has the inspector;
- * the classic view has none, so there `inWorkspace` is false and the steps keep unfolding the
- * shot in their own rows.
- */
+/** Opens a shot in the project's inspector at one of its tabs. */
 export function useShotOpener() {
   const inspector = useInspector();
-  const matches = useMatches();
-  const inWorkspace = matches.some((match) => routeHandle(match).width === "workspace");
   const open = useCallback(
     (sceneId: string, shotId: string, tab: ShotTab) => inspector.open(shotInspectorItem(sceneId, shotId), tab),
     [inspector],
@@ -57,5 +49,5 @@ export function useShotOpener() {
     (sceneId: string, shotId: string) => inspector.item === shotInspectorItem(sceneId, shotId),
     [inspector.item],
   );
-  return { inWorkspace, open, isOpen };
+  return { open, isOpen };
 }

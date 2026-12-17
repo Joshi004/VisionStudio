@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate } from "react-router";
 import { AppLayout, AppLoading } from "./components/AppLayout";
 import { RouteError } from "./components/RouteError";
 import type { RouteHandle } from "./components/shell/routeHandle";
+import { ClassicViewRedirect } from "./pages/ClassicViewRedirect";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
 /**
@@ -18,8 +19,6 @@ const lazyPage = {
   settings: async () => ({ Component: (await import("./pages/SettingsPage")).SettingsPage }),
   system: async () => ({ Component: (await import("./pages/SystemPage")).SystemPage }),
   review: async () => ({ Component: (await import("./pages/ReviewPage")).ReviewPage }),
-  // The long page with every panel (the classic view).
-  classic: async () => ({ Component: (await import("./pages/ProjectPage")).ProjectPage }),
   devUi: async () => ({ Component: (await import("./ui/gallery/DevUiPage")).DevUiPage }),
 };
 
@@ -67,12 +66,8 @@ export const router = createBrowserRouter([
                     lazy: lazyPage.review,
                     handle: handle({ crumb: { kind: "page", label: "Review" }, width: "workspace" }),
                   },
-                  // The long page with every panel.
-                  {
-                    path: "classic",
-                    lazy: lazyPage.classic,
-                    handle: handle({ crumb: { kind: "page", label: "Classic view" }, width: "reading" }),
-                  },
+                  // The classic view was removed (UX-033): its old address opens the board.
+                  { path: "classic", element: <ClassicViewRedirect /> },
                   {
                     path: "settings",
                     lazy: lazyPage.projectSettings,

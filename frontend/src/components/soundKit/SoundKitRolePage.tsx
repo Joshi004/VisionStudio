@@ -242,7 +242,7 @@ export function SoundKitRolePage({
           ...choiceActions(selected, refresh),
           {
             id: "drop",
-            label: "Drop…",
+            label: "Delete…",
             icon: Icons.delete,
             destructive: true,
             onRun: () => setDropping(selected),
@@ -252,7 +252,7 @@ export function SoundKitRolePage({
         <RunDrawer
           runId={openId}
           noun="take"
-          deleteLabel="Drop…"
+          deleteLabel="Delete…"
           onClose={() => setOpenId(null)}
           title={opened ? labelOf(opened) : undefined}
           status={opened ? <TakeBadges take={opened} /> : undefined}
@@ -288,7 +288,7 @@ function takeActions(
   if (take.state !== "candidate") {
     actions.push({ label: "Put back to listen to", icon: Icons.toReview, onClick: set("candidate") });
   }
-  actions.push({ label: "Drop…", icon: Icons.delete, destructive: true, onClick: askDrop });
+  actions.push({ label: "Delete…", icon: Icons.delete, destructive: true, onClick: askDrop });
   return actions;
 }
 
@@ -379,8 +379,8 @@ function DropTakesDialog({
       opened={takes !== null}
       onClose={onClose}
       noun={NOUN}
-      verb={{ label: "Drop", doing: "Dropping", done: "dropped" }}
-      title={takes?.length === 1 ? `Drop ${labelOf(takes[0])}?` : `Drop ${takes?.length ?? 0} takes?`}
+      verb={{ label: "Delete", doing: "Deleting", done: "deleted" }}
+      title={takes?.length === 1 ? `Delete ${labelOf(takes[0])}?` : `Delete ${takes?.length ?? 0} takes?`}
       items={(takes ?? []).map((take) => ({ key: String(take.id), label: labelOf(take) }))}
       description={(count) =>
         `${count === 1 ? "The take and its sound file are" : `These ${count} takes and their sound files are`} deleted for good. It cannot be undone.`

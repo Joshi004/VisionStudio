@@ -140,7 +140,7 @@ export function inUseText(item: ListenItem): string {
   const chosen = selectedTake(item);
   const count = item.takes.length;
   if (item.active) return "Being made";
-  if (count === 0) return item.action === null ? "No take" : "Not made yet";
+  if (count === 0) return item.action === null ? "No take" : "Not started";
   const of = count > 1 ? ` of ${count}` : "";
   if (chosen === null) return `No take in use${of ? ` · ${count} takes` : ""}`;
   const by = item.locked ? " · locked" : chosen.selectedBy === "owner" ? " · your pick" : "";

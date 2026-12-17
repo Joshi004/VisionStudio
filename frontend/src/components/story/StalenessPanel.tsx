@@ -25,7 +25,6 @@ import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader } from "../../ui/step";
 import { stepPath } from "../board/boardSteps";
 import { buildOutOfDate, type OutOfDateItem } from "../run/outOfDateModel";
-import { RunDrawerScope } from "../run/RunDrawerProvider";
 import { useRunDrawer } from "../run/runDrawer";
 import classes from "../run/run.module.css";
 
@@ -49,14 +48,6 @@ function itemPath(projectId: number, item: OutOfDateItem): string {
  * (the start drawer opens with only what is out of date in their scenes).
  */
 export function StalenessPanel({ projectId }: StalenessPanelProps) {
-  return (
-    <RunDrawerScope projectId={projectId}>
-      <OutOfDatePanel projectId={projectId} />
-    </RunDrawerScope>
-  );
-}
-
-function OutOfDatePanel({ projectId }: StalenessPanelProps) {
   const staleness = useStaleness(projectId);
   const board = usePipelineBoard(projectId);
   const boardSteps = board.data?.steps;

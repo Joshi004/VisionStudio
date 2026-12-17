@@ -146,7 +146,7 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
         loading={importResults.isPending}
         disabled={data?.can_import !== true}
       >
-        {latestImport === null ? "Import evidence" : "Import again"}
+        Import evidence
       </Button>
     ) : null;
   const openReview = reviewing ? (

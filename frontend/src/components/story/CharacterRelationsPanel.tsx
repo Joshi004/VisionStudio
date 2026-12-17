@@ -48,7 +48,7 @@ const KIND_OPTIONS = (Object.keys(KIND_TEXT) as Kind[]).map((kind) => ({
 
 type Linked = { libraryId: number; pinnedVersion: number };
 
-/** A character's small picture and name; in the project's workspace it opens the character's card. */
+/** A character's small picture and name; it opens the character's card. */
 function CharacterChip({ id, name, link, opener }: { id: string; name: string; link: Linked | undefined; opener: ReturnType<typeof useEntityOpener> }) {
   const picture = useLinkedPicture("characters", link?.libraryId ?? null, link?.pinnedVersion ?? null, name);
   const content = (
@@ -59,9 +59,6 @@ function CharacterChip({ id, name, link, opener }: { id: string; name: string; l
       </Text>
     </Group>
   );
-  if (!opener.inWorkspace) {
-    return content;
-  }
   return (
     <UnstyledButton onClick={() => opener.open(id, "overview")} aria-label={`Open ${name}`}>
       {content}

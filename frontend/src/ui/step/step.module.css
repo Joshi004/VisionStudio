@@ -14,11 +14,14 @@
   border-bottom: 1px solid var(--app-border);
 }
 
+/* When the title and the actions do not fit side by side (a narrow window, the inspector open),
+   the actions move under the title instead of squeezing it to a few letters a line. */
 .lineOne {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--mantine-spacing-md);
+  flex-wrap: wrap;
+  gap: 6px var(--mantine-spacing-md);
   min-height: 36px;
 }
 
@@ -26,6 +29,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  flex: 1 1 auto;
   gap: 4px 10px;
   min-width: 0;
 }
@@ -43,7 +47,7 @@
 }
 
 .title {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .facts {
@@ -65,6 +69,7 @@
   align-items: center;
   gap: var(--mantine-spacing-xs);
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .actions:empty {
@@ -228,7 +233,7 @@
   white-space: nowrap;
 }
 
-/* --- PanelHeader in a section (the classic view, or a step of two panels) -------------------- */
+/* --- PanelHeader in a section (a step of two panels) ----------------------------------------- */
 
 .section {
   display: flex;

@@ -1,4 +1,4 @@
-import { Button, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import { useCopyAppTakes, useSoundKit, type KitRole, type SoundKit } from "../../api/soundKit";
@@ -9,6 +9,7 @@ import { useOpenKitRole } from "./useOpenKitRole";
 import { SkeletonCards } from "../../ui/Skeletons";
 import { ErrorState } from "../../ui/ErrorState";
 import { notify } from "../../ui/notify";
+import { SectionHeader } from "../../ui/PageHeader";
 
 /**
  * The Sound kit tab (SND-004): one library of short sounds for the graphics of every video. Each
@@ -79,10 +80,7 @@ function RoleCard({
   return (
     <Paper withBorder p="md">
       <Stack gap="xs">
-        <Group justify="space-between" wrap="nowrap">
-          <Title order={4}>{role.label}</Title>
-          <StatusBadge status={targetStatus(role)} label={targetText(role)} />
-        </Group>
+        <SectionHeader title={role.label} actions={<StatusBadge status={targetStatus(role)} label={targetText(role)} />} />
         <Text size="xs" c="dimmed">
           {kindText(role)}
         </Text>

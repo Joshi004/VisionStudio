@@ -18,7 +18,6 @@ import { SkeletonCards } from "../../ui/Skeletons";
 import { PanelHeader, StepToolbar } from "../../ui/step";
 import { StatusBadge } from "../../ui/StatusBadge";
 import { statusLabel, toStatus } from "../../ui/status";
-import { EnvironmentCard } from "../entities/EnvironmentCard";
 import {
   defineEnvironmentCost,
   environmentName,
@@ -48,7 +47,6 @@ function pictureProgress(entry: EnvironmentDefinitionEntry): string | null {
 }
 
 type RowProps = {
-  projectId: number;
   entry: EnvironmentDefinitionEntry;
   projectBlocked: boolean;
   actions: EnvironmentActions;
@@ -56,7 +54,7 @@ type RowProps = {
   opener: ReturnType<typeof useEntityOpener>;
 };
 
-function DefinitionRow({ projectId, entry, projectBlocked, actions, list, opener }: RowProps) {
+function DefinitionRow({ entry, projectBlocked, actions, list, opener }: RowProps) {
   const name = environmentName(entry);
   const busy = entryIsBusy(entry);
   const picture = entry.picture;
@@ -132,7 +130,6 @@ function DefinitionRow({ projectId, entry, projectBlocked, actions, list, opener
       active={opener.isActive(entry.id)}
       focused={list.keyboard.focusedKey === entry.id}
     >
-      {opener.inline === entry.id && <EnvironmentCard projectId={projectId} id={entry.id} tab="definition" />}
     </EntityRow>
   );
 }
@@ -202,7 +199,6 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
           {entries.map((entry) => (
             <DefinitionRow
               key={entry.id}
-              projectId={projectId}
               entry={entry}
               projectBlocked={projectBlocked}
               actions={actions}

@@ -41,7 +41,7 @@ is git-ignored.
 ## The page list
 
 - Projects, Activity, Settings, `/dev/ui`, a not-found page, and every Lab tab.
-- For each project: the board, the project settings, the classic view, the eight project items
+- For each project: the board, the project settings, the eight project items
   (story text, cast, characters, environments, run, thumbnail, YouTube, out of date) and every
   pipeline step. The steps are read from the project's board (`GET /api/projects/{id}/pipeline-board`), so a new step is
   captured without editing the script.

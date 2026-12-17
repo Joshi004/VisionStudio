@@ -22,7 +22,6 @@ import { stepPath } from "../board/boardSteps";
 import { askConfirm } from "../common/confirm";
 import { RunMonitor } from "../run/RunMonitor";
 import { ReviewPointScreen } from "../run/ReviewPointScreen";
-import { RunDrawerScope } from "../run/RunDrawerProvider";
 import { useRunDrawer } from "../run/runDrawer";
 import { reviewChoicesKey } from "./reviewChoices";
 import { STOP_RUN } from "./stopRun";
@@ -39,14 +38,6 @@ type StoryPipelinePanelProps = {
  * on now, the scenes, and the problems.
  */
 export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
-  return (
-    <RunDrawerScope projectId={projectId}>
-      <RunPanel projectId={projectId} />
-    </RunDrawerScope>
-  );
-}
-
-function RunPanel({ projectId }: StoryPipelinePanelProps) {
   const queryClient = useQueryClient();
   const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useStoryPipeline(projectId);
   const board = usePipelineBoard(projectId);

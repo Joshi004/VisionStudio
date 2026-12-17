@@ -102,7 +102,7 @@ export function ShotCard({
           <TakePlayer take={shown} label={`${name}, take ${shown.take_number}`} />
         ) : (
           <div className={classes.posterEmpty} style={{ aspectRatio: "16 / 9" }}>
-            {isWorking(entry) ? "Being made" : notMadeYet(entry) ? "Not made yet" : "No clip"}
+            {isWorking(entry) ? "Being made" : notMadeYet(entry) ? "Not started" : "No clip"}
           </div>
         )}
       </div>

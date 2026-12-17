@@ -82,7 +82,7 @@ type DiscoveredRowProps = {
 /** One found character or place, with its picture once it is linked; it opens its card. */
 function DiscoveredRow({ kind, item, link, opener }: DiscoveredRowProps) {
   const picture = useLinkedPicture(kind, link?.libraryId ?? null, link?.pinnedVersion ?? null, item.name);
-  const openable = link !== undefined && opener.inWorkspace;
+  const openable = link !== undefined;
   return (
     <EntityRow
       title={item.name}

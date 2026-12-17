@@ -92,10 +92,10 @@ type Props = {
 };
 
 /**
- * One mark's details (UX-024), in the workspace's inspector (`?item=mark:claim:c3`), or beside
- * the story in the classic view: its words, why it was suggested, its settings (the research note
- * and kind of a claim, its sound bite, the note and kind of footage and its files, the note of a
- * graphic), its decision, and the other layers' marks on the same words, with "Also mark as…".
+ * One mark's details (UX-024), in the workspace's inspector (`?item=mark:claim:c3`): its words,
+ * why it was suggested, its settings (the research note and kind of a claim, its sound bite, the
+ * note and kind of footage and its files, the note of a graphic), its decision, and the other
+ * layers' marks on the same words, with "Also mark as…".
  */
 export function MarkInspector({ marks, markRef, onOpen, onGone }: Props) {
   const entry = marks.find(markRef);

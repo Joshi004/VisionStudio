@@ -15,9 +15,8 @@ export type PanelHelp = { summary: string; about?: string };
 
 export type PanelHeaderProps = {
   /**
-   * The panel's name. In the board the step header already shows the step's name, so this is
-   * drawn only where the panel stands alone: the classic view, or one section of a step made of
-   * two panels.
+   * The panel's name. The step header already shows the step's name, so this is drawn only
+   * where the panel is one section of a step made of two panels.
    */
   title: string;
   /** The panel's help from the registry; drawn only where the title is. */

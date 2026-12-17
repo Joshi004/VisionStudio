@@ -36,8 +36,6 @@ type ShotDefinitionEditorProps = {
   error: unknown;
   /** Saves; `saved` is called once the save went through, so the form is clean again. */
   onSave: (definition: ShotDefinitionInput, saved: () => void) => void;
-  /** Closes the editor (the classic view's row); without it the form stays (the inspector). */
-  onCancel?: () => void;
 };
 
 /** The allowed shot sizes, from the tightest to the widest (`shot_definition_writer.SHOT_SIZES`). */
@@ -276,7 +274,6 @@ export function ShotDefinitionEditor({
   saving,
   error,
   onSave,
-  onCancel,
 }: ShotDefinitionEditorProps) {
   // The draft keeps its changes when a newer specification arrives (a repair, another tab), and
   // offers to load it (§4.15); leaving with changes asks first.
@@ -325,18 +322,8 @@ export function ShotDefinitionEditor({
         const saved = draft;
         onSave(toInput(saved), () => form.acceptSaved(saved));
       }}
-      onDiscard={() => {
-        form.discard();
-        onCancel?.();
-      }}
+      onDiscard={form.discard}
     >
-      {onCancel && !form.dirty && (
-        <Group justify="flex-end">
-          <Button size="xs" variant="default" onClick={onCancel}>
-            Close
-          </Button>
-        </Group>
-      )}
       <FormSection title="What it shows">
         <TextField
           label="Visual story"

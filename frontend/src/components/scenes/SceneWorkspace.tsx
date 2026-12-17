@@ -1,4 +1,4 @@
-import { Paper, Tabs, Text } from "@mantine/core";
+import { Text } from "@mantine/core";
 
 import { useScenes } from "../../api/scenes";
 import { useInspector } from "../board/useInspector";
@@ -51,48 +51,28 @@ function TabBody({ projectId, sceneId, tab }: { projectId: number; sceneId: stri
 
 /**
  * The scene workspace (UX-026): one scene as one place, its definition, events, looks and states,
- * staging, speech and shots in tabs, with characters, places and events by name. In the project's
- * workspace it is the inspector's `scene:<id>` (the inspector draws the tabs); in the classic view
- * it unfolds under the scene's row with its own tabs (`withTabs`).
+ * staging, speech and shots in tabs, with characters, places and events by name. It is the
+ * project inspector's `scene:<id>` (the inspector draws the tabs).
  */
 export function SceneWorkspace({
   projectId,
   sceneId,
   tab,
   onTab,
-  withTabs = false,
 }: {
   projectId: number;
   sceneId: string;
   tab: string;
   onTab: (tab: SceneTab) => void;
-  withTabs?: boolean;
 }) {
   const current = asTab(tab);
-  const body = (
+  return (
     <>
       <SceneHead projectId={projectId} sceneId={sceneId} tab={current} onTab={onTab} />
       <div style={{ marginTop: "var(--mantine-spacing-md)" }}>
         <TabBody projectId={projectId} sceneId={sceneId} tab={current} />
       </div>
     </>
-  );
-  if (!withTabs) {
-    return body;
-  }
-  return (
-    <Paper withBorder p="md" mt="xs">
-      <Tabs value={current} onChange={(value) => value !== null && onTab(asTab(value))} mb="sm">
-        <Tabs.List>
-          {SCENE_TABS.map((entry) => (
-            <Tabs.Tab key={entry.value} value={entry.value}>
-              {entry.label}
-            </Tabs.Tab>
-          ))}
-        </Tabs.List>
-      </Tabs>
-      {body}
-    </Paper>
   );
 }
 

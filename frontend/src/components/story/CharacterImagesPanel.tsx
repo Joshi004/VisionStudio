@@ -11,7 +11,6 @@ import { BulkActionBar, SelectAllHeader } from "../../ui/selection";
 import { SkeletonCards } from "../../ui/Skeletons";
 import { PanelHeader, StepToolbar } from "../../ui/step";
 import { toStatus } from "../../ui/status";
-import { CharacterCard } from "../entities/CharacterCard";
 import {
   characterName,
   imagesNeedWork,
@@ -59,14 +58,13 @@ function progressText(entry: ImageEntry): string | null {
 }
 
 type RowProps = {
-  projectId: number;
   entry: ImageEntry;
   actions: CharacterActions;
   list: ReturnType<typeof useEntityList<ImageEntry>>;
   opener: ReturnType<typeof useEntityOpener>;
 };
 
-function ImagesRow({ projectId, entry, actions, list, opener }: RowProps) {
+function ImagesRow({ entry, actions, list, opener }: RowProps) {
   const name = characterName(entry);
   const pinned = usePinnedCharacterVersion(entry.character_id, entry.pinned_version);
   const references = shownReferences(entry.look, pinned.version);
@@ -127,7 +125,6 @@ function ImagesRow({ projectId, entry, actions, list, opener }: RowProps) {
           redoingAngle={actions.redoingAngle(look?.id ?? null)}
         />
       )}
-      {opener.inline === entry.id && <CharacterCard projectId={projectId} id={entry.id} tab="overview" />}
     </EntityRow>
   );
 }
@@ -191,7 +188,7 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
       {entries.length > 0 && (
         <EntityList ref={listRef} aria-label="Characters">
           {entries.map((entry) => (
-            <ImagesRow key={entry.id} projectId={projectId} entry={entry} actions={actions} list={list} opener={opener} />
+            <ImagesRow key={entry.id} entry={entry} actions={actions} list={list} opener={opener} />
           ))}
         </EntityList>
       )}

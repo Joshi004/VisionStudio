@@ -117,7 +117,7 @@ export function ListenList({ projectId, items, noun, label, bulk: bulkActions, o
           hideEmpty: true,
           options: [
             { value: "all", label: "All", count: counts.all },
-            { value: "to_review", label: "Needs a choice", count: counts.open },
+            { value: "to_review", label: "To review", count: counts.open },
             { value: "changed", label: "Changed", count: counts.changed },
             { value: "failed", label: "Failed", count: counts.failed },
             { value: "working", label: "Being made", count: counts.working },

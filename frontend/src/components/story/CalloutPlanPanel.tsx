@@ -25,8 +25,6 @@ import {
 import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { CalloutGraphicsCard } from "./CalloutGraphicsCard";
-import { CalloutLookCard } from "./CalloutLookCard";
 import { CalloutPlanEditor } from "./CalloutPlanEditor";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { ROLE_LABELS, TYPE_LABELS, roleColour } from "./calloutPlanView";
@@ -39,8 +37,6 @@ import {
   OffNotice,
   OutOfDateNotice,
   PanelHeader,
-  StepSection,
-  useStepChrome,
 } from "../../ui/step";
 import { stepHelp } from "../../help";
 
@@ -76,7 +72,6 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
   const job = data?.job ?? null;
   const active = isJobActive(job);
   const notWanted = data !== undefined && !data.wanted;
-  const onBoard = useStepChrome() !== null;
   const blocked = data?.blocked_reason ?? null;
 
   const startRun = (confirmReplaceManual: boolean) => {
@@ -181,19 +176,6 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
           hint="Regenerate it to write a new one; until then it cannot be edited."
           reasons={data.reasons}
         />
-      )}
-
-      {/* On the board the look and the callout graphics are their own step (Make the callout
-          graphics); the classic view shows them with the plan, as before. */}
-      {!notWanted && !onBoard && (
-        <>
-          <StepSection>
-            <CalloutLookCard projectId={projectId} />
-          </StepSection>
-          <StepSection>
-            <CalloutGraphicsCard projectId={projectId} />
-          </StepSection>
-        </>
       )}
 
       {editing && latest && data && (

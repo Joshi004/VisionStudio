@@ -1,10 +1,10 @@
 /**
  * The help of every step and project item (UI/UX revamp §4.9, D-7, UX-015). The step header shows
  * the summary (at most 100 characters) on its second line and the "about" text (Markdown) behind
- * "About this step". Panels take their help only from here; a panel that stands alone (the classic
- * view, or a section of a step made of two panels) shows the same entry, or one of `panels.ts`.
+ * "About this step". Panels take their help only from here; a panel that is a section of a step
+ * made of two panels shows the same entry, or one of `panels.ts`.
  *
- * Every text is written for the board: no "above", "below" or "classic page".
+ * Every text is written for the board: no "above" or "below".
  */
 import type { PanelHelp } from "../ui/step";
 

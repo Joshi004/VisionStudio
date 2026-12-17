@@ -45,7 +45,7 @@ export const RunDrawerContext = createContext<RunDrawerApi | null>(null);
 
 /**
  * The one way to start a run (UX-016): opens the start drawer from anywhere in a project's page.
- * Inside a `RunDrawerProvider` (the workspace, or a panel's own `RunDrawerScope`).
+ * Inside a `RunDrawerProvider` (the project's workspace and the review screen have one).
  */
 export function useRunDrawer(): RunDrawerApi {
   const api = useContext(RunDrawerContext);

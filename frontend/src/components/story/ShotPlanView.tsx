@@ -20,8 +20,8 @@ type ShotPlanViewProps = {
   characterNames: Record<string, string>;
   /** The shots that footage and graphic overlays cover completely, so they are not made. */
   hiddenShotIds?: readonly string[];
-  /** Opens a shot in the inspector (the workspace, UX-020). */
-  onOpenShot?: (shotId: string) => void;
+  /** Opens a shot in the inspector (UX-020). */
+  onOpenShot: (shotId: string) => void;
 };
 
 /**
@@ -124,17 +124,15 @@ export function ShotPlanView({
               <Text size="sm" style={{ wordBreak: "break-word", flexGrow: 1 }}>
                 {shot.description}
               </Text>
-              {onOpenShot && (
-                <Button
-                  size="compact-xs"
-                  variant="default"
-                  leftSection={<Icons.open size={ICON_SIZE.inline} />}
-                  onClick={() => onOpenShot(shot.id)}
-                  style={{ flexShrink: 0 }}
-                >
-                  Open
-                </Button>
-              )}
+              <Button
+                size="compact-xs"
+                variant="default"
+                leftSection={<Icons.open size={ICON_SIZE.inline} />}
+                onClick={() => onOpenShot(shot.id)}
+                style={{ flexShrink: 0 }}
+              >
+                Open
+              </Button>
             </Group>
             <Stack gap={0} ml={72}>
               {shot.spoken_text != null && (

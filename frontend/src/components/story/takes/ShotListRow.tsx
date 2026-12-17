@@ -78,7 +78,7 @@ export function ShotListRow({
         text={<Highlighted text={spoken !== "" ? spoken : entry.shot.description} words={words} />}
         detail={
           <span className={classes.rowDetail}>
-            {used ? `Take ${used.take_number}` : entry.takes.length > 0 ? "No take in use" : "Not made yet"}
+            {used ? `Take ${used.take_number}` : entry.takes.length > 0 ? "No take in use" : "Not started"}
             {entry.takes.length > 1 ? ` of ${entry.takes.length}` : ""}
             <FlagIcons flags={shotFlags(item)} />
           </span>

@@ -16,7 +16,6 @@ import { PanelHeader, StepToolbar } from "../../ui/step";
 import { urlParam, useUrlParam } from "../../ui/useUrlState";
 import { stepPath } from "../board/boardSteps";
 import { AspectLine } from "./AspectLine";
-import { CharacterCard } from "./CharacterCard";
 import {
   DEFINE_COST,
   imagesNeedWork,
@@ -113,7 +112,6 @@ function CharacterRow({ projectId, card, actions, list, opener, withVoices }: Ro
       focused={list.keyboard.focusedKey === card.id}
     >
       <AspectLine aspects={card.aspects} />
-      {opener.inline === card.id && <CharacterCard projectId={projectId} id={card.id} tab="overview" />}
     </EntityRow>
   );
 }

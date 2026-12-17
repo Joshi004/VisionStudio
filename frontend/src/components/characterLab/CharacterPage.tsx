@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Badge, Button, Grid, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Alert, Badge, Button, Grid, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import {
   lookIsBusy,
@@ -44,6 +44,7 @@ import { TakeGallery } from "./TakeGallery";
 import { UsedByProjects } from "./UsedByProjects";
 import { VersionHistory } from "./VersionHistory";
 import { VoicePreviewButton } from "./VoicePreviewButton";
+import { SectionHeader } from "../../ui/PageHeader";
 
 type CharacterPageProps = {
   characterId: number;
@@ -143,12 +144,14 @@ function Overview({
       <Grid.Col span={{ base: 12, lg: 7 }}>
         <Paper withBorder p="md">
           <Stack gap="sm">
-            <Group justify="space-between">
-              <Title order={4}>Look{character.current_look ? ` ${character.current_look.version}` : ""}</Title>
-              <Button size="compact-sm" variant="subtle" onClick={onMakeLook}>
-                All looks and outfits
-              </Button>
-            </Group>
+            <SectionHeader
+              title={`Look${character.current_look ? ` ${character.current_look.version}` : ""}`}
+              actions={
+                <Button size="compact-sm" variant="subtle" onClick={onMakeLook}>
+                  All looks and outfits
+                </Button>
+              }
+            />
             <References character={character} onMakeLook={onMakeLook} />
           </Stack>
         </Paper>
@@ -157,12 +160,14 @@ function Overview({
         <Stack gap="md">
           <Paper withBorder p="md">
             <Stack gap="sm">
-              <Group justify="space-between">
-                <Title order={4}>Profile</Title>
-                <Button size="compact-sm" variant="subtle" onClick={() => onEdit(PROFILE_STEP)}>
-                  Edit
-                </Button>
-              </Group>
+              <SectionHeader
+                title="Profile"
+                actions={
+                  <Button size="compact-sm" variant="subtle" onClick={() => onEdit(PROFILE_STEP)}>
+                    Edit
+                  </Button>
+                }
+              />
               <KeyValueList
                 labelWidth={120}
                 items={[
@@ -179,12 +184,14 @@ function Overview({
           </Paper>
           <Paper withBorder p="md">
             <Stack gap="sm">
-              <Group justify="space-between">
-                <Title order={4}>Voice</Title>
-                <Button size="compact-sm" variant="subtle" onClick={() => onEdit(VOICE_STEP)}>
-                  Change
-                </Button>
-              </Group>
+              <SectionHeader
+                title="Voice"
+                actions={
+                  <Button size="compact-sm" variant="subtle" onClick={() => onEdit(VOICE_STEP)}>
+                    Change
+                  </Button>
+                }
+              />
               {character.voice !== null ? (
                 <Group gap="xs">
                   <Text size="sm" fw={500}>
@@ -259,7 +266,7 @@ export function CharacterPage({ characterId, onBack, onEdit }: CharacterPageProp
             <Stack gap="lg">
               <Paper withBorder p="md">
                 <Stack gap="sm">
-                  <Title order={4}>Looks</Title>
+                  <SectionHeader title="Looks" />
                   <LookPicker character={data} />
                 </Stack>
               </Paper>

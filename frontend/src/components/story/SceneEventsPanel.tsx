@@ -66,7 +66,6 @@ export function SceneEventsPanel({ projectId }: SceneEventsPanelProps) {
       {isLoading && <SkeletonRows count={6} />}
       {isError && <ErrorState size="sm" title="Could not load the scene events" error={error} onRetry={refetch} retrying={isRefetching} />}
       <SceneStepList
-        projectId={projectId}
         entries={entries}
         runner={runner}
         tab="events"

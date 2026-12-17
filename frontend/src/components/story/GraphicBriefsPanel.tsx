@@ -38,7 +38,7 @@ function briefDetail(item: GraphicItem): string {
   const shot = item.brief;
   if (shot === null) return "";
   if (isJobActive(shot.job)) return "Writing the brief";
-  if (shot.brief === null) return shot.status === "failed" ? "The brief failed" : "No brief yet";
+  if (shot.brief === null) return shot.status === "failed" ? "The brief failed" : "Not started";
   const status = shot.status === "ready" ? "" : ` · ${statusLabel(toStatus(shot.status))}`;
   return `Brief v${shot.brief.version}${shot.brief.source === "manual" ? " · edited by you" : ""}${status}`;
 }

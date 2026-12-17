@@ -16,7 +16,7 @@ export function isLiveProjectQuery(query: Pick<Query, "queryKey">, projectId: nu
 
 /**
  * Keeps what the project page shows up to date without anyone pressing Refresh. Mounted once by
- * the project page (the board and the classic view).
+ * the project's pages (the board and the review screen).
  *
  * It asks for the project's activity (a revision and the job counts, every few seconds while a
  * job is going on, every 30 seconds otherwise). When the revision is not the one it saw last, it

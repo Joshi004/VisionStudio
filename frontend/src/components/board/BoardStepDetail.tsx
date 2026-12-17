@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Button, Skeleton, Stack } from "@mantine/core";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 
 import { usePipelineBoard, type BoardStep } from "../../api/pipelineBoard";
 import type { ProjectDetail } from "../../api/projects";
@@ -8,7 +8,6 @@ import { stepHelp, warnMissingStepHelp } from "../../help";
 import { Icons } from "../../ui/icons";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { StepChromeContext, StepHeader, type StepChrome, type StepNote } from "../../ui/step";
-import { ProjectPanelsContext, type ProjectPanels } from "../story/projectPanels";
 import { GROUP_ICONS, WORKSPACE_ITEMS, stepPath, workspaceLabel } from "./boardSteps";
 import { stepDetail, stepStatus } from "./railModel";
 import { StepPanel } from "./StepPanel";
@@ -28,20 +27,9 @@ type BoardStepDetailProps = {
  * its actions and notes up to the header through `StepChromeContext` (see `PanelHeader`).
  */
 export function BoardStepDetail({ project, stepKey, step }: BoardStepDetailProps) {
-  const navigate = useNavigate();
   // The same query as the page's, so no request is added: it names the steps this one waits for.
   const board = usePipelineBoard(project.id);
   const steps = board.data?.steps;
-
-  // Panels that ask to show another step (the review point does) move the selection here.
-  const panels = useMemo<ProjectPanels>(
-    () => ({
-      isOpen: () => true,
-      setOpen: () => undefined,
-      openPanel: (key) => void navigate(stepPath(project.id, key)),
-    }),
-    [navigate, project.id],
-  );
 
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null);
   const [notesTarget, setNotesTarget] = useState<HTMLDivElement | null>(null);
@@ -80,7 +68,7 @@ export function BoardStepDetail({ project, stepKey, step }: BoardStepDetailProps
   const waitsFor = step && status === "waiting" ? step.blocked_by[0] : undefined;
 
   return (
-    <ProjectPanelsContext.Provider value={panels}>
+    <>
       <StepHeader
         title={title}
         icon={icon}
@@ -113,7 +101,7 @@ export function BoardStepDetail({ project, stepKey, step }: BoardStepDetailProps
           <StepPanel stepKey={stepKey} project={project} />
         </Suspense>
       </StepChromeContext.Provider>
-    </ProjectPanelsContext.Provider>
+    </>
   );
 }
 

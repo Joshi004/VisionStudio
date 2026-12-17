@@ -14,7 +14,6 @@ import { stepHelp } from "../../help";
 import { LookStateLine } from "../scenes/otherTabs";
 import { SCENE_PARAM, usePointedRow } from "../scenes/sceneList";
 import { useSceneOpener } from "../scenes/sceneOpener";
-import { SceneWorkspace } from "../scenes/SceneWorkspace";
 import { useStoryNames } from "../scenes/storyNamesData";
 
 type LooksAndStatesPanelProps = {
@@ -56,9 +55,6 @@ function SceneRows({ projectId, scenes }: { projectId: number; scenes: readonly 
               <LookStateLine key={look.subject_id} kind="look" item={look} names={names} />
             ))}
           </Stack>
-          {opener.inline?.id === scene.id && (
-            <SceneWorkspace projectId={projectId} sceneId={scene.id} tab={opener.inline.tab} onTab={opener.setInlineTab} withTabs />
-          )}
         </EntityRow>
       ))}
     </EntityList>

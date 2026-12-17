@@ -95,7 +95,7 @@ export function FootageFocus({ item, context }: { item: FootageItem; context: Re
             {!mark.live ? (
               <StatusBadge status="changed" label="Words changed" />
             ) : (
-              <StatusBadge status={mark.decided ? "reviewed" : "to_review"} label={mark.decided ? "Decided" : "To decide"} />
+              <StatusBadge status={mark.decided ? "reviewed" : "to_review"} label={mark.decided ? "Decided" : undefined} />
             )}
           </Group>
         </div>

@@ -17,7 +17,6 @@ import { SkeletonCards } from "../../ui/Skeletons";
 import { PanelHeader, StepToolbar } from "../../ui/step";
 import { StatusBadge } from "../../ui/StatusBadge";
 import { toStatus } from "../../ui/status";
-import { EnvironmentCard } from "../entities/EnvironmentCard";
 import {
   PLAN_COST,
   useEnvironmentActions,
@@ -36,14 +35,13 @@ type EnvironmentViewsPanelProps = {
 };
 
 type RowProps = {
-  projectId: number;
   entry: EnvironmentViewsEntry;
   actions: EnvironmentActions;
   list: ReturnType<typeof useEntityList<EnvironmentViewsEntry>>;
   opener: ReturnType<typeof useEntityOpener>;
 };
 
-function ViewsRow({ projectId, entry, actions, list, opener }: RowProps) {
+function ViewsRow({ entry, actions, list, opener }: RowProps) {
   const planning = isJobActive(entry.job);
   const planned = entry.status !== "not_planned";
   const toDraw = viewsToDraw(entry).length;
@@ -97,7 +95,6 @@ function ViewsRow({ projectId, entry, actions, list, opener }: RowProps) {
       {entry.views.length > 0 && (
         <ViewTiles placeName={entry.name} views={entry.views} master={entry.master} onRemake={actions.remakeView} remaking={actions.remaking} />
       )}
-      {opener.inline === entry.id && <EnvironmentCard projectId={projectId} id={entry.id} tab="views" />}
     </EntityRow>
   );
 }
@@ -159,7 +156,7 @@ export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps)
       {entries.length > 0 && (
         <EntityList ref={listRef} aria-label="Places">
           {entries.map((entry) => (
-            <ViewsRow key={entry.id} projectId={projectId} entry={entry} actions={actions} list={list} opener={opener} />
+            <ViewsRow key={entry.id} entry={entry} actions={actions} list={list} opener={opener} />
           ))}
         </EntityList>
       )}

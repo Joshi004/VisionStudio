@@ -186,7 +186,7 @@ export function ThumbnailUploadModal({
                   height: frameHeight,
                   border: `2px solid ${tokens.onStage}`,
                   // Everything outside the frame is dimmed.
-                  boxShadow: `0 0 0 9999px ${tint("#000", 55)}`,
+                  boxShadow: `0 0 0 9999px ${tint(tokens.stage, 55)}`,
                   cursor:
                     fit.axis === "x" ? "ew-resize" : fit.axis === "y" ? "ns-resize" : "default",
                   touchAction: "none",

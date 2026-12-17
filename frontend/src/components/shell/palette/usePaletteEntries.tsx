@@ -175,7 +175,7 @@ export function usePaletteEntries({ projectId, onNewProject, onSystemStatus }: P
     run: openKeyboardShortcuts,
   });
 
-  // The open project: its overview, items, steps, settings and classic view.
+  // The open project: its overview, items, steps and settings.
   if (inProject) {
     entries.push({
       id: `step:${id}:overview`,
@@ -199,24 +199,14 @@ export function usePaletteEntries({ projectId, onNewProject, onSystemStatus }: P
     for (const step of orderedSteps(steps)) {
       entries.push(stepEntry(id, step, go(stepPath(id, step.key))));
     }
-    entries.push(
-      {
-        id: `page:${id}:settings`,
-        group: "project",
-        label: "Project settings",
-        description: project.data?.name,
-        icon: Icons.settings,
-        run: go(`/projects/${id}/settings`),
-      },
-      {
-        id: `page:${id}:classic`,
-        group: "project",
-        label: "Classic view",
-        description: "Every panel on one long page",
-        icon: Icons.classicView,
-        run: go(`/projects/${id}/classic`),
-      },
-    );
+    entries.push({
+      id: `page:${id}:settings`,
+      group: "project",
+      label: "Project settings",
+      description: project.data?.name,
+      icon: Icons.settings,
+      run: go(`/projects/${id}/settings`),
+    });
 
     // A scene opens its workspace in the inspector, over the scene list (UX-026).
     for (const scene of scenes.data?.latest?.scenes ?? []) {

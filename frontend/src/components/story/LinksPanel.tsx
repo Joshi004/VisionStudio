@@ -10,8 +10,6 @@ import { Icons } from "../../ui/icons";
 import { BulkActionBar, countOf, runBulk, SelectAllHeader } from "../../ui/selection";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader, StepToolbar } from "../../ui/step";
-import { CharacterCard } from "../entities/CharacterCard";
-import { EnvironmentCard } from "../entities/EnvironmentCard";
 import { useEntityOpener } from "../entities/entityOpener";
 import { LinkBadges, LinkControls, MissingNote } from "../entities/LinkControls";
 import {
@@ -62,14 +60,13 @@ function EnvironmentLinkPicture({ row, children }: { row: LinkRow; children: (pi
 type RowViewProps = {
   model: LinkModel;
   row: LinkRow;
-  projectId: number;
   list?: ReturnType<typeof useEntityList<LinkRow>>;
   opener: ReturnType<typeof useEntityOpener>;
   /** False for a link kept from an earlier list: it has no card. */
   openable?: boolean;
 };
 
-function LinkRowView({ model, row, projectId, list, opener, openable = true }: RowViewProps) {
+function LinkRowView({ model, row, list, opener, openable = true }: RowViewProps) {
   const Picture = model.kind === "characters" ? CharacterLinkPicture : EnvironmentLinkPicture;
   const link = row.link;
   return (
@@ -94,12 +91,6 @@ function LinkRowView({ model, row, projectId, list, opener, openable = true }: R
           <Stack gap={6}>
             <MissingNote model={model} row={row} />
             <LinkControls model={model} row={row} withName />
-            {opener.inline === row.id &&
-              (model.kind === "characters" ? (
-                <CharacterCard projectId={projectId} id={row.id} tab="overview" />
-              ) : (
-                <EnvironmentCard projectId={projectId} id={row.id} tab="overview" />
-              ))}
           </Stack>
         </EntityRow>
       )}
@@ -206,7 +197,7 @@ export function LinksPanel<K extends LinkKind>({ kind, projectId }: LinksPanelPr
       {model.rows.length > 0 && (
         <EntityList ref={listRef} aria-label={texts.title}>
           {model.rows.map((row) => (
-            <LinkRowView key={row.id} model={model} row={row} projectId={projectId} list={list} opener={opener} />
+            <LinkRowView key={row.id} model={model} row={row} list={list} opener={opener} />
           ))}
         </EntityList>
       )}
@@ -224,7 +215,6 @@ export function LinksPanel<K extends LinkKind>({ kind, projectId }: LinksPanelPr
                 key={orphan.id}
                 model={model}
                 row={{ id: orphan.id, name: orphan.link.name, description: "", link: orphan.link, missing: null }}
-                projectId={projectId}
                 opener={opener}
                 openable={false}
               />

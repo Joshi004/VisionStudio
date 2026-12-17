@@ -1,9 +1,9 @@
 import { lazy, type ComponentType, type ReactNode } from "react";
-import { Stack } from "@mantine/core";
+import { Button, Stack } from "@mantine/core";
 
 import type { ProjectDetail } from "../../api/projects";
 import { EmptyState } from "../../ui/EmptyState";
-import { Icons } from "../../ui/icons";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 import { StepSection } from "../../ui/step";
 
 /** A named export of a module, loaded only when it is first rendered. */
@@ -143,9 +143,8 @@ type StepPanelProps = {
 };
 
 /**
- * The existing stage panel for a step, the same one the classic page shows. Each panel is its
- * own chunk and makes its requests only once it is rendered here. It must be inside a
- * `Suspense`.
+ * The panel of a step or project item. Each panel is its own chunk and makes its requests only
+ * once it is rendered here. It must be inside a `Suspense`.
  */
 export function StepPanel({ stepKey, project }: StepPanelProps) {
   const projectId = project.id;
@@ -323,12 +322,19 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
             part={stepKey === "render" ? "video" : "scenes"}
           />
         );
+      // Every step the board lists has a case above. A step the backend added after this page
+      // was loaded lands here until the page is reloaded.
       default:
         return (
           <EmptyState
-            icon={Icons.steps}
-            title="This step has no page of its own"
-            description="It runs as part of the pipeline and has nothing to review or change by hand. What it makes shows in the steps that use it."
+            icon={Icons.notFound}
+            title="This page does not know this step yet"
+            description="The app was probably updated since this page was opened. Reload the page to see the step."
+            action={
+              <Button variant="default" leftSection={<Icons.reload size={ICON_SIZE.button} />} onClick={() => window.location.reload()}>
+                Reload
+              </Button>
+            }
           />
         );
     }

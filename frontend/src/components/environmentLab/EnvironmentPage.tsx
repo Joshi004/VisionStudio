@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Grid, Group, Paper, Spoiler, Stack, Text, Title } from "@mantine/core";
+import { Button, Grid, Paper, Spoiler, Stack, Text } from "@mantine/core";
 
 import type { EnvironmentDefinition } from "../../api/environmentDefinitions";
 import { useEditEnvironment, useLibraryEnvironment, type LibraryEnvironment } from "../../api/environmentLab";
@@ -21,6 +21,7 @@ import { EnvironmentUsedByProjects } from "./EnvironmentUsedByProjects";
 import { EnvironmentVersionHistory } from "./EnvironmentVersionHistory";
 import { eraText } from "./environmentLabView";
 import { ReferencePicker } from "./ReferencePicker";
+import { SectionHeader } from "../../ui/PageHeader";
 
 type EnvironmentPageProps = {
   environmentId: number;
@@ -68,14 +69,14 @@ function Overview({
       <Grid.Col span={{ base: 12, lg: 7 }}>
         <Paper withBorder p="md">
           <Stack gap="sm">
-            <Group justify="space-between">
-              <Title order={4}>
-                Picture in use{environment.version !== null ? ` (version ${environment.version})` : ""}
-              </Title>
-              <Button size="compact-sm" variant="subtle" onClick={onOpenPicture}>
-                All pictures
-              </Button>
-            </Group>
+            <SectionHeader
+              title={`Picture in use${environment.version !== null ? ` (version ${environment.version})` : ""}`}
+              actions={
+                <Button size="compact-sm" variant="subtle" onClick={onOpenPicture}>
+                  All pictures
+                </Button>
+              }
+            />
             {environment.image !== null ? (
               <ImageThumb src={environment.image.url} alt={`${environment.name}, reference picture`} ratio="16:9" />
             ) : (
@@ -97,12 +98,14 @@ function Overview({
       <Grid.Col span={{ base: 12, lg: 5 }}>
         <Paper withBorder p="md">
           <Stack gap="sm">
-            <Group justify="space-between">
-              <Title order={4}>Profile</Title>
-              <Button size="compact-sm" variant="subtle" onClick={onEdit}>
-                Edit
-              </Button>
-            </Group>
+            <SectionHeader
+              title="Profile"
+              actions={
+                <Button size="compact-sm" variant="subtle" onClick={onEdit}>
+                  Edit
+                </Button>
+              }
+            />
             <KeyValueList
               labelWidth={110}
               items={[

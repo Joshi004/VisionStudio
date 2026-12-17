@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, Group, Menu, Stack, Text } from "@mantine/core";
+import { Link } from "react-router";
 
 import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
@@ -14,7 +15,6 @@ import { formatSeconds } from "../../format";
 import { StatusBadge, toStatus } from "../../ui/status";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { useProjectPanels } from "./projectPanels";
 import { SceneRenderStrip } from "./SceneRenderStrip";
 import { RenderHistory } from "./RenderHistory";
 import { VideoPlayer, ratioOf } from "../../ui/media";
@@ -34,9 +34,9 @@ type StoryRenderPanelProps = {
   isExplainer: boolean;
   /**
    * The board's step: `scenes` (Render the scenes) shows the scene renders, `video` (Render the
-   * video) the final video and its renders. Without it both are shown.
+   * video) the final video and its renders.
    */
-  part?: "scenes" | "video";
+  part: "scenes" | "video";
 };
 
 /** A render made before the building blocks were removed may name them. */
@@ -154,11 +154,8 @@ function DownloadMenu({ render, projectId }: { render: StoryRender; projectId: n
  *
  * Two steps of the board share it: Render the scenes (`part="scenes"`: the scene strip) and
  * Render the video (`part="video"`: the video on the stage, its notes and the earlier renders).
- * Without a part (the classic view) both are shown.
  */
 export function StoryRenderPanel({ projectId, isExplainer, part }: StoryRenderPanelProps) {
-  const { openPanel } = useProjectPanels();
-
   if (part === "scenes") {
     return (
       <Stack gap="sm">
@@ -166,7 +163,7 @@ export function StoryRenderPanel({ projectId, isExplainer, part }: StoryRenderPa
           title="Scene renders"
           help={stepHelp("scene_render")}
           secondary={
-            <Button variant="default" onClick={() => openPanel("shot_generation")}>
+            <Button variant="default" component={Link} to={stepPath(projectId, "shot_generation")}>
               Open Generate the clips
             </Button>
           }
@@ -175,12 +172,7 @@ export function StoryRenderPanel({ projectId, isExplainer, part }: StoryRenderPa
       </Stack>
     );
   }
-  return (
-    <Stack gap="lg">
-      <FinalRender projectId={projectId} isExplainer={isExplainer} />
-      {part === undefined && <SceneRenderStrip projectId={projectId} withTitle />}
-    </Stack>
-  );
+  return <FinalRender projectId={projectId} isExplainer={isExplainer} />;
 }
 
 /** The notes of the render step: the plan for the next render and everything worth a look. */
@@ -262,18 +254,8 @@ function renderNotes(
 function FinalRender({ projectId, isExplainer }: { projectId: number; isExplainer: boolean }) {
   const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useStoryRenders(projectId);
   const render = useRenderStory(projectId);
-  const { openPanel } = useProjectPanels();
   // The render on the stage; the newest one unless the owner picked an earlier one.
   const [shownId, setShownId] = useState<number | null>(null);
-
-  // On the board this goes to the "Publish to YouTube" step; on the classic page it opens the
-  // panel and scrolls to it.
-  const openPublishPanel = () => {
-    openPanel("youtube");
-    requestAnimationFrame(() =>
-      document.getElementById("pipeline-step-youtube")?.scrollIntoView({ behavior: "smooth", block: "start" }),
-    );
-  };
 
   const renders = data?.renders ?? [];
   const newest = renders[0] ?? null;
@@ -301,7 +283,7 @@ function FinalRender({ projectId, isExplainer }: { projectId: number; isExplaine
         }
         secondary={
           newest !== null ? (
-            <Button variant="default" onClick={openPublishPanel} leftSection={<Icons.publish size={ICON_SIZE.button} />}>
+            <Button variant="default" component={Link} to={stepPath(projectId, "youtube")} leftSection={<Icons.publish size={ICON_SIZE.button} />}>
               Publish to YouTube
             </Button>
           ) : undefined

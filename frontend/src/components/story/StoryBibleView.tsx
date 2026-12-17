@@ -1,10 +1,11 @@
 import { Fragment, type ReactNode } from "react";
-import { Badge, Code, Group, List, Paper, Stack, Switch, Text, Title } from "@mantine/core";
+import { Badge, Code, Group, List, Paper, Stack, Switch, Text } from "@mantine/core";
 
 import type { StoryBibleOut } from "../../api/storyBible";
 import { Disclosure } from "../../ui/Disclosure";
 import { TimeAgo } from "../../ui/TimeAgo";
 import classes from "../entities/entities.module.css";
+import { SectionHeader } from "../../ui/PageHeader";
 
 type Content = StoryBibleOut["content"];
 
@@ -131,15 +132,15 @@ export function StoryBibleView({ bible, previous, compare, onCompare, comparing 
     <Paper withBorder p="md">
       <Stack gap="md">
         <Group justify="space-between" align="flex-start" gap="sm">
-          <Stack gap={2}>
-            <Group gap="xs">
-              <Title order={4}>Version {bible.version}</Title>
+          <SectionHeader
+            title={`Version ${bible.version}`}
+            badge={
               <Badge variant="light" color={bible.source === "ai" ? "violet" : "teal"} style={{ textTransform: "none" }}>
                 {bible.source === "ai" ? "Written by the model" : "Edited by you"}
               </Badge>
-            </Group>
-            <TimeAgo time={bible.created_at} size="xs" prefix="Made" />
-          </Stack>
+            }
+            description={<TimeAgo time={bible.created_at} size="xs" prefix="Made" />}
+          />
           {canCompare && (
             <Switch
               size="sm"

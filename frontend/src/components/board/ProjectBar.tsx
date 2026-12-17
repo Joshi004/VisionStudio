@@ -88,8 +88,8 @@ function runState(board: PipelineBoard): RunState {
 /**
  * The project's bar under the top bar (§4.7): the name and its chips, where the run stands
  * ("Running · Make the graphics · 41 of 47 done"), and the run's actions: **Continue** and
- * **Stop** while a run goes on, **Run ▾** otherwise, and **⋯** for settings, the classic view
- * and deleting the project. "n of m" opens the running job in the inspector.
+ * **Stop** while a run goes on, **Run ▾** otherwise, and **⋯** for the project's settings and
+ * deleting it. "n of m" opens the running job in the inspector.
  */
 export function ProjectBar({ project, board, onOpenSteps }: ProjectBarProps) {
   const navigate = useNavigate();
@@ -299,13 +299,6 @@ export function ProjectBar({ project, board, onOpenSteps }: ProjectBarProps) {
               leftSection={<Icons.settings size={ICON_SIZE.button} />}
             >
               Project settings
-            </Menu.Item>
-            <Menu.Item
-              component={Link}
-              to={`/projects/${project.id}/classic`}
-              leftSection={<Icons.classicView size={ICON_SIZE.button} />}
-            >
-              Classic view
             </Menu.Item>
             <Menu.Divider />
             <Menu.Item

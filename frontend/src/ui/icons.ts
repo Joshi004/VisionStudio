@@ -48,7 +48,6 @@ import {
   IconLink,
   IconLayoutDashboard,
   IconLayoutGrid,
-  IconLayoutRows,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconListCheck,
@@ -241,10 +240,9 @@ export const Icons = {
   chosen: IconCheck,
   /** Between breadcrumbs. */
   crumbSeparator: IconChevronRight,
-  /** The project workspace (UX-013): the Overview entry, the step rail's drawer, the classic view. */
+  /** The project workspace (UX-013): the Overview entry and the step rail's drawer. */
   overview: IconLayoutDashboard,
   steps: IconListDetails,
-  classicView: IconLayoutRows,
 
   // Direction and disclosure.
   back: IconArrowLeft,

@@ -26,13 +26,11 @@ import { Icons, ICON_SIZE } from "../../ui/icons";
 import { BulkActionBar, SelectAllHeader } from "../../ui/selection";
 import { OutOfDateNotice, PanelHeader, StepToolbar } from "../../ui/step";
 import { useOptionalRunDrawer } from "../run/runDrawer";
-import { RunDrawerScope } from "../run/RunDrawerProvider";
 import { byId, useEntityList } from "../entities/useEntityList";
 import { matchScene, SCENE_PARAM, usePointedRow } from "../scenes/sceneList";
 import { useSceneOpener } from "../scenes/sceneOpener";
 import { SceneStageLine } from "../scenes/SceneStageLine";
 import { useSceneStages } from "../scenes/sceneStages";
-import { SceneWorkspace } from "../scenes/SceneWorkspace";
 import { VersionSelect } from "./VersionSelect";
 
 /** Finding the scenes is one paid model job. */
@@ -132,9 +130,6 @@ function SceneList({ projectId, scenes, older }: SceneListProps) {
             >
               {!older && <SceneStageLine stages={stages.stagesOf(scene.id)} onPick={(tab) => opener.open(scene.id, tab)} />}
               {textOpen === scene.id && <SceneText scene={scene} />}
-              {!older && opener.inline?.id === scene.id && (
-                <SceneWorkspace projectId={projectId} sceneId={scene.id} tab={opener.inline.tab} onTab={opener.setInlineTab} withTabs />
-              )}
             </EntityRow>
           ))}
         </EntityList>
@@ -290,9 +285,7 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
           jobId={shown.job_id}
           createdAt={shown.created_at}
         >
-          <RunDrawerScope projectId={projectId}>
-            <SceneList projectId={projectId} scenes={shown.scenes} older={viewingOlder} />
-          </RunDrawerScope>
+          <SceneList projectId={projectId} scenes={shown.scenes} older={viewingOlder} />
         </ArtifactViewer>
       )}
       {viewingOlder && olderVersion.isError && (

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Group, Loader, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Badge, Group, Loader, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
 import {
@@ -16,6 +16,7 @@ import { GraphicsVoicePanel } from "./GraphicsVoicePanel";
 import { ORIENTATION_LABELS } from "./graphicsLabView";
 import { useSyncedVideos } from "../../ui/media";
 import { BackLink } from "../../ui/BackLink";
+import { SectionHeader } from "../../ui/PageHeader";
 
 type GraphicsRunPageProps = {
   runId: number;
@@ -94,13 +95,11 @@ export function GraphicsRunPage({ runId, onBack, backLabel = "All runs", onOpenR
 
       {data && (
         <>
-          <Group gap="xs">
-            <Title order={4}>Run {data.id}</Title>
-            <Badge variant="outline">{ORIENTATION_LABELS[data.orientation]}</Badge>
-            <Text size="xs" c="dimmed">
-              {data.width} x {data.height}, {data.fps} frames a second
-            </Text>
-          </Group>
+          <SectionHeader
+            title={`Run ${data.id}`}
+            badge={<Badge variant="outline">{ORIENTATION_LABELS[data.orientation]}</Badge>}
+            description={`${data.width} × ${data.height}, ${data.fps} frames a second`}
+          />
 
           <Paper withBorder p="md">
             <Stack gap={4}>

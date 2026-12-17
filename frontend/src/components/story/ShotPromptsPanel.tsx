@@ -3,8 +3,6 @@ import {
   Alert,
   Badge,
   Button,
-  Code,
-  Collapse,
   Group,
   Paper,
   Stack,
@@ -12,25 +10,20 @@ import {
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
-import { isJobActive } from "../../api/polling";
 import { shotsNotLoaded } from "../../api/sceneQuery";
 import {
   useCompileAllPrompts,
   useCompileOnePrompt,
   useCompileScenePrompts,
-  useSaveShotPrompt,
   useShotPrompts,
   type SceneShotPrompts,
   type ShotPromptEntry,
 } from "../../api/shotPrompts";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { FeedbackBadge } from "./FeedbackBadge";
-import { OVERWRITE_OWN_VERSION, RegenerateDialog } from "../../ui/RegenerateDialog";
 import { PromptHoverCard } from "./PromptHoverCard";
-import { PromptLegend } from "./PromptLegend";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneSection } from "./SceneSection";
-import { ShotPromptEditor } from "./ShotPromptEditor";
 import { CostIcon } from "../../ui/CostLine";
 import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
@@ -54,36 +47,17 @@ type ShotRowProps = {
   entry: ShotPromptEntry;
   busy: boolean;
   onCompile: () => void;
-  onFeedback: () => void;
-  saving: boolean;
-  saveError: unknown;
-  onStartEdit: () => void;
-  onSave: (pieces: Record<string, string>, done: () => void) => void;
-  /** Opens the shot in the inspector (the workspace, UX-020); the classic view unfolds it here. */
-  onOpen?: () => void;
+  /** Opens the shot in the inspector (UX-020). */
+  onOpen: () => void;
 };
 
 /**
- * One shot: its status, why it is out of date, and the prompt it is generated with, which can be
- * edited by hand.
+ * One shot: its status, why it is out of date, and the prompt it is generated with. The prompt
+ * itself, its editing and "Regenerate with a note…" are on the shot's Prompt tab (Open).
  */
-function ShotRow({
-  entry,
-  busy,
-  onCompile,
-  onFeedback,
-  saving,
-  saveError,
-  onStartEdit,
-  onSave,
-  onOpen,
-}: ShotRowProps) {
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
+function ShotRow({ entry, busy, onCompile, onOpen }: ShotRowProps) {
   const { shot, prompt, version, job } = entry;
   const compiled = entry.status !== "not_compiled";
-  // A prompt made before the pieces were kept has none to edit: compiling it again gives it some.
-  const editable = prompt !== null && Object.keys(prompt.pieces).length > 0;
 
   return (
     <Stack gap={4}>
@@ -155,98 +129,25 @@ function ShotRow({
           )}
         </Stack>
         <Group gap="xs" justify="flex-end" maw={420} style={{ flexShrink: 0 }}>
-          {onOpen && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              leftSection={<Icons.open size={ICON_SIZE.inline} />}
-              onClick={onOpen}
-            >
-              Open
-            </Button>
-          )}
-          {!onOpen && prompt !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? "Hide the prompt" : "Show the prompt"}
-            </Button>
-          )}
-          {!onOpen && prompt !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              title={
-                editable
-                  ? undefined
-                  : "This prompt was made before its pieces were kept. Regenerate it to edit it."
-              }
-              disabled={
-                !editable || !entry.can_run || busy || isJobActive(job) || editing
-              }
-              onClick={() => {
-                onStartEdit();
-                setOpen(false);
-                setEditing(true);
-              }}
-            >
-              Edit
-            </Button>
-          )}
           <Button
             size="compact-xs"
             variant="default"
-            disabled={!entry.can_run || busy || editing}
+            leftSection={<Icons.open size={ICON_SIZE.inline} />}
+            onClick={onOpen}
+          >
+            Open
+          </Button>
+          <Button
+            size="compact-xs"
+            variant="default"
+            disabled={!entry.can_run || busy}
             onClick={onCompile}
             rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
           >
             {compiled ? "Regenerate" : "Generate"}
           </Button>
-          {!onOpen && prompt !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              title="Write this prompt again, with a note from you for the prompt writer"
-              disabled={!entry.can_run || busy || isJobActive(job) || editing}
-              onClick={onFeedback}
-              rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
-            >
-              Regenerate with a note…
-            </Button>
-          )}
         </Group>
       </Group>
-      {editing && prompt !== null && (
-        <Paper withBorder p="md" radius="sm">
-          <ShotPromptEditor
-            prompt={prompt}
-            saving={saving}
-            error={saveError}
-            onSave={(pieces) => onSave(pieces, () => setEditing(false))}
-            onCancel={() => setEditing(false)}
-          />
-        </Paper>
-      )}
-      {prompt !== null && !editing && (
-        <Collapse expanded={open}>
-          <Stack gap="sm" pt={4}>
-            {prompt.warnings.map((text, index) => (
-              <Text key={`${index}:${text}`} size="xs" c="yellow">
-                {text}
-              </Text>
-            ))}
-            <PromptLegend prompt={prompt} />
-            <Code
-              block
-              style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
-            >
-              {prompt.prompt}
-            </Code>
-          </Stack>
-        </Collapse>
-      )}
     </Stack>
   );
 }
@@ -259,17 +160,8 @@ type SceneRowProps = {
   busy: boolean;
   onCompileScene: () => void;
   onCompileShot: (shot: ShotPromptEntry) => void;
-  onFeedbackShot: (shot: ShotPromptEntry) => void;
-  saving: boolean;
-  saveError: unknown;
-  onStartEdit: () => void;
-  onSave: (
-    shotId: string,
-    pieces: Record<string, string>,
-    done: () => void,
-  ) => void;
   /** Opens a shot in the inspector (the workspace, UX-020). */
-  onOpenShot?: (shotId: string) => void;
+  onOpenShot: (shotId: string) => void;
 };
 
 /**
@@ -284,11 +176,6 @@ function SceneRow({
   busy,
   onCompileScene,
   onCompileShot,
-  onFeedbackShot,
-  saving,
-  saveError,
-  onStartEdit,
-  onSave,
   onOpenShot,
 }: SceneRowProps) {
   const { total, by_status: byStatus, active, todo } = scene.summary;
@@ -336,12 +223,7 @@ function SceneRow({
           entry={entry}
           busy={busy}
           onCompile={() => onCompileShot(entry)}
-          onFeedback={() => onFeedbackShot(entry)}
-          saving={saving}
-          saveError={saveError}
-          onStartEdit={onStartEdit}
-          onSave={(pieces, done) => onSave(entry.shot.id, pieces, done)}
-          onOpen={onOpenShot ? () => onOpenShot(entry.shot.id) : undefined}
+          onOpen={() => onOpenShot(entry.shot.id)}
         />
       ))}
     </SceneSection>
@@ -365,17 +247,11 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
   const compileAll = useCompileAllPrompts(projectId);
   const compileScene = useCompileScenePrompts(projectId);
   const compileOne = useCompileOnePrompt(projectId);
-  const save = useSaveShotPrompt(projectId);
   const opener = useShotOpener();
   // The shot whose newest prompt the user wrote, waiting for "yes, compile it again".
   const [confirming, setConfirming] = useState<{
     sceneId: string;
     shotId: string;
-  } | null>(null);
-  // The shot the user is writing a note about.
-  const [feedbackFor, setFeedbackFor] = useState<{
-    sceneId: string;
-    entry: ShotPromptEntry;
   } | null>(null);
 
   const entries = data?.entries ?? [];
@@ -481,46 +357,12 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
                           }),
                       )
                 }
-                onFeedbackShot={(entry) =>
-                  setFeedbackFor({ sceneId: scene.id, entry })
-                }
-                saving={save.isPending}
-                saveError={save.error}
-                onStartEdit={() => save.reset()}
-                onSave={(shotId, pieces, done) =>
-                  save.mutate(
-                    { sceneId: scene.id, shotId, pieces },
-                    { onSuccess: done },
-                  )
-                }
-                onOpenShot={opener.inWorkspace ? (shotId) => opener.open(scene.id, shotId, "prompt") : undefined}
+                onOpenShot={(shotId) => opener.open(scene.id, shotId, "prompt")}
               />
             ))}
           </Stack>
         </Paper>
       )}
-      <RegenerateDialog
-        opened={feedbackFor !== null}
-        title={`Regenerate the prompt of ${feedbackFor?.entry.shot.id ?? "this shot"} with a note`}
-        description="The model reads your note with the version you see now and writes the prompt of this shot again. The step's fixed instructions and checks still apply, and the earlier versions stay."
-        note="required"
-        initialNote={feedbackFor?.entry.version?.feedback ?? ""}
-        notice={feedbackFor?.entry.needs_confirmation ? "The newest version was written by you." : undefined}
-        overwrite={feedbackFor?.entry.needs_confirmation ? OVERWRITE_OWN_VERSION : undefined}
-        cost={{ paidCalls: 1 }}
-        onClose={() => setFeedbackFor(null)}
-        onSubmit={(text = "") => {
-          if (feedbackFor !== null) {
-            compileOne.mutate({
-              sceneId: feedbackFor.sceneId,
-              shotId: feedbackFor.entry.shot.id,
-              confirmReplaceManual: feedbackFor.entry.needs_confirmation,
-              feedback: text,
-            });
-          }
-          setFeedbackFor(null);
-        }}
-      />
       <ReplaceManualModal
         opened={confirming !== null}
         title="Regenerate this prompt?"

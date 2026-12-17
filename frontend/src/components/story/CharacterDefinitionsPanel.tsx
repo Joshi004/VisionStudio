@@ -16,7 +16,6 @@ import { BulkActionBar, SelectAllHeader } from "../../ui/selection";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader, StepToolbar } from "../../ui/step";
 import { toStatus } from "../../ui/status";
-import { CharacterCard } from "../entities/CharacterCard";
 import { characterName, DEFINE_COST, isDefined, useCharacterActions, type CharacterActions } from "../entities/characterActions";
 import { useEntityOpener } from "../entities/entityOpener";
 import { FromLibraryBadge, StartButton } from "../entities/parts";
@@ -28,7 +27,6 @@ type CharacterDefinitionsPanelProps = {
 };
 
 type RowProps = {
-  projectId: number;
   entry: DefinitionEntry;
   projectBlocked: boolean;
   actions: CharacterActions;
@@ -36,7 +34,7 @@ type RowProps = {
   opener: ReturnType<typeof useEntityOpener>;
 };
 
-function DefinitionRow({ projectId, entry, projectBlocked, actions, list, opener }: RowProps) {
+function DefinitionRow({ entry, projectBlocked, actions, list, opener }: RowProps) {
   const name = characterName(entry);
   const picture = useCharacterPicture(entry.character_id, entry.pinned_version, name);
   const active = isJobActive(entry.job);
@@ -71,7 +69,6 @@ function DefinitionRow({ projectId, entry, projectBlocked, actions, list, opener
       active={opener.isActive(entry.id)}
       focused={list.keyboard.focusedKey === entry.id}
     >
-      {opener.inline === entry.id && <CharacterCard projectId={projectId} id={entry.id} tab="definition" />}
     </EntityRow>
   );
 }
@@ -144,7 +141,6 @@ export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPan
           {entries.map((entry) => (
             <DefinitionRow
               key={entry.id}
-              projectId={projectId}
               entry={entry}
               projectBlocked={projectBlocked}
               actions={actions}

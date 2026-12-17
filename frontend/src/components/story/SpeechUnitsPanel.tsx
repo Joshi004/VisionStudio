@@ -57,10 +57,9 @@ type SpeechUnitsPanelProps = {
    * The board's step this panel is open for: `units` (Plan the speech) shows each scene's units
    * and splits, `synthesis` (Speak the lines) its takes with A/B, and `timings` (Time the words)
    * the take's timed words. A recorded explainer's whole-video recording comes first on
-   * `synthesis`, after the scenes on the others. None (the classic view) is `units`, with the
-   * whole-video recording first as before.
+   * `synthesis`, after the scenes on the others.
    */
-  part?: SpeechPart;
+  part: SpeechPart;
 };
 
 const FILTERS = ["all", "look"] as const;
@@ -127,8 +126,7 @@ function timingNotes(scenes: readonly SpeechSceneAudio[], titles: Map<string, st
  * remote server and asks first with the count. A recorded explainer records its takes; each scene
  * can also be generated, and **Use this** switches between the two takes, both kept.
  */
-export function SpeechUnitsPanel({ projectId, part }: SpeechUnitsPanelProps) {
-  const view: SpeechPart = part ?? "units";
+export function SpeechUnitsPanel({ projectId, part: view }: SpeechUnitsPanelProps) {
   const queryClient = useQueryClient();
   const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useSpeechUnits(projectId);
   const planAll = usePlanAllSpeechUnits(projectId);
@@ -265,9 +263,9 @@ export function SpeechUnitsPanel({ projectId, part }: SpeechUnitsPanelProps) {
       {recorded ? `Generate missing scenes (${speechCount})` : `Generate missing speech (${speechCount})`}
     </PaidButton>
   );
-  // The whole-video recording is how the lines are spoken: it leads on "Speak the lines" (and in
-  // the classic view, as before) and follows the scenes elsewhere.
-  const recordingFirst = part === undefined || part === "synthesis";
+  // The whole-video recording is how the lines are spoken: it leads on "Speak the lines" and
+  // follows the scenes elsewhere.
+  const recordingFirst = view === "synthesis";
 
   const notes: StepNote[] = [
     ...(view === "timings" ? timingNotes(audio.data?.scenes ?? [], titles) : []),

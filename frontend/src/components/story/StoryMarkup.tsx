@@ -1,16 +1,13 @@
-import { useState } from "react";
 import { Alert, Button, SegmentedControl, Stack } from "@mantine/core";
 
 import { panelHelp } from "../../help";
 import { FilterChips, type FilterChipOption } from "../../ui/FilterChips";
-import { Icons, ICON_SIZE } from "../../ui/icons";
 import { AboutThisStep, PanelHeader, StepNotes, type StepNote } from "../../ui/step";
 import { urlParam, useUrlState } from "../../ui/useUrlState";
 import type { ProjectDetail } from "../../api/projects";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { MixBar } from "./MixBar";
 import { VisualsPassStatus } from "./VisualsPassStatus";
-import { MarkInspector } from "./markup/MarkInspector";
 import { MarkList } from "./markup/MarkList";
 import {
   DECISION_FILTERS,
@@ -18,15 +15,13 @@ import {
   MARKUP_LAYERS,
   matchesDecision,
   matchesLayer,
-  sameRef,
   type DecisionFilter,
   type LayerFilter,
-  type MarkRef,
   type MarkupLayer,
 } from "./markup/markModel";
 import { StoryCanvas } from "./markup/StoryCanvas";
 import { SuggestButton } from "./markup/SuggestButton";
-import { useHasWorkspaceInspector, useMarkInspector } from "./markup/useMarkInspector";
+import { useMarkInspector } from "./markup/useMarkInspector";
 import { useStoryMarks } from "./markup/useStoryMarks";
 import classes from "./markup/markup.module.css";
 
@@ -55,7 +50,7 @@ type Props = {
   /**
    * The step's layer on the board (evidence_claims, graphic_suggestions, footage_marks): the list
    * opens filtered to it and its **Suggest…** is the step's primary action. Without it (Story
-   * text's Mark up tab, the classic view) the list shows every layer.
+   * text's Mark up tab) the list shows every layer.
    */
   layer?: MarkupLayer;
 };
@@ -85,19 +80,10 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite, layer }: Pr
   const layerFilter: LayerFilter = url.layer === "auto" ? (layer ?? "all") : url.layer;
   const decisionFilter = url.decision;
 
-  // The inspector: the workspace's on the board, beside the story in the classic view.
-  const inWorkspace = useHasWorkspaceInspector();
-  const workspaceInspector = useMarkInspector();
-  const [ownRef, setOwnRef] = useState<MarkRef | null>(null);
-  const activeRef = inWorkspace ? workspaceInspector.markRef : ownRef;
-  const activeEntry = marks.find(activeRef);
-  const open = (ref: MarkRef) => {
-    if (inWorkspace) {
-      workspaceInspector.open(ref);
-    } else {
-      setOwnRef((current) => (sameRef(current, ref) ? null : ref));
-    }
-  };
+  // A mark opens in the workspace's inspector (`?item=mark:…`).
+  const inspector = useMarkInspector();
+  const activeEntry = marks.find(inspector.markRef);
+  const open = inspector.open;
 
   const { has, entries, queries, jobs } = marks;
   const layers = MARKUP_LAYERS.filter((item) => has[item]);
@@ -203,8 +189,6 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite, layer }: Pr
     .map((item) => jobs[item])
     .filter((job): job is NonNullable<typeof job> => job !== null && (job.status === "queued" || job.status === "running"));
 
-  const showOwnInspector = !inWorkspace && activeRef !== null;
-
   return (
     <div className={classes.root}>
       {header}
@@ -254,32 +238,14 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite, layer }: Pr
           layer={layerFilter}
           onOpen={open}
         />
-        {showOwnInspector ? (
-          <div className={classes.listPane}>
-            <div className={classes.listHead}>
-              <Button
-                size="compact-sm"
-                variant="subtle"
-                leftSection={<Icons.back size={ICON_SIZE.button} />}
-                onClick={() => setOwnRef(null)}
-              >
-                All marks
-              </Button>
-            </div>
-            <div className={classes.listScroll} style={{ padding: "var(--mantine-spacing-sm)" }}>
-              <MarkInspector marks={marks} markRef={activeRef} onOpen={open} onGone={() => setOwnRef(null)} />
-            </div>
-          </div>
-        ) : (
-          <MarkList
-            marks={marks}
-            layer={layerFilter}
-            decision={decisionFilter}
-            activeKey={activeEntry?.key ?? null}
-            onOpen={open}
-            onShowAll={() => setUrl({ layer: "all", decision: "all" })}
-          />
-        )}
+        <MarkList
+          marks={marks}
+          layer={layerFilter}
+          decision={decisionFilter}
+          activeKey={activeEntry?.key ?? null}
+          onOpen={open}
+          onShowAll={() => setUrl({ layer: "all", decision: "all" })}
+        />
       </div>
     </div>
   );

@@ -50,14 +50,13 @@ import { useShotOpener } from "./shot/shotItem";
 
 /**
  * Which step the panel is open for. The evidence and footage steps draw what the shot plan places,
- * so they open the same plans, filtered to the scenes that carry their part. Without it (the
- * classic view) every scene shows.
+ * so they open the same plans, filtered to the scenes that carry their part.
  */
 export type ShotPlansPart = "plans" | "evidence" | "footage";
 
 type ShotPlansPanelProps = {
   projectId: number;
-  part?: ShotPlansPart;
+  part: ShotPlansPart;
 };
 
 /** The scene filter of the evidence and footage steps, in the address (`?scenes=all`). */
@@ -122,7 +121,7 @@ type EntryRowProps = {
   onStartEdit: () => void;
   onSave: (plan: ShotPlanInput, done: () => void) => void;
   /** Opens a shot in the inspector (the workspace, UX-020). */
-  onOpenShot?: (shotId: string) => void;
+  onOpenShot: (shotId: string) => void;
 };
 
 /**
@@ -391,7 +390,7 @@ function EntryRow({
  * only be planned once the speech of every unit is made, because the plan is built on the
  * measured lengths. **Generate missing** covers every such scene whose plan is missing or out of date.
  */
-export function ShotPlansPanel({ projectId, part = "plans" }: ShotPlansPanelProps) {
+export function ShotPlansPanel({ projectId, part }: ShotPlansPanelProps) {
   const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
     useShotPlans(projectId);
   const [sceneFilter, setSceneFilter] = useUrlParam("scenes", SCENES_PARAM);
@@ -564,7 +563,7 @@ export function ShotPlansPanel({ projectId, part = "plans" }: ShotPlansPanelProp
                 onSave={(plan, done) =>
                   save.mutate({ sceneId: entry.id, plan }, { onSuccess: done })
                 }
-                onOpenShot={opener.inWorkspace ? (shotId) => opener.open(entry.id, shotId, "overview") : undefined}
+                onOpenShot={(shotId) => opener.open(entry.id, shotId, "overview")}
               />
             ))}
           </Stack>

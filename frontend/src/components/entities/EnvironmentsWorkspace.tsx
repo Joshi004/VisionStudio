@@ -20,7 +20,6 @@ import { stepPath } from "../board/boardSteps";
 import { AspectLine } from "./AspectLine";
 import { useEntityOpener } from "./entityOpener";
 import { useEnvironmentCards, type EnvironmentCardData } from "./entityData";
-import { EnvironmentCard } from "./EnvironmentCard";
 import {
   defineEnvironmentCost,
   isEnvironmentDefined,
@@ -154,7 +153,6 @@ function EnvironmentRow({ projectId, card, actions, list, opener }: RowProps) {
       focused={list.keyboard.focusedKey === card.id}
     >
       <AspectLine aspects={card.aspects} />
-      {opener.inline === card.id && <EnvironmentCard projectId={projectId} id={card.id} tab="overview" />}
     </EntityRow>
   );
 }

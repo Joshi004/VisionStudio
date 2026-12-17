@@ -129,7 +129,6 @@ export function PipelineBoardPage() {
                   error={board.error}
                   onRetry={board.refetch}
                   retrying={board.isRefetching}
-                  extra="You can also use the classic view."
                 />
               </Stack>
             )}

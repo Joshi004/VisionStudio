@@ -281,7 +281,7 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
         )}
 
         {theme.fields !== null && Object.keys(theme.fields).length > 0 && (
-          <Disclosure label="What was sent">
+          <Disclosure label="Technical">
             <SentFields fields={theme.fields} />
           </Disclosure>
         )}

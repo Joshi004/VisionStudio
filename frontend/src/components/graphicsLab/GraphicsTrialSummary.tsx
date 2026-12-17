@@ -10,7 +10,6 @@ import {
   Stack,
   Table,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -30,6 +29,7 @@ import {
 import { BackLink } from "../../ui/BackLink";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { StatusBadge } from "../../ui/status";
+import { SectionHeader } from "../../ui/PageHeader";
 
 type GraphicsTrialSummaryProps = {
   setNo: number;
@@ -196,13 +196,15 @@ export function GraphicsTrialSummary({
       {summary && (
         <>
           <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Trial set {summary.set_no}</Title>
-              <Text size="xs" c="dimmed">
-                <TimeAgo time={summary.created_at} size="xs" c="inherit" /> ·{" "}
-                {summary.with_voice ? "with a voice" : "no voice"} · {summary.runs.length} runs
-              </Text>
-            </Stack>
+            <SectionHeader
+              title={`Trial set ${summary.set_no}`}
+              description={
+                <Text span size="xs" c="dimmed">
+                  <TimeAgo time={summary.created_at} size="xs" c="inherit" /> ·{" "}
+                  {summary.with_voice ? "with a voice" : "no voice"} · {summary.runs.length} runs
+                </Text>
+              }
+            />
             <Group gap="xs">
               {summary.active && (
                 <Group gap={6}>

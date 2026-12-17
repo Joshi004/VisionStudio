@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { Badge, Button, Code, Group, Paper, Stack, Table, Text, Title } from "@mantine/core";
+import { Badge, Button, Code, Group, Paper, Stack, Table, Text } from "@mantine/core";
 
 import { Disclosure } from "../../ui/Disclosure";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { JobDetailDrawer } from "../jobs/JobDetailDrawer";
 import { PromptHoverCard } from "./PromptHoverCard";
+import { SectionHeader } from "../../ui/PageHeader";
 
 type Primitive = string | number | boolean | null;
 
@@ -93,10 +94,7 @@ export function ArtifactViewer({
     <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>{title}</Title>
-            {createdAt && <TimeAgo time={createdAt} size="xs" prefix="Made" />}
-          </Stack>
+          <SectionHeader title={title} description={createdAt && <TimeAgo time={createdAt} size="xs" prefix="Made" />} />
           <Group gap="xs">
             <PromptHoverCard jobId={jobId} source={source}>
               <Badge variant="light" style={{ cursor: "help" }}>

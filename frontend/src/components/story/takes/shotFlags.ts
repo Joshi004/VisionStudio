@@ -10,7 +10,7 @@ export type Flag = { key: string; icon: AppIcon; label: string; tone: "warning" 
 export function shotFlags(item: ShotItem): Flag[] {
   const entry = item.entry;
   const flags: Flag[] = [];
-  if (needsChoice(entry)) flags.push({ key: "choice", icon: Icons.needsYou, label: "Needs a choice", tone: "warning" });
+  if (needsChoice(entry)) flags.push({ key: "choice", icon: Icons.needsYou, label: "To review", tone: "warning" });
   if (clipState(entry) === "failed") flags.push({ key: "failed", icon: Icons.failed, label: "Failed a check", tone: "failed" });
   if (entry.status === "out_of_date") flags.push({ key: "ood", icon: Icons.outOfDate, label: "Out of date", tone: "warning" });
   if (heardDiffers(entry)) flags.push({ key: "heard", icon: Icons.speech, label: "Heard text differs from the line", tone: "warning" });

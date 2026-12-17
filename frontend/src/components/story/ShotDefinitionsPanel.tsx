@@ -3,7 +3,6 @@ import {
   Alert,
   Badge,
   Button,
-  Collapse,
   Group,
   Paper,
   Stack,
@@ -12,7 +11,6 @@ import {
 
 import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
-import { useSceneDefinitions } from "../../api/sceneDefinitions";
 import { useSceneEvents } from "../../api/sceneEvents";
 import { anySceneActive, shotsNotLoaded } from "../../api/sceneQuery";
 import {
@@ -28,21 +26,15 @@ import {
   useDefineAllShots,
   useDefineOneShot,
   useDefineSceneShots,
-  useSaveShotDefinition,
   useShotDefinitions,
   type SceneShotDefinitions,
   type ShotDefinitionEntry,
-  type ShotDefinitionInput,
 } from "../../api/shotDefinitions";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { ArtifactViewer } from "./ArtifactViewer";
 import { FeedbackBadge } from "./FeedbackBadge";
-import { OVERWRITE_OWN_VERSION, RegenerateDialog } from "../../ui/RegenerateDialog";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneSection } from "./SceneSection";
-import { ShotDefinitionEditor } from "./ShotDefinitionEditor";
-import { ShotDefinitionView } from "./ShotDefinitionView";
 import { CostIcon } from "../../ui/CostLine";
 import { PaidButton } from "../../ui/PaidButton";
 import { StatusBadge, toStatus } from "../../ui/status";
@@ -59,14 +51,13 @@ import { useShotOpener } from "./shot/shotItem";
 
 /**
  * Which step the panel is open for. The continuity step opens the same scenes, led by the check:
- * its button first, and the scenes whose cuts or looks do not line up. Without it (the classic
- * view) the definitions lead and every scene shows.
+ * its button first, and the scenes whose cuts or looks do not line up.
  */
 export type ShotDefinitionsPart = "definitions" | "continuity";
 
 type ShotDefinitionsPanelProps = {
   projectId: number;
-  part?: ShotDefinitionsPart;
+  part: ShotDefinitionsPart;
 };
 
 /** The continuity step's scene filter, in the address (`?scenes=all`). */
@@ -101,43 +92,19 @@ type ShotRowProps = {
   entry: ShotDefinitionEntry;
   /** Where this shot's continuity stands; undefined until the continuity state has loaded. */
   continuity: ShotContinuityFlag | undefined;
-  characterNames: Record<string, string>;
   /** True when the whole scene cannot be defined; the reason is shown once, on the scene. */
   sceneBlocked: boolean;
   busy: boolean;
   onDefine: () => void;
-  onFeedback: () => void;
-  /** The ids of the scene's characters, for the editor's choices. */
-  sceneCharacterIds: string[];
-  saving: boolean;
-  saveError: unknown;
-  onStartEdit: () => void;
-  onSave: (definition: ShotDefinitionInput, done: () => void) => void;
-  /** Opens the shot in the inspector (the workspace, UX-020); the classic view unfolds it here. */
-  onOpen?: () => void;
+  /** Opens the shot in the inspector (UX-020). */
+  onOpen: () => void;
 };
 
 /**
- * One shot: its status, why it is out of date, the job's failure, and its specification, which
- * can be edited by hand.
+ * One shot: its status, why it is out of date and the job's failure. Its specification, editing
+ * it and "Regenerate with a note…" are on the shot's Definition tab (Open).
  */
-function ShotRow({
-  entry,
-  continuity,
-  characterNames,
-  sceneBlocked,
-  busy,
-  onDefine,
-  onFeedback,
-  sceneCharacterIds,
-  saving,
-  saveError,
-  onStartEdit,
-  onSave,
-  onOpen,
-}: ShotRowProps) {
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
+function ShotRow({ entry, continuity, sceneBlocked, busy, onDefine, onOpen }: ShotRowProps) {
   const { shot, job } = entry;
   const active = isJobActive(job);
   const defined = entry.status !== "not_defined";
@@ -203,101 +170,26 @@ function ShotRow({
           )}
         </Stack>
         <Group gap="xs" justify="flex-end" maw={420} style={{ flexShrink: 0 }}>
-          {onOpen && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              leftSection={<Icons.open size={ICON_SIZE.inline} />}
-              onClick={onOpen}
-            >
-              Open
-            </Button>
-          )}
-          {!onOpen && entry.definition !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? "Hide the specification" : "Show the specification"}
-            </Button>
-          )}
-          {!onOpen && entry.definition !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              disabled={editing || active || busy}
-              onClick={() => {
-                onStartEdit();
-                setOpen(false);
-                setEditing(true);
-              }}
-            >
-              Edit
-            </Button>
-          )}
+          <Button
+            size="compact-xs"
+            variant="default"
+            leftSection={<Icons.open size={ICON_SIZE.inline} />}
+            onClick={onOpen}
+          >
+            Open
+          </Button>
           <Button
             size="compact-xs"
             variant="default"
             loading={active}
-            disabled={!entry.can_run || busy || editing}
+            disabled={!entry.can_run || busy}
             onClick={onDefine}
             rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
           >
             {defined ? "Regenerate" : "Generate"}
           </Button>
-          {!onOpen && entry.definition !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              title="Regenerate this shot's definition, with a note from you for the model"
-              disabled={!entry.can_run || busy || editing}
-              onClick={onFeedback}
-              rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
-            >
-              Regenerate with a note…
-            </Button>
-          )}
         </Group>
       </Group>
-      {editing && entry.definition !== null && (
-        <Paper withBorder p="md" radius="sm">
-          <ShotDefinitionEditor
-            initial={entry.definition}
-            staging={entry.staging ?? null}
-            innerPlace={entry.inner_place ?? null}
-            sceneCharacterIds={sceneCharacterIds}
-            characterNames={characterNames}
-            saving={saving}
-            error={saveError}
-            onSave={(definition, saved) =>
-              onSave(definition, () => {
-                saved();
-                setEditing(false);
-              })
-            }
-            onCancel={() => setEditing(false)}
-          />
-        </Paper>
-      )}
-      {entry.definition !== null && entry.version !== null && !editing && (
-        <Collapse expanded={open}>
-          <ArtifactViewer
-            title={`Specification of ${shot.id}`}
-            version={entry.version.version}
-            source={entry.version.source}
-            jobId={entry.version.job_id}
-            createdAt={entry.version.created_at}
-          >
-            <ShotDefinitionView
-              definition={entry.definition}
-              staging={entry.staging ?? null}
-              innerPlace={entry.inner_place ?? null}
-              characterNames={characterNames}
-            />
-          </ArtifactViewer>
-        </Collapse>
-      )}
     </Stack>
   );
 }
@@ -316,20 +208,10 @@ type SceneRowProps = {
   busy: boolean;
   onDefineScene: () => void;
   onDefineShot: (shotId: string) => void;
-  onFeedbackShot: (entry: ShotDefinitionEntry) => void;
   onCheckContinuity: () => void;
   onRepairCut: (mismatch: ContinuityMismatch) => void;
-  sceneCharacterIds: string[];
-  saving: boolean;
-  saveError: unknown;
-  onStartEdit: () => void;
-  onSave: (
-    shotId: string,
-    definition: ShotDefinitionInput,
-    done: () => void,
-  ) => void;
   /** Opens a shot in the inspector (the workspace, UX-020). */
-  onOpenShot?: (shotId: string) => void;
+  onOpenShot: (shotId: string) => void;
 };
 
 /** The continuity of one scene: its status and the button. The cuts that fail are shown between the shots. */
@@ -457,14 +339,8 @@ function SceneRow({
   busy,
   onDefineScene,
   onDefineShot,
-  onFeedbackShot,
   onCheckContinuity,
   onRepairCut,
-  sceneCharacterIds,
-  saving,
-  saveError,
-  onStartEdit,
-  onSave,
   onOpenShot,
 }: SceneRowProps) {
   const { total, by_status: byStatus, active, todo } = scene.summary;
@@ -566,19 +442,10 @@ function SceneRow({
             continuity={continuity?.shots.find(
               (flag) => flag.shot_id === entry.shot.id,
             )}
-            characterNames={characterNames}
             sceneBlocked={scene.blocked_reason !== null}
             busy={busy}
             onDefine={() => onDefineShot(entry.shot.id)}
-            onFeedback={() => onFeedbackShot(entry)}
-            sceneCharacterIds={sceneCharacterIds}
-            saving={saving}
-            saveError={saveError}
-            onStartEdit={onStartEdit}
-            onSave={(definition, done) =>
-              onSave(entry.shot.id, definition, done)
-            }
-            onOpen={onOpenShot ? () => onOpenShot(entry.shot.id) : undefined}
+            onOpen={() => onOpenShot(entry.shot.id)}
           />
           {mismatches.filter((item) => item.before === entry.shot.id).map(cutRow)}
         </Stack>
@@ -593,7 +460,7 @@ function SceneRow({
  * for generation and the looks and states are resolved. **Generate missing** covers every such shot
  * whose definition is missing or out of date.
  */
-export function ShotDefinitionsPanel({ projectId, part = "definitions" }: ShotDefinitionsPanelProps) {
+export function ShotDefinitionsPanel({ projectId, part }: ShotDefinitionsPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
   const [continuityFilter, setContinuityFilter] = useUrlParam("scenes", CONTINUITY_SCENES_PARAM);
@@ -607,19 +474,11 @@ export function ShotDefinitionsPanel({ projectId, part = "definitions" }: ShotDe
   const checkAll = useCheckAllContinuity(projectId);
   const checkScene = useCheckSceneContinuity(projectId);
   const repairCut = useRepairCut(projectId);
-  const save = useSaveShotDefinition(projectId);
   const opener = useShotOpener();
   // Characters are shown by name; the event list already carries them for its own panel.
   const sceneEvents = useSceneEvents(projectId).data;
-  // Which characters each scene has, for the editor's choices.
-  const sceneDefinitions = useSceneDefinitions(projectId).data;
   // A shot or a cut waiting for "yes, write over what I wrote".
   const [confirming, setConfirming] = useState<Confirming | null>(null);
-  // The shot the user is writing a note about.
-  const [feedbackFor, setFeedbackFor] = useState<{
-    sceneId: string;
-    entry: ShotDefinitionEntry;
-  } | null>(null);
 
   const entries = data?.entries ?? [];
   // A check follows the last shot of a scene to be defined, so the continuity is asked again
@@ -838,9 +697,6 @@ export function ShotDefinitionsPanel({ projectId, part = "definitions" }: ShotDe
                           }),
                       );
                 }}
-                onFeedbackShot={(entry) =>
-                  setFeedbackFor({ sceneId: scene.id, entry })
-                }
                 onCheckContinuity={() =>
                   confirmThen(
                     {
@@ -875,51 +731,12 @@ export function ShotDefinitionsPanel({ projectId, part = "definitions" }: ShotDe
                           }),
                       )
                 }
-                sceneCharacterIds={
-                  sceneDefinitions?.entries.find((item) => item.id === scene.id)
-                    ?.definition?.characters ?? []
-                }
-                saving={save.isPending}
-                saveError={save.error}
-                onStartEdit={() => save.reset()}
-                onSave={(shotId, definition, done) =>
-                  save.mutate(
-                    { sceneId: scene.id, shotId, definition },
-                    { onSuccess: done },
-                  )
-                }
-                onOpenShot={
-                  opener.inWorkspace
-                    ? (shotId) => opener.open(scene.id, shotId, continuityStep ? "checks" : "definition")
-                    : undefined
-                }
+                onOpenShot={(shotId) => opener.open(scene.id, shotId, continuityStep ? "checks" : "definition")}
               />
             ))}
           </Stack>
         </Paper>
       )}
-      <RegenerateDialog
-        opened={feedbackFor !== null}
-        title={`Regenerate the definition of ${feedbackFor?.entry.shot.id ?? "this shot"} with a note`}
-        description="The model reads your note with the version you see now and writes the definition of this shot again. The step's fixed instructions and checks still apply, and the earlier versions stay."
-        note="required"
-        initialNote={feedbackFor?.entry.version?.feedback ?? ""}
-        notice={feedbackFor?.entry.needs_confirmation ? "The newest version was written by you." : undefined}
-        overwrite={feedbackFor?.entry.needs_confirmation ? OVERWRITE_OWN_VERSION : undefined}
-        cost={{ paidCalls: 1 }}
-        onClose={() => setFeedbackFor(null)}
-        onSubmit={(text = "") => {
-          if (feedbackFor !== null) {
-            defineOne.mutate({
-              sceneId: feedbackFor.sceneId,
-              shotId: feedbackFor.entry.shot.id,
-              confirmReplaceManual: feedbackFor.entry.needs_confirmation,
-              feedback: text,
-            });
-          }
-          setFeedbackFor(null);
-        }}
-      />
       <ReplaceManualModal
         opened={confirming !== null}
         title={

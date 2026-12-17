@@ -242,7 +242,7 @@ function StartRunBody({
                 comboboxProps={{ withinPortal: true, zIndex: 1100 }}
               />
               <Select
-                label="Make again from"
+                label="Regenerate from"
                 description="Every target of these scenes in that step gets a new version, and what it makes out of date is made again."
                 placeholder="Nothing: only what is missing"
                 data={(data?.remake_steps ?? []).map((step) => ({ value: step.key, label: step.label }))}

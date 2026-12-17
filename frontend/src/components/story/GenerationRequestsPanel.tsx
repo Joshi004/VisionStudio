@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   Badge,
   Button,
-  Collapse,
   Group,
   Paper,
   Stack,
@@ -20,7 +19,7 @@ import {
 } from "../../api/generationRequests";
 import { shotsNotLoaded } from "../../api/sceneQuery";
 import { PromptHoverCard } from "./PromptHoverCard";
-import { RequestAudioRow, RequestLines, RequestPictureCard } from "./requestParts";
+import { RequestLines } from "./requestParts";
 import { SceneSection } from "./SceneSection";
 import { formatSeconds } from "../../format";
 import { StatusBadge, toStatus } from "../../ui/status";
@@ -38,13 +37,12 @@ type ShotRowProps = {
   entry: GenerationRequestEntry;
   busy: boolean;
   onPlan: () => void;
-  /** Opens the shot in the inspector (the workspace, UX-020); the classic view unfolds it here. */
-  onOpen?: () => void;
+  /** Opens the shot in the inspector (UX-020). */
+  onOpen: () => void;
 };
 
 /** One shot: its status, why it is out of date, and the request it is generated from. */
 function ShotRow({ entry, busy, onPlan, onOpen }: ShotRowProps) {
-  const [open, setOpen] = useState(false);
   const { shot, request, version } = entry;
   const planned = entry.status !== "not_planned";
 
@@ -101,25 +99,14 @@ function ShotRow({ entry, busy, onPlan, onOpen }: ShotRowProps) {
           ))}
         </Stack>
         <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-          {onOpen && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              leftSection={<Icons.open size={ICON_SIZE.inline} />}
-              onClick={onOpen}
-            >
-              Open
-            </Button>
-          )}
-          {!onOpen && request !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? "Hide the request" : "Show the request"}
-            </Button>
-          )}
+          <Button
+            size="compact-xs"
+            variant="default"
+            leftSection={<Icons.open size={ICON_SIZE.inline} />}
+            onClick={onOpen}
+          >
+            Open
+          </Button>
           <Button
             size="compact-xs"
             variant="default"
@@ -130,22 +117,6 @@ function ShotRow({ entry, busy, onPlan, onOpen }: ShotRowProps) {
           </Button>
         </Group>
       </Group>
-      {request !== null && (
-        <Collapse expanded={open}>
-          <Stack gap="sm" pt={4}>
-            {request.pictures.length > 0 && (
-              <Group gap="md" align="flex-start">
-                {request.pictures.map((picture) => (
-                  <RequestPictureCard key={picture.order} picture={picture} />
-                ))}
-              </Group>
-            )}
-            {request.audios.map((audio) => (
-              <RequestAudioRow key={audio.order} audio={audio} />
-            ))}
-          </Stack>
-        </Collapse>
-      )}
     </Stack>
   );
 }
@@ -159,7 +130,7 @@ type SceneRowProps = {
   onPlanScene: () => void;
   onPlanShot: (shotId: string) => void;
   /** Opens a shot in the inspector (the workspace, UX-020). */
-  onOpenShot?: (shotId: string) => void;
+  onOpenShot: (shotId: string) => void;
 };
 
 /**
@@ -213,7 +184,7 @@ function SceneRow({
           entry={entry}
           busy={busy}
           onPlan={() => onPlanShot(entry.shot.id)}
-          onOpen={onOpenShot ? () => onOpenShot(entry.shot.id) : undefined}
+          onOpen={() => onOpenShot(entry.shot.id)}
         />
       ))}
     </SceneSection>
@@ -311,7 +282,7 @@ export function GenerationRequestsPanel({
                 onPlanShot={(shotId) =>
                   planOne.mutate({ sceneId: scene.id, shotId })
                 }
-                onOpenShot={opener.inWorkspace ? (shotId) => opener.open(scene.id, shotId, "request") : undefined}
+                onOpenShot={(shotId) => opener.open(scene.id, shotId, "request")}
               />
             ))}
           </Stack>

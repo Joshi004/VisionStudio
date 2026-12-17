@@ -81,7 +81,7 @@ export function EvidenceFocus({ item, context }: { item: EvidenceItem; context: 
                 Sound bite{claim.speaker !== null ? `: ${claim.speaker}` : ""}
               </Badge>
             )}
-            <StatusBadge status={claim.decided ? "reviewed" : "to_review"} label={claim.decided ? "Decided" : "To decide"} />
+            <StatusBadge status={claim.decided ? "reviewed" : "to_review"} label={claim.decided ? "Decided" : undefined} />
           </Group>
         </div>
       </div>
