@@ -36,6 +36,7 @@ import { sceneStripId, useShotItems, type ShotItem } from "./takes/shotItems";
 import { RULE_LABEL, SHOT_FILTERS, clipState, inShotFilter, shotLabel, shotWords, type ShotFilter } from "./takes/takeRules";
 import classes from "./takes/takes.module.css";
 import { itemName, retriesNote, useShotTakesActions } from "./takes/useShotTakesActions";
+import { useShotOpener } from "./shot/shotItem";
 
 type ShotTakesPanelProps = {
   projectId: number;
@@ -158,6 +159,16 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
   const firstReview = waiting[0] ?? items.find(reviewable);
   const openInReview = (item: ShotItem) =>
     void navigate(`${reviewPath(projectId, "clips", item.key)}&filter=all`);
+  // In the project's workspace a shot opens in the inspector at its takes (UX-020), and the
+  // review stays one menu item away; the classic view has no inspector, so it opens the review.
+  const shotOpener = useShotOpener();
+  const openShot = (item: ShotItem) => shotOpener.open(item.scene.id, item.entry.shot.id, "takes");
+  const reviewItem = (item: ShotItem) =>
+    reviewable(item) ? (
+      <Menu.Item leftSection={<Icons.openReview size={ICON_SIZE.inline} />} onClick={() => openInReview(item)}>
+        Open in the review
+      </Menu.Item>
+    ) : null;
 
   // The scene named in the address is scrolled to once the storyboard is there.
   const sceneKnown = scene !== "" && entries.some((one) => one.id === scene);
@@ -422,8 +433,15 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
                     actions={actions}
                     selection={selection}
                     words={words}
-                    onOpen={reviewable(item) ? openInReview : undefined}
-                    openHint="Open in the review"
+                    {...(shotOpener.inWorkspace
+                      ? {
+                          onOpen: openShot,
+                          openHint: "Open the shot",
+                          openIcon: Icons.open,
+                          menuExtra: reviewItem(item),
+                          highlighted: shotOpener.isOpen(item.scene.id, item.entry.shot.id),
+                        }
+                      : { onOpen: reviewable(item) ? openInReview : undefined, openHint: "Open in the review" })}
                   />
                 ))}
               </div>
@@ -437,8 +455,15 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
                     actions={actions}
                     selection={selection}
                     words={words}
-                    onOpen={openInReview}
-                    openHint="Open in the review"
+                    {...(shotOpener.inWorkspace
+                      ? {
+                          onOpen: openShot,
+                          openHint: "Open the shot",
+                          openIcon: Icons.open,
+                          menuExtra: reviewItem(item),
+                          highlighted: shotOpener.isOpen(item.scene.id, item.entry.shot.id),
+                        }
+                      : { onOpen: openInReview, openHint: "Open in the review" })}
                   />
                 ))}
               </div>

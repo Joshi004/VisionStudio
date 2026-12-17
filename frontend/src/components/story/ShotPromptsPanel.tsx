@@ -38,6 +38,8 @@ import { StatusBadge, toStatus } from "../../ui/status";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader, type StepNote } from "../../ui/step";
 import { stepHelp } from "../../help";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { useShotOpener } from "./shot/shotItem";
 
 type ShotPromptsPanelProps = {
   projectId: number;
@@ -57,6 +59,8 @@ type ShotRowProps = {
   saveError: unknown;
   onStartEdit: () => void;
   onSave: (pieces: Record<string, string>, done: () => void) => void;
+  /** Opens the shot in the inspector (the workspace, UX-020); the classic view unfolds it here. */
+  onOpen?: () => void;
 };
 
 /**
@@ -72,6 +76,7 @@ function ShotRow({
   saveError,
   onStartEdit,
   onSave,
+  onOpen,
 }: ShotRowProps) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -150,7 +155,17 @@ function ShotRow({
           )}
         </Stack>
         <Group gap="xs" justify="flex-end" maw={420} style={{ flexShrink: 0 }}>
-          {prompt !== null && (
+          {onOpen && (
+            <Button
+              size="compact-xs"
+              variant="default"
+              leftSection={<Icons.open size={ICON_SIZE.inline} />}
+              onClick={onOpen}
+            >
+              Open
+            </Button>
+          )}
+          {!onOpen && prompt !== null && (
             <Button
               size="compact-xs"
               variant="default"
@@ -159,7 +174,7 @@ function ShotRow({
               {open ? "Hide the prompt" : "Show the prompt"}
             </Button>
           )}
-          {prompt !== null && (
+          {!onOpen && prompt !== null && (
             <Button
               size="compact-xs"
               variant="default"
@@ -189,7 +204,7 @@ function ShotRow({
           >
             {compiled ? "Regenerate" : "Generate"}
           </Button>
-          {prompt !== null && (
+          {!onOpen && prompt !== null && (
             <Button
               size="compact-xs"
               variant="default"
@@ -253,6 +268,8 @@ type SceneRowProps = {
     pieces: Record<string, string>,
     done: () => void,
   ) => void;
+  /** Opens a shot in the inspector (the workspace, UX-020). */
+  onOpenShot?: (shotId: string) => void;
 };
 
 /**
@@ -272,6 +289,7 @@ function SceneRow({
   saveError,
   onStartEdit,
   onSave,
+  onOpenShot,
 }: SceneRowProps) {
   const { total, by_status: byStatus, active, todo } = scene.summary;
   const compiled = byStatus.compiled ?? 0;
@@ -323,6 +341,7 @@ function SceneRow({
           saveError={saveError}
           onStartEdit={onStartEdit}
           onSave={(pieces, done) => onSave(entry.shot.id, pieces, done)}
+          onOpen={onOpenShot ? () => onOpenShot(entry.shot.id) : undefined}
         />
       ))}
     </SceneSection>
@@ -347,6 +366,7 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
   const compileScene = useCompileScenePrompts(projectId);
   const compileOne = useCompileOnePrompt(projectId);
   const save = useSaveShotPrompt(projectId);
+  const opener = useShotOpener();
   // The shot whose newest prompt the user wrote, waiting for "yes, compile it again".
   const [confirming, setConfirming] = useState<{
     sceneId: string;
@@ -473,6 +493,7 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
                     { onSuccess: done },
                   )
                 }
+                onOpenShot={opener.inWorkspace ? (shotId) => opener.open(scene.id, shotId, "prompt") : undefined}
               />
             ))}
           </Stack>

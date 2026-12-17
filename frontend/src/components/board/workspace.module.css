@@ -527,6 +527,23 @@
   flex-shrink: 0;
 }
 
+/* A kind with many tabs (a shot has seven, UX-020): smaller tabs on one line that scrolls. */
+.inspectorTabs[data-compact] {
+  padding-inline: var(--mantine-spacing-xs);
+}
+
+.inspectorTabs[data-compact] :global(.mantine-Tabs-list) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.inspectorTabs[data-compact] :global(.mantine-Tabs-tab) {
+  flex-shrink: 0;
+  padding-inline: 6px;
+  font-size: var(--mantine-font-size-xs);
+}
+
 .inspectorScroll {
   flex: 1;
   min-height: 0;

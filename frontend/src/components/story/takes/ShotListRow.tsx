@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button, Group, Menu, SegmentedControl, Stack, Text, Tooltip } from "@mantine/core";
 
 import { formatSeconds } from "../../../format";
 import { Highlighted } from "../../common/SpokenSearch";
 import { IconAction } from "../../../ui/IconAction";
-import { ICON_SIZE, Icons } from "../../../ui/icons";
+import { ICON_SIZE, Icons, type AppIcon } from "../../../ui/icons";
 import { CostIcon } from "../../../ui/CostLine";
 import { FoldedRow } from "../../../ui/review";
 import { SelectionCheckbox, selectableRowProps, type SelectionOf } from "../../../ui/selection";
@@ -38,6 +38,10 @@ type ShotListRowProps = {
   onOpen: (item: ShotItem) => void;
   openHint: string;
   highlighted?: boolean;
+  /** The icon of the open item in the menu: the review's by default. */
+  openIcon?: AppIcon;
+  /** Extra menu items (UX-020: "Open in the review" when the row opens the shot inspector). */
+  menuExtra?: ReactNode;
 };
 
 /**
@@ -45,7 +49,18 @@ type ShotListRowProps = {
  * flags); unfolded, every take with its clip (which plays without being selected), its checks and
  * the words heard, the voice of the shot, and its prompt.
  */
-export function ShotListRow({ projectId, item, actions, selection, words, onOpen, openHint, highlighted }: ShotListRowProps) {
+export function ShotListRow({
+  projectId,
+  item,
+  actions,
+  selection,
+  words,
+  onOpen,
+  openHint,
+  highlighted,
+  openIcon: OpenIcon = Icons.openReview,
+  menuExtra,
+}: ShotListRowProps) {
   const [open, setOpen] = useState(false);
   const entry = item.entry;
   const name = shotLabel(entry.shot.id);
@@ -88,7 +103,7 @@ export function ShotListRow({ projectId, item, actions, selection, words, onOpen
               <IconAction icon={Icons.moreActions} label={`More for ${name.toLowerCase()}`} size="sm" />
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item leftSection={<Icons.openReview size={ICON_SIZE.inline} />} onClick={() => onOpen(item)}>
+              <Menu.Item leftSection={<OpenIcon size={ICON_SIZE.inline} />} onClick={() => onOpen(item)}>
                 {openHint}
               </Menu.Item>
               <Menu.Item
@@ -99,6 +114,7 @@ export function ShotListRow({ projectId, item, actions, selection, words, onOpen
               >
                 {entry.takes.length > 0 ? "Regenerate (new seed)…" : "Generate…"}
               </Menu.Item>
+              {menuExtra}
             </Menu.Dropdown>
           </Menu>
         }

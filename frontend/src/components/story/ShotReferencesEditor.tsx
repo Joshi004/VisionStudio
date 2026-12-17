@@ -6,7 +6,7 @@ import { useUnsavedDraft } from "../../ui/forms/useUnsavedChanges";
 import { H3_MAX_REFERENCES } from "../videoLab/videoLabView";
 import { EditorActions } from "./editorParts";
 import { ReferencePictureCard } from "./ReferencePictureCard";
-import type { PictureLike } from "./referencePictureFormat";
+import { referenceProblems, type PictureLike } from "./referencePictureFormat";
 import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type ShotReferencesEditorProps = {
@@ -142,7 +142,7 @@ export function ShotReferencesEditor({
                   disabled={full}
                   onClick={() => setChosen([...chosen, picture.lab_image_id])}
                 >
-                  Add
+                  Use this
                 </Button>
               </ReferencePictureCard>
             ))}
@@ -160,7 +160,7 @@ export function ShotReferencesEditor({
         saving={saving}
         error={error}
         errorTitle="Could not save the references"
-        canSave={chosen.length >= 1 && chosen.length <= H3_MAX_REFERENCES}
+        problems={referenceProblems(chosen.length)}
         onSave={() => onSave(chosen)}
         onCancel={onCancel}
       />

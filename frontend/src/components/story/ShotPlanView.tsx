@@ -1,4 +1,4 @@
-import { Badge, Group, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Stack, Text } from "@mantine/core";
 
 import type { SceneEventsContent } from "../../api/sceneEvents";
 import type { SpeechUnitAudio } from "../../api/speechAudio";
@@ -7,6 +7,7 @@ import type { ShotPlanContent } from "../../api/shotPlans";
 import { SHOT_TYPE, eventText, unitText } from "./shotPlanFormat";
 import { formatClockRange, formatSeconds } from "../../format";
 import { StatusBadge } from "../../ui/status";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type ShotPlanViewProps = {
   plan: ShotPlanContent;
@@ -19,6 +20,8 @@ type ShotPlanViewProps = {
   characterNames: Record<string, string>;
   /** The shots that footage and graphic overlays cover completely, so they are not made. */
   hiddenShotIds?: readonly string[];
+  /** Opens a shot in the inspector (the workspace, UX-020). */
+  onOpenShot?: (shotId: string) => void;
 };
 
 /**
@@ -33,6 +36,7 @@ export function ShotPlanView({
   audio,
   characterNames,
   hiddenShotIds = [],
+  onOpenShot,
 }: ShotPlanViewProps) {
   const eventsById = new Map((events?.events ?? []).map((e) => [e.id, e]));
   const unitsById = new Map((units?.units ?? []).map((u) => [u.id, u]));
@@ -117,9 +121,20 @@ export function ShotPlanView({
                   {`Inside: ${shot.place}`}
                 </Badge>
               )}
-              <Text size="sm" style={{ wordBreak: "break-word" }}>
+              <Text size="sm" style={{ wordBreak: "break-word", flexGrow: 1 }}>
                 {shot.description}
               </Text>
+              {onOpenShot && (
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  leftSection={<Icons.open size={ICON_SIZE.inline} />}
+                  onClick={() => onOpenShot(shot.id)}
+                  style={{ flexShrink: 0 }}
+                >
+                  Open
+                </Button>
+              )}
             </Group>
             <Stack gap={0} ml={72}>
               {shot.spoken_text != null && (

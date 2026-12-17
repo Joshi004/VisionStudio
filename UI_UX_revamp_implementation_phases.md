@@ -1202,7 +1202,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-017 | The review screen, with graphics | frontend | builder; **owner checkpoint** | UX-007, UX-008, UX-015 | Completed |
 | UX-018 | Evidence and footage review | frontend | builder | UX-017 | Completed |
 | UX-019 | Shots: storyboard and takes | frontend | builder | UX-017 | Completed |
-| UX-020 | Shots: one inspector | frontend | builder | UX-012, UX-019 | Not Started |
+| UX-020 | Shots: one inspector | frontend | builder | UX-012, UX-019 | Completed |
 | UX-021 | Speech and recording | frontend | builder | UX-007, UX-008, UX-015 | Completed |
 | UX-022 | Music and sound | frontend | builder | UX-017 | Completed |
 | UX-023 | Render, thumbnail and publish | frontend | builder | UX-008, UX-012, UX-015 | Completed |
@@ -3012,7 +3012,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-020 — Shots: one inspector
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** A shot is understood and changed in one place: an inspector with its plan, definition, references, request, prompt, takes and checks, instead of six steps.
 
@@ -3050,12 +3050,34 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] `ShotInspector` with seven tabs
-- [ ] Steps open the inspector at their tab
-- [ ] Definition on `FormShell`; prompt diff; checks with fixes
-- [ ] Standard checks
+- [x] `ShotInspector` with seven tabs
+- [x] Steps open the inspector at their tab
+- [x] Definition on `FormShell`; prompt diff; checks with fixes
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.** Completed 2026-12-17.
+
+- **What was built.**
+  - **The `shot:` inspector kind** (`components/story/shot/`): `?item=shot:<scene id>/<shot id>&tab=<tab>` (a shot id such as `shot_4` is unique only inside its scene, so the item names both, like the clips review's key). `shotItem.ts` (`SHOT_TABS`, `shotInspectorItem`, `parseShotRef`, `useShotOpener` with `inWorkspace`/`open`/`isOpen`), `shotInspectorKind.tsx` (title "Shot 4 · scene 3"), `ShotInspector.tsx` (lazy body: a head with the scene, type, length, "4 of 9" and the shot before/after, which keep the tab), `useShotData.ts` (each step's list asked for the shot's scene only, `?scene_id=`, the same queries the steps use, so they share the cache), `parts.tsx` (`PartSection`, `ActionButton` and `RegenerateButtons` that say why they are disabled, `VersionBadge`, `PartNotes`, `PartMissing`), `shot.module.css`. Registered in `board/Inspector.tsx` (one block + one line). Tabs:
+    - **Overview** (`ShotOverviewTab`): the words (or "No words: …"), "where it stands" (Definition, References, Request, Prompt, Takes, Checks, each a row with its status that opens its tab; Checks counts only this shot's two cuts), the **Plan** in short (description, type, length, time in the scene, cut, events shown, speech heard) with **Edit** (the plan editor showing this shot only: `ShotPlanEditor` gained `onlyShotId`; the whole scene's plan is saved, as the endpoint wants), the definition in short, and the characters on screen with their reference picture (Lightbox) and a link to their `character:` card.
+    - **Definition** (`ShotDefinitionTab`): status, version, Regenerate / With a note… (paid, asks; `ReplaceManualModal` over a hand-written one), and `ShotDefinitionEditor` now on `FormShell` with `FormSection`s (What it shows, Characters on screen, Composition and camera, Action, Environment state, Continuity, Audio intent) and `useFormDraft` (keeps a dirty draft, "Load the newer version").
+    - **References** (`ShotReferencesTab`): the chosen pictures in send order (Lightbox through them, with the model's reason; earlier/later/remove), the other pictures the shot can use with **Use this** on the card and in the Lightbox caption; a change shows Save / Discard changes with its reasons.
+    - **Request** (`ShotRequestTab`): length, size, model, route, continuation, cuts, notes, pictures and speech (players); Generate is free (code). The request parts moved to `story/requestParts.tsx` (shared with the step).
+    - **Prompt** (`ShotPromptTab`): readable (body font, lines kept, `PromptLegend`) or **Changes**: a word-level diff (`promptDiff.ts`, added words underlined, dropped words struck through, counts) against the prompt an earlier take was made from (read back from that take's job, `GET /api/jobs/{id}/prompt`; a Select when several versions were used). Regenerate / With a note…, Edit by hand (`ShotPromptEditor`), and "No take was made from this version yet · Generate a take".
+    - **Takes** (`ShotTakesTab`): every `TakeRow` (stacked: `TakeRow` gained `stacked`), **Compare** (checkboxes, two to four takes on one `ComparePlayer` transport, Use this take under each), New take (paid, asks), the voice source, notes, **Open in the review**. Uses `useShotTakesActions` (Undo of Use this take as in UX-019).
+    - **Checks** (`ShotChecksTab`): the scene's continuity status, the cut into the shot and the cut out of it ("Lines up" / "Does not line up" / "Not checked"), **Fix this cut** (paid, asks; `ReplaceManualModal` when a hand-written definition would change), **Fix all (n)** (the scene check, which repairs every cut that does not line up in rounds: the only endpoint that fixes more than one cut), "Repaired for continuity", look changes since the scene before, and the in-use take's checks.
+  - **The steps open it at their tab** in the workspace (classic view: rows unfold as before, `useShotOpener().inWorkspace` is false): Plan the shots / evidence / footage → Overview (an **Open** button per shot in `ShotPlanView`), Define the shots → Definition and Check shot continuity → Checks (`ShotDefinitionsPanel`), references → References, generation requests → Request, prompts → Prompt (each shot row's Show/Edit/With a note buttons become **Open**; Generate/Regenerate stay in the list), Generate the clips → Takes (storyboard tiles and list rows: `ShotCard`/`ShotListRow` gained `openIcon`, `ShotListRow` gained `menuExtra`; "Open in the review" moved to the ⋯ menu; the open shot's tile is highlighted).
+  - **Save always says why it is disabled.** `EditorActions` gained `problems` (tooltip on Save + a list under the buttons); `ShotPlanEditor` ("Shot 4: write a description.", target length, events), `ShotReferencesEditor` (`referenceProblems` in `referencePictureFormat.ts`), `ShotPromptEditor` (empty pieces) and `ShotDefinitionEditor` (every empty field by name, characters, view, environment keys) use them; the definition's sticky save bar lists them.
+  - **Inspector tabs.** A kind with more than five tabs gets compact tabs on one line (`data-compact` in `Inspector.tsx`, CSS in `workspace.module.css`): the shot's seven tabs fit 440 px; UX-026's six scene tabs get the same.
+- **Owner delegated: decided …**
+  - The item is `shot:<scene id>/<shot id>` (the plan's `shot:12` cannot name a shot: ids repeat per scene).
+  - The plan is edited from the Overview's Plan section, one shot at a time, saving the whole scene's plan; adding, removing or splitting shots is **not** added: the save endpoint refuses a different number of shots ("An edit keeps the number of shots… plan the scene again"), and no other endpoint exists.
+  - "Prompt with a diff against the version before": there is no prompt-versions endpoint and no backend change in scope, so the base is the prompt an earlier take was made from (`take.prompt_version` + its job's stored prompt). With no such take the Changes view is disabled and says why.
+  - "Fix all" is the scene's continuity check (it repairs every mismatched cut, a few rounds at most); it shows only when the scene has mismatches ("Check the scene" otherwise).
+  - In the workspace the step rows keep Generate/Regenerate and drop the inline Show/Edit/With a note (they live in the inspector), so rows stay readable beside the docked inspector.
+  - Regenerate of references and requests stays disabled while they are up to date (as in the steps), now with the reason in a tooltip.
+- **Done differently.** The References tab edits the choice in place (no separate edit mode); the classic view keeps `ShotReferencesEditor` (its Add is now **Use this**). `§4.7` is not edited (parallel round: own section only); the compact-tabs rule is recorded here.
+- **Checks.** `npm run lint`, `npm run typecheck` and the build (`tsc -b`, `vite build` to a scratch folder) pass. On the dev server (port 5520, Playwright, every non-GET request aborted; none was sent): all seven tabs load on project 94 with no console errors; the definition save bar says "Visual story cannot be empty." with Save disabled; the plan editor shows one shot and "Shot 4: write a description."; **Use this** in the Lightbox adds a picture (3 → 4 of 9), Discard changes returns to 3; the prompt diff on project 96 (version 2 against version 1 of take 1); Compare plays two takes; Fix this cut / Fix all shown on scene 1's mismatched cut (not pressed); the continuity step opens `tab=checks`, a storyboard tile opens `tab=takes`, the next-shot arrow keeps the tab; the classic view opens. No write was made on real data. Screenshots (few): before `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-020/before/`, after `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-020/after/` (overview light and dark, definition with save bar, references, Lightbox Use this, prompt changes, storyboard with Compare, checks, prompts step with the inspector, 1024 drawer).
 
 ---
 
@@ -4054,6 +4076,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-019 | Completed | Generate the clips became a storyboard (poster tiles that play any take without using it, take switch, flags, filters, search, list view, `?scene=`, selection with bulk Regenerate and Use the newest good take) split out of `ShotTakesPanel` into `story/takes/`, with the clips review (`/projects/:id/review/clips`: heard words against the line, takes compared on one transport, Use take 1–9 / Use anyway with Undo, Regenerate, Regenerate with a note, Edit the prompt). |
 | 2026-12-17 | UX-018 | Completed | Evidence and footage are reviewed on the review screen (`/projects/:id/review/evidence` and `…/footage`): one item per claim or mark, its pieces on a filmstrip (1–9), A/R, Accept all supporting, Reject the rest, No proof / No footage here, order with `SortableList` (Alt+↑/↓, no drag package), the footage cut as one drag on `RangeTrimmer` over its frames (one request), exact Undo (backend: a footage verdict may be undecided); the steps show the status with **Open review** and a folded research round with `CopyField`s; `DecisionReview` and the old reviews are gone. |
 | 2026-12-17 | UX-022 | Completed | Music and sound effects are chosen by ear on the review screen (`/projects/:id/review/music` and `…/sounds`): a cue's takes share one transport (1–9 switch takes at the same second), its place in the story and the lines under it, S / Enter Use this, L Lock, R Reject with a note, Undo uses the previous take; the Music takes step went from 13,992 to 1,549 px as a compact cue list with "Needs a choice", Play, bulk Lock and Use the newest take; the plan and placement strips are one `MusicTimeline` with a playhead where a click hears the cue; removing a cue or its rises asks; "Use this direction" says it rewrites the Bible; prompts and "What was sent" are readable behind Details. |
+| 2026-12-17 | UX-020 | Completed | A shot is seen and changed in one place: the `shot:` inspector (`?item=shot:<scene>/<shot>&tab=…`) with Overview (words, where each part stands, the plan with a one-shot plan editor, characters with pictures), Definition (on `FormShell`, Save says why), References (Lightbox with **Use this**), Request, Prompt (readable, with a word diff against the prompt an earlier take used), Takes (compare on one transport, Use this take) and Checks (Fix this cut, Fix all); the six shot steps open it at their tab and every shot editor says why Save is disabled. |
 
 ---
 

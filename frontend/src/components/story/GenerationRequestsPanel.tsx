@@ -16,105 +16,34 @@ import {
   usePlanOneShotRequest,
   usePlanSceneRequests,
   type GenerationRequestEntry,
-  type RequestAudio,
-  type RequestPicture,
   type SceneGenerationRequests,
 } from "../../api/generationRequests";
 import { shotsNotLoaded } from "../../api/sceneQuery";
 import { PromptHoverCard } from "./PromptHoverCard";
-import { ReferencePictureCard } from "./ReferencePictureCard";
-import { pictureLabel } from "./referencePictureFormat";
+import { RequestAudioRow, RequestLines, RequestPictureCard } from "./requestParts";
 import { SceneSection } from "./SceneSection";
 import { formatSeconds } from "../../format";
 import { StatusBadge, toStatus } from "../../ui/status";
-import { AudioPlayer } from "../../ui/media";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader, type StepNote } from "../../ui/step";
 import { stepHelp } from "../../help";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { useShotOpener } from "./shot/shotItem";
 
 type GenerationRequestsPanelProps = {
   projectId: number;
 };
 
-const ROUTE_LABELS: Record<string, string> = {
-  reference: "Reference clip (pictures and speech)",
-  text: "Text clip (no pictures)",
-  first_frame: "Continuation clip (first frame, no other pictures)",
-};
-
-/** One picture of the request. A character is shown at 2:3 and a place at 16:9. */
-function Thumbnail({ picture }: { picture: RequestPicture }) {
-  if (picture.kind === "anchor") {
-    // The last frame of the shot before: it is cut from that shot's selected take when this
-    // shot is generated, so there is no picture to show yet.
-    return (
-      <Stack gap={2} w={160}>
-        <Text size="xs" c="dimmed">
-          Cut from the selected take when the shot is generated.
-        </Text>
-        <Text size="xs" style={{ wordBreak: "break-word" }}>
-          &lt;{picture.label}&gt; {picture.subject_name}
-        </Text>
-      </Stack>
-    );
-  }
-  return (
-    <ReferencePictureCard
-      picture={picture}
-      caption={
-        <>
-          &lt;{picture.label}&gt; {pictureLabel(picture)}
-        </>
-      }
-    />
-  );
-}
-
-/** One dialogue audio of the request: who says it, when it starts, and a player. */
-function AudioRow({ audio }: { audio: RequestAudio }) {
-  return (
-    <Stack gap={2}>
-      <Group gap="xs">
-        <Badge variant="light" color="gray" style={{ textTransform: "none" }}>
-          &lt;{audio.label}&gt;
-        </Badge>
-        <Text size="sm">
-          {audio.speaker_id}: &ldquo;{audio.text}&rdquo;
-        </Text>
-        {!audio.speaker_visible && (
-          <Badge variant="light" color="grape">
-            unseen speaker
-          </Badge>
-        )}
-        <Badge variant="light" color="gray" style={{ textTransform: "none" }}>
-          {audio.marker}
-        </Badge>
-      </Group>
-      <Text size="xs" c="dimmed">
-        Starts {formatSeconds(audio.starts_in_shot_seconds, 2)} into the shot, lasts{" "}
-        {formatSeconds(audio.duration_s, 2)}.
-      </Text>
-      {audio.url !== null ? (
-        <div style={{ maxWidth: 420 }}>
-          <AudioPlayer src={audio.url} duration={audio.duration_s} variant="compact" label="The speech the shot hears" />
-        </div>
-      ) : (
-        <Text size="xs" c="red">
-          The speech file is no longer stored.
-        </Text>
-      )}
-    </Stack>
-  );
-}
-
 type ShotRowProps = {
   entry: GenerationRequestEntry;
   busy: boolean;
   onPlan: () => void;
+  /** Opens the shot in the inspector (the workspace, UX-020); the classic view unfolds it here. */
+  onOpen?: () => void;
 };
 
 /** One shot: its status, why it is out of date, and the request it is generated from. */
-function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
+function ShotRow({ entry, busy, onPlan, onOpen }: ShotRowProps) {
   const [open, setOpen] = useState(false);
   const { shot, request, version } = entry;
   const planned = entry.status !== "not_planned";
@@ -154,37 +83,7 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
               {shot.description}
             </Text>
           </Group>
-          {request !== null && (
-            <Text size="xs" c="dimmed">
-              {ROUTE_LABELS[request.route] ?? request.route}: {request.endpoint}
-              ; {request.pictures.length}{" "}
-              {request.pictures.length === 1 ? "picture" : "pictures"},{" "}
-              {request.audios.length}{" "}
-              {request.audios.length === 1 ? "audio" : "audios"}
-            </Text>
-          )}
-          {request?.anchor != null && (
-            <Text size="xs" c="dimmed">
-              Continues {request.anchor.from_shot_id}: the last frame of its
-              selected take is{" "}
-              {request.anchor.use === "first_frame"
-                ? "this clip's first frame"
-                : `one more reference picture (Picture ${request.anchor.picture_order})`}
-              .
-            </Text>
-          )}
-          {request?.exchange != null && (
-            <Text size="xs" c="dimmed">
-              Rapid exchange, cut at each line:{" "}
-              {request.exchange.cuts
-                .map(
-                  (cut) =>
-                    `Shot ${cut.shot} at ${formatSeconds(cut.at_s, 2)} (Audio ${cut.audio}, ${cut.speaker_id})`,
-                )
-                .join("; ")}
-              .
-            </Text>
-          )}
+          {request !== null && <RequestLines request={request} />}
           {!entry.can_run && entry.blocked_reason !== null && (
             <Text size="xs" c="dimmed">
               {entry.blocked_reason}
@@ -202,7 +101,17 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
           ))}
         </Stack>
         <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-          {request !== null && (
+          {onOpen && (
+            <Button
+              size="compact-xs"
+              variant="default"
+              leftSection={<Icons.open size={ICON_SIZE.inline} />}
+              onClick={onOpen}
+            >
+              Open
+            </Button>
+          )}
+          {!onOpen && request !== null && (
             <Button
               size="compact-xs"
               variant="default"
@@ -227,12 +136,12 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
             {request.pictures.length > 0 && (
               <Group gap="md" align="flex-start">
                 {request.pictures.map((picture) => (
-                  <Thumbnail key={picture.order} picture={picture} />
+                  <RequestPictureCard key={picture.order} picture={picture} />
                 ))}
               </Group>
             )}
             {request.audios.map((audio) => (
-              <AudioRow key={audio.order} audio={audio} />
+              <RequestAudioRow key={audio.order} audio={audio} />
             ))}
           </Stack>
         </Collapse>
@@ -249,6 +158,8 @@ type SceneRowProps = {
   busy: boolean;
   onPlanScene: () => void;
   onPlanShot: (shotId: string) => void;
+  /** Opens a shot in the inspector (the workspace, UX-020). */
+  onOpenShot?: (shotId: string) => void;
 };
 
 /**
@@ -263,6 +174,7 @@ function SceneRow({
   busy,
   onPlanScene,
   onPlanShot,
+  onOpenShot,
 }: SceneRowProps) {
   const { total, by_status: byStatus, todo } = scene.summary;
   const planned = byStatus.planned ?? 0;
@@ -301,6 +213,7 @@ function SceneRow({
           entry={entry}
           busy={busy}
           onPlan={() => onPlanShot(entry.shot.id)}
+          onOpen={onOpenShot ? () => onOpenShot(entry.shot.id) : undefined}
         />
       ))}
     </SceneSection>
@@ -326,6 +239,7 @@ export function GenerationRequestsPanel({
   const planAll = usePlanAllRequests(projectId);
   const planScene = usePlanSceneRequests(projectId);
   const planOne = usePlanOneShotRequest(projectId);
+  const opener = useShotOpener();
 
   const entries = data?.entries ?? [];
   const busy = planAll.isPending || planScene.isPending || planOne.isPending;
@@ -397,6 +311,7 @@ export function GenerationRequestsPanel({
                 onPlanShot={(shotId) =>
                   planOne.mutate({ sceneId: scene.id, shotId })
                 }
+                onOpenShot={opener.inWorkspace ? (shotId) => opener.open(scene.id, shotId, "request") : undefined}
               />
             ))}
           </Stack>

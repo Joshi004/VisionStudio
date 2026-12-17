@@ -12,6 +12,10 @@ import { ReviewTargetBody, ReviewTargetTitle } from "../run/ReviewTargetInspecto
 import { markItemTitle } from "../story/markup/markModel";
 import { CharacterInspectorTitle, EnvironmentInspectorTitle } from "../entities/entityInspectorKinds";
 import { CHARACTER_TABS, ENVIRONMENT_TABS } from "../entities/entityTabs";
+import { SceneInspectorTitle } from "../scenes/sceneInspectorKind";
+import { SCENE_TABS } from "../scenes/sceneStages";
+import { SHOT_TABS } from "../story/shot/shotItem";
+import { ShotInspectorTitle } from "../story/shot/shotInspectorKind";
 import { useInspector } from "./useInspector";
 import classes from "./workspace.module.css";
 
@@ -118,6 +122,34 @@ function EnvironmentBody(props: InspectorBodyProps) {
   );
 }
 
+// --- Scenes of the project (UX-026) -----------------------------------------------------------------
+
+const SceneInspectorBody = lazy(() =>
+  import("../scenes/SceneWorkspace").then((module) => ({ default: module.SceneInspectorBody })),
+);
+
+function SceneBody(props: InspectorBodyProps) {
+  return (
+    <Suspense fallback={<Skeleton height={64} radius="sm" />}>
+      <SceneInspectorBody {...props} />
+    </Suspense>
+  );
+}
+
+// --- Shots (UX-020) -----------------------------------------------------------------------------
+
+const ShotInspectorBody = lazy(() =>
+  import("../story/shot/ShotInspector").then((module) => ({ default: module.ShotInspectorBody })),
+);
+
+function ShotBody(props: InspectorBodyProps) {
+  return (
+    <Suspense fallback={<Skeleton height={64} radius="sm" />}>
+      <ShotInspectorBody {...props} />
+    </Suspense>
+  );
+}
+
 /** The kinds of item the inspector can show. */
 const INSPECTOR_KINDS: Record<string, InspectorKind> = {
   mark: {
@@ -142,6 +174,10 @@ const INSPECTOR_KINDS: Record<string, InspectorKind> = {
   // A character or a place of the project, on one card (UX-025).
   character: { Title: CharacterInspectorTitle, tabs: CHARACTER_TABS, Body: CharacterBody },
   environment: { Title: EnvironmentInspectorTitle, tabs: ENVIRONMENT_TABS, Body: EnvironmentBody },
+  // A scene of the project: its workspace (UX-026).
+  scene: { Title: SceneInspectorTitle, tabs: SCENE_TABS, Body: SceneBody },
+  // A shot of a scene: its plan, definition, pictures, request, prompt, takes and checks (UX-020).
+  shot: { Title: ShotInspectorTitle, tabs: [...SHOT_TABS], Body: ShotBody },
 };
 
 function parseItem(item: string): { kind: InspectorKind; id: string } | null {
@@ -208,7 +244,12 @@ function InspectorFrame({ parsed, item, tab, onTab, onClose }: FrameProps) {
         <CloseButton aria-label="Close the inspector" onClick={onClose} />
       </div>
       {tabs.length > 1 && (
-        <Tabs value={current} onChange={(value) => value !== null && onTab(value)} className={classes.inspectorTabs}>
+        <Tabs
+          value={current}
+          onChange={(value) => value !== null && onTab(value)}
+          className={classes.inspectorTabs}
+          data-compact={tabs.length > 5 || undefined}
+        >
           <Tabs.List>
             {tabs.map((entry) => (
               <Tabs.Tab key={entry.value} value={entry.value}>

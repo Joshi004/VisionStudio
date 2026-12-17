@@ -4,7 +4,7 @@ import { Loader, Menu, Tooltip, UnstyledButton } from "@mantine/core";
 import { formatSeconds } from "../../../format";
 import { Highlighted } from "../../common/SpokenSearch";
 import { IconAction } from "../../../ui/IconAction";
-import { ICON_SIZE, Icons } from "../../../ui/icons";
+import { ICON_SIZE, Icons, type AppIcon } from "../../../ui/icons";
 import { CostIcon } from "../../../ui/CostLine";
 import { SelectionCheckbox, selectableRowProps, type SelectionOf } from "../../../ui/selection";
 import { StatusIcon } from "../../../ui/StatusBadge";
@@ -56,6 +56,8 @@ type ShotCardProps = {
   highlighted?: boolean;
   /** Extra menu items (the list view's and UX-020's). */
   menuExtra?: ReactNode;
+  /** The icon of the open item in the menu: the review's by default. */
+  openIcon?: AppIcon;
 };
 
 /**
@@ -64,7 +66,17 @@ type ShotCardProps = {
  * switch shows another take on the tile without using it, and **Use this take** puts it in the
  * video.
  */
-export function ShotCard({ item, actions, selection, words, onOpen, openHint, highlighted = false, menuExtra }: ShotCardProps) {
+export function ShotCard({
+  item,
+  actions,
+  selection,
+  words,
+  onOpen,
+  openHint,
+  highlighted = false,
+  menuExtra,
+  openIcon: OpenIcon = Icons.openReview,
+}: ShotCardProps) {
   const entry = item.entry;
   const takes = takesInOrder(entry);
   const [shownId, setShownId] = useState<number | null>(null);
@@ -137,7 +149,7 @@ export function ShotCard({ item, actions, selection, words, onOpen, openHint, hi
             </Menu.Target>
             <Menu.Dropdown>
               {onOpen && (
-                <Menu.Item leftSection={<Icons.openReview size={ICON_SIZE.inline} />} onClick={() => onOpen(item)}>
+                <Menu.Item leftSection={<OpenIcon size={ICON_SIZE.inline} />} onClick={() => onOpen(item)}>
                   {openHint}
                 </Menu.Item>
               )}

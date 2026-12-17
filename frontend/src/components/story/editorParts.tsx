@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { Alert, Button, Group, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Group, List, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
+import kit from "../../ui/kit.module.css";
 
 type StringListInputProps = {
   label: string;
@@ -60,6 +61,12 @@ type EditorActionsProps = {
   errorTitle: string;
   canSave?: boolean;
   /**
+   * Why Save cannot be pressed now, one short sentence each (UX-020): Save is disabled while
+   * there are any, says the first in its tooltip and lists them under the buttons. Takes the
+   * place of `canSave`, which disables Save without a reason.
+   */
+  problems?: readonly string[];
+  /**
    * True when the editor holds changes: the second button then says **Discard changes**
    * (§4.11); "Cancel" only closes an editor that changed nothing.
    */
@@ -76,11 +83,18 @@ export function EditorActions({
   error,
   errorTitle,
   canSave = true,
+  problems = [],
   dirty = false,
   extra,
   onSave,
   onCancel,
 }: EditorActionsProps) {
+  const blocked = problems.length > 0;
+  const save = (
+    <Button onClick={onSave} loading={saving} disabled={!canSave || blocked}>
+      Save
+    </Button>
+  );
   return (
     <Stack gap="xs">
       {error !== null && error !== undefined && (
@@ -89,14 +103,25 @@ export function EditorActions({
         </Alert>
       )}
       <Group>
-        <Button onClick={onSave} loading={saving} disabled={!canSave}>
-          Save
-        </Button>
+        {blocked ? (
+          <Tooltip label={problems.length === 1 ? problems[0] : `Fix these ${problems.length} things first.`} multiline maw={280}>
+            <span className={kit.tooltipWrap}>{save}</span>
+          </Tooltip>
+        ) : (
+          save
+        )}
         {extra}
         <Button variant="default" onClick={onCancel} disabled={saving}>
           {dirty ? "Discard changes" : "Cancel"}
         </Button>
       </Group>
+      {blocked && (
+        <List size="xs" c="dimmed" aria-label="Why it cannot be saved yet">
+          {problems.map((problem) => (
+            <List.Item key={problem}>{problem}</List.Item>
+          ))}
+        </List>
+      )}
     </Stack>
   );
 }

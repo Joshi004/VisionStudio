@@ -35,6 +35,8 @@ import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader, type StepNote } from "../../ui/step";
 import { stepHelp } from "../../help";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { useShotOpener } from "./shot/shotItem";
 
 type ShotReferencesPanelProps = {
   projectId: number;
@@ -90,6 +92,8 @@ type ShotRowProps = {
   saveError: unknown;
   onStartEdit: () => void;
   onSave: (labImageIds: number[], done: () => void) => void;
+  /** Opens the shot in the inspector (the workspace, UX-020); the classic view unfolds it here. */
+  onOpen?: () => void;
 };
 
 /**
@@ -104,6 +108,7 @@ function ShotRow({
   saveError,
   onStartEdit,
   onSave,
+  onOpen,
 }: ShotRowProps) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -191,7 +196,17 @@ function ShotRow({
           ))}
         </Stack>
         <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-          {manifest !== null && (
+          {onOpen && (
+            <Button
+              size="compact-xs"
+              variant="default"
+              leftSection={<Icons.open size={ICON_SIZE.inline} />}
+              onClick={onOpen}
+            >
+              Open
+            </Button>
+          )}
+          {!onOpen && manifest !== null && (
             <Button
               size="compact-xs"
               variant="default"
@@ -200,7 +215,7 @@ function ShotRow({
               {open ? "Hide the references" : "Show the references"}
             </Button>
           )}
-          {manifest !== null && (
+          {!onOpen && manifest !== null && (
             <Button
               size="compact-xs"
               variant="default"
@@ -263,6 +278,8 @@ type SceneRowProps = {
   saveError: unknown;
   onStartEdit: () => void;
   onSave: (shotId: string, labImageIds: number[], done: () => void) => void;
+  /** Opens a shot in the inspector (the workspace, UX-020). */
+  onOpenShot?: (shotId: string) => void;
 };
 
 /**
@@ -281,6 +298,7 @@ function SceneRow({
   saveError,
   onStartEdit,
   onSave,
+  onOpenShot,
 }: SceneRowProps) {
   const { total, by_status: byStatus, active, todo } = scene.summary;
   const chosen = byStatus.selected ?? 0;
@@ -331,6 +349,7 @@ function SceneRow({
           saveError={saveError}
           onStartEdit={onStartEdit}
           onSave={(ids, done) => onSave(entry.shot.id, ids, done)}
+          onOpen={onOpenShot ? () => onOpenShot(entry.shot.id) : undefined}
         />
       ))}
     </SceneSection>
@@ -356,6 +375,7 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
   const selectScene = useSelectSceneReferences(projectId);
   const selectOne = useSelectOneShotReferences(projectId);
   const save = useSaveShotReferences(projectId);
+  const opener = useShotOpener();
   // The shot whose pictures the user chose, waiting for "yes, choose them again".
   const [confirming, setConfirming] = useState<{
     sceneId: string;
@@ -497,6 +517,7 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
                     { onSuccess: done },
                   )
                 }
+                onOpenShot={opener.inWorkspace ? (shotId) => opener.open(scene.id, shotId, "references") : undefined}
               />
             ))}
           </Stack>

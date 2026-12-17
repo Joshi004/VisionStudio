@@ -54,6 +54,8 @@ import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader, StepToolbar, type StepNote } from "../../ui/step";
 import { urlParam, useUrlParam } from "../../ui/useUrlState";
 import { stepHelp } from "../../help";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { useShotOpener } from "./shot/shotItem";
 
 /**
  * Which step the panel is open for. The continuity step opens the same scenes, led by the check:
@@ -111,6 +113,8 @@ type ShotRowProps = {
   saveError: unknown;
   onStartEdit: () => void;
   onSave: (definition: ShotDefinitionInput, done: () => void) => void;
+  /** Opens the shot in the inspector (the workspace, UX-020); the classic view unfolds it here. */
+  onOpen?: () => void;
 };
 
 /**
@@ -130,6 +134,7 @@ function ShotRow({
   saveError,
   onStartEdit,
   onSave,
+  onOpen,
 }: ShotRowProps) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -198,7 +203,17 @@ function ShotRow({
           )}
         </Stack>
         <Group gap="xs" justify="flex-end" maw={420} style={{ flexShrink: 0 }}>
-          {entry.definition !== null && (
+          {onOpen && (
+            <Button
+              size="compact-xs"
+              variant="default"
+              leftSection={<Icons.open size={ICON_SIZE.inline} />}
+              onClick={onOpen}
+            >
+              Open
+            </Button>
+          )}
+          {!onOpen && entry.definition !== null && (
             <Button
               size="compact-xs"
               variant="default"
@@ -207,7 +222,7 @@ function ShotRow({
               {open ? "Hide the specification" : "Show the specification"}
             </Button>
           )}
-          {entry.definition !== null && (
+          {!onOpen && entry.definition !== null && (
             <Button
               size="compact-xs"
               variant="default"
@@ -231,7 +246,7 @@ function ShotRow({
           >
             {defined ? "Regenerate" : "Generate"}
           </Button>
-          {entry.definition !== null && (
+          {!onOpen && entry.definition !== null && (
             <Button
               size="compact-xs"
               variant="default"
@@ -255,7 +270,12 @@ function ShotRow({
             characterNames={characterNames}
             saving={saving}
             error={saveError}
-            onSave={(definition) => onSave(definition, () => setEditing(false))}
+            onSave={(definition, saved) =>
+              onSave(definition, () => {
+                saved();
+                setEditing(false);
+              })
+            }
             onCancel={() => setEditing(false)}
           />
         </Paper>
@@ -308,6 +328,8 @@ type SceneRowProps = {
     definition: ShotDefinitionInput,
     done: () => void,
   ) => void;
+  /** Opens a shot in the inspector (the workspace, UX-020). */
+  onOpenShot?: (shotId: string) => void;
 };
 
 /** The continuity of one scene: its status and the button. The cuts that fail are shown between the shots. */
@@ -443,6 +465,7 @@ function SceneRow({
   saveError,
   onStartEdit,
   onSave,
+  onOpenShot,
 }: SceneRowProps) {
   const { total, by_status: byStatus, active, todo } = scene.summary;
   const defined = byStatus.defined ?? 0;
@@ -555,6 +578,7 @@ function SceneRow({
             onSave={(definition, done) =>
               onSave(entry.shot.id, definition, done)
             }
+            onOpen={onOpenShot ? () => onOpenShot(entry.shot.id) : undefined}
           />
           {mismatches.filter((item) => item.before === entry.shot.id).map(cutRow)}
         </Stack>
@@ -584,6 +608,7 @@ export function ShotDefinitionsPanel({ projectId, part = "definitions" }: ShotDe
   const checkScene = useCheckSceneContinuity(projectId);
   const repairCut = useRepairCut(projectId);
   const save = useSaveShotDefinition(projectId);
+  const opener = useShotOpener();
   // Characters are shown by name; the event list already carries them for its own panel.
   const sceneEvents = useSceneEvents(projectId).data;
   // Which characters each scene has, for the editor's choices.
@@ -862,6 +887,11 @@ export function ShotDefinitionsPanel({ projectId, part = "definitions" }: ShotDe
                     { sceneId: scene.id, shotId, definition },
                     { onSuccess: done },
                   )
+                }
+                onOpenShot={
+                  opener.inWorkspace
+                    ? (shotId) => opener.open(scene.id, shotId, continuityStep ? "checks" : "definition")
+                    : undefined
                 }
               />
             ))}

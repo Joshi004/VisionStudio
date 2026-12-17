@@ -46,6 +46,7 @@ import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader, StepToolbar, type StepNote } from "../../ui/step";
 import { urlParam, useUrlParam } from "../../ui/useUrlState";
 import { stepHelp } from "../../help";
+import { useShotOpener } from "./shot/shotItem";
 
 /**
  * Which step the panel is open for. The evidence and footage steps draw what the shot plan places,
@@ -120,6 +121,8 @@ type EntryRowProps = {
   saveError: unknown;
   onStartEdit: () => void;
   onSave: (plan: ShotPlanInput, done: () => void) => void;
+  /** Opens a shot in the inspector (the workspace, UX-020). */
+  onOpenShot?: (shotId: string) => void;
 };
 
 /**
@@ -143,6 +146,7 @@ function EntryRow({
   saveError,
   onStartEdit,
   onSave,
+  onOpenShot,
 }: EntryRowProps) {
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -373,6 +377,7 @@ function EntryRow({
             audio={audio}
             characterNames={characterNames}
             hiddenShotIds={entry.hidden_shot_ids}
+            onOpenShot={onOpenShot}
           />
         </ArtifactViewer>
       )}
@@ -393,6 +398,7 @@ export function ShotPlansPanel({ projectId, part = "plans" }: ShotPlansPanelProp
   const planAll = usePlanAllShots(projectId);
   const planOne = usePlanOneSceneShots(projectId);
   const save = useSaveShotPlan(projectId);
+  const opener = useShotOpener();
   // The scene whose newest plan the user wrote, waiting for "yes, plan it again".
   const [confirming, setConfirming] = useState<ShotPlanEntry | null>(null);
   // The scene the user is writing a note about.
@@ -558,6 +564,7 @@ export function ShotPlansPanel({ projectId, part = "plans" }: ShotPlansPanelProp
                 onSave={(plan, done) =>
                   save.mutate({ sceneId: entry.id, plan }, { onSuccess: done })
                 }
+                onOpenShot={opener.inWorkspace ? (shotId) => opener.open(entry.id, shotId, "overview") : undefined}
               />
             ))}
           </Stack>

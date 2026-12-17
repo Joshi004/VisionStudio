@@ -389,6 +389,11 @@
   }
 }
 
+/* A narrow place (the shot inspector, UX-020): the clip above the details. */
+.takeRow[data-stacked] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* --- The heard words against the line --------------------------------------------------------- */
 
 .heard {

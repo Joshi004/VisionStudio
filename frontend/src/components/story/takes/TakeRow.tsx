@@ -18,6 +18,8 @@ type TakeRowProps = {
   /** A request runs on the shot: the take cannot be used meanwhile. */
   busy: boolean;
   onUse: () => void;
+  /** The clip above the details instead of beside them (a narrow place: the shot inspector). */
+  stacked?: boolean;
 };
 
 /**
@@ -25,10 +27,10 @@ type TakeRowProps = {
  * and checks, the words heard against the line, what went wrong, and **Use this take** (or
  * **Use anyway** for a take that failed a check).
  */
-export function TakeRow({ take, shotName, busy, onUse }: TakeRowProps) {
+export function TakeRow({ take, shotName, busy, onUse, stacked = false }: TakeRowProps) {
   const anyway = failedACheck(take);
   return (
-    <div className={classes.takeRow}>
+    <div className={classes.takeRow} data-stacked={stacked || undefined}>
       <div className={classes.takeMedia}>
         <TakePlayer take={take} label={`${shotName}, take ${take.take_number}`} />
       </div>
