@@ -6,6 +6,7 @@ import type { StatusKey } from "../status";
 import classes from "./media.module.css";
 import { mediaContentClass } from "./constants";
 import { MediaStage } from "./MediaStage";
+import { smallPictureUrl } from "./smallPictureUrl";
 import type { MediaRatio } from "./ratio";
 import { isTypingTarget } from "./useFullscreen";
 
@@ -77,7 +78,7 @@ export function Filmstrip({ items, value, onChange, ratio = "16:9", label = "Ver
           onClick={() => pick(index)}
         >
           <MediaStage ratio={ratio}>
-            {item.thumb ? <img src={item.thumb} alt="" loading="lazy" draggable={false} className={mediaContentClass} /> : null}
+            {item.thumb ? <img src={smallPictureUrl(item.thumb)} alt="" loading="lazy" decoding="async" draggable={false} className={mediaContentClass} /> : null}
           </MediaStage>
           <Group gap={6} wrap="nowrap" justify="space-between">
             <Text size="xs" fw={500} truncate>

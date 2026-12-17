@@ -367,7 +367,7 @@ export function VideoPlayer({
           onLoadedData={() => setFailed(false)}
         />
         {usePoster && !started && (
-          <img src={poster} alt="" className={classes.poster} onError={() => setPosterFailed(true)} draggable={false} />
+          <img src={poster} alt="" loading="lazy" decoding="async" className={classes.poster} onError={() => setPosterFailed(true)} draggable={false} />
         )}
         {overlay !== undefined && <ContentFrame contentRatio={natural ?? contentRatio ?? ratio}>{overlay}</ContentFrame>}
         <div className={classes.clickLayer} onClick={toggle} aria-hidden />

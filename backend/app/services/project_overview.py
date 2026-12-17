@@ -156,16 +156,14 @@ def forget(project_id: int) -> None:
 
 
 async def _make(session: AsyncSession, project: Project, revision: str) -> Overview:
-    board = pipeline_board.kept(project.id, revision) or await pipeline_board.build(
-        session, project
-    )
+    board = await pipeline_board.current(session, project)
     run = await _latest_run(session, project.id)
     review, scene_reviews = await _reviews(session, project, run)
     consent = _consent(run)
     return Overview(
         revision=revision,
         scenes=board.scenes,
-        render=await _render(session, project),
+        render=await _render(session, project, board),
         review=review,
         scene_reviews=scene_reviews,
         consent=tuple(consent[:_CONSENT_NAMED]),
@@ -179,7 +177,23 @@ async def _latest_run(session: AsyncSession, project_id: int) -> Job | None:
     return await store.latest_job(session, project_id, story_pipeline.JOB_TYPE)
 
 
-async def _render(session: AsyncSession, project: Project) -> OverviewRender | None:
+async def _render(
+    session: AsyncSession, project: Project, board: pipeline_board.Board
+) -> OverviewRender | None:
+    # The board read the newest render while it was made (UX-031): reading it again here would
+    # read every stage it depends on again when the board was kept from an earlier request.
+    if board.render_read:
+        kept = board.newest_render
+        if kept is None:
+            return None
+        return OverviewRender(
+            render_number=kept.render_number,
+            path=kept.path,
+            duration_s=kept.duration_s,
+            created_at=kept.created_at,
+            out_of_date=kept.out_of_date,
+            reasons=kept.reasons,
+        )
     state = await story_renders.state(session, project)
     if not state.renders:
         return None

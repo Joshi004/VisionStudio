@@ -48,6 +48,7 @@ import { urlParam, useUrlParam } from "../../ui/useUrlState";
 import { OutOfDateNotice, PanelHeader, type StepNote } from "../../ui/step";
 import { stepHelp } from "../../help";
 import type { Cost } from "../../ui/cost";
+import { smallPictureUrl } from "../../ui/media";
 import type { StatusKey } from "../../ui/status";
 import { stepPath } from "../board/boardSteps";
 import {
@@ -640,7 +641,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
                       <Stack gap="sm">
                         <Text fw={600}>Upload</Text>
                         {data.thumbnail.url && (
-                          <img src={data.thumbnail.url} alt="" className={classes.summaryThumb} />
+                          <img src={smallPictureUrl(data.thumbnail.url)} alt="" loading="lazy" className={classes.summaryThumb} />
                         )}
                         <Text size="sm" fw={500} lineClamp={2}>
                           {draft?.title ?? "No title yet"}

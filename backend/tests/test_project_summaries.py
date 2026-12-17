@@ -139,9 +139,10 @@ async def test_the_picture_falls_back_from_thumbnail_to_render_to_presenter(
         key: (fact.picture.source, fact.picture.url) if fact.picture else None
         for key, fact in found.items()
     }
-    assert picture[1] == ("thumbnail", "/media/1/thumb.png")
+    # B-6: a stored picture is given as its small copy.
+    assert picture[1] == ("thumbnail", "/api/media/small/1/thumb.png")
     assert picture[2] == ("render", "/api/media/poster/2/render-2.mp4")
-    assert picture[3] == ("presenter", "/media/lab/face.png")
+    assert picture[3] == ("presenter", "/api/media/small/lab/face.png")
     assert picture[4] is None
     # A story has no presenter: its cast is not its picture.
     assert picture[5] is None

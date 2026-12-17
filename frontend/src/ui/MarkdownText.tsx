@@ -1,17 +1,17 @@
+import { lazy, Suspense } from "react";
 import { Typography } from "@mantine/core";
-import ReactMarkdown, { type Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
 
 import classes from "./kit.module.css";
 
-/** Links open in a new tab and never hand the page to the site they point to. */
-const COMPONENTS: Components = {
-  a: ({ href, title, children }) => (
-    <a href={href} title={title} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  ),
-};
+const loadBody = () => import("./MarkdownBody");
+const MarkdownBody = lazy(loadBody);
+
+// The renderer is fetched once the browser is idle after the first page, so a help text opened
+// later is formatted at once instead of showing its plain text for a moment.
+if (typeof window !== "undefined") {
+  const idle = window.requestIdleCallback ?? ((callback: () => void) => window.setTimeout(callback, 1500));
+  idle(() => void loadBody());
+}
 
 type MarkdownTextProps = {
   children: string;
@@ -23,13 +23,15 @@ type MarkdownTextProps = {
  * Text written in Markdown, shown formatted: headings, lists, tables, code, links and the rest
  * of GitHub-style markdown. Raw HTML is not rendered (react-markdown shows it as text), and
  * unsafe link addresses such as `javascript:` are removed by react-markdown itself. Used for a
- * model's answers in the Text lab and for help texts behind the info mark (`InfoHint`).
+ * model's answers in the Text lab and for help texts behind the info mark (`InfoHint`). Until the
+ * renderer has loaded (`MarkdownBody`, fetched when the browser is first idle), the text shows as
+ * it is written.
  */
 export function MarkdownText({ children, variant = "full" }: MarkdownTextProps) {
   const body = (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
-      {children}
-    </ReactMarkdown>
+    <Suspense fallback={<div className={classes.markdownPlain}>{children}</div>}>
+      <MarkdownBody>{children}</MarkdownBody>
+    </Suspense>
   );
   return variant === "compact" ? (
     <div className={classes.markdownCompact}>{body}</div>

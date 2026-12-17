@@ -3,7 +3,7 @@ import { ActionIcon, Group, Menu, Text } from "@mantine/core";
 
 import { formatSeconds } from "../../../format";
 import { ICON_SIZE, Icons, type AppIcon } from "../../../ui/icons";
-import { AudioPlayer } from "../../../ui/media";
+import { AudioPlayer, SmallPicture } from "../../../ui/media";
 import { SelectionCheckbox, selectableRowProps, type SelectionOf } from "../../../ui/selection";
 import { VerdictBadge } from "./VerdictControl";
 import type { Verdict } from "./verdicts";
@@ -149,7 +149,7 @@ function ratioStyle(ratio: number | undefined): CSSProperties | undefined {
 export function ImagePreview({ src, alt, ratio = 1 }: { src: string; alt: string; ratio?: number }) {
   return (
     <div className={classes.preview} style={ratioStyle(ratio)}>
-      <img className={classes.previewImage} src={src} alt={alt} loading="lazy" draggable={false} />
+      <SmallPicture className={classes.previewImage} src={src} alt={alt} />
     </div>
   );
 }

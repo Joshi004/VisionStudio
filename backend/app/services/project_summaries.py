@@ -22,7 +22,9 @@ Two kinds of facts:
   The cache is lost with the process; the revision changes with every restart anyway.
 
 The picture is the first there is of: the chosen thumbnail, the poster of the newest render, the
-presenter's picture (an explainer's presenter, from the Character Lab). Nothing here writes.
+presenter's picture (an explainer's presenter, from the Character Lab). A stored picture is given
+as its small copy (B-6, `services/small_pictures.py`), so the cards do not load full-size files.
+Nothing here writes.
 """
 
 from __future__ import annotations
@@ -52,7 +54,7 @@ from app.db.models import (
 )
 from app.db.session import SessionLocal
 from app.services import activity as activity_service
-from app.services import pipeline_board, posters
+from app.services import pipeline_board, posters, small_pictures
 from app.services.storage import media_url
 
 _logger = logging.getLogger(__name__)
@@ -141,11 +143,11 @@ async def facts(session: AsyncSession, projects: Sequence[Project]) -> dict[int,
         render = renders.get(project.id)
         picture: Picture | None = None
         if project.id in thumbnails:
-            picture = Picture(media_url(thumbnails[project.id]), "thumbnail")
+            picture = Picture(_small(thumbnails[project.id]), "thumbnail")
         elif render is not None and (poster := posters.poster_url(render[0])) is not None:
             picture = Picture(poster, "render")
         elif project.id in presenters:
-            picture = Picture(media_url(presenters[project.id]), "presenter")
+            picture = Picture(_small(presenters[project.id]), "presenter")
         result[project.id] = ProjectFacts(
             activity=activities[project.id],
             last_activity_at=max(times),
@@ -199,6 +201,11 @@ async def _newest_renders(
         )
     )
     return {project_id: (path, duration) for project_id, path, duration in rows.all()}
+
+
+def _small(relative_path: str) -> str:
+    """A stored picture's small copy, or its own address when it is not a picture we resize."""
+    return small_pictures.small_url(relative_path) or media_url(relative_path)
 
 
 async def _presenter_pictures(session: AsyncSession, ids: list[int]) -> dict[int, str]:
@@ -298,7 +305,7 @@ async def _count(project_id: int) -> None:
             if project is None:
                 _counted.pop(project_id, None)
                 return
-            board = await pipeline_board.build(session, project)
+            board = await pipeline_board.current(session, project)
         except Exception:
             # The old counts stay, still not current, and are tried again after MIN_RECOUNT_S.
             old = _counted.get(project_id)

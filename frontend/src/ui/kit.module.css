@@ -46,6 +46,11 @@
 
 /* --- Markdown in a popover ----------------------------------------------------------------- */
 
+/* Markdown shown as written while its renderer loads (UX-031). */
+.markdownPlain {
+  white-space: pre-wrap;
+}
+
 .markdownCompact {
   font-size: var(--mantine-font-size-sm);
   line-height: 1.5;

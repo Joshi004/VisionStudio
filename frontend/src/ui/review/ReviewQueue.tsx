@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDebouncedCallback } from "@mantine/hooks";
 import { CloseButton, Loader, Skeleton, Text, TextInput, Tooltip } from "@mantine/core";
 
@@ -9,6 +9,8 @@ import { PAGE_SEARCH_PROPS } from "../keyboard";
 import { SelectAllHeader, SelectionCheckbox, selectableRowProps } from "../selection";
 import type { SelectionOf } from "../selection";
 import { StatusIcon } from "../StatusBadge";
+import { VirtualRows } from "../VirtualRows";
+import { SmallPicture } from "../media/SmallPicture";
 import type { StatusKey } from "../status";
 import classes from "./review.module.css";
 import { stateStatus, type ReviewCounts, type ReviewFilter } from "./reviewModel";
@@ -30,6 +32,10 @@ export type ReviewQueueRow = {
   pending: string | null;
   error: string | null;
 };
+
+type QueueEntry =
+  | { kind: "group"; key: string; label: string }
+  | { kind: "row"; key: string; row: ReviewQueueRow };
 
 export type ReviewQueueProps = {
   rows: ReviewQueueRow[];
@@ -111,37 +117,58 @@ export function ReviewQueue({
     onQuery("");
   };
 
-  // The focused row stays in view as J and K move, without moving the page.
+  // The focused row stays in view as J and K move, without moving the page. (In a long queue the
+  // row may not be drawn yet: `VirtualRows` brings it into view then.)
   useEffect(() => {
     if (focusedKey === null) return;
     const row = scroll.current?.querySelector<HTMLElement>(`[data-queue-key="${CSS.escape(focusedKey)}"]`);
     row?.scrollIntoView({ block: "nearest" });
   }, [focusedKey]);
 
-  let lastGroup: string | null = null;
-  const body: ReactNode[] = [];
-  for (const row of rows) {
-    if (row.groupId !== lastGroup) {
-      lastGroup = row.groupId;
-      body.push(
-        <div key={`group:${row.groupId}`} className={classes.queueGroup}>
-          {row.groupLabel}
-        </div>,
-      );
+  // The queue's rows with a heading before each group, in the order drawn. A long queue draws
+  // only what is near the screen (`VirtualRows`, UX-031); the search filters the rows themselves,
+  // so it finds an item wherever it is.
+  const entries = useMemo(() => {
+    const list: QueueEntry[] = [];
+    let lastGroup: string | null = null;
+    for (const row of rows) {
+      if (row.groupId !== lastGroup) {
+        lastGroup = row.groupId;
+        list.push({ kind: "group", key: `group:${row.groupId}`, label: row.groupLabel });
+      }
+      list.push({ kind: "row", key: row.key, row });
     }
-    body.push(
+    return list;
+  }, [rows]);
+  const focusedIndex = focusedKey === null ? -1 : entries.findIndex((entry) => entry.key === focusedKey);
+  const isHeading = useCallback((index: number) => entries[index]?.kind === "group", [entries]);
+  const renderEntry = (index: number) => {
+    const entry = entries[index];
+    return entry.kind === "group" ? (
+      <div className={classes.queueGroup}>{entry.label}</div>
+    ) : (
       <QueueRow
-        key={row.key}
-        row={row}
-        focused={row.key === focusedKey}
+        row={entry.row}
+        focused={entry.row.key === focusedKey}
         onFocus={onFocus}
         selection={selection}
         queryWords={queryWords}
         decidedStatus={decidedStatus}
         thumbnails={thumbnails}
-      />,
+      />
     );
-  }
+  };
+  const body = (
+    <VirtualRows
+      count={entries.length}
+      getKey={(index) => entries[index].key}
+      renderRow={renderEntry}
+      scrollRef={scroll}
+      estimateSize={(index) => (entries[index].kind === "group" ? 34 : thumbnails ? 60 : 52)}
+      isSticky={isHeading}
+      activeIndex={focusedIndex}
+    />
+  );
 
   return (
     <div className={classes.queue}>
@@ -255,7 +282,7 @@ function QueueRow({
     >
       {thumbnails ? (
         <div className={classes.queueThumb} style={{ aspectRatio: String(row.ratio) }}>
-          {row.thumb !== null && <img src={row.thumb} alt="" loading="lazy" draggable={false} />}
+          {row.thumb !== null && <SmallPicture src={row.thumb} />}
           <SelectionCheckbox selection={selection} itemKey={row.key} label={`${row.label}: ${row.words}`} overlay size="xs" />
         </div>
       ) : (
@@ -290,3 +317,4 @@ function QueueRow({
     </div>
   );
 }
+

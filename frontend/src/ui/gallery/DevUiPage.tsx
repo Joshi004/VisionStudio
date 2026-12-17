@@ -34,6 +34,7 @@ import { PlaygroundSection } from "./PlaygroundSections";
 import { LibrarySection } from "./LibrarySections";
 import { ReviewSection } from "./ReviewSections";
 import { EntitySection } from "./EntitySections";
+import { VirtualRowsSection } from "./VirtualRowsSections";
 
 const CONTENTS = [
   { id: "colour", label: "Colour" },
@@ -59,6 +60,7 @@ const CONTENTS = [
   { id: "load-states", label: "Loading, errors and empty" },
   { id: "regenerate", label: "Regenerate with a note" },
   { id: "selection", label: "Selection and bulk actions" },
+  { id: "long-lists", label: "Long lists" },
   { id: "media", label: "Media kit" },
   { id: "shell", label: "App shell" },
   { id: "keyboard", label: "Command palette and keys" },
@@ -119,6 +121,7 @@ export function DevUiPage() {
       <LoadStateSection />
       <RegenerateSection />
       <SelectionSection />
+      <VirtualRowsSection />
       <MediaSection />
       <ShellSection />
       <KeyboardSection />

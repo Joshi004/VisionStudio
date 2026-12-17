@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppShell } from "@mantine/core";
+import { AppShell, Loader } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
 import { Outlet, useMatches, useNavigate } from "react-router";
 
@@ -81,5 +81,17 @@ export function AppLayout() {
         </div>
       </AppShell.Main>
     </AppShell>
+  );
+}
+
+/**
+ * The first load's stand-in while a page that loads on demand arrives (UX-031). It is usually
+ * gone within a few milliseconds; the spinner only fades in if it is not.
+ */
+export function AppLoading() {
+  return (
+    <div className={classes.appLoading} role="status" aria-label="Loading">
+      <Loader size="sm" />
+    </div>
   );
 }

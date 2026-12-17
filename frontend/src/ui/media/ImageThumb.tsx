@@ -6,6 +6,7 @@ import { mediaContentClass } from "./constants";
 import { ContentFrame, HighlightBoxes, MediaStage } from "./MediaStage";
 import { Lightbox, type LightboxItem } from "./Lightbox";
 import type { MediaRatio } from "./ratio";
+import { smallPictureUrl } from "./smallPictureUrl";
 
 export type ImageThumbProps = {
   src: string;
@@ -31,6 +32,11 @@ export type ImageThumbProps = {
   galleryIndex?: number;
   /** False: no zoom (the picture is only shown). */
   zoom?: boolean;
+  /**
+   * Show the full picture, not its small copy (B-6). By default a thumb in a frame or under a
+   * `maxHeight` shows the small copy (720 px wide); the Lightbox always shows the full picture.
+   */
+  full?: boolean;
   /** Things drawn over the picture (a selection box, a badge). */
   children?: ReactNode;
   className?: string;
@@ -55,6 +61,7 @@ export function ImageThumb({
   gallery,
   galleryIndex,
   zoom = true,
+  full = false,
   children,
   className,
   style,
@@ -65,16 +72,24 @@ export function ImageThumb({
   const items: readonly LightboxItem[] = gallery ?? [{ src, alt, title: title ?? alt, caption, rects }];
   const start = gallery !== undefined ? (galleryIndex ?? Math.max(0, gallery.findIndex((item) => item.src === src))) : 0;
   const boxes = rects !== undefined && rects.length > 0 ? rects : null;
+  // The small copy, unless it is asked not to be, or the picture may be shown larger than it. A
+  // copy that cannot be made falls back to the full picture.
+  const [smallFailed, setSmallFailed] = useState<string | null>(null);
+  const small = !full && (ratio !== undefined || maxHeight !== undefined) ? smallPictureUrl(src) : src;
+  const shown = smallFailed === small ? src : small;
+  const onError = shown !== src ? () => setSmallFailed(small) : undefined;
 
   const picture =
     ratio !== undefined ? (
       <MediaStage ratio={ratio} maxHeight={maxHeight} neutral={neutral}>
         <img
-          src={src}
+          src={shown}
           alt={alt}
           loading="lazy"
+          decoding="async"
           draggable={false}
           className={mediaContentClass}
+          onError={onError}
           onLoad={(event) => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
         />
         {boxes !== null && natural !== null && (
@@ -85,7 +100,7 @@ export function ImageThumb({
       </MediaStage>
     ) : (
       <span style={{ position: "relative", display: "inline-block", lineHeight: 0, maxWidth: "100%" }}>
-        <img src={src} alt={alt} loading="lazy" draggable={false} style={{ display: "block", maxWidth: "100%", maxHeight, borderRadius: "var(--mantine-radius-sm)" }} />
+        <img src={shown} alt={alt} loading="lazy" decoding="async" draggable={false} onError={onError} style={{ display: "block", maxWidth: "100%", maxHeight, borderRadius: "var(--mantine-radius-sm)" }} />
         {boxes !== null && <HighlightBoxes rects={boxes} />}
       </span>
     );

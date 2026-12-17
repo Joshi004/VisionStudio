@@ -41,9 +41,9 @@ is git-ignored.
 ## The page list
 
 - Projects, Activity, Settings, `/dev/ui`, a not-found page, and every Lab tab.
-- For each project: the board, the project settings, the classic view, the six project items
-  (story text, cast, run, thumbnail, YouTube, out of date) and every pipeline step. The steps are
-  read from the project's board (`GET /api/projects/{id}/pipeline-board`), so a new step is
+- For each project: the board, the project settings, the classic view, the eight project items
+  (story text, cast, characters, environments, run, thumbnail, YouTube, out of date) and every
+  pipeline step. The steps are read from the project's board (`GET /api/projects/{id}/pipeline-board`), so a new step is
   captured without editing the script.
 - Review screens are listed in `REVIEW_KINDS` (shoot.py): `p<id>_review_<kind>` at `/projects/<id>/review/<kind>`. Add a kind when its adapter exists (graphics since UX-017).
 

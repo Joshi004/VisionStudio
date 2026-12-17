@@ -215,6 +215,11 @@
   overflow: hidden;
 }
 
+/* The search over the marked words (UX-031). */
+.listSearch {
+  padding: 8px 8px 0;
+}
+
 .listHead {
   display: flex;
   align-items: center;

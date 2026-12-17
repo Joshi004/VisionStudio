@@ -1,9 +1,14 @@
-import { useMemo, useRef } from "react";
-import { Button, Loader, Text } from "@mantine/core";
+import { useMemo, useRef, useState } from "react";
+import { Button, CloseButton, Loader, Text, TextInput } from "@mantine/core";
 
+import { Highlighted } from "../../common/SpokenSearch";
+import { matchesQuery, queryWords, searchText } from "../../common/spokenMatch";
+import { ICON_SIZE, Icons } from "../../../ui/icons";
+import { PAGE_SEARCH_PROPS } from "../../../ui/keyboard";
 import { EmptyState } from "../../../ui/EmptyState";
 import { SkeletonRows } from "../../../ui/Skeletons";
 import { StatusBadge } from "../../../ui/StatusBadge";
+import { VirtualRows } from "../../../ui/VirtualRows";
 import {
   BulkActionBar,
   SelectAllHeader,
@@ -57,10 +62,13 @@ function MarkRow({
   selection,
   active,
   focused,
+  words,
   onOpen,
 }: {
   entry: MarkEntry;
   marks: StoryMarks;
+  /** The search's words, marked in the row's text. */
+  words: string[];
   selection: ReturnType<typeof useSelection<string, MarkEntry>>;
   active: boolean;
   focused: boolean;
@@ -97,8 +105,14 @@ function MarkRow({
           )}
           {pending && <Loader size={12} aria-label="Saving" />}
         </div>
-        <div className={classes.rowWords}>{entry.text}</div>
-        {entry.note !== "" && <div className={classes.rowNote}>{entry.note}</div>}
+        <div className={classes.rowWords}>
+          <Highlighted text={entry.text} words={words} />
+        </div>
+        {entry.note !== "" && (
+          <div className={classes.rowNote}>
+            <Highlighted text={entry.note} words={words} />
+          </div>
+        )}
         {entry.note === "" && entry.reason !== "" && toReview && (
           <div className={classes.rowNote}>{entry.reason}</div>
         )}
@@ -143,9 +157,19 @@ function MarkRow({
  */
 export function MarkList({ marks, layer, decision, activeKey, onOpen, onShowAll }: Props) {
   const listRef = useRef<HTMLDivElement>(null);
+  // The search over the marked words and notes. It filters the marks themselves, so it finds a
+  // mark in a long list even where the rows off screen are not drawn (UX-031).
+  const [query, setQuery] = useState("");
+  const words = useMemo(() => queryWords(query), [query]);
   const shown = useMemo(
-    () => marks.entries.filter((entry) => matchesLayer(entry, layer) && matchesDecision(entry, decision)),
-    [marks.entries, layer, decision],
+    () =>
+      marks.entries.filter(
+        (entry) =>
+          matchesLayer(entry, layer) &&
+          matchesDecision(entry, decision) &&
+          matchesQuery(words, searchText(entry.text, entry.note, metaText(entry))),
+      ),
+    [marks.entries, layer, decision, words],
   );
   const shownKeys = useMemo(() => shown.map((entry) => entry.key), [shown]);
   const allKeys = useMemo(() => marks.entries.map((entry) => entry.key), [marks.entries]);
@@ -183,6 +207,19 @@ export function MarkList({ marks, layer, decision, activeKey, onOpen, onShowAll 
         description="Select words in the story, then choose Evidence, Graphic or Footage in the bar that appears."
       />
     );
+  } else if (shown.length === 0 && words.length > 0) {
+    body = (
+      <EmptyState
+        size="sm"
+        title={`Nothing matches \u201c${query.trim()}\u201d`}
+        description="Search the marked words and notes, or clear the search."
+        action={
+          <Button size="xs" variant="default" onClick={() => setQuery("")}>
+            Clear the search
+          </Button>
+        }
+      />
+    );
   } else if (shown.length === 0) {
     body = (
       <EmptyState
@@ -201,24 +238,60 @@ export function MarkList({ marks, layer, decision, activeKey, onOpen, onShowAll 
       />
     );
   } else {
-    body = shown.map((entry) => (
-      <MarkRow
-        key={entry.key}
-        entry={entry}
-        marks={marks}
-        selection={selection}
-        active={entry.key === activeKey}
-        focused={keyboard.focusedKey === entry.key}
-        onOpen={() => {
-          keyboard.setFocusedKey(entry.key);
-          onOpen(entry.ref);
+    // A long list draws only the rows near the screen (UX-031).
+    body = (
+      <VirtualRows
+        count={shown.length}
+        getKey={(index) => shown[index].key}
+        scrollRef={listRef}
+        estimateSize={(index) => (shown[index].decision === "to_review" ? 112 : 64)}
+        gap={2}
+        activeIndex={keyboard.focusedKey === null ? undefined : shownKeys.indexOf(keyboard.focusedKey)}
+        renderRow={(index) => {
+          const entry = shown[index];
+          return (
+            <MarkRow
+              entry={entry}
+              marks={marks}
+              selection={selection}
+              active={entry.key === activeKey}
+              focused={keyboard.focusedKey === entry.key}
+              words={words}
+              onOpen={() => {
+                keyboard.setFocusedKey(entry.key);
+                onOpen(entry.ref);
+              }}
+            />
+          );
         }}
       />
-    ));
+    );
   }
 
   return (
     <div className={classes.listPane}>
+      {marks.entries.length > 0 && (
+        <div className={classes.listSearch}>
+          <TextInput
+            size="xs"
+            placeholder="Search the marked words"
+            aria-label="Search the marked words"
+            leftSection={<Icons.search size={ICON_SIZE.inline} />}
+            {...PAGE_SEARCH_PROPS}
+            value={query}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query !== "") {
+                event.stopPropagation();
+                setQuery("");
+              }
+            }}
+            rightSection={
+              query !== "" ? <CloseButton size="xs" aria-label="Clear the search" onClick={() => setQuery("")} /> : null
+            }
+          />
+        </div>
+      )}
       <div className={classes.listHead}>
         <SelectAllHeader selection={selection} noun="marks" disabled={shown.length === 0} />
         {!selection.active && (

@@ -45,7 +45,7 @@ export function SyncedVideo({ url, poster = null, ratio, neutral, overlay, empty
         onLoadedData={() => setLoadedUrl(url)}
       />
       {poster !== null && loadedUrl !== url && brokenPoster !== poster && (
-        <img src={poster} alt="" className={classes.poster} draggable={false} onError={() => setBrokenPoster(poster)} />
+        <img src={poster} alt="" loading="lazy" decoding="async" className={classes.poster} draggable={false} onError={() => setBrokenPoster(poster)} />
       )}
       {overlay !== undefined && <ContentFrame contentRatio={ratio}>{overlay}</ContentFrame>}
     </MediaStage>

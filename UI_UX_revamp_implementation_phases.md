@@ -428,7 +428,7 @@ These are good, and the new design builds on them:
 | D-9 | **One review screen** with an adapter per kind: graphics, evidence, footage, clip takes, music takes, sound effects. Step panels keep a compact list and an **Open review** button. |
 | D-10 | **Live updates.** The open step follows the project's activity revision. No "Press Refresh" text remains, and the global Refresh moves into the top bar's menu. |
 | D-11 | **Paid, remote-server and destructive actions:** every paid or remote-server action says what it starts (the count, and the cost when it is known) and asks once. A destructive action names what goes and uses red. A confirmation that loses nothing is never red. |
-| D-12 | **The board stays the project's page** and gains an Overview. The classic view keeps working until UX-033: shared changes reach it, but it gets no new features. **Owner decision (2026-12-17): the classic view is kept and is not changed by this revamp.** It is neither removed nor reworked and gets no dedicated effort; shared changes that reach it are fine. |
+| D-12 | **The board stays the project's page** and gains an Overview. The classic view keeps working until UX-033: shared changes reach it, but it gets no new features. **Owner decision (2026-12-17, revised the same day): the classic view is removed entirely in UX-033.** The board is the only project page. |
 | D-13 | **No automated UI test suite**, as in `Implementation_phases.md` D-11. Checking means the standard checks, the screenshot set (§4.19) and the manual flows each phase lists. |
 | D-14 | **Where new UI lives:** shared UI goes in `frontend/src/ui/` (with `media/`, `review/` and `selection/` subfolders). Help texts go in `frontend/src/help/`. Domain panels stay in `frontend/src/components/`. |
 | D-15 | **Desktop only.** The main target is 1280 px and wider, and 1024 px stays usable. Below 1200 px the step list becomes a drawer. |
@@ -1179,7 +1179,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 ## 5. Phase overview
 
-**Progress snapshot:** UX-001 to UX-009 completed. Ready now: UX-010, UX-011, UX-012, UX-013, UX-027 and UX-029.
+**Progress snapshot:** UX-001 to UX-031 completed; UX-032 deferred by the owner. Ready now: UX-033.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
@@ -1213,7 +1213,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-028 | Settings | frontend | builder | UX-009, UX-012 | Completed |
 | UX-029 | Lab frame and playgrounds | frontend | builder | UX-007, UX-008, UX-009 | Completed |
 | UX-030 | Lab libraries | frontend + backend | builder | UX-012, UX-029 | Completed |
-| UX-031 | Performance | frontend (+ optional backend) | builder; **owner agrees to any new package** | UX-016 to UX-030 | Not Started |
+| UX-031 | Performance | frontend (+ optional backend) | builder; **owner agrees to any new package** | UX-016 to UX-030 | Completed |
 | UX-032 | Accessibility and keyboard | frontend | builder | UX-016 to UX-030 | Deferred (owner decides later) |
 | UX-033 | Classic view and final sweep | frontend | builder; **owner decides the classic view** | UX-031 (UX-032 deferred) | Not Started |
 | UX-034 | Owner review | **Owner** | owner; builder prepares | UX-033 | Not Started |
@@ -3866,7 +3866,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-031 — Performance
 
-**Status:** Not Started
+**Status:** Completed (2026-12-17)
 
 **Objective.** Long pages stay smooth, and the first load is light.
 
@@ -3893,13 +3893,45 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Route splitting
-- [ ] Virtualisation, or Load more (owner's answer in the notes)
-- [ ] Lazy media; B-6 if needed
-- [ ] Budgets measured
-- [ ] Standard checks
+- [x] Route splitting
+- [x] Virtualisation, or Load more (owner's answer in the notes)
+- [x] Lazy media; B-6 if needed
+- [x] Budgets measured
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*Budgets (Planning decides) and measurements.* Measured on the production build in the container (`tools/evidence-capture/.venv` Playwright, scripts in `/private/tmp/claude-501/s/529532476948/scratchpad/ux031/`: `measure.py`, `budget.py`, `behave.py`, `load.py`).
+- **Main bundle: at most 600 KB of JavaScript (200 KB gzipped) in the entry chunk, and at most 600 KB of JavaScript transferred on the first load of any page.** Before: the entry chunk was 1,043 KB and the first load carried 1,888 KB of JavaScript (577 KB gzipped), served uncompressed, the labs, settings and every page inside it. After: entry chunk 532 KB (168 KB gzipped); the static first load 976 KB raw / 304 KB gzipped; transferred on a first visit: `/projects` 399 KB, `/projects/98` 446 KB, a step 499 KB, the review screen 516 KB, `/lab/characters` 514 KB, `/settings` 369 KB, `/activity` 414 KB. Met.
+- **Longest list: no long task (over 50 ms) while it scrolls top to bottom and back.** The 2,000-row list on `/dev/ui#long-lists`: 869 frames, 0 long tasks, worst frame 25 ms, 29 rows in the page. The 143 marks of project 94: 0 long tasks, worst frame 18 ms, 34 rows in the page (all 143 before). Met.
+- **Pictures:** the projects home loaded nine full-size thumbnails, 11.2 MB of PNG; now 275 KB of WebP. `/lab/characters` loaded 24 MB of pictures; now 244 KB.
+- **Backend (handed-over leftovers):** the board answer again at the same revision 0.5 to 1.4 s → 12 ms (a first board at a new revision is unchanged: 0.6 to 1.3 s); the Overview's first answer after the board 0.43 to 0.69 s → 0.03 s. Read-only load test (`load.py`, board, Overview, project, activity, takes and graphics of six projects plus the projects list): 148 requests 80 at a time 39.5 s → 15.7 s, board median 32.7 s → 0.54 s; 222 requests 150 at a time gave 23 × HTTP 500 (`QueuePool limit of size 20 overflow 20 reached`) → none, 58.4 s → 23.5 s.
+
+*What was built.*
+- **Route splitting** (`router.tsx`): every page is a lazy route (`lazyPage`: projects home, board, review, Activity, Lab, Settings, System, project settings, the classic view, `/dev/ui`); the root route shows `AppLoading` (`components/AppLayout.tsx`, a spinner that fades in only after 400 ms) during the very first load. `MarkdownText` loads its renderer (`ui/MarkdownBody.tsx`, react-markdown + remark-gfm, about 150 KB) on demand and prefetches it when the browser is first idle; until then the text shows as written.
+- **Virtualisation:** `ui/VirtualRows.tsx` (`@tanstack/react-virtual`): up to `VIRTUAL_THRESHOLD` (100 rows, scene headings counted) it draws every row exactly as before; beyond, only the rows near the screen, measured as drawn, with the heading of the group at the top kept sticky, `activeIndex` kept in view (J/K), and a re-sync once the scrolling element's ref is set. Used by the review queue (`ui/review/ReviewQueue.tsx`, every review kind: graphics, evidence, footage, clips, music, sounds) and the mark-up list (`story/markup/MarkList.tsx`, `gap` 2). Gallery entry "Long lists" (`ui/gallery/VirtualRowsSections.tsx`: 2,000 rows and 40 rows, with search).
+- **Search in virtual lists:** the queue's search filters the items themselves, so it finds an item that is not drawn (checked: a word from the last of 87 clips, not in the page, found as the one match). The mark list had no search: it gained "Search the marked words" (words, note and kind; marks matches; `/` focuses it; Esc clears) — checked: a word from the 143rd mark found among 10 matches. J ×120 on the marks leaves the focused row drawn and on screen.
+- **Lazy media and smaller pictures (B-6):** backend `services/small_pictures.py` + `GET /api/media/small/{folder}/{name}` (`api/media.py`): a stored picture at most 720 px wide as WebP (keeps transparency), made with Pillow on first request (three at a time, temp file then rename, files-folder rules), kept as `<folder>/posters/<stem>.small-720-<size>-<mtime>.webp`, ETag/304, removed with the picture by `delete_media`. The projects list's `picture_url` gives the small copy for thumbnails and presenters (`project_summaries._small`). Frontend `smallPictureUrl` (`ui/media/smallPictureUrl.ts`) and `SmallPicture` (`ui/media/SmallPicture.tsx`, falls back to the full picture): `ImageThumb` shows the small copy when framed or height-limited (new `full` prop to opt out; the Lightbox always shows the full picture), the queue stills, `Filmstrip`, the lab `MediaCard` pictures, the YouTube summary and `LookPicker`. Poster images in `VideoPlayer`/`SyncedVideo` are now `loading="lazy"`; videos already used `preload="none"` behind a poster.
+- **Serving** (`frontend/nginx.conf`): gzip for scripts, styles and the API's JSON (`gzip_proxied any`; media untouched), and `/assets/` (hashed names) cached for a year, immutable.
+- **Board and Overview (leftover):** `pipeline_board.current` serves the kept board while the project's activity revision is unchanged and it is younger than `KEPT_MAX_AGE_S` (120 s, for changes on disk outside the app), with one build at a time per project so requests that arrive together share it; the board endpoint, the Overview and the projects list's background counts use it. The board also keeps the newest render (`NewestRender`, read from the state the render step just read), so the Overview no longer reads every stage again for it.
+- **Database connections (leftover):** `db/session.py` pool 20 + 20 → 20 + 100 overflow, `pool_timeout` 60 s (a SQLite connection is a file handle and a thread; requests held their connection while waiting for the event loop).
+- **StepHeader (leftover):** `BoardStepDetail` shows a skeleton title ("Loading the step") while the board loads, never the raw step key (checked with the board answer held back 2.5 s).
+- **Screenshot tool (leftover):** `tools/ui-screens/shoot.py` captures the Characters and Environments project items (`p<id>_characters`, `p<id>_environments`); README updated.
+- Tests: `backend/tests/test_small_pictures.py` (small copy made once, transparency kept, not enlarged, replaced when the picture changes, removed with it, errors; the board made once per revision, shared by simultaneous requests, made again after the age limit); `test_project_summaries.py` expects the small addresses. `npm run gen:api` run.
+
+*Owner delegated: decided …*
+- Virtualise (D-1: `@tanstack/react-virtual` ^3.15 added, approved), not "Load more"; threshold 100 rows.
+- Activity is not virtualised: it is paged by the server, 50 jobs a page (UX-027), so it never draws more than 50 rows.
+- Speech units and music takes are not virtualised: their lists are per scene or per cue and stay well under 100 rows in every project (project 94: 19 scenes); their search over the spoken words is unchanged. The music review queue is virtualised through `ReviewQueue`.
+- Memoisation: the scroll measurements show no long task, so none was added beyond the queue's entries; the queue and mark list now render only the rows near the screen.
+- The board cache's age limit (120 s) and the pool sizes above; gzip and the asset cache in nginx.
+- §4 is left as it was (the brief limits this phase's edits to its own section, its §5 row and Appendix A): B-6 is built as described above.
+
+*Done differently.* Backend speed was out of scope except B-6; the board/Overview caching and the pool were handed to this phase as leftovers and are recorded above. No work on the classic view (owner, 2026-12-17: it is removed in UX-033); it is a lazy route and compiles. The "before" screenshots were taken from the committed code (`git archive HEAD`) on a second Vite server after building had started; the before numbers come from a build of the committed code.
+
+*Checks.* `npm run lint`, `npm run typecheck`, `npm run build` pass; `uv run ruff check .`, `ruff format --check .` pass; `uv run pytest` 407 passed; backend and frontend rebuilt and healthy. No console errors on the projects home, a project, a step, the mark-up, the clips review, the Lab, Settings, System, Activity, project settings and `/dev/ui`. Only GET requests and typing in search boxes during the checks; nothing decided on a real project. The small copies made during the checks are cache files beside the pictures (like posters).
+
+*Screenshots.* Before: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-031/before/` (projects home, project 94 mark-up). After: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-031/after/` (projects home light, dark and 1024 px; project 94 mark-up; clips review with every item; the Long lists gallery section; Lab characters).
 
 ---
 
@@ -3961,7 +3993,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 **Status:** Not Started
 
-> **Owner decision (2026-12-17):** the classic view stays as it is. This phase does not remove, restyle or rework it and spends no dedicated effort on it (shared changes that reach it are fine); it does the final sweep.
+> **Owner decision (2026-12-17, revised the same day):** drop the classic view entirely. This phase removes it (its page, route, toggle and every link to it, plus code only it used), and does the final sweep.
 
 **Objective.** Settle the classic view, and leave the app consistent.
 
@@ -4097,6 +4129,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-022 | Completed | Music and sound effects are chosen by ear on the review screen (`/projects/:id/review/music` and `…/sounds`): a cue's takes share one transport (1–9 switch takes at the same second), its place in the story and the lines under it, S / Enter Use this, L Lock, R Reject with a note, Undo uses the previous take; the Music takes step went from 13,992 to 1,549 px as a compact cue list with "Needs a choice", Play, bulk Lock and Use the newest take; the plan and placement strips are one `MusicTimeline` with a playhead where a click hears the cue; removing a cue or its rises asks; "Use this direction" says it rewrites the Bible; prompts and "What was sent" are readable behind Details. |
 | 2026-12-17 | UX-020 | Completed | A shot is seen and changed in one place: the `shot:` inspector (`?item=shot:<scene>/<shot>&tab=…`) with Overview (words, where each part stands, the plan with a one-shot plan editor, characters with pictures), Definition (on `FormShell`, Save says why), References (Lightbox with **Use this**), Request, Prompt (readable, with a word diff against the prompt an earlier take used), Takes (compare on one transport, Use this take) and Checks (Fix this cut, Fix all); the six shot steps open it at their tab and every shot editor says why Save is disabled. |
 | 2026-12-17 | UX-026 | Completed | A scene is one place: the scene list (Find the scenes, with each scene's state per stage from B-4) and the four scene steps open the `scene:` workspace in the inspector with Definition, Events, Looks and states, Staging, Speech and Shots (the scene's storyboard strip); characters, places, zones and events show by name and picture (`EntityChip`), never by id; the editors are on `FormShell` with sortable events and an "after event" picker; selected scenes regenerate in one go (or run from the drawer); palette scene entries open the workspace. |
+| 2026-12-17 | UX-031 | Completed | Every page loads on demand (entry chunk 1,043 → 532 KB, first load 1.9 MB → 0.4–0.5 MB transferred with gzip), long review queues and the mark-up list draw only the rows near the screen (`VirtualRows`, search still finds every item; marks gained a search), pictures are small WebP copies (B-6: projects home 11.2 MB → 275 KB), and the board is kept by revision with shared builds, the Overview reads the newest render from it, and the database pool no longer runs out under parallel load. |
 
 ---
 

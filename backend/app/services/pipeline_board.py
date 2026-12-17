@@ -30,12 +30,20 @@ revamp B-4, the Overview's scenes matrix): the same targets, counted scene by sc
 rules. A target that reads several scenes (the views of a place) counts in each of them. The
 newest board of each project is kept in memory (`kept`), so the Overview's request can read the
 matrix at the same revision without reading every stage again.
+
+`current` is how a request gets the board (UI/UX revamp UX-031): the kept board while the project's
+revision has not changed and it is younger than `KEPT_MAX_AGE_S`, otherwise a new one. Requests for
+the same project that arrive together (the board and the Overview, a second tab, the projects
+list's counts) wait for one build instead of each reading every stage.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Final, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,6 +61,7 @@ from app.services import (
     music_bible,
     music_themes,
     sound_effects,
+    story_renders,
     word_timings,
 )
 from app.services import story_pipeline as pipeline
@@ -271,6 +280,21 @@ class BoardScene:
 
 
 @dataclass(frozen=True)
+class NewestRender:
+    """The newest full render, read while the board is made (the render step reads the same
+    state), so the Overview need not read every stage again for it (UX-031).
+    """
+
+    render_number: int
+    path: str
+    duration_s: float | None
+    created_at: datetime
+    out_of_date: bool
+    # Why it is out of date, one sentence each (each said once). Empty when it is current.
+    reasons: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Board:
     revision: str
     mode: BoardMode
@@ -283,17 +307,59 @@ class Board:
     steps: list[BoardStep]
     # Every scene in story order, with its cells (B-4). Empty before the scenes are found.
     scenes: tuple[BoardScene, ...] = ()
+    # The newest full render (None when there is none), and whether it could be read at all.
+    newest_render: NewestRender | None = None
+    render_read: bool = False
 
 
-# The newest board made for each project. Lost with the process; the revision changes with every
-# restart anyway.
+# The newest board made for each project, and when it was made. Lost with the process; the revision
+# changes with every restart anyway.
 _KEPT: dict[int, Board] = {}
+_KEPT_AT: dict[int, float] = {}
+
+# A kept board is given again at the same revision for at most this long. Nearly everything the
+# board reads changes the revision; the limit covers what does not, such as files the owner changes
+# outside the app.
+KEPT_MAX_AGE_S: Final = 120.0
+
+# One build at a time per project, so requests that arrive together share it.
+_LOCKS: dict[int, asyncio.Lock] = {}
 
 
 def kept(project_id: int, revision: str) -> Board | None:
     """The project's newest board, if it was made at this revision."""
     board = _KEPT.get(project_id)
     return board if board is not None and board.revision == revision else None
+
+
+def _now() -> float:
+    return time.monotonic()
+
+
+def forget(project_id: int | None = None) -> None:
+    """Drops the kept board of a project, or of every project (for tests)."""
+    for key in [project_id] if project_id is not None else list(_KEPT):
+        _KEPT.pop(key, None)
+        _KEPT_AT.pop(key, None)
+
+
+async def current(session: AsyncSession, project: Project) -> Board:
+    """The board at the project's revision now: the kept one while it is current and younger than
+    `KEPT_MAX_AGE_S`, otherwise a new one (`build`). Read-only.
+    """
+    lock = _LOCKS.setdefault(project.id, asyncio.Lock())
+    async with lock:
+        activity = await activity_service.snapshot(session, project.id)
+        board = _KEPT.get(project.id)
+        made_at = _KEPT_AT.get(project.id)
+        if (
+            board is not None
+            and made_at is not None
+            and board.revision == activity.revision
+            and _now() - made_at < KEPT_MAX_AGE_S
+        ):
+            return board
+        return await build(session, project)
 
 
 def _short(text: str) -> str:
@@ -427,6 +493,34 @@ async def _read_step(
     return view.targets, (*view.warnings, *view.board_notes)
 
 
+async def _newest_render(
+    session: AsyncSession, project: Project
+) -> tuple[NewestRender | None, bool]:
+    """The newest full render, from the state the render step has just read (kept for the
+    request by `state_memo`). (None, False) when it could not be read.
+    """
+    try:
+        renders = await story_renders.state(session, project)
+    except Exception:
+        _logger.exception("pipeline board: the renders could not be read")
+        return None, False
+    if not renders.renders:
+        return None, True
+    newest = renders.renders[0]
+    row = newest.row
+    return (
+        NewestRender(
+            render_number=row.render_number,
+            path=row.path,
+            duration_s=row.duration_s,
+            created_at=row.created_at,
+            out_of_date=newest.status == "out_of_date",
+            reasons=tuple(dict.fromkeys(newest.reasons)),
+        ),
+        True,
+    )
+
+
 async def build(session: AsyncSession, project: Project) -> Board:
     """Where every step stands. Read-only."""
     # The revision is read first: a change while the board is being made gives the next poll
@@ -488,6 +582,7 @@ async def build(session: AsyncSession, project: Project) -> Board:
         pipeline.RunOptions.from_input(run.input).scenes if run is not None else frozenset()
     )
     items = await pipeline.scene_items(session, project.id)
+    newest_render, render_read = await _newest_render(session, project)
     scene_labels = tuple(pipeline.scene_label(item) for item in items if item["id"] in run_scenes)
     board = Board(
         revision=activity.revision,
@@ -512,6 +607,9 @@ async def build(session: AsyncSession, project: Project) -> Board:
         next_keys=tuple(step.key for step in steps if step.status == "ready"),
         steps=steps,
         scenes=board_scenes(items, cells_by_step),
+        newest_render=newest_render,
+        render_read=render_read,
     )
     _KEPT[project.id] = board
+    _KEPT_AT[project.id] = _now()
     return board

@@ -64,7 +64,11 @@ export function BoardStepDetail({ project, stepKey, step }: BoardStepDetailProps
   }, [steps]);
 
   const item = WORKSPACE_ITEMS.find((entry) => entry.key === stepKey);
-  const title = step?.label ?? item?.label ?? stepKey;
+  const name = step?.label ?? item?.label;
+  // While the board loads, the title's place holds a skeleton, never the raw step key (UX-031).
+  const title =
+    name ??
+    (board.isLoading ? <Skeleton height={22} width={220} radius="sm" aria-label="Loading the step" /> : stepKey);
   const icon = item?.icon ?? (step ? GROUP_ICONS[step.group] : undefined);
   const help = stepHelp(stepKey);
   const labelOf = (key: string) => workspaceLabel(key, steps) ?? key;

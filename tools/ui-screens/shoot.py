@@ -49,7 +49,16 @@ LAB_TABS = (
 REVIEW_KINDS = ("graphics", "evidence", "footage", "clips", "music", "sounds")
 
 # The project items that are not pipeline steps (boardSteps.ts WORKSPACE_ITEMS).
-WORKSPACE_ITEMS = ("story_text", "cast", "run", "thumbnail", "youtube", "out_of_date")
+WORKSPACE_ITEMS = (
+    "story_text",
+    "cast",
+    "characters",
+    "environments",
+    "run",
+    "thumbnail",
+    "youtube",
+    "out_of_date",
+)
 
 # What metrics.json counts. Only visible elements are counted.
 METRICS_JS = """

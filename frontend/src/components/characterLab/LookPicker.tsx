@@ -36,6 +36,7 @@ import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { PaidButton } from "../../ui/PaidButton";
+import { smallPictureUrl } from "../../ui/media";
 import { CandidatePicker, type Candidate } from "../lab/library";
 
 const PICTURE_STYLE = {
@@ -236,8 +237,9 @@ export function LookPicker({
       {latest?.reference_url && (latest.status === "writing_prompt" || latest.status === "choosing") && (
         <Group gap="sm">
           <img
-            src={latest.reference_url}
+            src={smallPictureUrl(latest.reference_url)}
             alt="Your picture"
+            loading="lazy"
             style={{ ...PICTURE_STYLE, width: 64 }}
           />
           <Text size="xs" c="dimmed">

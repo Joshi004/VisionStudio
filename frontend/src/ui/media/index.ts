@@ -17,6 +17,8 @@ export type { AudioPlayerHandle, AudioPlayerProps, TimedWord } from "./AudioPlay
 export { MAX_WAVEFORM_BYTES, drawWaveform, loadPeaks, peaksOf, waveformColors } from "./waveform";
 export type { Peaks, PeaksResult, WaveformColors } from "./waveform";
 export { ImageThumb } from "./ImageThumb";
+export { smallPictureUrl } from "./smallPictureUrl";
+export { SmallPicture } from "./SmallPicture";
 export type { ImageThumbProps } from "./ImageThumb";
 export { Lightbox } from "./Lightbox";
 export type { LightboxItem, LightboxProps } from "./Lightbox";

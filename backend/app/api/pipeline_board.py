@@ -10,7 +10,8 @@
   going on by hand, and which steps are ready to start. It is made from what the pipeline run
   itself looks at (`services/story_pipeline_targets.py`), so it says what a run would. The
   board it makes is kept, so the Overview's own request (`api/project_overview.py`) reads the
-  scenes matrix (B-4) from it instead of reading every stage again.
+  scenes matrix (B-4) from it instead of reading every stage again, and it is given again while
+  the project's revision has not changed (`pipeline_board.current`, UX-031).
 
 Neither writes anything. The answers never return ORM objects.
 """
@@ -137,7 +138,7 @@ async def get_activity(project_id: int, session: SessionDep) -> ActivityOut:
 )
 async def get_pipeline_board(project_id: int, session: SessionDep) -> PipelineBoardOut:
     project = await load_project(session, project_id)
-    board = await pipeline_board.build(session, project)
+    board = await pipeline_board.current(session, project)
     # The projects list shows these counts too (UI/UX revamp B-1).
     project_summaries.remember(project.id, board)
     return PipelineBoardOut(
