@@ -1,82 +1,96 @@
-import {
-  Alert,
-  Button,
-  Group,
-  List,
-  Loader,
-  Paper,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Alert, Button, Stack, Text } from "@mantine/core";
 import { Link } from "react-router";
 
 import { isThumbnailWorkActive, useThumbnails } from "../../api/thumbnails";
 import type { YouTubeThumbnail } from "../../api/youtube";
 import { stepPath } from "../board/boardSteps";
-import { ThumbnailStudio } from "./ThumbnailStudio";
-import { StatusBadge, toStatus } from "../../ui/status";
+import { Disclosure } from "../../ui/Disclosure";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { SkeletonCards } from "../../ui/Skeletons";
+import { OutOfDateNotice } from "../../ui/step";
+import { ThumbnailGallery } from "./ThumbnailGallery";
+import { InUseThumbnail } from "./ThumbnailSizes";
+import { galleryPictures, pictureLabeler } from "./thumbnailModel";
+import { useOwnPicture } from "./useOwnPicture";
 
 type YouTubeThumbnailsSectionProps = {
   projectId: number;
   /** The chosen thumbnail and whether it is current for the render being published. */
   thumbnail: YouTubeThumbnail;
+  /** The draft's title and the render's length, for the preview at YouTube's sizes. */
+  title: string | null;
+  durationS: number | null;
+  channel: string | null;
 };
 
 /**
- * The thumbnails of the project, inside the Publish panel: where the chosen thumbnail stands,
- * and the ideas with their prompts and pictures (`ThumbnailStudio`). Upload waits until every
- * picture being made is finished (the panel's reasons under Upload say so).
+ * The Thumbnail step of the publish flow (UX-023): the picture in use at YouTube's sizes, next to
+ * the draft's title and the channel; the other pictures folded underneath, where **Use this**
+ * changes it or a picture of the owner's own replaces it. Ideas and prompts are written in the
+ * Thumbnail step. Upload waits until every picture being made is finished (the checklist says so).
  */
-export function YouTubeThumbnailsSection({
-  projectId,
-  thumbnail,
-}: YouTubeThumbnailsSectionProps) {
+export function YouTubeThumbnailsSection({ projectId, thumbnail, title, durationS, channel }: YouTubeThumbnailsSectionProps) {
   const { data } = useThumbnails(projectId);
+  const own = useOwnPicture(projectId, data?.width ?? 1280, data?.height ?? 720);
   const busy = data !== undefined && isThumbnailWorkActive(data);
+  const chosen = data?.thumbnails.find((picture) => picture.chosen) ?? null;
+  const labelOf = pictureLabeler(data?.ideas ?? []);
+  const pictures = data ? galleryPictures(data, false) : [];
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group gap="xs">
-          <Title order={5}>Thumbnails</Title>
-          <StatusBadge status={toStatus(thumbnail.status)} />
-          {busy && <Loader size="xs" />}
-          <Button
-            component={Link}
-            to={stepPath(projectId, "thumbnail")}
-            variant="subtle"
-            size="compact-sm"
-            ml="auto"
-          >
-            Open in Thumbnails
-          </Button>
-        </Group>
+    <Stack gap="sm">
+      {own.element}
+      {thumbnail.status === "out_of_date" && (
+        <OutOfDateNotice
+          size="item"
+          message="The thumbnail in use is out of date."
+          hint="You can still use it, or use another."
+          reasons={thumbnail.reasons}
+        />
+      )}
+      {thumbnail.error !== null && (
+        <Alert color="red" title="The last thumbnail attempt failed">
+          {thumbnail.error}
+        </Alert>
+      )}
+      {busy && (
         <Text size="sm" c="dimmed">
-          Each thumbnail is an idea, then an image prompt written from it, then
-          a picture drawn from the prompt. Generating the draft for YouTube makes
-          four ideas and draws them, and the first picture that is ready is put
-          in use for you, unless you use another. A picture of your own that
-          you upload or paste is put in use at once, and no ideas are made.
+          Thumbnails are being made now. The first picture to finish is put in use unless you use another.
         </Text>
-
-        {thumbnail.status === "out_of_date" && (
-          <Alert color="yellow" title="The thumbnail in use is out of date">
-            <List size="sm">
-              {thumbnail.reasons.map((reason) => (
-                <List.Item key={reason}>{reason}</List.Item>
-              ))}
-            </List>
-          </Alert>
-        )}
-        {thumbnail.error !== null && (
-          <Alert color="red" title="The last thumbnail attempt failed">
-            {thumbnail.error}
-          </Alert>
-        )}
-
-        <ThumbnailStudio projectId={projectId} />
-      </Stack>
-    </Paper>
+      )}
+      {data === undefined ? (
+        <SkeletonCards count={1} cols={2} mediaRatio={16 / 9} lines={1} />
+      ) : (
+        <InUseThumbnail
+          picture={chosen}
+          label={chosen ? labelOf(chosen) : ""}
+          title={title}
+          durationS={durationS}
+          channel={channel}
+        />
+      )}
+      {data !== undefined && (
+        <Disclosure
+          label={chosen ? "Use another picture" : "Pictures"}
+          count={pictures.length}
+          defaultOpened={chosen === null}
+          // Open even with no pictures: the tile for the owner's own picture is inside.
+          disabled={false}
+          rightSection={
+            <Button
+              component={Link}
+              to={stepPath(projectId, "thumbnail")}
+              variant="subtle"
+              size="xs"
+              rightSection={<Icons.open size={ICON_SIZE.inline} />}
+            >
+              Ideas and prompts in Thumbnail
+            </Button>
+          }
+        >
+          <ThumbnailGallery projectId={projectId} pictures={pictures} labelOf={labelOf} own={own} />
+        </Disclosure>
+      )}
+    </Stack>
   );
 }

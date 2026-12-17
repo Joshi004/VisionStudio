@@ -1,26 +1,9 @@
-import { useState, type ReactNode } from "react";
-import {
-  Alert,
-  Anchor,
-  Badge,
-  Button,
-  Collapse,
-  Group,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Alert, Anchor, Badge, Group, Stack, Text } from "@mantine/core";
 
-import { ErrorState } from "../../ui/ErrorState";
-import { SkeletonMedia } from "../../ui/Skeletons";
 import { isJobActive } from "../../api/polling";
-import {
-  useSceneRenders,
-  type SceneRender,
-  type SceneRenderState,
-} from "../../api/sceneRenders";
+import type { SceneRender, SceneRenderState } from "../../api/sceneRenders";
 import { formatBytes, formatClockTenths } from "../../format";
 import { StatusBadge, statusLabel, toStatus } from "../../ui/status";
-import { TimeAgo } from "../../ui/TimeAgo";
 import { VideoPlayer, ratioOf } from "../../ui/media";
 
 /** "0:04.3, 102 frames, 1280x720, 1.2 MB, with sound, 1 placeholder". */
@@ -94,8 +77,9 @@ type SceneVideoProps = {
 
 /**
  * The newest render of one scene, played, with why it is out of date, what it warned about and
- * whether the next render would have music. Shown inside the scene's own row and in the list of
- * scene renders.
+ * whether the next render would have music. Shown inside the scene's own row in Generate the
+ * clips (the storyboard); Render the scenes shows the scenes as a strip of posters that links
+ * there (`SceneRenderStrip`, UX-023).
  */
 export function SceneVideo({ scene }: SceneVideoProps) {
   const newest = scene.renders[0] ?? null;
@@ -152,110 +136,6 @@ export function SceneVideo({ scene }: SceneVideoProps) {
           {scene.job.error ?? "The job failed."}
         </Alert>
       )}
-    </Stack>
-  );
-}
-
-function SceneRenderRow({ scene }: { scene: SceneRenderState }) {
-  const [showAll, setShowAll] = useState(false);
-  return (
-    <Stack gap={4}>
-      <Group gap="xs">
-        <Badge variant="outline" color="gray" style={{ textTransform: "none" }}>
-          {scene.index}
-        </Badge>
-        <Text size="sm" fw={500}>
-          {scene.title}
-        </Text>
-        <Text size="xs" c="dimmed">
-          {scene.renders.length}{" "}
-          {scene.renders.length === 1 ? "render" : "renders"}
-        </Text>
-        {scene.renders.length > 1 && (
-          <Button
-            size="compact-xs"
-            variant="default"
-            onClick={() => setShowAll((value) => !value)}
-          >
-            {showAll ? "Hide the older renders" : "Show the older renders"}
-          </Button>
-        )}
-      </Group>
-      <SceneVideo scene={scene} />
-      <Collapse expanded={showAll}>
-        <Stack gap={4} pt={4}>
-          {scene.renders.slice(1).map((render) => (
-            <Stack key={render.id} gap={0}>
-              <Group gap="xs">
-                <Badge variant="outline" color="gray">
-                  Scene render {render.render_number}
-                </Badge>
-                <StatusBadge status={toStatus(render.status)} />
-                <Text size="xs" c="dimmed">
-                  <TimeAgo time={render.created_at} size="xs" c="inherit" />, {renderText(render)}
-                </Text>
-                <Anchor href={render.url} download size="xs">
-                  Download
-                </Anchor>
-              </Group>
-              {render.reasons.map((text, index) => (
-                <Text key={`${index}:${text}`} size="xs" c="yellow">
-                  {text}
-                </Text>
-              ))}
-            </Stack>
-          ))}
-        </Stack>
-      </Collapse>
-    </Stack>
-  );
-}
-
-type SceneRenderListProps = {
-  projectId: number;
-  /** Draw the "Scene renders" heading (default); off where the step's header names them. */
-  withTitle?: boolean;
-  /** Shown when no scene has a render yet; nothing by default. */
-  empty?: ReactNode;
-};
-
-/**
- * The scene renders of a project: each scene that has one, with its newest render played and the
- * older ones in a list. A scene render is started from the scene's own row in the shot generation
- * panel. It is not the final video: Render the video makes that.
- */
-export function SceneRenderList({ projectId, withTitle = true, empty = null }: SceneRenderListProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useSceneRenders(projectId);
-  const scenes = (data?.scenes ?? []).filter(
-    (scene) => scene.renders.length > 0,
-  );
-  if (isError) {
-    return (
-      <ErrorState
-        size="sm"
-        title="Could not load the scene videos"
-        error={error}
-        onRetry={refetch}
-        retrying={isRefetching}
-      />
-    );
-  }
-  if (isLoading && !withTitle) {
-    return <SkeletonMedia />;
-  }
-  if (scenes.length === 0) {
-    return isLoading ? null : <>{empty}</>;
-  }
-  return (
-    <Stack gap="sm">
-      {withTitle && (
-        <Text size="sm" fw={500}>
-          Scene renders
-        </Text>
-      )}
-      {scenes.map((scene) => (
-        <SceneRenderRow key={scene.scene_id} scene={scene} />
-      ))}
     </Stack>
   );
 }
