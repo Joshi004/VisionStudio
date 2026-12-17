@@ -361,6 +361,17 @@
   color: var(--app-muted);
 }
 
+.chips[data-size="xs"] {
+  gap: 4px;
+}
+
+.chips[data-size="xs"] .chip {
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--mantine-font-size-xs);
+}
+
 /* --- Feedback: cost, confirmations, toasts (UX-005) --------------------------------------- */
 
 .costLine {

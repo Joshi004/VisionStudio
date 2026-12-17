@@ -20,6 +20,8 @@ type CommonProps<T extends string> = {
   disabled?: boolean;
   /** Counts are loading: chips show a short skeleton where the count goes. */
   loading?: boolean;
+  /** `xs`: 24 px chips for a narrow column (the step rail). */
+  size?: "sm" | "xs";
 };
 
 type SingleProps<T extends string> = CommonProps<T> & {
@@ -42,7 +44,7 @@ export type FilterChipsProps<T extends string> = SingleProps<T> | MultipleProps<
  * `useUrlState`, so a link reopens the same view.
  */
 export function FilterChips<T extends string>(props: FilterChipsProps<T>) {
-  const { options, label, hideEmpty = false, disabled = false, loading = false } = props;
+  const { options, label, hideEmpty = false, disabled = false, loading = false, size = "sm" } = props;
   const isSelected = (value: T) =>
     props.multiple ? props.value.includes(value) : props.value === value;
 
@@ -63,7 +65,12 @@ export function FilterChips<T extends string>(props: FilterChipsProps<T>) {
   );
 
   return (
-    <div className={classes.chips} role={props.multiple ? "group" : "radiogroup"} aria-label={label}>
+    <div
+      className={classes.chips}
+      role={props.multiple ? "group" : "radiogroup"}
+      aria-label={label}
+      data-size={size === "sm" ? undefined : size}
+    >
       {shown.map((option) => {
         const selected = isSelected(option.value);
         return (

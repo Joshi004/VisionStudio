@@ -1,5 +1,5 @@
 import { Suspense, useMemo } from "react";
-import { Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
+import { Group, Loader, Stack, Text, Title } from "@mantine/core";
 import { useNavigate } from "react-router";
 
 import type { BoardStep } from "../../api/pipelineBoard";
@@ -11,15 +11,14 @@ import { StepPanel } from "./StepPanel";
 
 type BoardStepDetailProps = {
   project: ProjectDetail;
-  /** The open step or workspace key. None shows a hint and loads nothing. */
-  stepKey: string | null;
+  /** The open step or project item. */
+  stepKey: string;
   /** The board's row for that step, when the board has loaded and the key is a step. */
   step: BoardStep | undefined;
 };
 
 /**
- * The right-hand side of the board: the existing stage panel of the open step, loaded only
- * now. Its own requests start when it is shown and stop when another step is opened.
+ * The open step in the workspace's content area: the existing stage panel, loaded only now. Its own requests start when it is shown and stop when another step is opened.
  */
 export function BoardStepDetail({ project, stepKey, step }: BoardStepDetailProps) {
   const navigate = useNavigate();
@@ -33,14 +32,6 @@ export function BoardStepDetail({ project, stepKey, step }: BoardStepDetailProps
     }),
     [navigate, project.id],
   );
-
-  if (stepKey === null) {
-    return (
-      <Paper withBorder p="xl">
-        <Text c="dimmed">Choose a step on the left to open it.</Text>
-      </Paper>
-    );
-  }
 
   const title =
     step?.label ?? WORKSPACE_ITEMS.find((item) => item.key === stepKey)?.label ?? stepKey;

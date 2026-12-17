@@ -133,6 +133,22 @@ export function useStoryPipelineState(projectId: number) {
 }
 
 /**
+ * What a run with this choice of scenes would do, for the project bar's Run menu (UX-013): whether
+ * it can start, and what it would replace. Loaded only while `enabled` (the question is open), and
+ * without refreshing the other queries of the project.
+ */
+export function useStoryPipelinePreview(
+  projectId: number,
+  selection: PipelineSelection,
+  enabled: boolean,
+) {
+  return useQuery({
+    ...storyPipelineOptions(projectId, selection),
+    enabled: enabled && isValidProjectId(projectId),
+  });
+}
+
+/**
  * The pipeline of a project and its newest run. It is loaded again every few seconds while a
  * run is waiting or running, and now and then while a run cannot start because other jobs are
  * going on (so the button wakes up when they end).

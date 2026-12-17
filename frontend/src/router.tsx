@@ -10,6 +10,7 @@ import { PipelineBoardPage } from "./pages/PipelineBoardPage";
 import { ProjectSettingsPage } from "./pages/ProjectSettingsPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { SystemPage } from "./pages/SystemPage";
 
 /** A route's breadcrumb and content width, read by the app shell (`components/shell/`). */
 function handle(value: RouteHandle): RouteHandle {
@@ -37,11 +38,15 @@ export const router = createBrowserRouter([
                 handle: handle({ crumb: { kind: "project" } }),
                 children: [
                   // The board is the project's page. The step that is open is in the address.
-                  { index: true, element: <PipelineBoardPage />, handle: handle({ crumb: { kind: "step" } }) },
+                  {
+                    index: true,
+                    element: <PipelineBoardPage />,
+                    handle: handle({ crumb: { kind: "step" }, width: "workspace" }),
+                  },
                   {
                     path: "pipeline/:stepKey",
                     element: <PipelineBoardPage />,
-                    handle: handle({ crumb: { kind: "step" } }),
+                    handle: handle({ crumb: { kind: "step" }, width: "workspace" }),
                   },
                   // The long page with every panel. It is loaded only when it is opened, so its
                   // panels do not weigh on the first load.
@@ -79,6 +84,12 @@ export const router = createBrowserRouter([
             path: "settings",
             element: <SettingsPage />,
             handle: handle({ crumb: { kind: "page", label: "Settings" }, width: "reading" }),
+          },
+          // How the app, its jobs and the remote server are doing (UX-027).
+          {
+            path: "system",
+            element: <SystemPage />,
+            handle: handle({ crumb: { kind: "page", label: "System" }, width: "reading" }),
           },
           // The theme and component gallery. Not in the sidebar; loaded only when opened.
           {

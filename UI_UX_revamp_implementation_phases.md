@@ -554,6 +554,8 @@ Sizes are `ICON_SIZE`: `badge` 12 (added: a 12 px icon in a 20 px badge), `inlin
 
 *Added in UX-010*: `systemStatus` (`IconHeartbeat`), the system status where it is named in a list (the command palette).
 
+*Added in UX-013* for the workspace: `overview` (`IconLayoutDashboard`, the Overview entry), `steps` (`IconListDetails`, the button that opens the rail's drawer) and `classicView` (`IconLayoutRows`).
+
 *Added in UX-009* for the shell: `collapseSidebar` / `expandSidebar` (`IconLayoutSidebarLeftCollapse` / `IconLayoutSidebarLeftExpand`), `themeSystem` / `themeLight` / `themeDark` (`IconDeviceDesktop` / `IconSun` / `IconMoon`), `reload` (`IconReload`, Refresh all and Check now; not Regenerate), `notFound` (`IconFileUnknown`), `chosen` (`IconCheck`, the chosen item of a menu) and `crumbSeparator` (`IconChevronRight`).
 
 *Added in UX-008* for the media kit: `play` (`IconPlayerPlay`), `volume` / `muted` (`IconVolume` / `IconVolumeOff`), `loop` (`IconRepeat`), `fullscreen` / `exitFullscreen` (`IconMaximize` / `IconMinimize`), `zoomIn` / `zoomOut` / `zoomReset` (`IconZoomIn` / `IconZoomOut` / `IconZoomReset`) and `close` (`IconX`, closing a viewer).
@@ -708,6 +710,8 @@ Projects                                [Search projects…] [Kind ▾] [Sort: L
   - The step content never starts below the rail.
 - **Inspector.** A right-hand drawer for "this item's details": a shot, a take, a claim piece, a job. It is docked at 1440 px and wider, and overlays the content below that. Its tab and the item are in the address (`?item=…&tab=…`).
 - **Navigation keeps work.** Changing step asks before discarding an unsaved editor (§4.15).
+
+*As built in UX-013* (`frontend/src/components/board/`): the project's routes have `handle.width: "workspace"`, which fills the content area edge to edge. The shell gives `--app-sticky-top` (the top bar's offset); the workspace raises it by the 56 px project bar, so sticky table headers and the compare transport stop below the bar, and nothing uses a fixed offset. The rail is `StepRail.tsx` (rules in `railModel.ts`, remembered choices in `useRailState.ts`: groups per project in local storage, each choice lapsing when the group's worst status changes; filter and search per tab). A group opens itself for a problem, needs you, a running job, out-of-date work, the next step or the open step. The project items are Story text, Cast, Run (kept, with the run's state, until UX-016) and Out of date; Thumbnail and YouTube are under Publish. `[` and `]` follow `workspaceOrder`, the rail's order. The inspector is `Inspector.tsx` with `useInspector()` (`open(item, tab)`, `close()`); a kind of item is an entry in `INSPECTOR_KINDS` (title, tabs, body), and the first is `job:<id>`. The project bar uses `VideoFormatChip` (UX-012). `OverviewPlaceholder.tsx` holds `/projects/:id` until UX-014.
 
 ### 4.8 Overview and "Needs you"
 
@@ -1178,7 +1182,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-010 | Command palette and keyboard map | frontend | builder | UX-009 | Completed |
 | UX-011 | Projects home | frontend + backend | builder | UX-006, UX-007, UX-008 | Completed |
 | UX-012 | New project and project settings | frontend | builder | UX-001, UX-006 | Completed |
-| UX-013 | Project bar and step rail | frontend | builder | UX-006, UX-009 | Not Started |
+| UX-013 | Project bar and step rail | frontend | builder | UX-006, UX-009 | Completed |
 | UX-014 | Overview and "Needs you" | frontend + backend | builder | UX-008, UX-013 | Not Started |
 | UX-015 | Step anatomy on every step | frontend | builder | UX-013 | Not Started |
 | UX-016 | Run, review points and out of date | frontend + backend | builder | UX-007, UX-008, UX-015 | Not Started |
@@ -1192,8 +1196,8 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-024 | Story text and mark-up | frontend (+ optional backend) | builder | UX-007, UX-012, UX-015 | Not Started |
 | UX-025 | Characters and environments | frontend | builder | UX-007, UX-008, UX-015 | Not Started |
 | UX-026 | Scenes | frontend | builder | UX-012, UX-019 | Not Started |
-| UX-027 | Activity and System | frontend | builder | UX-007, UX-009 | Not Started |
-| UX-028 | Settings | frontend | builder | UX-009, UX-012 | Not Started |
+| UX-027 | Activity and System | frontend | builder | UX-007, UX-009 | Completed |
+| UX-028 | Settings | frontend | builder | UX-009, UX-012 | Completed |
 | UX-029 | Lab frame and playgrounds | frontend | builder | UX-007, UX-008, UX-009 | Not Started |
 | UX-030 | Lab libraries | frontend + backend | builder | UX-012, UX-029 | Not Started |
 | UX-031 | Performance | frontend (+ optional backend) | builder; **owner agrees to any new package** | UX-016 to UX-030 | Not Started |
@@ -2324,7 +2328,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-013 — Project bar and step rail
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** The project page frame of §4.7. It has:
 - a sticky project bar with the run state and the run actions;
@@ -2369,13 +2373,46 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Project bar with run state and Run menu
-- [ ] Step rail: groups, rollups, filters, search, Publish group, keys
-- [ ] Docked, collapsed and drawer layouts; no fixed offsets
-- [ ] Inspector drawer with the job as its first use
-- [ ] Standard checks
+- [x] Project bar with run state and Run menu
+- [x] Step rail: groups, rollups, filters, search, Publish group, keys
+- [x] Docked, collapsed and drawer layouts; no fixed offsets
+- [x] Inspector drawer with the job as its first use
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change, no new package).*
+- **Layout without fixed offsets.** The project's two routes carry `handle.width: "workspace"` (`routeHandle.ts`, `router.tsx`): the content area is filled edge to edge (`.content[data-width="workspace"]` cancels `--app-shell-padding`; under a blocking banner it starts below it). The shell now gives `--app-sticky-top` on `.main` (the top bar's offset); the workspace sets it to the top bar plus the 56 px project bar, and Mantine's sticky table headers (`theme.ts`) and `CompareTransport` stop there. The workspace (`components/board/workspace.module.css`) is a sticky project bar, then the rail (280 px, sticky, own scroll), the step content (fluid, 24 px padding) and the inspector (440 px). The old Grid with its sticky offsets is gone.
+- **Project bar** (`board/ProjectBar.tsx`): the name (one line, cut with an ellipsis), the kind chip and UX-012's `VideoFormatChip` ("16:9 · 24 fps", its popover gives the sizes; it replaces the old header's generation-size line). The kind chip took the same pill shape. The run state from the board's mode: Running (with the step it is on, or the scenes), Paused after a step, Needs you (the step it waits for), Needs your review, Working (jobs started by hand), Idle, or Done; then "41 of 46 done" (steps done of the steps that are on), and "n needs you", "n out of date" (idle only) and "n problems" when there are any. While a run goes on, "n of m" is a link that opens the run's job in the inspector. Actions: **Stop** (asks, `STOP_RUN`) in every run mode; **Continue** when paused or waiting; **Open step** when waiting; **Open review** at a review point; otherwise the **Run ▾** split button (`SplitButton`): Run everything, Run only what is out of date (with "n steps are out of date"), Choose scenes…. **⋯** holds Project settings, Classic view and Delete project… (`DeleteProjectModal`, then Projects). Below 1200 px a Steps button opens the rail's drawer. The bar is a CSS container: when it is narrow the kind chip and the out-of-date count go first (under 1040 px), then the format chip (under 900 px); the state's "what" is cut before anything else.
+- **Starting a run** (`board/StartRunDialog.tsx`): one dialog per menu choice, using the run's existing scopes (`all`, `out_of_date`, scenes with "Regenerate from"). It loads what the run would do (`useStoryPipelinePreview`, new in `api/storyPipeline.ts`: the pipeline query for that choice, only while the dialog is open, without refreshing the project), the out-of-date count when needed, and says what the run does (`story/runText.ts`, now shared with `StoryPipelinePanel`'s own question), why it cannot start (a run going on, `start_block`, nothing out of date, no scene chosen), what it would replace with a **Let the run replace them** box (the overwrite consent), and the cost line. **Start the run** is the confirmation; a toast says it started. Pause points and review points stay on the Run item (UX-016 moves them into its drawer).
+- **Step rail** (`board/StepRail.tsx`, rules in `board/railModel.ts`, state in `board/useRailState.ts`): a search box ("Search steps…", every word anywhere; ↓ moves into the list, Enter opens the first match, Esc clears) and filter chips with counts (Needs you, Problems, Running, Out of date, All; `FilterChips` gained `size="xs"`). Then the Overview (with "41/46"), **Project** (Story text with its word count, Cast with its member count from `GET /cast`, Run with the run's state, Out of date with the number of steps), the stage groups and **Publish** (Thumbnail, YouTube) at the end. A group header shows "done/total" and the icon of its worst status (problem > needs you > running > out of date > ready > waiting > done > off). Rows are one line (status icon, label, a count on done steps, the iris "Next" marker); a second line only on rows that are not done ("62 of 64 · 1 out of date", "after Story Bible", or the reason of a problem in red / of a "needs you" in orange), and "Unsaved changes" on the open row while its editor holds changes (the page gives the step an `UnsavedScope` and reads `useScopeHasUnsavedChanges`, both from `ui/forms`; the page no longer uses the `hooks/useUnsavedChanges.ts` re-export). While a filter or search is on, every group with a match is open and the project items hide unless they match. J/K and ↓/↑ move the focus between rows (`useShortcut` with `within` the list), Enter opens a row or toggles a group. Folded (the rail's own toggle, remembered for every project as `visionaistd.railCollapsed`) it is 56 px of icons: Overview, the project items, one icon per stage with a small worst-status mark and a menu of its steps, and Publish.
+- **Groups open themselves** when they hold a problem, something that needs the owner, a running job, out-of-date work or the next step, and always when they hold the open step. A group opened or closed by hand is remembered per project (`visionaistd.railGroups.<id>`) together with its worst status then; when that status changes the choice lapses and the rule decides again, so a new problem is never hidden. Opening a step in a group closed by hand opens it. The filter and the search are kept per tab (session storage).
+- **Responsive.** Docked at 1200 px and wider; below that the rail is a left drawer (300 px) from the bar's Steps button, and closes when a row is chosen. The step content starts right under the project bar at every width.
+- **Inspector** (`board/Inspector.tsx`, address in `board/useInspector.ts`): `?item=<kind>:<id>&tab=<tab>`; opening and closing push a history entry, so Back closes it. Docked at 1440 px and wider (a sticky 440 px column with its own scroll), a right drawer over the content below. A kind gives a title, tabs and a body (`INSPECTOR_KINDS`); the first is `job` (`jobItem(id)`), with **Details** (status, actions, times, error: `JobSummary`) and **Input and output** (`JobData`), split out of `jobs/JobDetailDrawer.tsx`, whose drawer is unchanged. An unknown item shows an empty state.
+- **Overview** (`board/OverviewPlaceholder.tsx`, until UX-014): "41 of 46 steps done · 5 out of date", and a card per stage with its icon, "done of total", a bar with one segment per step in its status colour and a line of what is not done; a card opens the stage's first step that is not done.
+- **Shared parts.** `board/boardSteps.ts`: `WORKSPACE_ITEMS` now carry an icon and a place (`PROJECT_ITEMS`, `PUBLISH_ITEMS`, `PUBLISH_LABEL`), `GROUP_ICONS`, `groupSteps`, `workspaceOrder` (the rail's order), `workspaceLabel`, `overviewPath`. Labels: "Run the whole story" → **Run**, "What is out of date" → **Out of date**, "Publish to YouTube" → **YouTube** (under Publish). The breadcrumb's step menu lists Publish last; `[` and `]` (UX-010's `GlobalShortcuts`, `projectSteps.stepSequence`) walk `workspaceOrder`, so they follow the rail; the keyboard map lists the rail keys under "In a project". Icons `overview` (`IconLayoutDashboard`), `steps` (`IconListDetails`), `classicView` (`IconLayoutRows`) (§4.3 updated). Deleted: `board/BoardHeader.tsx`, `board/BoardStepList.tsx`; `BoardStepDetail` lost its "Choose a step on the left" text.
+
+*Planning decides, settled.*
+- Owner delegated: decided "groups with work open themselves" means a problem, needs you, running or out of date, plus the group of the next step and of the open step; so on project 94 exactly Graphics and Render open, and a new project opens its first stage.
+- Owner delegated: decided the Run item stays (labelled **Run**, with the run's state) because it holds the review-point screen, the review points and the pause points until UX-016 rebuilds it; the bar's **Run ▾** starts runs, and its dialogs do not repeat the pause points.
+- Owner delegated: decided the overwrite consent is asked inside the run dialog (a box listing up to eight items), so a run never fails on a 409 after the owner said yes.
+- Owner delegated: decided the rail's "Out of date" item counts steps (the board's own number, the same as the chip), not items (`/staleness` is slow and is left to the item's page).
+- Owner delegated: decided idle shows "Idle" with no icon (there is no dictionary key for it), and "Done" with its icon when every step is done.
+- Owner delegated: decided the Overview placeholder shows stage cards rather than an empty page, since UX-014 replaces it.
+- Owner delegated: decided no gallery entry: the new parts know projects and boards, so they live in `components/board/`, not `ui/`; `FilterChips` only gained a size.
+
+*Done differently.*
+- `[` and `]` were built by UX-010 in the shell at the same time; instead of a second registration, UX-013 made UX-010's version follow the rail's order (Publish last) and removed its own.
+- The palette's "Run only what is out of date" still opens the Run item with `?scope=out_of_date` (UX-010); its description now says "Opens the run".
+
+*How it was checked.*
+- Interaction check (`/private/tmp/claude-501/s/529532476948/scratchpad/ux013/interact.py`, every non-GET request aborted; none was made): on project 94 the groups Graphics and Render are open and the others closed; the **Out of date** chip shows exactly 5 steps (Write the graphic briefs, Make the graphics, Draw the footage, Render the scenes, Render the video); search "music" finds the five music steps; `]` and `[` move to Cast and back; J and K move the focus, Enter opens; a group closed by hand stays so after a reload; the Run menu, the three run dialogs (checked up to the confirmation and cancelled), ⋯, the format popover, the folded rail and a stage menu; the inspector at 1600 px (docked) and 1300 px (drawer) in both themes, with the tab in the address; the drawer at 1100 px in both themes, closing on a row.
+- Run states (`states.py`, made-up board answers in the browser): running, paused, waiting, review, jobs by hand and problems, at 1440 and 1100 px, light and dark; "41 of 46 done" opens the run's job in the inspector; the Problems chip; typing in Story text shows "Unsaved changes" on its row and `]` asks before leaving (the draft was thrown away).
+- At 1100 px the step's content starts right under the project bar (`after/light-narrow/p94_graphics.png`).
+- Every step and project item of projects 94 and 98 opens (the after set). The only console errors are React duplicate-key warnings, which development builds show and which were there before this phase: `story/StoryRenderPanel.tsx` keys render warnings by `shot_id/code` (a warning with no shot repeats `null/split_small_text`), and the render reasons on Render, Render the scenes, Out of date and YouTube are keyed by their text, which repeats ("The footage for f41 in scene 2 has no current clip now." twice). UX-015, which rebuilds the steps, should key them by index.
+- Standard checks: `npm run lint` and `npm run typecheck` pass; `npm run build` passes (once the parallel settings phase's files compiled). The frontend was checked on its own Vite dev server (port 5513) against the running backend, with no Docker rebuild (the round's parallel rule).
+
+*Screenshots.* Before (the board, story text, run, graphics, takes, render and story bible of 94 and 98, both themes and sizes): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-013/before/`. After (every page of projects 94 and 98, both themes and sizes, with `metrics.json`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-013/after/`. Checks (dialogs, menus, folded rail, drawers, inspector): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-013/checks-dev/`; run states: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-013/states-dev/`.
 
 ---
 
@@ -3123,7 +3160,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-027 — Activity and System
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Activity is about jobs. The system's internals move to a System page.
 
@@ -3156,17 +3193,52 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Activity: tabs, filters, grouping, queue position, inspector
-- [ ] System page; Settings' remote-server tab moved
-- [ ] Standard checks
+- [x] Activity: tabs, filters, grouping, queue position, inspector
+- [x] System page; Settings' remote-server tab moved
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change, no new package).*
+- **Activity** (`pages/ActivityPage.tsx`, styles in `components/jobs/activity.module.css`): a `PageHeader` (with a **System** button), then the status tabs **Running · Queued · Failed · All** with their counts (Failed in red when it has any), a filter row, and the jobs table straight away; the capacity and scheduler panels are gone from the page.
+  - Counts: `useJobCounts(scope)` in `api/jobs.ts` asks `GET /api/jobs?status=…&limit=1` once per tab (and once with no status) under the project and type filters and reads `X-Total-Count`; every 5 s while anything runs or waits, every 30 s otherwise, and after any job action (`JOBS_KEY`).
+  - Address (`components/jobs/useActivityFilters.ts`, now on `useUrlState`): `?status=running|queued|failed` (none = All; an older address with several statuses opens the first that is a tab), `?project=<id>|lab`, `?type=` (repeated), `?group=project`, `?page=`. A tab or filter change goes back to page 1. The top bar's Jobs popover now opens `?status=running` (or `?status=queued` when nothing runs).
+  - Filters: the new shared **`FilterMenu`** (`ui/FilterMenu.tsx`, `ui/filterMenu.module.css`; exported from `ui/index.ts`; gallery "Filter menus" in `ui/gallery/FilterMenuSections.tsx`): a chip ("Project ▾", "Project: AI Simplified ×", "Job type: 2 chosen ×") that opens a Mantine `Combobox` list with a search from eight options, grouped options, an aside per option, single or multiple choice, loading, empty and disabled states. **Clear filters** next to them.
+  - Rows: what the job makes in the first line, "Job 46766 · attempt 2" under it, and the first line of the error in red (full line on hover); Project (link to the project or the Lab tab; hidden when grouped or when one project is shown), Status (`JobStatusBadge`, which no longer squeezes the badge, then the place in line and the remote server's priority), Created (relative, `TimeAgo`), Time (waited / ran / took), and the row's Cancel / Resubmit. The row open in the inspector is tinted. "n–m of N jobs" beside the pagination. Empty states per tab ("Nothing is running", "Nothing is waiting", "No failed jobs") or for the filters (with **Clear filters**).
+  - **Group by project** (a switch, `?group=project`; disabled with a tooltip when one project is shown): the page's jobs under a heading row per project or "Labs" ("AI Simplified · 2 jobs on this page"), the group of the newest job first. J/K, Shift-click and select-all follow the drawn order.
+  - **Queue position** (`components/jobs/queuePosition.ts`): `useQueuedJobs` (in `api/jobs.ts`, every queued job through `loadAllJobs`, loaded only while a waiting job is on screen) and `queuePositions` give each job that waits for a slot its place among the jobs waiting for the same kind of slot (remote server; paid model APIs; each kind of local job), oldest first as the dispatcher starts them: "Next in line", "3rd in line", with the hover "2 jobs waiting for the remote server were queued before it (5 wait in all). A job others wait for … can go first." It shows in the row and in the inspector.
+  - **Inspector**: a row click, Enter or J/K + Enter opens the job in UX-013's inspector drawer (`WorkspaceInspector docked={false}`, `useInspector`/`jobItem`), so the job is in the address (`?item=job:46766&tab=data`) and Back closes it. `JobSummary` (in `jobs/JobDetailDrawer.tsx`, the inspector's Details tab) became a `KeyValueList`: Makes, Project or Lab, In line, On the server (priority), Time, Created, Started, Finished, Last checked, Runs on (`providerLabel`: Remote server, Language model, Image model, This computer), Attempt, Job id and server job id, with the error first as "What went wrong". `JobDetailDrawer` itself stays for the story artifact viewer (440 px, skeleton, title "Shot clip · job 123").
+  - Bulk **Cancel**, **Resubmit** and **Purge on the remote server…** are UX-007's `JobBulkActions`, unchanged and working on the grouped and tabbed list.
+- **System** (`pages/SystemPage.tsx`, route `/system` with the crumb "System" and the 960 px reading width; `components/system/SystemChecks.tsx`, `system.module.css`): a `PageHeader` with **Check now**, then five sections, each with an anchor: **Status** (`#status`: every row of `summarizeSystem` with its icon, state, detail, time and link, and "Technical details" folded: database revision, journal mode, foreign keys, files folder, FFmpeg and ffprobe versions), **Job capacity** (`#capacity`, `PoolCapacityPanel`, with a link to Settings › Limits), **Scheduler health** (`#scheduler`, `SchedulerHealthPanel`), **Remote server connection** (`#remote-server`, `GpuConnectionTest`) and **Remote server API** (`#remote-server-api`, `ContractSection`). An address with an anchor scrolls to it and follows it while the sections above load (stops when the person scrolls).
+  - `PoolCapacityPanel` and `SchedulerHealthPanel` got skeletons and `ErrorState` (they were an Alert and nothing); `GpuConnectionTest` and `ContractSection` (still in `components/settings/`; Settings no longer shows them) got a `SectionHeader` with one line and an ⓘ for the longer text, `StatusBadge`/`StatusIcon` instead of coloured text, skeletons, and the API's 49 operations folded under "Operations 49".
+- **Links:** `systemStatus.ts` adds `SYSTEM_PAGE`, `SYSTEM_REMOTE_SERVER`, `SYSTEM_REMOTE_SERVER_API`; the status rows' **Test** and **Review** and the banner's action ("Open System" for an unreachable server, "Review the API" while jobs wait for it) now open System; the status popover's header has **Open System**. The sidebar has **System** under Settings (`Icons.systemStatus`, the heartbeat). `tools/ui-screens/shoot.py` captures `/system` as `system`.
+
+*Planning decides, settled.*
+- Owner delegated: decided System has its own sidebar item, the last of the main places right under Settings (Q-U12), with the heartbeat icon the status dot already uses (one icon per concept).
+- Owner delegated: decided the tabs are exactly Running, Queued, Failed and All (§4.17) with one status per tab in the address; Done and Cancelled jobs are under All. The Jobs popover link and older multi-status addresses map onto a tab.
+- Owner delegated: decided the tabs are Mantine underline `Tabs` with the count beside the word (they switch the whole list, like page sections), not a `SegmentedControl`.
+- Owner delegated: decided the queue position is worked out in the browser from the queued jobs (no backend change in this phase): place among the jobs waiting for the same pool, oldest first, with the hover saying what can go first. Jobs that are paused or being sent again show no place.
+- Owner delegated: decided grouping is within the page (50 jobs), so a project can head a group again on the next page ("n jobs on this page" says so).
+- Owner delegated: decided the row's Details button is gone: the row opens the inspector (click, Enter), and the open row is tinted.
+- Owner delegated: decided System is a reading page (960 px), like Settings.
+
+*Done differently.*
+- The starting point "`jobFormat.ts:299-310`: the queue position exists but is never shown" was the remote server's priority and queue reason, which Activity already showed; the real place in line did not exist, so it was added from the queued jobs (above). The priority stays next to it.
+- Settings' remote-server tab: UX-028, built at the same time, already left the connection test and the API out of Settings and links to `SYSTEM_REMOTE_SERVER` / `SYSTEM_REMOTE_SERVER_API`; this phase only built System and the links.
+- `GpuConnectionTest.tsx` and `ContractSection.tsx` stay in `components/settings/` (not moved) so a parallel phase importing them would not break.
+- §4.4 and §4.17 were not edited (parallel round: only this section, its row and Appendix A). For the orchestrator: the status links now go to `/system#remote-server` and `/system#remote-server-api` (§4.4 says `/settings?tab=Remote+server`), and §4.17's "filter chips" are `FilterMenu`s. UX-010's palette could list the System page.
+
+*How it was checked.*
+- Interaction check (`/private/tmp/claude-501/s/529532476948/scratchpad/ux027/interact.py`, light and dark, on the dev server at 5527; every non-GET request aborted, the only two were the aborted connection tests): the tabs and counts; Failed tab → `?status=failed`; the project menu searched ("AI Simp") and chosen → `&project=100`, the chip reads "Project: AI Simplified", the group switch is disabled; the job type menu (multiple, "story" → Story Bible, Story pipeline, Story video) → `&type=write_story_bible`; × and Clear filters; Group by project → `?group=project` with heading rows; a row opens the inspector (`&item=job:46766`), its two tabs, Esc closes; a row's checkbox shows the bulk bar; made-up queued jobs answered in the browser show "Next in line", "2nd in line", "3rd in line" and "Priority 5 · the remote server is full", also in the inspector; `/system#remote-server-api` scrolls there; Test connection's failure shows inline; the popover's **Open System**; a made-up unreachable server shows the banner whose **Open System** opens `/system#remote-server`; the gallery's filter menu opens. No console errors other than the aborted requests.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass. No Docker rebuild (parallel round: the orchestrator rebuilds the frontend).
+
+*Screenshots.* Before (Activity, Settings › Remote server, light and dark, full page): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-027/before/`. After (Activity, System, Settings, `/dev/ui`, both themes and sizes, with `metrics.json` and `--contrast`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-027/after/`. Checks (menus, grouped list, inspector, queue places, bulk bar, System anchors, popover, banner, gallery): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-027/checks/`.
 
 ---
 
 ### UX-028 — Settings
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Settings are easy to find and understand, and safe to change.
 
@@ -3192,11 +3264,39 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Group navigation, search, Changed and Reset, Advanced
-- [ ] `FormShell` per group
-- [ ] Standard checks
+- [x] Group navigation, search, Changed and Reset, Advanced
+- [x] `FormShell` per group
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change, no new package).*
+- **Layout** (`pages/SettingsPage.tsx`, `components/settings/`): `PageHeader` "Settings", then a 220 px left navigation (`SettingsNav.tsx`, sticky) beside the open group. The navigation has the search and the groups under three headings: **Making videos** (Story and speech, Shots and clips, Music, Graphics), **Models and services** (Language models, Image model, Remote server, Limits) and **Accounts and data** (YouTube, Secrets, Backups). A group whose settings differ from their built-in default says "3 changed", with the tooltip "3 settings here differ from the default. Each one shows the default and a Reset."; Secrets says "1 not set" in orange when a key is missing. The open group is a heading, one line, then its sections.
+- **Placement** (`settingsLayout.ts`: `SETTINGS_GROUPS`, `buildSettingsGroups`, `groupForTab`): every known key is placed in a group, a section and, for technical ones, **Advanced**; a key the layout does not know still shows, in the group its backend group maps to (in a section named after the backend group), or in a group of its own, so a new backend setting is never hidden. The 11 backend groups map to the new ones; their names stay **aliases** of `?tab=`, so `/settings?tab=Shot+duration`, `?tab=Job+limits`, `?tab=Remote+server`, `?tab=Backups` and the palette's links keep working (any case; an unknown value opens the first group). `?setting=<key>` scrolls to one setting (`/settings?tab=Music&setting=music_crossfade_ms`).
+- **One setting** (`SettingField.tsx`, replaces `SettingRow.tsx`, deleted): the name with ⓘ (the whole description, the default, the .env name and the address that will be called), at most two lines of the first sentence, the field on the right (it stacks under the text in a column under 560 px, by a container query), a yellow dot while changed and not saved, and, when the value differs from the default, **Changed** (tooltip with the default) plus "Default: 4 · **Reset**" under the field. Reset puts the default in the field; it is saved with the group. A value from .env says "From .env (NAME)". Whole numbers allow a minus sign only where the range does (the dB settings; the old row refused them). Addresses and model ids are in the monospace font (D-3).
+- **Saving** (`SettingsGroupForm.tsx`, `settingsDraft.ts`, `useSaveSettings` in `api/settings.ts`): one `FormShell` per group, over `useFormDraft` (a change saved elsewhere keeps the draft and offers **Load the newer version**), with the sticky save bar, so several changes are saved with one Save, and the leave guard: changing group (the address changes) or leaving the page with changes asks "Discard your changes?". The browser checks whole numbers and their range, blank text where it is not allowed, and the order of the four shot lengths, with the server's words, at the field and as the save bar's reasons. A save sends only the changed settings, one request each (no batch endpoint, D-8): `PUT /api/settings/{key}`, or for a reset `DELETE` (and, when .env then gives another value, a `PUT` of the default, so Reset always means the default). The shot lengths that grow are sent first from the largest down, then the ones that shrink from the smallest up, so each step stays in order; a change the server still refuses with 422 is tried again after the others while something else went through. What was saved becomes the form's new start; what was not stays in the form with the server's message at its field, and the bar says "Not saved: …". Toast "Setting saved." / "2 settings saved." (`meta.errorTitle` with `errorShownInline`). `useSaveSetting` / `useResetSetting` were removed with `SettingRow`.
+- **Search** (`settingsSearch.ts`, in `SettingsNav`): a `Combobox` over every setting's name, whole description, section, group, old group name, key and .env name, plus the API key(s), YouTube channels, the database snapshot and the remote server connection test (which leads to the Remote server group and its link to System). Every typed word must appear; names that hold the words come first. Results show the name with the words highlighted, "Group · Section" (or "· Advanced") and one line; Enter opens the first, the arrows move. Choosing one opens its group (asking first if the open group has changes), opens Advanced when needed, scrolls to the setting, tints it for a moment and focuses its field. `/` focuses the search (`data-page-search`, UX-010); Escape clears it.
+- **Advanced**: the technical settings of a group (recording pauses, H3 limits, music placement windows, critic rounds, uploads and downloads, poll interval, the LLM URL, the motion service, the transcription URL and partition…) fold under one `Disclosure` "Advanced n" at the end of the group, which opens by itself when something inside it is changed, wrong or searched for.
+- **Secrets** (`SecretsSection.tsx`): "API keys", each with its .env name and "Key set" / "Key not set" (`StatusBadge`); no value is ever sent to the browser, and nothing here changes them. **Backups** (`DatabaseSnapshotsSection.tsx`) and **YouTube channels** (`YouTubeChannelsSection.tsx`) moved onto `FormSection` (heading, one line, the longer text behind ⓘ, the action on the right); the snapshot's state is a `StatusBadge` ("Up to date" / "Over a day old" / "No snapshot yet").
+- **Remote server**: the address (URL) stays a setting; the connection test and the API contract are on UX-027's System page, so the group shows a short section with **Test the connection** and **Review the API** (`SYSTEM_REMOTE_SERVER`, `SYSTEM_REMOTE_SERVER_API`). `GpuConnectionTest.tsx`, `ContractSection.tsx` and their helpers stay in `components/settings/` and are imported by `pages/SystemPage.tsx`.
+- **Palette** (UX-010's `usePaletteEntries.tsx`, a small wiring change): the Settings entries now list the navigation groups (from `buildSettingsGroups`), with the old tab names and the section titles as keywords, so "job limits" finds **Limits**.
+
+*Planning decides, settled.*
+- Owner delegated: decided nothing keeps saving on its own. The secrets are read from .env and cannot be changed in the app at all, and the YouTube channel actions (Connect, Check, Reconnect, Disconnect) and **Make a snapshot now** are actions, not settings, so they stay outside the form; every setting is saved with its group.
+- Owner delegated: decided a **Remote server** group stays (the §4.17 list has none, but the remote server URL, transcription URL and partition are settings and fit no other group); it sits between Image model and Limits. "Job limits" and "Remote server limits per model" became **Limits**; "Story" and "Speech" became **Story and speech**; "Shot duration" became **Shots and clips**; the two loudness settings of the finished video (backend group Story) are in **Music**, section Finished video. §4.17 itself was not edited (parallel rules).
+- Owner delegated: decided "Changed" means the value differs from the built-in default (not "has a saved row"): a saved value equal to the default is not counted, a value from .env that differs is.
+- Owner delegated: decided changing group with unsaved changes asks rather than keeping a hidden draft per group, so the one leave question means what it says.
+- Owner delegated: decided the search is a list of results that leads to the setting (one group open at a time, one save bar), not a filter of every group at once.
+
+*Done differently.* The help texts still name the old groups in places ("(Shot duration)", "the group Remote server limits per model"); they come from the backend and were left as they are. The search also finds by the old group names.
+
+*How it was checked.*
+- Read-only run (`/private/tmp/claude-501/s/529532476948/scratchpad/ux028/interact.py`, light and dark, every non-GET aborted): the old and new `?tab=` names; **every one of the 72 settings found by its name** in the search, and by description words ("queue full"); the API key; "No setting matches"; Enter opens Music at `setting=music_crossfade_ms` with the field focused; an advanced setting opens Advanced; `/` focuses the search; two changes show the bar, Changed with "Default: 3000", Reset puts 3000 back; 999 disables Save with "enter a number from 1 to 5" on the bar; leaving the group and leaving the page ask and **Keep editing** stays; a failed save keeps the changes; Discard restores; the shot-length order is checked in the browser. The only console errors were the aborted requests.
+- **Real saves, all put back** (`interact.py --save`): crossfade 3100 and theme candidates 4 saved with **one Save** (checked through the API); a newer version saved through the API while a third field was being edited kept the draft and offered **Load the newer version**; Reset on both and one Save brought both back to the built-in default (source `built_in`); target shortest 12 and longest 13 saved together with no refused request, then 2 and 10 again. Afterwards the minimum's saved row was written back and the full `GET /api/settings` (value and source of every setting) equals the copy taken before (`settings_before_save.json` / `settings_after_save.json`). No API key value was read or logged.
+- The palette's "job limits" opens `/settings?tab=Limits`.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass. Checked on the private Vite server on port 5528 against the running backend.
+
+*Screenshots.* Before (every old tab, light and dark, 1440 and 1100): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-028/before/`. After (every group): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-028/after/`. Checks (search, jump, Advanced, problems, leave questions, failed save, shot order, newer version, saved, palette): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-028/checks/`.
 
 ---
 
@@ -3526,6 +3626,9 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-010 | Completed | The command palette (⌘K and the top bar's Search, on `@mantine/spotlight`) finds projects, the open project's steps with their status and its scenes, pages, Lab tabs and Settings groups, with Recent first and actions that never start paid work; `useShortcut` (`ui/keyboard/`) registers every key for the `?` dialog, and G then P/A/L/S, `[` / `]` and `/` work, never while typing. |
 | 2026-12-17 | UX-012 | Completed | `ui/forms/` (`FormShell`, the sticky `SaveBar` that says why Save is disabled, `ChoiceCards`, `LockedValue`, `useFormDraft` that keeps a draft over a change saved elsewhere, server field errors, the leave guard moved here and extended to `GuardedModal`/`GuardedDrawer`), New project as a five-step dialog with picture cards, locks, last-project defaults and Enter for Next (same API result as the old dialog), and project settings rebuilt on `FormShell` with the video format chip. |
 | 2026-12-17 | UX-011 | Completed | The projects home: cards (picture, kind and shape, steps bar, needs you, last activity) or a table, search, kind and state filters and sort in the address, a ⋯ menu (Open, Settings, Delete…), bulk delete on the selection kit, empty states and skeletons; the backend list gains B-1 (kind, last activity, picture, render length, jobs, and step counts cached by activity revision and made in the background). |
+| 2026-12-17 | UX-013 | Completed | The project workspace frame: a sticky project bar (name, kind and format chips, the run state with "n of m" opening the run's job in the new `?item=`/`?tab=` inspector, Continue/Stop, Run ▾ with three confirming run dialogs, ⋯), a step rail with groups that open themselves, rollups, filter chips, search, Project and Publish items, J/K/Enter and a folded icon mode, a drawer below 1200 px, and `--app-sticky-top` instead of fixed offsets. |
+| 2026-12-17 | UX-028 | Completed | Settings get a left navigation of eleven groups under three headings with "n changed", a search over every setting's name and description that leads to the field, "Changed" with the default and Reset on each setting, technical settings under Advanced, and one `FormShell` per group that saves several changes at once (in an order the shot-length checks accept); old `?tab=` names still work and the connection test now links to System. |
+| 2026-12-17 | UX-027 | Completed | Activity is the jobs list first: Running / Queued / Failed / All tabs with counts, project and job type filter menus (`FilterMenu`) and grouping by project in the address, each waiting job's place in line, and the job in the `?item=` inspector; the capacity, scheduler health, status checks, connection test and API approval moved to a new System page (`/system`, in the sidebar), which the status popover and banner open.
 
 ---
 

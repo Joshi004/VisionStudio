@@ -16,10 +16,11 @@ export type Crumb =
   | { kind: "labTab" };
 
 /**
- * How wide a page's content may be: `full` for the project, review and lab pages and the lists,
- * `reading` (960 px, centred) for Settings, project settings and forms.
+ * How wide a page's content may be: `full` for the review and lab pages and the lists, `reading`
+ * (960 px, centred) for Settings, project settings and forms, and `workspace` for the project's
+ * page, which fills the content area edge to edge with its own bar and rail (UX-013).
  */
-export type ContentWidth = "full" | "reading";
+export type ContentWidth = "full" | "reading" | "workspace";
 
 /** The `handle` of a route in `router.tsx`. */
 export type RouteHandle = {

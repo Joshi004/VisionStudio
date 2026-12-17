@@ -218,7 +218,7 @@ export const theme = createTheme({
         highlightOnHover: true,
         stickyHeader: true,
         // Below the app's header, which is fixed.
-        stickyHeaderOffset: "var(--app-shell-header-offset, 0px)",
+        stickyHeaderOffset: "var(--app-sticky-top, var(--app-shell-header-offset, 0px))",
       },
       classNames: { table: classes.table, th: classes.tableTh, thead: classes.tableThead },
     }),

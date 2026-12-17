@@ -32,7 +32,7 @@ export function CompareTransport({ sync, frames, fps, hasVideos, beats = [], chi
     <Paper
       withBorder
       p="xs"
-      style={sticky ? { position: "sticky", top: "var(--app-shell-header-offset, 0px)", zIndex: 10 } : undefined}
+      style={sticky ? { position: "sticky", top: "var(--app-sticky-top, var(--app-shell-header-offset, 0px))", zIndex: 10 } : undefined}
     >
       <Stack gap="xs">
         <Group gap="xs" wrap="wrap">

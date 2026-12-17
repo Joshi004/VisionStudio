@@ -3,11 +3,19 @@ import { Menu, ScrollArea, Skeleton, UnstyledButton } from "@mantine/core";
 import { Link, useMatches, type UIMatch } from "react-router";
 
 import { ApiError } from "../../api/errors";
-import { usePipelineBoard, type BoardStep } from "../../api/pipelineBoard";
+import { usePipelineBoard } from "../../api/pipelineBoard";
 import { isValidProjectId, useProject } from "../../api/projects";
 import { ICON_SIZE, Icons } from "../../ui/icons";
 import { StatusIcon, toStatus } from "../../ui/status";
-import { GROUP_LABELS, GROUP_ORDER, WORKSPACE_ITEMS, stepPath } from "../board/boardSteps";
+import {
+  GROUP_LABELS,
+  PROJECT_ITEMS,
+  PUBLISH_ITEMS,
+  PUBLISH_LABEL,
+  WORKSPACE_ITEMS,
+  groupSteps,
+  stepPath,
+} from "../board/boardSteps";
 import { labTabLabel } from "../lab/labTabs";
 import { useRecentProjects } from "./recentProjects";
 import { routeHandle, type Crumb } from "./routeHandle";
@@ -83,17 +91,6 @@ function ProjectCrumb({ projectId, current }: { projectId: number; current: bool
   );
 }
 
-/** The steps grouped as on the board: groups in `GROUP_ORDER`, steps in the backend's order. */
-function groupSteps(steps: BoardStep[]): { group: string; steps: BoardStep[] }[] {
-  const byGroup = new Map<string, BoardStep[]>();
-  for (const step of steps) {
-    byGroup.set(step.group, [...(byGroup.get(step.group) ?? []), step]);
-  }
-  const known = GROUP_ORDER.filter((group) => byGroup.has(group));
-  const unknown = [...byGroup.keys()].filter((group) => !GROUP_ORDER.includes(group));
-  return [...known, ...unknown].map((group) => ({ group, steps: byGroup.get(group) ?? [] }));
-}
-
 /** The open step (or Overview), with a menu of every step of the project and its status. */
 function StepCrumb({ projectId, stepKey, current }: { projectId: number; stepKey: string | null; current: boolean }) {
   const board = usePipelineBoard(projectId);
@@ -117,15 +114,15 @@ function StepCrumb({ projectId, stepKey, current }: { projectId: number; stepKey
           Overview
         </Menu.Item>
         <Menu.Label>Project</Menu.Label>
-        {WORKSPACE_ITEMS.map((item) => (
+        {PROJECT_ITEMS.map((item) => (
           <Menu.Item key={item.key} component={Link} to={stepPath(projectId, item.key)} className={itemClass(item.key)}>
             {item.label}
           </Menu.Item>
         ))}
-        {groupSteps(steps).map(({ group, steps: groupSteps }) => (
+        {groupSteps(steps).map(({ group, steps: inGroup }) => (
           <Fragment key={group}>
             <Menu.Label>{GROUP_LABELS[group] ?? group}</Menu.Label>
-            {groupSteps.map((step) => (
+            {inGroup.map((step) => (
               <Menu.Item
                 key={step.key}
                 component={Link}
@@ -137,6 +134,12 @@ function StepCrumb({ projectId, stepKey, current }: { projectId: number; stepKey
               </Menu.Item>
             ))}
           </Fragment>
+        ))}
+        <Menu.Label>{PUBLISH_LABEL}</Menu.Label>
+        {PUBLISH_ITEMS.map((item) => (
+          <Menu.Item key={item.key} component={Link} to={stepPath(projectId, item.key)} className={itemClass(item.key)}>
+            {item.label}
+          </Menu.Item>
         ))}
       </ScrollArea.Autosize>
     </MenuCrumb>

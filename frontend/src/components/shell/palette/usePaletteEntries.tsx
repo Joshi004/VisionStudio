@@ -5,6 +5,7 @@ import { usePipelineBoard, type BoardStep } from "../../../api/pipelineBoard";
 import { useProject, useProjects } from "../../../api/projects";
 import { useScenes } from "../../../api/scenes";
 import { useSettings } from "../../../api/settings";
+import { buildSettingsGroups } from "../../settings/settingsLayout";
 import { ShortcutHint } from "../../../ui/ShortcutHint";
 import { Icons, type AppIcon } from "../../../ui/icons";
 import { StatusIcon, toStatus } from "../../../ui/status";
@@ -42,9 +43,6 @@ const REVIEWS = [
   { kind: "evidence", step: "evidence" },
   { kind: "footage", step: "footage" },
 ] as const;
-
-/** The tabs the Settings page always has, after the groups of settings. */
-const FIXED_SETTINGS_TABS = ["Secrets", "Backups"];
 
 export type PaletteContext = {
   /** The open project, or null. */
@@ -299,15 +297,21 @@ export function usePaletteEntries({ projectId, onNewProject, onSystemStatus }: P
     });
   }
 
-  // Settings groups, in the order the Settings page shows them.
-  const settingGroups = [...new Set((settings.data?.settings ?? []).map((setting) => setting.group))];
-  for (const group of [...settingGroups, ...FIXED_SETTINGS_TABS]) {
+  // Settings groups, as the Settings page's navigation shows them (UX-028); the older tab names
+  // and the section titles are keywords.
+  for (const settingsGroup of buildSettingsGroups(settings.data?.settings ?? [])) {
+    const group = settingsGroup.spec.id;
     entries.push({
       id: `settings:${group}`,
       group: "settings",
       label: group,
       description: "Settings",
-      keywords: ["settings", "preferences"],
+      keywords: [
+        "settings",
+        "preferences",
+        ...(settingsGroup.spec.aliases ?? []),
+        ...settingsGroup.sections.map((section) => section.title),
+      ],
       icon: Icons.settings,
       run: go(`/settings?tab=${encodeURIComponent(group)}`),
     });

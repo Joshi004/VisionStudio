@@ -12,6 +12,12 @@
 }
 
 .main {
+  /*
+   * Where sticky things stop (a table's header, a toolbar): under the top bar. A page with a bar
+   * of its own adds that bar's height (the project workspace, UX-013). Use this, never a number.
+   */
+  --app-sticky-top: var(--app-shell-header-offset, 0px);
+
   background-color: var(--app-canvas);
 }
 
@@ -19,6 +25,16 @@
 .content[data-width="reading"] {
   max-width: 960px;
   margin-inline: auto;
+}
+
+/* The project workspace fills the content area edge to edge: its bars and rail meet the shell. */
+.content[data-width="workspace"] {
+  margin: calc(var(--app-shell-padding) * -1);
+}
+
+/* Under a blocking banner it starts below it. */
+.banner + .content[data-width="workspace"] {
+  margin-top: 0;
 }
 
 /* --- Sidebar ------------------------------------------------------------------------------- */
