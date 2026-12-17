@@ -78,7 +78,7 @@ export function RunSceneButton({
             rightSection={<CostIcon cost={RUN_COST} size={12} />}
             title={
               blocked ??
-              "Makes what this scene is missing or has out of date, renders the scene and puts it at the front of the remote server's queue. Opens a menu to make it again from a step."
+              "Makes what this scene is missing or has out of date, renders the scene and puts it at the front of the remote server's queue. Opens a menu to regenerate it from a step."
             }
           >
             Run this scene
@@ -103,7 +103,7 @@ export function RunSceneButton({
               Only what is missing or out of date
             </Text>
           </Menu.Item>
-          <Menu.Label>Make again from…</Menu.Label>
+          <Menu.Label>Regenerate from…</Menu.Label>
           {(pipeline?.remake_steps ?? []).map((step) => (
             <Menu.Item
               key={step.key}
@@ -126,7 +126,7 @@ export function RunSceneButton({
         onClose={() => setQuestion(null)}
         title={
           question?.kind === "remake"
-            ? `Make ${sceneLabel} again?`
+            ? `Regenerate ${sceneLabel}?`
             : question?.kind === "consent"
               ? "This would replace what you wrote"
               : "Could not run the scene"
@@ -136,7 +136,7 @@ export function RunSceneButton({
         {question?.kind === "remake" && (
           <Stack gap="sm">
             <Text size="sm">
-              {sceneLabel} is made again from the step “{question.stepLabel}”:
+              {sceneLabel} is regenerated from the step “{question.stepLabel}”:
               every target of this scene in that step gets a new version, then
               everything after it that this makes out of date is made again,
               and the scene is rendered. Its clips are made on the remote server.
@@ -151,7 +151,7 @@ export function RunSceneButton({
                 loading={run.isPending}
                 onClick={() => start(question.stepKey, false)}
               >
-                Make it again
+                Regenerate
               </Button>
             </Group>
           </Stack>

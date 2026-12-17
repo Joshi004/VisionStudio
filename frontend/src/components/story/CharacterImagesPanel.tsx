@@ -29,6 +29,7 @@ import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon, CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 type CharacterImagesPanelProps = {
   projectId: number;
@@ -43,15 +44,6 @@ function lookCost(characters: number): Cost {
 
 /** Making one angle again is one picture. */
 const ONE_ANGLE: Cost = { remoteJobs: 1, remoteUnit: "picture" };
-
-const STATUS: Record<ImageEntry["status"], { label: string; color: string }> = {
-  unavailable: { label: "Not available", color: "gray" },
-  none: { label: "No images", color: "gray" },
-  in_progress: { label: "Making", color: "blue" },
-  failed: { label: "Failed", color: "red" },
-  ready: { label: "Ready", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
 
 /** What a character drawn from another's picture is to it, as a badge prefix. */
 const RELATION_LABEL: Record<NonNullable<ImageEntry["made_from"]>["kind"], string> = {
@@ -88,9 +80,9 @@ function buttonLabel(entry: ImageEntry): string {
     return "Retry";
   }
   if (entry.status === "ready" || entry.status === "out_of_date") {
-    return "Make again";
+    return "Regenerate";
   }
-  return "Make images";
+  return "Generate";
 }
 
 type EntryRowProps = {
@@ -106,7 +98,6 @@ type EntryRowProps = {
  * its look has got, why it failed, the five pictures and the button that makes them.
  */
 function EntryRow({ entry, busy, onMake, onRedo, redoingAngle }: EntryRowProps) {
-  const status = STATUS[entry.status];
   const active = entry.status === "in_progress";
   const progress = progressText(entry);
   const look = entry.look;
@@ -129,9 +120,7 @@ function EntryRow({ entry, busy, onMake, onRedo, redoingAngle }: EntryRowProps) 
             <Text size="sm" fw={500}>
               {entry.name}
             </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} detail={progress ?? undefined} />
             {entry.character_id !== null && entry.character_name !== null && (
               <Anchor component={Link} to={labPath(entry.character_id)} size="sm">
                 {entry.character_name}
@@ -151,7 +140,7 @@ function EntryRow({ entry, busy, onMake, onRedo, redoingAngle }: EntryRowProps) 
               <Badge
                 variant="light"
                 color="teal"
-                title="Chosen from the Character Lab: making images asks first, because it changes the character's current look"
+                title="Chosen from the Character Lab: generating images asks first, because it changes the character's current look"
               >
                 from the library
               </Badge>
@@ -187,7 +176,7 @@ function EntryRow({ entry, busy, onMake, onRedo, redoingAngle }: EntryRowProps) 
           )}
           {entry.failed_angles.length > 0 && entry.status !== "failed" && (
             <Text size="xs" c="red">
-              Some angles could not be made; use Redo on them.
+              Some angles could not be made; regenerate them one by one below.
             </Text>
           )}
         </Stack>
@@ -218,7 +207,7 @@ function EntryRow({ entry, busy, onMake, onRedo, redoingAngle }: EntryRowProps) 
  * The Canonical Character Images stage: for each defined character, the Character Lab's look
  * pipeline runs with one candidate taken as the master, then makes the four other angles. When
  * the five pictures exist the character gets a new version and this project pins it.
- * **Make images for all** covers the characters made for this project; one chosen from the
+ * **Generate missing** covers the characters made for this project; one chosen from the
  * library is done on its own, after the user confirms it.
  */
 export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
@@ -231,7 +220,7 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
 
   const busy = makeAll.isPending || makeOne.isPending;
   const entries = data?.entries ?? [];
-  // What "Make images for all" would start: characters the pipeline made that may run and do
+  // What "Generate missing" would start: characters the pipeline made that may run and do
   // not have up-to-date images yet.
   const allCount = entries.filter(
     (entry) =>
@@ -240,6 +229,8 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
       (entry.status === "none" || entry.status === "failed" || entry.status === "out_of_date"),
   ).length;
   const skipped = makeAll.data?.skipped ?? [];
+  // Nothing drawn yet: "Generate all"; else the ones with no up-to-date images: "Generate missing".
+  const anyMade = entries.some((entry) => entry.look !== null || entry.status !== "none");
 
   const make = (entry: ImageEntry) => {
     if (entry.needs_confirmation) {
@@ -247,10 +238,10 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
     } else {
       confirmThen(
         {
-          title: `Make images for ${entry.character_name ?? entry.name}?`,
+          title: `${entry.look !== null ? "Regenerate" : "Generate"} the images of ${entry.character_name ?? entry.name}?`,
           body: "The model writes the look's prompt, then the remote server draws a master picture and the four other angles. Earlier looks stay in the lab.",
           cost: lookCost(1),
-          confirmLabel: "Make images",
+          confirmLabel: entry.look !== null ? "Regenerate" : "Generate",
         },
         () => makeOne.mutate({ discoveryId: entry.id, confirmOverwrite: false }),
       );
@@ -272,15 +263,15 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
           <PaidButton
             cost={lookCost(allCount)}
             confirm={{
-              title: "Make images for all the characters?",
+              title: anyMade ? `Generate the ${allCount} missing character images?` : "Generate the images of all the characters?",
               body: "For each character made for this project that has no up-to-date images, the model writes a prompt and the remote server draws five pictures. Earlier looks stay in the lab.",
-              confirmLabel: "Make images",
+              confirmLabel: anyMade ? "Generate missing" : "Generate all",
             }}
             onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending}
             disabled={isLoading || isError || busy || allCount === 0}
           >
-            Make images for all
+            {anyMade ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </PaidButton>
         </Group>
 
@@ -307,7 +298,7 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
         )}
         {data && data.discovery_version === null && (
           <Text size="sm" c="dimmed">
-            Find the characters first (above), link and define them, then make their images here.
+            Find the characters first (above), link and define them, then generate their images here.
           </Text>
         )}
         {entries.length > 0 && <Divider />}
@@ -321,10 +312,10 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
             onRedo={(lookId, angle) =>
               confirmThen(
                 {
-                  title: "Make this angle again?",
+                  title: "Regenerate this angle?",
                   body: "The remote server draws this angle again from the master picture.",
                   cost: ONE_ANGLE,
-                  confirmLabel: "Make again",
+                  confirmLabel: "Regenerate",
                 },
                 () => redo.mutate({ lookId, angle }),
               )
@@ -349,7 +340,7 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
           <Stack gap="md">
             <Text size="sm">
               {confirming.character_name ?? confirming.name} was chosen from the Character Lab.
-              Making images for it makes a new look and sets it as the character&apos;s current
+              Generating images for it makes a new look and sets it as the character&apos;s current
               look. Its earlier looks stay in the lab.
             </Text>
             <CostLine cost={lookCost(1)} />
@@ -364,7 +355,7 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
                   setConfirming(null);
                 }}
               >
-                Make images
+                Generate
               </Button>
             </Group>
           </Stack>

@@ -151,7 +151,7 @@ export function ThumbnailIdeaEditor({
           loading={saving}
           disabled={!changed}
         >
-          Save as a new idea
+          Save as new
         </Button>
         <Button
           size="compact-sm"
@@ -159,7 +159,7 @@ export function ThumbnailIdeaEditor({
           color="gray"
           onClick={onCancel}
         >
-          Cancel
+          {changed ? "Discard changes" : "Cancel"}
         </Button>
       </Group>
     </Stack>

@@ -55,7 +55,7 @@ export function AudioVideoPanel({ character, form, onChange }: AudioVideoPanelPr
         )}
         {tests.data && list.length === 0 && (
           <Text size="sm" c="dimmed">
-            No test yet. Write a text above, mark the parts to show as video and press Make the
+            No test yet. Write a text above, mark the parts to show as video and press Generate the
             test: it appears here, and stays until you delete it.
           </Text>
         )}
@@ -69,7 +69,7 @@ export function AudioVideoPanel({ character, form, onChange }: AudioVideoPanelPr
               loading={tests.isFetchingNextPage}
               onClick={() => void tests.fetchNextPage()}
             >
-              Older
+              Load more
             </Button>
           </Group>
         )}

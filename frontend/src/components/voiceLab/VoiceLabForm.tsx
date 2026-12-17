@@ -138,7 +138,7 @@ export function VoiceLabForm({ state, onChange, onRun, running, voices }: VoiceL
 
         <Stack gap={6} align="flex-start">
           <Button type="submit" loading={running} disabled={problem !== null}>
-            Make the speech
+            Generate the speech
           </Button>
           {problem !== null && state.text.trim() !== "" && (
             <Alert color="yellow" p="xs">

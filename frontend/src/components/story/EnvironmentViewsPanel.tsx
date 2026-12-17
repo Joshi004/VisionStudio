@@ -29,6 +29,7 @@ import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { StatusBadge, statusLabel, toStatus } from "../../ui/status";
 
 type EnvironmentViewsPanelProps = {
   projectId: number;
@@ -41,12 +42,6 @@ const PLAN_ONE: Cost = { paidCalls: 1 };
 function viewCost(views: number): Cost {
   return { paidCalls: views, remoteJobs: views, remoteUnit: "picture" };
 }
-
-const STATUS: Record<EnvironmentViewsEntry["status"], { label: string; color: string }> = {
-  not_planned: { label: "Not planned", color: "gray" },
-  planned: { label: "Planned", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
 
 type EntryRowProps = {
   entry: EnvironmentViewsEntry;
@@ -62,11 +57,12 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
   const remake = useRemakeProjectView(projectId);
   const job = entry.job;
   const active = isJobActive(job);
-  const status = STATUS[entry.status];
   const planned = entry.status !== "not_planned";
   const reason = active ? null : entry.plan_blocked_reason;
   const toDraw = entry.views.filter((view) => view.status === "none" || view.status === "failed");
   const drawCost = viewCost(toDraw.length);
+  const anyDrawn = entry.views.some((view) => view.status !== "none");
+  const picturesStatus = toStatus(entry.pictures_status);
 
   return (
     <Stack gap={6}>
@@ -76,21 +72,17 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
             <Text size="sm" fw={500}>
               {entry.name}
             </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} />
             {entry.version !== null && (
               <Badge variant="light" style={{ cursor: "default" }}>
                 plan v{entry.version.version}
               </Badge>
             )}
             {planned && (
-              <Badge
-                variant="light"
-                color={entry.pictures_status === "ready" ? "green" : "gray"}
-              >
-                pictures: {entry.pictures_status.replace("_", " ")}
-              </Badge>
+              <StatusBadge
+                status={picturesStatus}
+                label={`Pictures: ${statusLabel(picturesStatus).toLowerCase()}`}
+              />
             )}
             {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
           </Group>
@@ -127,7 +119,7 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
             onClick={onPlan}
             rightSection={<CostIcon cost={PLAN_ONE} size={12} />}
           >
-            {planned ? "Re-plan" : "Plan the views"}
+            {planned ? "Regenerate the plan" : "Generate the plan"}
           </Button>
           <Button
             size="compact-sm"
@@ -137,17 +129,17 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
             onClick={() =>
               confirmThen(
                 {
-                  title: `Make the view pictures of ${entry.name}?`,
-                  body: "For each view without a picture, the model writes an edit prompt and the remote server edits the canonical picture. Views that are ready stay as they are.",
+                  title: `Generate the ${toDraw.length === 1 ? "missing view picture" : `${toDraw.length} missing view pictures`} of ${entry.name}?`,
+                  body: "For each view without a picture, the model writes an edit prompt and the remote server edits the reference picture. Views that are done stay as they are.",
                   cost: drawCost,
-                  confirmLabel: "Make pictures",
+                  confirmLabel: "Generate",
                 },
                 () => makePictures.mutate(entry.id),
               )
             }
             rightSection={<CostIcon cost={viewCost(1)} size={12} />}
           >
-            Make pictures
+            {anyDrawn ? `Generate missing pictures (${toDraw.length})` : `Generate pictures (${toDraw.length})`}
           </Button>
         </Group>
       </Group>
@@ -156,11 +148,11 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
           {entry.master !== null && (
             <Stack gap={4}>
               <Text size="sm" fw={500}>
-                Establishing view (the canonical picture)
+                Establishing view (the reference picture)
               </Text>
               <img
                 src={entry.master.url}
-                alt={`${entry.name}, canonical picture`}
+                alt={`${entry.name}, reference picture`}
                 loading="lazy"
                 style={{
                   width: "100%",
@@ -189,10 +181,10 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
               onRemake={() =>
                 confirmThen(
                   {
-                    title: "Make this view again?",
+                    title: "Regenerate this view?",
                     body: "The model writes a new edit prompt and the remote server draws the view again. The earlier picture stays with the environment's older version.",
                     cost: viewCost(1),
-                    confirmLabel: "Make again",
+                    confirmLabel: "Regenerate",
                   },
                   () => remake.mutate(view.id),
                 )
@@ -209,8 +201,8 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
 /**
  * The Environment Views stage: once every scene is staged, one model call per place plans which
  * views of it the scenes need, and each view is made by editing the place's canonical picture, so
- * two characters in one room are not put in front of the same wall. **Plan all** covers every
- * place whose plan is missing or out of date; **Make pictures** draws the views of one plan.
+ * two characters in one room are not put in front of the same wall. **Generate missing** covers
+ * every place whose plan is missing or out of date; **Generate pictures** draws the views of one plan.
  */
 export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps) {
   const { data, isLoading, isError, error, refetch, isRefetching } = useEnvironmentViews(projectId);
@@ -222,6 +214,7 @@ export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps)
   const blocked = (data?.blocked_reason ?? null) !== null && entries.length === 0;
   const allCount = entries.filter((entry) => entry.can_plan && entry.status !== "planned").length;
   const skipped = planAll.data?.skipped ?? [];
+  const anyPlanned = entries.some((entry) => entry.status !== "not_planned");
 
   return (
     <Paper withBorder p="md">
@@ -230,7 +223,7 @@ export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps)
           <Stack gap={2}>
             <Title order={4}>Environment views</Title>
             <Text size="sm" c="dimmed">
-              Draws each place from the directions its scenes need, as edits of its canonical
+              Draws each place from the directions its scenes need, as edits of its reference
               picture, so a character with the stove behind them and one with the window behind
               them do not share a wall.
             </Text>
@@ -238,15 +231,15 @@ export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps)
           <PaidButton
             cost={{ paidCalls: allCount }}
             confirm={{
-              title: "Plan the views of all the places?",
+              title: anyPlanned ? `Generate the ${allCount} missing view plans?` : "Generate the view plans of all the places?",
               body: "The model plans which views each place needs, for every place whose plan is missing or out of date. Pictures are made separately.",
-              confirmLabel: "Plan all",
+              confirmLabel: anyPlanned ? "Generate missing" : "Generate all",
             }}
             onConfirm={() => planAll.mutate()}
             loading={planAll.isPending}
             disabled={isLoading || isError || busy || blocked || allCount === 0}
           >
-            Plan all
+            {anyPlanned ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </PaidButton>
         </Group>
 
@@ -287,10 +280,10 @@ export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps)
             onPlan={() =>
               confirmThen(
                 {
-                  title: `Plan the views of ${entry.name}?`,
+                  title: `${entry.status !== "not_planned" ? "Regenerate" : "Generate"} the view plan of ${entry.name}?`,
                   body: "The model plans which views of this place its scenes need. Earlier plans stay.",
                   cost: PLAN_ONE,
-                  confirmLabel: "Plan",
+                  confirmLabel: entry.status !== "not_planned" ? "Regenerate" : "Generate",
                 },
                 () => planOne.mutate(entry.id),
               )

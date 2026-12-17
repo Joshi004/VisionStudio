@@ -5,6 +5,7 @@ import { Button, Group, Stack, Switch, Text } from "@mantine/core";
 import { isJobActive } from "../../api/polling";
 import type { EvidenceReviewItem } from "../../api/evidence";
 import { tint, tokens } from "../../ui/theme";
+import { StatusBadge } from "../../ui/status";
 
 type EvidencePreviewProps = {
   item: EvidenceReviewItem;
@@ -50,18 +51,10 @@ export function EvidencePreview({ item, disabled, starting, onStart }: EvidenceP
           disabled={disabled}
           onClick={onStart}
         >
-          {preview === null ? "Preview video" : "Preview again"}
+          Preview
         </Button>
-        {preview?.status === "queued" && (
-          <Text size="xs" c="dimmed">
-            Waiting to start
-          </Text>
-        )}
-        {preview?.status === "running" && (
-          <Text size="xs" c="dimmed">
-            Drawing the video
-          </Text>
-        )}
+        {preview?.status === "queued" && <StatusBadge status="queued" />}
+        {preview?.status === "running" && <StatusBadge status="running" detail="Drawing the video" />}
       </Group>
 
       {preview?.status === "failed" && (
@@ -80,7 +73,7 @@ export function EvidencePreview({ item, disabled, starting, onStart }: EvidenceP
           {preview.out_of_date && (
             <Text size="xs" c="orange">
               This preview was drawn with another colour, size or length than a new one would be.
-              Press Preview again to see how it looks now.
+              Preview it again to see how it looks now.
             </Text>
           )}
           <div style={{ position: "relative", display: "inline-block", lineHeight: 0 }}>

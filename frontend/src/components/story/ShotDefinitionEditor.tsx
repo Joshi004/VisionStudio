@@ -266,7 +266,7 @@ export function ShotDefinitionEditor({
 }: ShotDefinitionEditorProps) {
   const [draft, setDraft] = useState<Draft>(toDraft(initial));
   // Closing the scene or leaving the page with changes asks first (UX-001).
-  useUnsavedDraft(draft);
+  const dirty = useUnsavedDraft(draft);
   const [adding, setAdding] = useState<string | null>(null);
 
   const change = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
@@ -618,6 +618,7 @@ export function ShotDefinitionEditor({
         out of date.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the shot definition"

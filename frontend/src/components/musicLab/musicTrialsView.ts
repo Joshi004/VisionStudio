@@ -14,20 +14,6 @@ export const ANSWER_LABELS: Record<TrialAnswer, string> = { yes: "Yes", partly: 
 
 export type CaseStatus = "not_started" | "running" | "ready" | "reviewed";
 
-export const STATUS_LABELS: Record<CaseStatus, string> = {
-  not_started: "Not started",
-  running: "Running",
-  ready: "Ready to review",
-  reviewed: "Reviewed",
-};
-
-export const STATUS_COLORS: Record<CaseStatus, string> = {
-  not_started: "gray",
-  running: "blue",
-  ready: "orange",
-  reviewed: "green",
-};
-
 /** Where a case stands: not started, running, ready to listen to, or answered. */
 export function caseStatus(trial: MusicTrialCase): CaseStatus {
   if (trial.answer !== null) {

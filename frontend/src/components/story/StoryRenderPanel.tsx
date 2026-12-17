@@ -22,7 +22,9 @@ import {
   type StoryRender,
   type StoryRenders,
 } from "../../api/storyRenders";
-import { formatBytes, formatDateTime } from "../../format";
+import { formatBytes, formatSeconds } from "../../format";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { useProjectPanels } from "./projectPanels";
 import { SceneRenderList } from "./SceneRenderList";
@@ -31,14 +33,6 @@ type StoryRenderPanelProps = {
   projectId: number;
   /** Only an explainer has captions, so only it is told to render again for caption files. */
   isExplainer: boolean;
-};
-
-const STATUS: Record<
-  StoryRender["status"],
-  { label: string; color: string }
-> = {
-  current: { label: "Current", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
 };
 
 /** A render made before the building blocks were removed may name them. */
@@ -51,7 +45,7 @@ const GRAPHIC_ENGINE: Record<string, string> = {
 function renderText(render: StoryRender): string {
   const parts: string[] = [];
   if (render.duration_s !== null) {
-    parts.push(`${render.duration_s.toFixed(2)} s`);
+    parts.push(formatSeconds(render.duration_s, 2));
   }
   if (render.frame_count !== null) {
     parts.push(`${render.frame_count} frames`);
@@ -144,7 +138,7 @@ function CaptionFiles({
   if (!render.caption_file_available) {
     return isExplainer ? (
       <Text size="xs" c="dimmed">
-        Render again to get caption files.
+        Render to get caption files.
       </Text>
     ) : null;
   }
@@ -186,18 +180,16 @@ function RenderRow({
   projectId: number;
   isExplainer: boolean;
 }) {
-  const status = STATUS[render.status];
   return (
     <Stack gap={4}>
       <Group gap="xs">
         <Badge variant="outline" color="gray">
           Render {render.render_number}
         </Badge>
-        <Badge variant="light" color={status.color}>
-          {status.label}
-        </Badge>
+        <StatusBadge status={toStatus(render.status)} />
+        <TimeAgo time={render.created_at} size="xs" />
         <Text size="xs" c="dimmed">
-          {formatDateTime(render.created_at)}, {renderText(render)}
+          {renderText(render)}
         </Text>
         <Anchor href={render.url} download size="xs">
           Download
@@ -298,7 +290,7 @@ export function StoryRenderPanel({
           <Stack gap={2}>
             <Title order={4}>Final render</Title>
             <Text size="sm" c="dimmed">
-              Trims the selected clip of each shot to its length on the
+              Trims the clip in use of each shot to its length on the
               timeline, puts the narration on top (the clips&apos; own sound is
               lowered under it), mixes in the placed music and ambience, brings
               the finished sound to the target loudness, and joins everything
@@ -312,7 +304,7 @@ export function StoryRenderPanel({
             disabled={isLoading || isError || !data?.can_render}
             style={{ flexShrink: 0 }}
           >
-            {newest === null ? "Render" : "Render again"}
+            Render
           </Button>
         </Group>
 
@@ -333,7 +325,7 @@ export function StoryRenderPanel({
         )}
         {data && data.can_render && data.planned_seconds !== null && (
           <Text size="sm" c="dimmed">
-            The video will be {data.planned_seconds.toFixed(2)} s (
+            The video will be {formatSeconds(data.planned_seconds, 2)} (
             {data.planned_frames} frames at {data.fps} fps),{" "}
             {data.music_placement_version === null
               ? "without music."
@@ -372,9 +364,7 @@ export function StoryRenderPanel({
               <Badge variant="outline" color="gray">
                 Render {newest.render_number}
               </Badge>
-              <Badge variant="light" color={STATUS[newest.status].color}>
-                {STATUS[newest.status].label}
-              </Badge>
+              <StatusBadge status={toStatus(newest.status)} />
               <Text size="xs" c="dimmed">
                 {renderText(newest)}
               </Text>

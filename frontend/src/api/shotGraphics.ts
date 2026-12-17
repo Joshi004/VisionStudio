@@ -170,7 +170,7 @@ export function useAskGraphicAgain(projectId: number) {
 export function useSetGraphicChoice(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not choose what the video uses" },
+    meta: { errorTitle: "Could not change what the video uses" },
     mutationFn: async (input: {
       sceneId: string;
       shotId: string;
@@ -286,7 +286,7 @@ export function useAskOverlayGraphicAgain(projectId: number) {
 export function useSetOverlayGraphicChoice(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not choose what the video uses" },
+    meta: { errorTitle: "Could not change what the video uses" },
     mutationFn: async (input: {
       sceneId: string;
       overlayId: string;

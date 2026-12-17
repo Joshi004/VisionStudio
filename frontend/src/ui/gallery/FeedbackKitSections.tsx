@@ -193,7 +193,7 @@ export function ToastSection() {
             title="Define 14 shots?"
             body="The model describes each shot that has no definition yet. Earlier versions stay."
             cost={{ paidCalls: 14 }}
-            confirmLabel="Define all"
+            confirmLabel="Generate all"
           />
         </Specimen>
         <Specimen label="Destructive question" note="red, names what goes, starts on Cancel">

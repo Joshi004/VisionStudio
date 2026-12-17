@@ -27,6 +27,7 @@ import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon, CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 type CharacterVoicesPanelProps = {
   projectId: number;
@@ -36,15 +37,6 @@ type CharacterVoicesPanelProps = {
 function voiceCost(voices: number): Cost {
   return { paidCalls: voices, remoteJobs: voices, remoteUnit: "voice sample" };
 }
-
-const STATUS: Record<VoiceEntry["status"], { label: string; color: string }> = {
-  unavailable: { label: "Not available", color: "gray" },
-  none: { label: "No voice", color: "gray" },
-  in_progress: { label: "Making", color: "blue" },
-  failed: { label: "Failed", color: "red" },
-  ready: { label: "Ready", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
 
 function labPath(characterId: number): string {
   return `/lab/characters?character=${characterId}`;
@@ -70,9 +62,9 @@ function buttonLabel(entry: VoiceEntry): string {
     return "Retry";
   }
   if (entry.status === "ready" || entry.status === "out_of_date") {
-    return "Make again";
+    return "Regenerate";
   }
-  return "Make voice";
+  return "Generate";
 }
 
 type EntryRowProps = {
@@ -87,7 +79,6 @@ type EntryRowProps = {
  * button that makes it.
  */
 function EntryRow({ entry, busy, onMake }: EntryRowProps) {
-  const status = STATUS[entry.status];
   const active = entry.status === "in_progress";
   const progress = progressText(entry);
 
@@ -101,9 +92,7 @@ function EntryRow({ entry, busy, onMake }: EntryRowProps) {
           <Text size="sm" fw={500}>
             {entry.name}
           </Text>
-          <Badge variant="light" color={status.color}>
-            {status.label}
-          </Badge>
+          <StatusBadge status={toStatus(entry.status)} detail={progress ?? undefined} />
           {entry.character_id !== null && entry.character_name !== null && (
             <Anchor component={Link} to={labPath(entry.character_id)} size="sm">
               {entry.character_name}
@@ -113,7 +102,7 @@ function EntryRow({ entry, busy, onMake }: EntryRowProps) {
             <Badge
               variant="light"
               color="teal"
-              title="Chosen from the Character Lab: making a voice asks first, because it replaces the character's voice"
+              title="Chosen from the Character Lab: generating a voice asks first, because it replaces the character's voice"
             >
               from the library
             </Badge>
@@ -174,8 +163,8 @@ function EntryRow({ entry, busy, onMake }: EntryRowProps) {
 /**
  * The character half of the Voices stage: for each defined character, the model writes a
  * description of its voice from the definition, one sample is made from it and saved as a voice,
- * and the character gets that voice as a new version that this project pins. **Make voices for
- * all** also derives the narrator's voice (below); a character chosen from the library is done
+ * and the character gets that voice as a new version that this project pins. **Generate missing**
+ * also derives the narrator's voice (below); a character chosen from the library is done
  * on its own, after the user confirms it.
  */
 export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
@@ -188,7 +177,7 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
   const busy = makeAll.isPending || makeOne.isPending;
   const entries = data?.entries ?? [];
   const narrator = useNarratorVoice(projectId).data;
-  // What "Make voices for all" would start: characters the pipeline made that may run and do not
+  // What "Generate missing" would start: characters the pipeline made that may run and do not
   // have an up-to-date voice yet, and the narrator when it has none (or a derived one that is
   // out of date), never one chosen by hand.
   const narratorCount =
@@ -209,6 +198,10 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
         (entry.status === "none" || entry.status === "failed" || entry.status === "out_of_date"),
     ).length;
   const skipped = makeAll.data?.skipped ?? [];
+  // Nothing made yet: "Generate all"; else the voices missing or out of date: "Generate missing".
+  const anyMade = entries.some(
+    (entry) => entry.voice !== null || entry.status === "ready" || entry.status === "out_of_date",
+  );
 
   const make = (entry: VoiceEntry) => {
     if (entry.needs_confirmation) {
@@ -216,10 +209,10 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
     } else {
       confirmThen(
         {
-          title: `Make a voice for ${entry.character_name ?? entry.name}?`,
+          title: `${entry.voice !== null ? "Regenerate" : "Generate"} the voice of ${entry.character_name ?? entry.name}?`,
           body: "The model describes the voice from the character's definition, then the remote server makes one sample and saves it as a voice. Earlier voices stay in the saved voices.",
           cost: voiceCost(1),
-          confirmLabel: "Make voice",
+          confirmLabel: entry.voice !== null ? "Regenerate" : "Generate",
         },
         () => makeOne.mutate({ discoveryId: entry.id, confirmOverwrite: false }),
       );
@@ -241,15 +234,15 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
           <PaidButton
             cost={{ ...voiceCost(allCount), upTo: narratorCount > 0 }}
             confirm={{
-              title: "Make voices for all?",
+              title: anyMade ? `Generate the ${allCount} missing voices?` : "Generate all the voices?",
               body: "Each character made for this project without an up-to-date voice gets one: the model describes it and the remote server makes a sample. The narrator's voice is derived too when it has none. Earlier voices stay.",
-              confirmLabel: "Make voices",
+              confirmLabel: anyMade ? "Generate missing" : "Generate all",
             }}
             onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending}
             disabled={isLoading || isError || busy || allCount === 0}
           >
-            Make voices for all
+            {anyMade ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </PaidButton>
         </Group>
 
@@ -276,7 +269,7 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
         )}
         {data && data.discovery_version === null && (
           <Text size="sm" c="dimmed">
-            Find the characters first (above), link and define them, then make their voices here.
+            Find the characters first (above), link and define them, then generate their voices here.
           </Text>
         )}
         {entries.length > 0 && <Divider />}
@@ -296,7 +289,7 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
           <Stack gap="md">
             <Text size="sm">
               {confirming.character_name ?? confirming.name} was chosen from the Character Lab.
-              Making a voice for it replaces its voice. The earlier voice stays in the saved
+              Generating a voice for it replaces its voice. The earlier voice stays in the saved
               voices and in the character&apos;s version history.
             </Text>
             <CostLine cost={voiceCost(1)} />
@@ -311,7 +304,7 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
                   setConfirming(null);
                 }}
               >
-                Make voice
+                Generate
               </Button>
             </Group>
           </Stack>

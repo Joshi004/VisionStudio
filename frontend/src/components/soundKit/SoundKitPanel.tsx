@@ -1,9 +1,10 @@
-import { Badge, Button, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Button, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import { useCopyAppTakes, useSoundKit, type KitRole, type SoundKit } from "../../api/soundKit";
 import { SoundKitRolePage } from "./SoundKitRolePage";
-import { kindText, targetColor, targetText, workingCount } from "./soundKitView";
+import { kindText, targetStatus, targetText, workingCount } from "./soundKitView";
+import { StatusBadge } from "../../ui/status";
 import { useOpenKitRole } from "./useOpenKitRole";
 import { SkeletonCards } from "../../ui/Skeletons";
 import { ErrorState } from "../../ui/ErrorState";
@@ -80,16 +81,14 @@ function RoleCard({
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap">
           <Title order={4}>{role.label}</Title>
-          <Badge color={targetColor(role)} variant="light">
-            {targetText(role)}
-          </Badge>
+          <StatusBadge status={targetStatus(role)} label={targetText(role)} />
         </Group>
         <Text size="xs" c="dimmed">
           {kindText(role)}
         </Text>
         <Text size="sm">
           {role.candidates} to listen to
-          {role.dropped > 0 ? `, ${role.dropped} dropped` : ""}
+          {role.dropped > 0 ? `, ${role.dropped} dismissed` : ""}
           {working > 0 ? `, ${working} being made` : ""}.
         </Text>
         <Group>

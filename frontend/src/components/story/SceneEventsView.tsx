@@ -1,8 +1,10 @@
 import { Alert, Badge, Group, Stack, Text } from "@mantine/core";
+import type { MantineColor } from "@mantine/core";
 
 import type { SceneEvent, SceneEventsContent } from "../../api/sceneEvents";
 
-const TYPE_LABEL: Record<SceneEvent["type"], { label: string; color: string }> =
+/** How an event's type is shown: a kind, not a status. */
+const TYPE_LABEL: Record<SceneEvent["type"], { label: string; color: MantineColor }> =
   {
     narration: { label: "Narration", color: "blue" },
     dialogue: { label: "Dialogue", color: "teal" },

@@ -50,3 +50,10 @@ export { QueryState } from "./QueryState";
 export type { QueryLike, QueryStateProps } from "./QueryState";
 export { SkeletonCards, SkeletonMedia, SkeletonRows } from "./Skeletons";
 export type { SkeletonCardsProps, SkeletonMediaProps, SkeletonRowsProps } from "./Skeletons";
+// One vocabulary (UX-006, §4.11).
+export { STATUS, STATUS_KEYS, researchOutcome, statusLabel, toStatus } from "./status";
+export type { ContextWord, ResearchOutcome, StatusContext, StatusKey, StatusSpec, StatusTone, StatusWord } from "./status";
+export { StatusBadge, StatusDot, StatusIcon } from "./StatusBadge";
+export type { StatusBadgeProps, StatusDotProps, StatusIconProps } from "./StatusBadge";
+export { NOTE_MAX_CHARS, OVERWRITE_OWN_VERSION, RegenerateDialog } from "./RegenerateDialog";
+export type { RegenerateDialogProps } from "./RegenerateDialog";

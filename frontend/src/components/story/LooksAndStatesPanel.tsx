@@ -9,6 +9,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import type { MantineColor } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
@@ -22,19 +23,18 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { ICON_SIZE, Icons } from "../../ui/icons";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge } from "../../ui/status";
 
 type LooksAndStatesPanelProps = {
   projectId: number;
 };
 
-const HOW: Record<
-  LookStateItem["how"],
-  { label: string; color: string; title: string }
-> = {
+/** How a request was settled: a kind, not a status. */
+const HOW: Record<LookStateItem["how"], { label: string; color: MantineColor; title: string }> = {
   default: {
     label: "Default",
     color: "gray",
-    title: "The canonical look or reference, as defined",
+    title: "The look or reference as defined",
   },
   reuse: {
     label: "Reused",
@@ -106,19 +106,12 @@ function SceneRow({ scene }: { scene: LookStateScene }) {
         <Text size="sm" fw={500}>
           {scene.title}
         </Text>
-        {!scene.resolved && (
-          <Badge variant="light" color="gray">
-            Not resolved
-          </Badge>
-        )}
+        {!scene.resolved && <StatusBadge status="not_started" />}
         {scene.resolved && !scene.current && (
-          <Badge
-            variant="light"
-            color="yellow"
-            title="The scene was defined again after this was resolved"
-          >
-            Out of date
-          </Badge>
+          <StatusBadge
+            status="out_of_date"
+            detail="The scene was regenerated after its looks and states were settled."
+          />
         )}
       </Group>
       {scene.environment !== null && (
@@ -171,16 +164,16 @@ export function LooksAndStatesPanel({ projectId }: LooksAndStatesPanelProps) {
               confirm={{
                 title:
                   version !== null
-                    ? "Resolve the looks and states again?"
-                    : "Resolve the looks and states?",
+                    ? "Regenerate the looks and states?"
+                    : "Generate the looks and states?",
                 body: "The model settles the looks and environment states every scene asked for. Earlier versions stay.",
-                confirmLabel: version !== null ? "Resolve again" : "Resolve",
+                confirmLabel: version !== null ? "Regenerate" : "Generate",
               }}
               onConfirm={() => resolve.mutate()}
               loading={resolve.isPending || active}
               disabled={isLoading || isError || !(data?.can_run ?? false)}
             >
-              {version !== null ? "Resolve again" : "Resolve looks and states"}
+              {version !== null ? "Regenerate" : "Generate"}
             </PaidButton>
           </Group>
         </Group>

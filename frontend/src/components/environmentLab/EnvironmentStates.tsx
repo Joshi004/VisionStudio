@@ -3,6 +3,7 @@ import { Badge, Group, Loader, Stack, Text } from "@mantine/core";
 import { useEnvironmentStates } from "../../api/environmentLab";
 import { tokens } from "../../ui/theme";
 import { ErrorState } from "../../ui/ErrorState";
+import { StatusBadge } from "../../ui/status";
 
 /**
  * The named states of one environment, such as night, read-only. A story project's resolution
@@ -39,9 +40,7 @@ export function EnvironmentStates({ environmentId }: { environmentId: number }) 
             <Badge variant="outline" color="gray" size="sm" style={{ textTransform: "none" }}>
               {state.slug}
             </Badge>
-            <Badge variant="light" color={state.image !== null ? "green" : "gray"} size="sm">
-              {state.image !== null ? "picture ready" : "no picture yet"}
-            </Badge>
+            <StatusBadge status={state.image !== null ? "done" : "not_started"} detail={state.image !== null ? "Has its picture" : "No picture of this state"} />
           </Group>
           <Text size="xs" c="dimmed">
             {state.description}

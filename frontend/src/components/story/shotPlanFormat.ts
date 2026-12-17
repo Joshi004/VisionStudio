@@ -1,9 +1,11 @@
+import type { MantineColor } from "@mantine/core";
+
 import type { SceneEvent } from "../../api/sceneEvents";
 import type { Shot } from "../../api/shotPlans";
 import type { SpeechUnit } from "../../api/speechUnits";
 
-/** How a shot's type is shown: its label and badge colour. */
-export const SHOT_TYPE: Record<Shot["type"], { label: string; color: string }> =
+/** How a shot's type is shown: its label and badge colour (a kind, not a status). */
+export const SHOT_TYPE: Record<Shot["type"], { label: string; color: MantineColor }> =
   {
     establishing: { label: "Establishing", color: "indigo" },
     action: { label: "Action", color: "grape" },

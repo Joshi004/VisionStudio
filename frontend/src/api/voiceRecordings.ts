@@ -152,7 +152,7 @@ export function useUploadFullRecording(projectId: number, feedback?: MutationFee
 export function useRetryFullRecording(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not try again" },
+    meta: { errorTitle: "Could not retry" },
     mutationFn: async (recordingId: number) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/voice-recordings/full/{recording_id}/retry",
@@ -435,7 +435,7 @@ export function useSplicePatches(projectId: number, recordingId: number) {
 export function useRetryPatch(projectId: number, recordingId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not try again" },
+    meta: { errorTitle: "Could not retry" },
     mutationFn: async (patchId: number) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/voice-recordings/full/{recording_id}/patches/{patch_id}/retry",

@@ -22,20 +22,32 @@ import {
   type EvidenceRound,
 } from "../../api/evidence";
 import type { ProjectDetail } from "../../api/projects";
-import { formatDateTime } from "../../format";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { CLAIM_STATUS_COLOR, CLAIM_STATUS_LABEL } from "./evidenceLabels";
+import { StatusBadge, researchOutcome, statusLabel, toStatus } from "../../ui/status";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { EvidenceReview } from "./EvidenceReview";
 
 type EvidencePanelProps = {
   project: ProjectDetail;
 };
 
-const ROUND_STATUS_LABEL: Record<EvidenceRound["status"], string> = {
-  brief_written: "Brief written, waiting for the research",
-  imported: "Results imported, waiting for your review",
-  reviewed: "Reviewed",
-};
+/** A research round's status, with what it waits for on hover. */
+function RoundBadge({ round }: { round: EvidenceRound }) {
+  const status = toStatus(round.status, "round");
+  const detail =
+    round.status === "brief_written"
+      ? "The brief is written; the research has not come back yet."
+      : round.status === "imported"
+        ? "The results are imported; your review is next."
+        : undefined;
+  return (
+    <StatusBadge
+      status={status}
+      label={`Round ${round.round_no}: ${statusLabel(status).toLowerCase()}`}
+      detail={detail}
+    />
+  );
+}
 
 function claimStatusKey(claim: EvidenceImportClaim): string {
   return claim.status ?? claim.result_state;
@@ -43,7 +55,7 @@ function claimStatusKey(claim: EvidenceImportClaim): string {
 
 /** One claim of the import report. Every text shown is plain text. */
 function ImportClaimRow({ claim }: { claim: EvidenceImportClaim }) {
-  const key = claimStatusKey(claim);
+  const outcome = researchOutcome(claimStatusKey(claim));
   const refused = claim.items.filter((item) => !item.usable);
   const hasNotes =
     claim.problems.length > 0 ||
@@ -56,9 +68,7 @@ function ImportClaimRow({ claim }: { claim: EvidenceImportClaim }) {
         <Text size="sm" fw={600}>
           {claim.claim_id}
         </Text>
-        <Badge size="sm" variant="light" color={CLAIM_STATUS_COLOR[key] ?? "gray"}>
-          {CLAIM_STATUS_LABEL[key] ?? key}
-        </Badge>
+        <StatusBadge status={outcome.status} label={outcome.label} />
         {claim.items.length > 0 && (
           <Text size="xs" c="dimmed">
             {claim.items.filter((item) => item.usable).length} of {claim.items.length} pieces usable
@@ -106,11 +116,10 @@ function ImportReport({ report }: { report: EvidenceImport }) {
         <Text size="sm" fw={600}>
           Import {report.version}
         </Text>
-        {Object.entries(report.report.by_status).map(([key, count]) => (
-          <Badge key={key} size="sm" variant="light" color={CLAIM_STATUS_COLOR[key] ?? "gray"}>
-            {CLAIM_STATUS_LABEL[key] ?? key}: {count}
-          </Badge>
-        ))}
+        {Object.entries(report.report.by_status).map(([key, count]) => {
+          const outcome = researchOutcome(key);
+          return <StatusBadge key={key} status={outcome.status} label={`${outcome.label}: ${count}`} />;
+        })}
         <Text size="xs" c="dimmed">
           {report.report.usable_items} of {report.report.items} pieces of evidence usable
         </Text>
@@ -204,29 +213,19 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
                 {data.claims_count} {data.claims_count === 1 ? "claim counts" : "claims count"}
               </Badge>
               {data.reviewed_claims > 0 && (
-                <Badge color="green" variant="light">
-                  {data.reviewed_claims} reviewed
-                </Badge>
+                <StatusBadge status="reviewed" label={`${data.reviewed_claims} reviewed`} />
               )}
               {data.waiting_claims > 0 && (
-                <Badge color="orange" variant="light">
-                  {data.waiting_claims} waiting for research
-                </Badge>
+                <StatusBadge status="waiting" label={`${data.waiting_claims} waiting for research`} />
               )}
-              {round !== null && (
-                <Badge color={round.status === "reviewed" ? "green" : "orange"} variant="light">
-                  Round {round.round_no}: {ROUND_STATUS_LABEL[round.status]}
-                </Badge>
-              )}
+              {round !== null && <RoundBadge round={round} />}
               {round?.out_of_date === true && (
-                <Badge color="yellow" variant="light">
-                  New claims since this brief
-                </Badge>
+                <StatusBadge status="out_of_date" label="New claims since this brief" />
               )}
             </Group>
 
             {data.awaiting !== null && (
-              <Alert color="orange" title="Waiting for you">
+              <Alert color="orange" title="Needs you">
                 {data.awaiting}
               </Alert>
             )}
@@ -241,7 +240,7 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
                 <Text size="sm">
                   Round {round.round_no} carries {round.claims}{" "}
                   {round.claims === 1 ? "claim" : "claims"} and was written{" "}
-                  {formatDateTime(round.created_at)}.
+                  <TimeAgo time={round.created_at} c="inherit" size="sm" />.
                 </Text>
                 {round.host_folder !== null ? (
                   <CopyLine label="Folder (on your Mac)" value={round.host_folder} />
@@ -264,7 +263,7 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
                     loading={importResults.isPending}
                     disabled={data.can_import !== true}
                   >
-                    {latestImport === null ? "Import evidence" : "Import again"}
+                    {latestImport === null ? "Import evidence" : "Import"}
                   </Button>
                 </Group>
                 {data.can_import !== true && data.import_blocked_reason !== null && (

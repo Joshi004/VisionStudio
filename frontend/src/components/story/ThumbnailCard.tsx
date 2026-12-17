@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   Alert,
-  Badge,
   Button,
   Group,
   Image,
@@ -23,6 +22,7 @@ import {
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { CostIcon } from "../../ui/CostLine";
 import { confirmThen } from "../../ui/confirmAction";
+import { StatusBadge } from "../../ui/status";
 
 type ThumbnailCardProps = {
   projectId: number;
@@ -60,10 +60,8 @@ export function ThumbnailCard({
             {label}
           </Text>
           <Group gap={4}>
-            {thumbnail.chosen && <Badge color="green">Chosen</Badge>}
-            {thumbnail.reasons.length > 0 && (
-              <Badge color="yellow">Out of date</Badge>
-            )}
+            {thumbnail.chosen && <StatusBadge status="in_use" />}
+            {thumbnail.reasons.length > 0 && <StatusBadge status="out_of_date" />}
           </Group>
         </Group>
 
@@ -116,8 +114,9 @@ export function ThumbnailCard({
                 }
                 loading={setHeadline.isPending}
                 disabled={!headlineChanged || headline.trim() === ""}
+                title="Draws the picture again with this headline"
               >
-                Redraw
+                Regenerate
               </Button>
             </Group>
           </>
@@ -135,7 +134,7 @@ export function ThumbnailCard({
               }
               loading={choose.isPending}
             >
-              {thumbnail.chosen ? "Not chosen" : "Choose"}
+              {thumbnail.chosen ? "Stop using this" : "Use this"}
             </Button>
           )}
           {!active && ideaId !== null && (
@@ -144,10 +143,10 @@ export function ThumbnailCard({
               onClick={() =>
                 confirmThen(
                   {
-                    title: "Draw this picture again?",
+                    title: "Regenerate this picture?",
                     body: "The same prompt is drawn again on the remote server. This picture stays.",
                     cost: { remoteJobs: 1, remoteUnit: "picture" },
-                    confirmLabel: "Draw again",
+                    confirmLabel: "Regenerate",
                   },
                   () => makeAgain.mutate({ ideaId, promptId: thumbnail.prompt_id }),
                 )
@@ -155,7 +154,7 @@ export function ThumbnailCard({
               rightSection={<CostIcon cost={{ remoteJobs: 1, remoteUnit: "picture" }} />}
               loading={makeAgain.isPending}
             >
-              Make again
+              Regenerate
             </Button>
           )}
           {thumbnail.has_picture && thumbnail.url && (

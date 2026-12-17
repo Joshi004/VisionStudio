@@ -5,20 +5,14 @@ import { Alert, Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { describeError } from "../../api/errors";
 import { useSoundbiteTrim, type EvidenceReviewItem } from "../../api/evidence";
 import { SoundbitePlayer } from "./SoundbitePlayer";
-import { formatSeconds } from "../../format";
+import { formatClockRange, formatSeconds } from "../../format";
+import { StatusBadge } from "../../ui/status";
 
 const FIDELITY_LABEL: Record<string, string> = {
   exact: "Exact words",
   near: "Nearly the same words",
   paraphrase: "Paraphrase",
   mismatch: "Not the quote",
-};
-
-const FIDELITY_COLOR: Record<string, string> = {
-  exact: "green",
-  near: "teal",
-  paraphrase: "orange",
-  mismatch: "red",
 };
 
 const LICENCE_LABEL: Record<string, string> = {
@@ -170,7 +164,7 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
   } else if (cut === null) {
     blockers.push("the app found no cut for this clip");
   } else if (length !== null && (length < MIN_CLIP_S || length > MAX_CLIP_S)) {
-    blockers.push(`the cut is ${length.toFixed(1)} s and has to be ${MIN_CLIP_S} to ${MAX_CLIP_S} s`);
+    blockers.push(`the cut is ${formatSeconds(length)} and has to be ${MIN_CLIP_S} to ${MAX_CLIP_S} s`);
   }
   if (speaker.trim() === "") {
     blockers.push("the claim has no speaker name");
@@ -254,10 +248,10 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
           </Badge>
         )}
         {clip.fidelity !== null && (
-          <Badge size="sm" variant="filled" color={FIDELITY_COLOR[clip.fidelity] ?? "gray"}>
-            {FIDELITY_LABEL[clip.fidelity] ?? clip.fidelity}
-            {match !== null ? `, ${Math.round(match.percent)}%` : ""}
-          </Badge>
+          <StatusBadge
+            status={clip.fidelity === "mismatch" ? "failed" : clip.fidelity === "paraphrase" ? "warning" : "done"}
+            label={`${FIDELITY_LABEL[clip.fidelity] ?? clip.fidelity}${match !== null ? `, ${Math.round(match.percent)}%` : ""}`}
+          />
         )}
       </Group>
 
@@ -266,7 +260,7 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
           clip.channel,
           clip.upload_date !== null ? `uploaded ${clip.upload_date}` : null,
           clip.window !== null
-            ? `video ${formatSeconds(clip.window.start_s, 2)} to ${formatSeconds(clip.window.end_s, 2)}`
+            ? `video ${formatClockRange(clip.window.start_s, clip.window.end_s, true)}`
             : null,
         ]
           .filter((part) => part !== null && part !== "")
@@ -399,8 +393,8 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
 
       {cut !== null && (
         <Text size="xs" c="dimmed">
-          {isBite ? "The cut" : "Proposed cut"}: {formatSeconds(cut.in_s, 2)} to {formatSeconds(cut.out_s, 2)} of the
-          clip{length !== null ? `, ${length.toFixed(1)} s` : ""}
+          {isBite ? "The cut" : "Proposed cut"}: {formatClockRange(cut.in_s, cut.out_s, true)} of the
+          clip{length !== null ? `, ${formatSeconds(length)}` : ""}
           {cut.in_clean && cut.out_clean ? "" : " (an edge is not in a quiet gap)"}
         </Text>
       )}

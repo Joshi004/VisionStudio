@@ -21,7 +21,7 @@ import {
 import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { FeedbackBadge } from "./FeedbackBadge";
-import { FeedbackModal } from "./FeedbackModal";
+import { RegenerateDialog } from "../../ui/RegenerateDialog";
 import { PaidButton } from "../../ui/PaidButton";
 import type { Cost } from "../../ui/cost";
 
@@ -98,20 +98,20 @@ export function CalloutLookCard({ projectId }: CalloutLookCardProps) {
               onClick={() => setNoting(true)}
               disabled={cannotRun || latest === null || active}
             >
-              Write again with a note
+              Regenerate with a note…
             </Button>
             <PaidButton
               cost={RUN_COST}
               confirm={{
-                title: latest ? "Write the callout look again?" : "Write the callout look?",
+                title: latest ? "Regenerate the callout look?" : "Generate the callout look?",
                 body: "The model writes the look from the graphics look and the Story Bible. Earlier versions stay.",
-                confirmLabel: latest ? "Write again" : "Run",
+                confirmLabel: latest ? "Regenerate" : "Generate",
               }}
               onConfirm={() => run.mutate({})}
               loading={run.isPending || active}
               disabled={cannotRun}
             >
-              {latest ? "Write again" : "Run"}
+              {latest ? "Regenerate" : "Generate"}
             </PaidButton>
           </Group>
         </Group>
@@ -141,8 +141,8 @@ export function CalloutLookCard({ projectId }: CalloutLookCardProps) {
           <Alert color="yellow" title="Out of date">
             <Stack gap={4}>
               <Text size="sm">
-                Something this look was written from has changed. Press Write
-                again to make a new one.
+                Something this look was written from has changed. Regenerate it
+                to make a new one.
               </Text>
               {data.reasons.length > 0 && (
                 <List size="sm">
@@ -164,16 +164,15 @@ export function CalloutLookCard({ projectId }: CalloutLookCardProps) {
         {latest && <CalloutLookView look={latest} />}
       </Stack>
 
-      <FeedbackModal
+      <RegenerateDialog
         opened={noting}
-        title="Feedback on the callout look"
-        what="the callout look"
-        initialText={latest?.feedback ?? ""}
-        writtenByUser={false}
-        submitLabel="Write with feedback"
+        title="Regenerate the callout look with a note"
+        description="The model reads your note with the version you see now and writes the callout look again. The step's fixed instructions and checks still apply, and the earlier versions stay."
+        note="required"
+        initialNote={latest?.feedback ?? ""}
         cost={RUN_COST}
-        onCancel={() => setNoting(false)}
-        onSubmit={(text) => {
+        onClose={() => setNoting(false)}
+        onSubmit={(text = "") => {
           setNoting(false);
           run.mutate({ feedback: text });
         }}

@@ -26,6 +26,7 @@ import {
 } from "../../api/environmentLinks";
 import { ErrorState } from "../../ui/ErrorState";
 import { CAST_MODE_LABELS, useProjectCast, type CastMode } from "../../api/projectCast";
+import { StatusBadge } from "../../ui/status";
 
 type EnvironmentLinksPanelProps = {
   projectId: number;
@@ -56,7 +57,7 @@ function VersionPicker({
   const versions = useEnvironmentVersions(opened ? environmentId : null);
   const options = (versions.data ?? []).map((version) => {
     const changes = version.changes.filter((change) => change !== "created").join(", ");
-    const who = version.source === "ai" ? "pipeline" : "edited in the lab";
+    const who = version.source === "ai" ? "pipeline" : "edited in the library";
     return {
       value: String(version.version),
       label: `v${version.version}: ${who}${changes ? ` (${changes})` : ""}${
@@ -120,13 +121,11 @@ function LinkedLine({
         </Badge>
       )}
       {link.newer_version_available && (
-        <Badge
-          variant="light"
-          color="yellow"
-          title="The Character Lab has a newer version. The project keeps the pinned one until you adopt it."
-        >
-          newer version available (v{link.newest_version})
-        </Badge>
+        <StatusBadge
+          status="warning"
+          label={`Newer version available (v${link.newest_version})`}
+          detail="The Environment library has a newer version. The project keeps the pinned one until you adopt it."
+        />
       )}
       {link.archived && (
         <Badge variant="light" color="orange">
@@ -142,10 +141,10 @@ function LinkedLine({
       <Button
         size="compact-xs"
         variant="subtle"
-        color="red"
+        color="gray"
         disabled={disabled}
         onClick={onUnlink}
-        title="Removes the link. The environment stays in the Character Lab."
+        title="Removes the link. The environment stays in the Environment library."
       >
         Unlink
       </Button>
@@ -154,7 +153,7 @@ function LinkedLine({
 }
 
 /**
- * The project's discovered environments, each backed by a Character Lab environment and pinned
+ * The project's discovered environments, each backed by an Environment library environment and pinned
  * to one of its versions. An entry can be **created** in the lab from the discovery (name and
  * one-line description), or **mapped** to an environment that already exists, which lets a place
  * be reused across projects. A pin never moves because of a lab edit: the lab having a newer
@@ -223,8 +222,8 @@ export function EnvironmentLinksPanel({ projectId }: EnvironmentLinksPanelProps)
           <Stack gap={2}>
             <Title order={4}>Environment library links</Title>
             <Text size="sm" c="dimmed">
-              Each environment is backed by a Character Lab environment, and the project pins one
-              version of it. A change made in the lab never moves the pin: choose a version here to move it.
+              Each environment is backed by an environment in the Environment library, and the project
+              pins one version of it. A change made in the library never moves the pin: choose a version here to move it.
             </Text>
           </Stack>
           <Button
@@ -248,7 +247,7 @@ export function EnvironmentLinksPanel({ projectId }: EnvironmentLinksPanelProps)
         )}
         {data && data.discovery_version === null && (
           <Text size="sm" c="dimmed">
-            Find the environments first (above). Then link them to the Character Lab here.
+            Find the environments first (above). Then link them to the Environment library here.
           </Text>
         )}
 
@@ -297,11 +296,9 @@ export function EnvironmentLinksPanel({ projectId }: EnvironmentLinksPanelProps)
                 <Stack gap={4}>
                   {entry.missing && (
                     <Group gap="xs" wrap="nowrap" align="flex-start">
-                      <Badge variant="light" color="red" style={{ flexShrink: 0 }}>
-                        Deleted from library
-                      </Badge>
+                      <StatusBadge status="problem" label="Deleted from library" style={{ flexShrink: 0 }} />
                       <Text size="xs" c="red">
-                        {entry.missing.name} was deleted from the Environment Lab. Create it again or
+                        {entry.missing.name} was deleted from the Environment library. Create it again or
                         pick another environment; the scenes and shots that used it will need
                         regenerating.
                       </Text>
@@ -315,7 +312,7 @@ export function EnvironmentLinksPanel({ projectId }: EnvironmentLinksPanelProps)
                       disabled={busy}
                       onClick={() => create.mutate(entry.id)}
                     >
-                      {entry.missing ? "Create again" : "Create in lab"}
+                      {entry.missing ? "Create again" : "Create in the library"}
                     </Button>
                     <Select
                       aria-label={`Use an existing environment for ${entry.name}`}
@@ -325,7 +322,7 @@ export function EnvironmentLinksPanel({ projectId }: EnvironmentLinksPanelProps)
                       clearable={false}
                       placeholder={
                         options.length === 0
-                          ? "No other environments in the lab"
+                          ? "No other environments in the library"
                           : "Use an existing environment"
                       }
                       nothingFoundMessage="No such environment"

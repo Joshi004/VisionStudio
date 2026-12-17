@@ -3,6 +3,7 @@ import { Alert, Group, Loader, Select, Stack, Text } from "@mantine/core";
 import { describeError } from "../../api/errors";
 import { useVoiceLabRuns, useVoices } from "../../api/voiceLab";
 import { type AudioChoice } from "./videoLabView";
+import { formatSeconds } from "../../format";
 
 type AudioReferencePickerProps = {
   value: AudioChoice | null;
@@ -28,7 +29,7 @@ function fits(durationS: number): boolean {
 }
 
 function optionLabel(candidate: Candidate): string {
-  return `${candidate.choice.label} (${candidate.choice.durationS.toFixed(2)} s)`;
+  return `${candidate.choice.label} (${formatSeconds(candidate.choice.durationS, 2)})`;
 }
 
 /**

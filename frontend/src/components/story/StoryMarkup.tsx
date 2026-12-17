@@ -65,6 +65,7 @@ import {
   type LayeredSegment,
 } from "./storyMarks";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge } from "../../ui/status";
 import type { Cost } from "../../ui/cost";
 
 /** Words of the story, as the backend wants them: positions in code points and the text. */
@@ -84,7 +85,7 @@ type Active = { kind: "claim" | "graphic" | "footage" | "proposal"; id: string }
 
 type Filter = "all" | "evidence" | "graphics" | "footage" | "decide";
 
-/** Each "Ask GLM" is one paid model call. */
+/** Each "Suggest…" is one paid model call. */
 const SUGGEST_COST: Cost = { paidCalls: 1 };
 
 const OVERLAPS_OWN_CLAIM = "These words overlap a claim you already marked.";
@@ -184,7 +185,7 @@ function StoryText({ segments, claims, footage, active, onPick }: StoryTextProps
           claim ? "Evidence" : null,
           segment.graphicId ? "Graphic" : null,
           footageMark ? "Footage" : null,
-          segment.proposalId ? "Graphic proposal" : null,
+          segment.proposalId ? "Graphic suggestion" : null,
         ];
         return (
           <mark
@@ -272,7 +273,7 @@ function Legend({
               border: "1px dashed var(--mantine-color-blue-filled)",
             }}
           />
-          <Text size="xs">GLM proposals to decide: {undecided}</Text>
+          <Text size="xs">Suggestions to review: {undecided}</Text>
         </Group>
       )}
       {showGraphics && (
@@ -292,7 +293,7 @@ function Legend({
             h={14}
             style={{ borderBottom: "3px dashed var(--mantine-color-yellow-filled)" }}
           />
-          <Text size="xs">Graphic proposals: {proposals}</Text>
+          <Text size="xs">Graphic suggestions: {proposals}</Text>
         </Group>
       )}
     </Group>
@@ -393,17 +394,13 @@ function EntryRow({
           {claim ? (
             <>
               <Badge color={claimColour(claim)} variant="light">
-                Evidence · {claim.origin === "owner" ? "You" : "GLM"}
+                Evidence · {claim.origin === "owner" ? "You" : "Suggestion"}
               </Badge>
               {claim.origin === "glm" && claim.kept === null && (
-                <Badge color="gray" variant="outline">
-                  To decide
-                </Badge>
+                <StatusBadge status="to_review" />
               )}
               {claim.kept === false && (
-                <Badge color="gray" variant="outline">
-                  Dropped
-                </Badge>
+                <StatusBadge status="off" label="Dismissed" />
               )}
               {claim.want === "soundbite" && claim.kept !== false && (
                 <Badge color="grape" variant="light">
@@ -411,51 +408,37 @@ function EntryRow({
                 </Badge>
               )}
               {claim.words_changed && claim.kept !== false && (
-                <Badge color="yellow" variant="light">
-                  Words changed
-                </Badge>
+                <StatusBadge status="warning" label="Words changed" />
               )}
             </>
           ) : footage ? (
             <>
               <Badge color={footage.kept === null ? "blue" : "orange"} variant="light">
-                Footage · {footage.origin === "owner" ? "You" : "GLM"}
+                Footage · {footage.origin === "owner" ? "You" : "Suggestion"}
               </Badge>
               {footage.origin === "glm" && footage.kept === null && (
-                <Badge color="gray" variant="outline">
-                  To decide
-                </Badge>
+                <StatusBadge status="to_review" />
               )}
               {footage.kept === false && (
-                <Badge color="gray" variant="outline">
-                  Dropped
-                </Badge>
+                <StatusBadge status="off" label="Dismissed" />
               )}
               {footage.words_changed && footage.kept !== false && (
-                <Badge color="yellow" variant="light">
-                  Words changed
-                </Badge>
+                <StatusBadge status="warning" label="Words changed" />
               )}
             </>
           ) : proposal ? (
             <>
               <Badge color={proposal.kept === null ? "blue" : "yellow"} variant="light">
-                Graphic · GLM · {PROPOSAL_KIND_LABEL[proposal.kind_hint]}
+                Graphic · Suggestion · {PROPOSAL_KIND_LABEL[proposal.kind_hint]}
               </Badge>
               {proposal.kept === null && (
-                <Badge color="gray" variant="outline">
-                  To decide
-                </Badge>
+                <StatusBadge status="to_review" />
               )}
               {proposal.kept === false && (
-                <Badge color="gray" variant="outline">
-                  Dropped
-                </Badge>
+                <StatusBadge status="off" label="Dismissed" />
               )}
               {proposal.words_changed && proposal.kept !== false && (
-                <Badge color="yellow" variant="light">
-                  Words changed
-                </Badge>
+                <StatusBadge status="warning" label="Words changed" />
               )}
             </>
           ) : (
@@ -492,7 +475,7 @@ function EntryRow({
               disabled={busy || claim.words_changed}
               onClick={() => onEdit(claim.id, true)}
             >
-              {claim.kept === false ? "Keep again" : "Keep"}
+              Keep
             </Button>
             {claim.kept !== false && (
               <Button
@@ -501,7 +484,7 @@ function EntryRow({
                 disabled={busy}
                 onClick={() => onEdit(claim.id, false)}
               >
-                Drop
+                Dismiss
               </Button>
             )}
           </Group>
@@ -513,7 +496,7 @@ function EntryRow({
               disabled={busy || footage.words_changed}
               onClick={() => onEditFootage(footage.id, true)}
             >
-              {footage.kept === false ? "Keep again" : "Keep"}
+              Keep
             </Button>
             {footage.kept !== false && (
               <Button
@@ -522,7 +505,7 @@ function EntryRow({
                 disabled={busy}
                 onClick={() => onEditFootage(footage.id, false)}
               >
-                Drop
+                Dismiss
               </Button>
             )}
           </Group>
@@ -576,7 +559,7 @@ function GraphicNoteInput({
   );
 }
 
-/** Keep and Drop for a proposal of GLM. A kept one becomes one of the graphics. */
+/** Keep and Dismiss for a suggestion of GLM. A kept one becomes one of the graphics. */
 function ProposalButtons({
   proposal,
   busy,
@@ -596,7 +579,7 @@ function ProposalButtons({
         disabled={busy || proposal.words_changed}
         onClick={() => onDecide(proposal.id, true)}
       >
-        {proposal.kept === false ? "Keep again" : "Keep"}
+        Keep
       </Button>
       {proposal.kept !== false && (
         <Button
@@ -605,7 +588,7 @@ function ProposalButtons({
           disabled={busy}
           onClick={() => onDecide(proposal.id, false)}
         >
-          Drop
+          Dismiss
         </Button>
       )}
     </Group>
@@ -985,7 +968,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     ...(canGraphic ? [{ value: "graphics", label: "Graphics" }] : []),
     ...(canFootage ? [{ value: "footage", label: "Footage" }] : []),
     ...(canEvidence || canFootage || canGraphic
-      ? [{ value: "decide", label: `To decide${undecided > 0 ? ` (${undecided})` : ""}` }]
+      ? [{ value: "decide", label: `To review${undecided > 0 ? ` (${undecided})` : ""}` }]
       : []),
   ];
 
@@ -1076,9 +1059,9 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                     variant="default"
                     cost={SUGGEST_COST}
                     confirm={{
-                      title: "Ask GLM for evidence claims?",
+                      title: "Suggest evidence claims?",
                       body: "GLM reads the story and suggests claims to back with evidence. It replaces only the suggestions you have not decided on.",
-                      confirmLabel: "Ask GLM",
+                      confirmLabel: "Suggest",
                     }}
                     onConfirm={() => suggest.mutate()}
                     loading={suggest.isPending || asking}
@@ -1087,9 +1070,9 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                       claimsQuery.isError ||
                       claimsQuery.data?.wanted === false
                     }
-                    tooltip="It replaces only the proposals you have not decided on."
+                    tooltip="GLM reads the story and suggests claims to back with evidence. It replaces only the suggestions you have not decided on."
                   >
-                    {claimsQuery.data?.has_ai_version ? "Ask GLM again" : "Ask GLM for more claims"}
+                    Suggest claims…
                   </PaidButton>
                 </>
               )}
@@ -1101,9 +1084,9 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                     variant="default"
                     cost={SUGGEST_COST}
                     confirm={{
-                      title: "Ask GLM for graphic suggestions?",
+                      title: "Suggest graphics?",
                       body: "GLM reads the story and suggests graphics. It replaces only the suggestions you have not decided on.",
-                      confirmLabel: "Ask GLM",
+                      confirmLabel: "Suggest",
                     }}
                     onConfirm={() => suggestGraphics.mutate()}
                     loading={suggestGraphics.isPending || askingGraphics}
@@ -1112,11 +1095,9 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                       proposalsQuery.isError ||
                       proposalsQuery.data?.wanted === false
                     }
-                    tooltip="It replaces only the proposals you have not decided on."
+                    tooltip="GLM reads the story and suggests graphics. It replaces only the suggestions you have not decided on."
                   >
-                    {proposalsQuery.data?.has_ai_version
-                      ? "Ask GLM again for graphics"
-                      : "Ask GLM for graphics"}
+                    Suggest graphics…
                   </PaidButton>
                 </>
               )}
@@ -1128,9 +1109,9 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                     variant="default"
                     cost={SUGGEST_COST}
                     confirm={{
-                      title: "Ask GLM for footage marks?",
+                      title: "Suggest footage?",
                       body: "GLM reads the story and suggests footage to show. It replaces only the suggestions you have not decided on.",
-                      confirmLabel: "Ask GLM",
+                      confirmLabel: "Suggest",
                     }}
                     onConfirm={() => suggestFootage.mutate()}
                     loading={suggestFootage.isPending || askingFootage}
@@ -1139,11 +1120,9 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                       footageQuery.isError ||
                       footageQuery.data?.wanted === false
                     }
-                    tooltip="It replaces only the proposals you have not decided on."
+                    tooltip="GLM reads the story and suggests footage to show. It replaces only the suggestions you have not decided on."
                   >
-                    {footageQuery.data?.has_ai_version
-                      ? "Ask GLM again for footage"
-                      : "Ask GLM for footage"}
+                    Suggest footage…
                   </PaidButton>
                 </>
               )}
@@ -1281,12 +1260,10 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                               <Stack gap={4}>
                                 <Group gap="xs" wrap="wrap">
                                   <Badge color="yellow" variant="light">
-                                    Graphic proposal · {PROPOSAL_KIND_LABEL[proposal.kind_hint]}
+                                    Graphic suggestion · {PROPOSAL_KIND_LABEL[proposal.kind_hint]}
                                   </Badge>
                                   {proposal.kept === false && (
-                                    <Badge color="gray" variant="outline">
-                                      Dropped
-                                    </Badge>
+                                    <StatusBadge status="off" label="Dismissed" />
                                   )}
                                 </Group>
                                 <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
@@ -1380,7 +1357,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
                   {showDropped && (
                     <Stack gap="xs">
                       <Text size="xs" c="dimmed">
-                        Dropped proposals ({shownDropped.length}). GLM will not propose these again.
+                        Dismissed suggestions ({shownDropped.length}). GLM will not suggest these again.
                       </Text>
                       {shownDropped.map(row)}
                     </Stack>
@@ -1395,7 +1372,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
       {/* With AI suggestions off, an old GLM failure is not shown; a running job still is. */}
       {job && job.status !== "succeeded" && (askGlm || asking) && <JobStatusBadge job={job} />}
       {askGlm && job?.status === "failed" && (
-        <Alert color="red" title="The last request to GLM failed">
+        <Alert color="red" title="The last suggestion request failed">
           {job.error ?? "The job failed."}
         </Alert>
       )}
@@ -1403,14 +1380,14 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
         <JobStatusBadge job={graphicsJob} />
       )}
       {askGlm && graphicsJob?.status === "failed" && (
-        <Alert color="red" title="The last request to GLM for graphics failed">
+        <Alert color="red" title="The last request for graphic suggestions failed">
           {graphicsJob.error ?? "The job failed."}
         </Alert>
       )}
       {proposalsQuery.isError && (
         <ErrorState
           size="sm"
-          title="Could not load the graphic proposals"
+          title="Could not load the graphic suggestions"
           error={proposalsQuery.error}
           onRetry={proposalsQuery.refetch}
           retrying={proposalsQuery.isRefetching}
@@ -1420,7 +1397,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
         <JobStatusBadge job={footageJob} />
       )}
       {askGlm && footageJob?.status === "failed" && (
-        <Alert color="red" title="The last request to GLM for footage failed">
+        <Alert color="red" title="The last request for footage suggestions failed">
           {footageJob.error ?? "The job failed."}
         </Alert>
       )}

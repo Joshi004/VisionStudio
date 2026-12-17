@@ -5,7 +5,8 @@ import type { SpeechUnitAudio } from "../../api/speechAudio";
 import type { SpeechUnitsContent } from "../../api/speechUnits";
 import type { ShotPlanContent } from "../../api/shotPlans";
 import { SHOT_TYPE, eventText, unitText } from "./shotPlanFormat";
-import { formatSeconds } from "../../format";
+import { formatClockRange, formatSeconds } from "../../format";
+import { StatusBadge } from "../../ui/status";
 
 type ShotPlanViewProps = {
   plan: ShotPlanContent;
@@ -69,14 +70,12 @@ export function ShotPlanView({
                 {formatSeconds(shot.target_duration, 2)}
               </Badge>
               {hiddenShotIds.includes(shot.id) && (
-                <Badge
-                  variant="light"
-                  color="orange"
+                <StatusBadge
+                  status="off"
+                  label="Hidden"
                   style={{ flexShrink: 0 }}
-                  title="Footage or a graphic covers every frame of this shot, so it is not made. If the cover is removed, it is made again."
-                >
-                  Hidden, not made
-                </Badge>
+                  detail="Footage or a graphic covers every frame of this shot, so it is not made. If the cover is removed, it is made."
+                />
               )}
               {shot.start_s != null && shot.end_s != null && (
                 <Badge
@@ -85,7 +84,7 @@ export function ShotPlanView({
                   style={{ flexShrink: 0, textTransform: "none" }}
                   title={`Starts on word ${shot.start_word ?? "?"} of the voice take and runs to word ${shot.last_word ?? "?"}`}
                 >
-                  {`${shot.start_s.toFixed(2)} to ${shot.end_s.toFixed(2)} s`}
+                  {formatClockRange(shot.start_s, shot.end_s, true)}
                 </Badge>
               )}
               {shot.continues_previous && (

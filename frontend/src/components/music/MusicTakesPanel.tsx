@@ -12,7 +12,6 @@ import {
   SimpleGrid,
   Stack,
   Text,
-  Textarea,
   Title,
 } from "@mantine/core";
 
@@ -40,6 +39,9 @@ import { cueLines, cueTimes } from "./musicPlanView";
 import { tokens } from "../../ui/theme";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon, CostLine } from "../../ui/CostLine";
+import { RegenerateDialog } from "../../ui/RegenerateDialog";
+import { StatusBadge } from "../../ui/status";
+import { Disclosure } from "../../ui/Disclosure";
 import type { Cost } from "../../ui/cost";
 
 // The longest note the server accepts (`NOTE_MAX_CHARS`).
@@ -76,6 +78,7 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
   const items = data?.items ?? [];
   const anyActive = items.some((item) => item.active);
   const anyWork = items.some((item) => item.action !== null && !item.active);
+  const toMake = items.filter((item) => item.action !== null && !item.active).length;
 
   const start = (itemId: string | undefined, confirmReplaceOwner: boolean) => {
     run.mutate({ itemId, confirmReplaceOwner });
@@ -99,10 +102,10 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
     } else {
       confirmThen(
         {
-          title: itemId === undefined ? "Make the music?" : "Make this music again?",
-          body: "Each cue and hit is recorded once for every prompt wording, and every take is checked. A take that fails its check is made again, up to the limit in the settings.",
+          title: itemId === undefined ? "Generate the music?" : "Generate takes for this cue?",
+          body: "Each cue and hit is recorded once for every prompt wording, and every take is checked. A take that fails its check is regenerated, up to the limit in the settings.",
           cost: costOf(itemId),
-          confirmLabel: itemId === undefined ? "Make the music" : "Make",
+          confirmLabel: "Generate",
         },
         () => start(itemId, false),
       );
@@ -118,8 +121,8 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
               <Title order={4}>Music takes</Title>
               <Text size="sm" c="dimmed">
                 Each cue and hit is recorded once for every prompt wording.
-                Every take is checked, and the first that passes is selected. A
-                take that fails its check is made again with a new seed, up to
+                Every take is checked, and the first that passes is used. A
+                take that fails its check is regenerated with a new seed, up to
                 the limit in the settings.
               </Text>
             </Stack>
@@ -131,7 +134,9 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
                 isLoading || isError || musicOff || blocked !== null || !anyWork
               }
             >
-              Make the music
+              {items.every((item) => item.takes.length === 0)
+                ? "Generate all"
+                : `Generate missing (${toMake})`}
             </Button>
           </Group>
 
@@ -190,12 +195,12 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
       <Modal
         opened={confirming !== null}
         onClose={() => setConfirming(null)}
-        title="Make the music again?"
+        title="Regenerate the music?"
         centered
       >
         <Stack gap="md">
           <Text size="sm">
-            You chose a take of a cue that has changed since. Making it again
+            You picked a take of a cue that has changed since. Regenerating it
             records new takes, and a new take that passes its checks replaces
             your choice. The earlier takes stay in the Music lab.
           </Text>
@@ -212,7 +217,7 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
                 start(itemId, true);
               }}
             >
-              Make again
+              Regenerate
             </Button>
           </Group>
         </Stack>
@@ -223,31 +228,31 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
 
 function statusBadge(item: MusicTakeItem) {
   if (item.active) {
-    return <Badge color="blue">Working</Badge>;
+    return <StatusBadge status="running" />;
   }
   if (item.locked) {
-    return <Badge color="teal">Locked</Badge>;
+    return <StatusBadge status="locked" />;
   }
   if (item.done) {
-    return <Badge color="green">Done</Badge>;
+    return <StatusBadge status="done" />;
   }
   if (item.out_of_date) {
-    return <Badge color="yellow">Out of date</Badge>;
+    return <StatusBadge status="out_of_date" />;
   }
   if (item.takes.length === 0) {
-    return <Badge color="gray">Not made</Badge>;
+    return <StatusBadge status="not_started" />;
   }
-  return <Badge color="orange">Needs a choice</Badge>;
+  return <StatusBadge status="to_review" detail="Listen to the takes and use one." />;
 }
 
 function makeLabel(item: MusicTakeItem) {
   if (item.action === "retry") {
-    return "Make again";
+    return "Retry";
   }
   if (item.action === "regenerate") {
-    return "Make for the new detail";
+    return "Regenerate";
   }
-  return "Make";
+  return "Generate";
 }
 
 type ItemCardProps = {
@@ -366,7 +371,7 @@ function ItemCard({ projectId, item, cue, timeline, onMake, making }: ItemCardPr
           </Alert>
         )}
         {!item.out_of_date && item.last_error !== null && (
-          <Alert color="orange" title="No take is selected">
+          <Alert color="orange" title="No take is in use">
             {item.last_error}
           </Alert>
         )}
@@ -426,54 +431,27 @@ function Recording({ run }: { run: LabMusicRun | null }) {
 
 function takeBadge(take: MusicTake) {
   if (take.rejected) {
-    return (
-      <Badge color="red" variant="light">
-        Rejected
-      </Badge>
-    );
+    return <StatusBadge status="rejected" />;
   }
   if (take.selected) {
-    return (
-      <Badge variant="light">
-        {take.locked
-          ? "Locked"
-          : take.selected_by === "owner"
-            ? "Chosen by you"
-            : "Selected"}
-      </Badge>
+    const by = take.selected_by === "owner" ? "Picked by you" : "Picked by the checks";
+    return take.locked ? (
+      <StatusBadge status="locked" detail={`In use. ${by}.`} />
+    ) : (
+      <StatusBadge status="in_use" detail={by} />
     );
   }
   switch (take.status) {
     case "generating":
-      return (
-        <Badge color="blue" variant="light">
-          Recording
-        </Badge>
-      );
+      return <StatusBadge status="running" detail="Recording" />;
     case "checking":
-      return (
-        <Badge color="blue" variant="light">
-          Checking
-        </Badge>
-      );
+      return <StatusBadge status="running" detail="Checking" />;
     case "failed":
-      return (
-        <Badge color="red" variant="light">
-          Failed
-        </Badge>
-      );
+      return <StatusBadge status="failed" />;
     case "check_failed":
-      return (
-        <Badge color="orange" variant="light">
-          Did not pass
-        </Badge>
-      );
+      return <StatusBadge status="warning" label="Did not pass" />;
     default:
-      return (
-        <Badge color="green" variant="light">
-          Passed
-        </Badge>
-      );
+      return <StatusBadge status="done" label="Passed" />;
   }
 }
 
@@ -563,24 +541,15 @@ function TakeCard({
             Your note: {take.reject_note}
           </Text>
         )}
-        <details>
-          <summary
-            style={{
-              cursor: "pointer",
-              fontSize: "var(--mantine-font-size-xs)",
-            }}
-          >
-            What was sent (seed {take.seed})
-          </summary>
+        <Disclosure label="Technical">
           <Text
             size="xs"
-            mt={4}
             ff="monospace"
             style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
           >
-            {JSON.stringify(take.fields, null, 2)}
+            {`What was sent, seed ${take.seed}:\n${JSON.stringify(take.fields, null, 2)}`}
           </Text>
-        </details>
+        </Disclosure>
         <Group gap="xs">
           {canSelect && (
             <Button
@@ -589,7 +558,7 @@ function TakeCard({
               disabled={busy}
               onClick={onSelect}
             >
-              Select
+              Use this
             </Button>
           )}
           {canReject && (
@@ -640,59 +609,20 @@ function RejectModal({
   onClose: () => void;
 }) {
   const reject = useRejectMusicTake(projectId);
-  const [note, setNote] = useState("");
-  const trimmed = note.trim();
-
-  const close = () => {
-    setNote("");
-    reject.reset();
-    onClose();
-  };
-
   return (
-    <Modal
+    <RegenerateDialog
       opened={take !== null}
-      onClose={close}
-      title="Reject this take"
-      centered
-    >
-      <Stack gap="md">
-        <Text size="sm">
-          Say what is wrong with the sound. The model reads your note, the
-          prompt and what was measured, writes a new prompt, and a new take is
-          made from it. The rejected take stays in the Music lab.
-        </Text>
-        <Textarea
-          label="What is wrong"
-          value={note}
-          onChange={(event) => setNote(event.currentTarget.value)}
-          maxLength={NOTE_MAX_CHARS}
-          autosize
-          minRows={3}
-          data-autofocus
-        />
-        <CostLine cost={{ paidCalls: 1, remoteJobs: 1, remoteUnit: "take" }} />
-        <Group justify="flex-end">
-          <Button variant="default" onClick={close}>
-            Cancel
-          </Button>
-          <Button
-            loading={reject.isPending}
-            disabled={trimmed === "" || take === null}
-            onClick={() => {
-              if (take === null) {
-                return;
-              }
-              reject.mutate(
-                { takeId: take.id, note: trimmed },
-                { onSuccess: close },
-              );
-            }}
-          >
-            Reject and rewrite
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+      onClose={onClose}
+      title="Reject this take and regenerate"
+      description="Say what is wrong with the sound. The model reads your note, the prompt and what was measured, writes a new prompt, and a new take is made from it. The rejected take stays in the Music lab."
+      note="required"
+      noteLabel="What is wrong"
+      noteDescription="It is used once, for this new prompt."
+      maxLength={NOTE_MAX_CHARS}
+      cost={{ paidCalls: 1, remoteJobs: 1, remoteUnit: "take" }}
+      onSubmit={(note = "") =>
+        take === null ? undefined : reject.mutateAsync({ takeId: take.id, note })
+      }
+    />
   );
 }

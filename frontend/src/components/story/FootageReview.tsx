@@ -50,6 +50,8 @@ import {
 } from "./reviewMarks";
 import { safeHref } from "./safeHref";
 import { tint, tokens } from "../../ui/theme";
+import { StatusBadge, researchOutcome } from "../../ui/status";
+import { formatClockTenths, formatSeconds } from "../../format";
 
 type FootageReviewProps = {
   projectId: number;
@@ -80,12 +82,6 @@ const KIND_LABEL: Record<string, string> = {
   image: "Photo",
   page: "Web page",
   pdf: "PDF page",
-};
-
-const MARK_STATUS_LABEL: Record<string, string> = {
-  found: "Found",
-  not_found: "Nothing found",
-  blocked: "Blocked",
 };
 
 const FRAMING_OPTIONS = [
@@ -245,7 +241,7 @@ function UseControls({ piece, disabled, onChange }: UseControlsProps) {
       </div>
       <Text size="xs" c="dimmed">
         Blue: the part shown. Red lines: cuts. Yellow: the moment the agent
-        chose. The video is {total.toFixed(1)} s long.
+        chose. The video is {formatClockTenths(total)} long.
       </Text>
       <Group gap="xs" wrap="nowrap" align="flex-end">
         <NumberInput
@@ -275,7 +271,7 @@ function UseControls({ piece, disabled, onChange }: UseControlsProps) {
           onBlur={commitBoxes}
         />
         <Text size="xs" c="dimmed" pb={6}>
-          {(use.end_s - use.start_s).toFixed(1)} s (2 to 15 s)
+          {formatSeconds(use.end_s - use.start_s)} (2 to 15 s)
         </Text>
       </Group>
       <Group gap={4}>
@@ -409,21 +405,9 @@ function PieceCard({
               {TIER_LABEL[piece.tier] ?? piece.tier}
             </Badge>
           )}
-          {piece.verdict === "accepted" && (
-            <Badge variant="light" color="green">
-              Accepted
-            </Badge>
-          )}
-          {piece.verdict === "rejected" && (
-            <Badge variant="light" color="red">
-              Rejected
-            </Badge>
-          )}
-          {piece.verdict === null && piece.usable && (
-            <Badge variant="light" color="orange">
-              Not decided
-            </Badge>
-          )}
+          {piece.verdict === "accepted" && <StatusBadge status="accepted" />}
+          {piece.verdict === "rejected" && <StatusBadge status="rejected" />}
+          {piece.verdict === null && piece.usable && <StatusBadge status="to_review" />}
           {piece.warnings.map((warning) => (
             <Badge
               key={warning.code}
@@ -564,27 +548,18 @@ function MarkReview({
                 {mark.id}
               </Text>
               {mark.status !== null && (
-                <Badge
-                  size="sm"
-                  variant="light"
-                  color={mark.status === "found" ? "green" : "gray"}
-                >
-                  {MARK_STATUS_LABEL[mark.status] ?? mark.status}
-                </Badge>
+                <StatusBadge
+                  status={researchOutcome(mark.status).status}
+                  label={researchOutcome(mark.status).label}
+                />
               )}
               {mark.live && mark.undecided > 0 && (
-                <Badge size="sm" variant="light" color="orange">
-                  {mark.undecided} not decided
-                </Badge>
+                <StatusBadge status="to_review" label={`${mark.undecided} to review`} />
               )}
-              {mark.decided && (
-                <Badge size="sm" variant="light" color="green">
-                  Decided
-                </Badge>
-              )}
+              {mark.decided && <StatusBadge status="reviewed" />}
               {onFold !== undefined && (
                 <Button size="compact-xs" variant="subtle" onClick={onFold}>
-                  Fold
+                  Close
                 </Button>
               )}
             </Group>
@@ -923,15 +898,13 @@ export function FootageReview({ projectId }: FootageReviewProps) {
         <Group gap="xs">
           <Title order={5}>Review the footage</Title>
           {data.round_id !== null && (
-            <Badge variant="light" color={reviewed ? "green" : "orange"}>
-              {data.round_id}, import {data.import_version}:{" "}
-              {reviewed ? "Reviewed" : "Not reviewed yet"}
-            </Badge>
+            <StatusBadge
+              status={reviewed ? "reviewed" : "to_review"}
+              label={`${data.round_id}, import ${data.import_version}: ${reviewed ? "reviewed" : "to review"}`}
+            />
           )}
           {data.undecided > 0 && (
-            <Badge variant="light" color="orange">
-              {data.undecided} not decided
-            </Badge>
+            <StatusBadge status="to_review" label={`${data.undecided} to review`} />
           )}
         </Group>
         <Button
@@ -995,7 +968,7 @@ export function FootageReview({ projectId }: FootageReviewProps) {
               text={entry.item.text}
               words={words}
               detail={markDetail(entry.item)}
-              badge={entry.item.live ? undefined : "Changed"}
+              changed={!entry.item.live}
               onUnfold={() => folds.setFolded(entry.key, false)}
             />
           )}

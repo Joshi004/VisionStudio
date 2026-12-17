@@ -79,7 +79,7 @@ export function GraphicsLabForm({ state, onChange, onMake, making }: GraphicsLab
           />
         </Stack>
         <Button onClick={onMake} loading={making} disabled={problem !== null}>
-          Make run
+          Generate
         </Button>
       </Group>
     </Stack>

@@ -285,7 +285,7 @@ export function SelectionToolbar({
             size="compact-sm"
             variant="subtle"
             color="gray"
-            aria-label="Drop the selection"
+            aria-label="Clear the selection"
             onClick={onCancel}
           >
             Esc

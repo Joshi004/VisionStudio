@@ -24,49 +24,26 @@ import { describeError } from "../../api/errors";
 import { ErrorState } from "../../ui/ErrorState";
 import { tokens } from "../../ui/theme";
 import { formatClock } from "../../format";
+import { TYPE_LABELS } from "./calloutPlanView";
 import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { StatusBadge, toStatus } from "../../ui/status";
 
-/** Making or asking again for one version of a callout is one model call. */
+/** Generating or regenerating one version of a callout is one model call. */
 const ONE_CALL: Cost = { paidCalls: 1 };
 
 type CalloutGraphicsCardProps = {
   projectId: number;
 };
 
-const ENGINE_BADGE: Record<
-  CalloutGraphicEngine["status"],
-  { label: string; color: string }
-> = {
-  none: { label: "Nothing yet", color: "gray" },
-  writing: { label: "Writing", color: "blue" },
-  rendering: { label: "Drawing", color: "blue" },
-  ready: { label: "Ready", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-  failed: { label: "Failed", color: "red" },
-};
-
-const TYPE_LABELS: Record<string, string> = {
-  emphasis: "Emphasis",
-  number: "Number",
-  question: "Question",
-  comparison: "Comparison",
-  list: "List",
-  section_title: "Section title",
-};
-
-const CALLOUT_BADGE: Record<
-  CalloutGraphic["status"],
-  { label: string; color: string }
-> = {
-  none: { label: "Nothing yet", color: "gray" },
-  working: { label: "Being made", color: "blue" },
-  ready: { label: "Ready", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-  failed: { label: "Failed", color: "red" },
-};
+/** What an engine is doing while it works, on hover of its status. */
+function engineDetail(status: CalloutGraphicEngine["status"]): string | undefined {
+  if (status === "writing") return "Writing the component";
+  if (status === "rendering") return "Drawing the preview";
+  return undefined;
+}
 
 /** What the video uses for a callout, and why, in the owner's words. */
 function usedText(callout: CalloutGraphic): string {
@@ -102,6 +79,8 @@ export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
     data?.callouts.some((callout) => callout.status === "working") ?? false;
   const cannotRun = isLoading || isError || blocked !== null;
   const toMake = data?.callouts.filter((callout) => callout.engines.length > 0).length ?? 0;
+  // Nothing made yet: "Generate all"; else only the graphics not made yet are written.
+  const anyMade = data?.callouts.some((callout) => callout.status !== "none") ?? false;
 
   return (
     <Paper withBorder p="md">
@@ -117,15 +96,15 @@ export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
           <PaidButton
             cost={{ paidCalls: toMake, upTo: true }}
             confirm={{
-              title: "Make the callout graphics?",
-              body: "The model writes a component for each callout that is turned on, then each is drawn as a preview. Graphics that are ready stay as they are.",
-              confirmLabel: "Make graphics",
+              title: anyMade ? "Generate the missing callout graphics?" : "Generate all the callout graphics?",
+              body: "The model writes a component for each callout that is turned on, then each is drawn as a preview. Graphics that are done stay as they are.",
+              confirmLabel: anyMade ? "Generate missing" : "Generate all",
             }}
             onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending || working}
             disabled={cannotRun}
           >
-            Make callout graphics
+            {anyMade ? "Generate missing" : "Generate all"}
           </PaidButton>
         </Group>
 
@@ -170,9 +149,7 @@ function CalloutRow({
   callout: CalloutGraphic;
 }) {
   const [open, setOpen] = useState(false);
-  const badge = CALLOUT_BADGE[callout.status];
   const enabled = callout.engines.length > 0;
-  const working = callout.status === "working";
 
   return (
     <Paper withBorder p="sm" data-callout={callout.id}>
@@ -181,7 +158,7 @@ function CalloutRow({
           <Stack gap={2}>
             <Group gap="xs">
               <Badge variant="outline">
-                {TYPE_LABELS[callout.type] ?? callout.type}
+                {TYPE_LABELS[callout.type as keyof typeof TYPE_LABELS] ?? callout.type}
               </Badge>
               <Text size="xs" c="dimmed">
                 {formatClock(callout.estimated_start_s)}
@@ -197,20 +174,15 @@ function CalloutRow({
             ))}
             {enabled && (
               <Text size="xs" c="dimmed">
-                Used in the video: {usedText(callout)}
+                In use: {usedText(callout)}
               </Text>
             )}
           </Stack>
           {!enabled ? (
-            <Badge color="gray" variant="light">
-              Off
-            </Badge>
+            <StatusBadge status="off" />
           ) : (
             <Group gap="xs" wrap="nowrap">
-              {working && <Loader size="xs" />}
-              <Badge color={badge.color} variant="light">
-                {badge.label}
-              </Badge>
+              <StatusBadge status={toStatus(callout.status)} />
               <Button
                 size="compact-xs"
                 variant="default"
@@ -231,7 +203,7 @@ function CalloutRow({
                 title="This callout will be a text box"
               >
                 The generated component failed, and nothing more will be tried
-                for it. Ask again to try a new one.
+                for it. Regenerate to try a new one.
               </Alert>
             )}
             {callout.reasons.length > 0 && (
@@ -276,7 +248,6 @@ function VersionCard({
     engine.attempts.find((item) => item.url !== null) ?? engine.attempts[0];
   const warnings = warningsOf(attempt?.warnings);
   const mutationError = make.error ?? askAgain.error;
-  const badge = ENGINE_BADGE[engine.status];
   const blocked =
     callout.blocked_reason !== null && callout.status !== "working";
   const idle = engine.status === "none" || engine.status === "out_of_date";
@@ -290,15 +261,8 @@ function VersionCard({
             {engine.label}
           </Text>
           <Group gap={6} wrap="nowrap">
-            {inUse && (
-              <Badge color="teal" variant="outline">
-                In use
-              </Badge>
-            )}
-            {busy && <Loader size="xs" />}
-            <Badge color={badge.color} variant="light">
-              {badge.label}
-            </Badge>
+            {inUse && <StatusBadge status="in_use" />}
+            <StatusBadge status={toStatus(engine.status)} detail={engineDetail(engine.status)} />
           </Group>
         </Group>
 
@@ -362,10 +326,10 @@ function VersionCard({
               onClick={() =>
                 confirmThen(
                   {
-                    title: "Make this callout graphic?",
+                    title: "Generate this callout graphic?",
                     body: `The model writes the ${engine.label} version of this callout, then it is drawn as a preview.`,
                     cost: ONE_CALL,
-                    confirmLabel: "Make",
+                    confirmLabel: "Generate",
                   },
                   () => make.mutate({ calloutId: callout.id }),
                 )
@@ -374,7 +338,7 @@ function VersionCard({
               disabled={busy || blocked}
               rightSection={<CostIcon cost={ONE_CALL} size={12} />}
             >
-              Make
+              Generate
             </Button>
           )}
           <Button
@@ -383,10 +347,10 @@ function VersionCard({
             onClick={() =>
               confirmThen(
                 {
-                  title: "Ask for this graphic again?",
+                  title: "Regenerate this graphic?",
                   body: "The model makes the graphic again as a new attempt. Earlier attempts stay.",
                   cost: ONE_CALL,
-                  confirmLabel: "Ask again",
+                  confirmLabel: "Regenerate",
                 },
                 () => askAgain.mutate({ calloutId: callout.id }),
               )
@@ -395,7 +359,7 @@ function VersionCard({
             disabled={busy || blocked}
             rightSection={<CostIcon cost={ONE_CALL} size={12} />}
           >
-            Ask again
+            Regenerate
           </Button>
         </Group>
       </Stack>

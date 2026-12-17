@@ -140,7 +140,7 @@ function SoundPreviewStatus({ source, sounds, events }: SoundPreviewStatusProps)
       loading={make.isPending || making}
       title="Local and free: plans the sounds again from today's kit and mixes them onto the video."
     >
-      {hasPreview ? "Make again" : "Make the sound preview"}
+      {hasPreview ? "Regenerate" : "Generate the sound preview"}
     </Button>
   );
 

@@ -35,18 +35,10 @@ import { ShotReferencesEditor } from "./ShotReferencesEditor";
 import { CostIcon } from "../../ui/CostLine";
 import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 type ShotReferencesPanelProps = {
   projectId: number;
-};
-
-const STATUS: Record<
-  ShotReferenceEntry["status"],
-  { label: string; color: string }
-> = {
-  not_selected: { label: "Not chosen", color: "gray" },
-  selected: { label: "Chosen", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
 };
 
 const FRAMING_LABELS: Record<string, string> = {
@@ -76,14 +68,14 @@ function Thumbnail({ picture }: { picture: ReferencePicture }) {
 /** How the manifest was chosen, in a few words. */
 function methodLabel(manifest: NonNullable<ShotReferenceEntry["manifest"]>) {
   if (manifest.method === "llm") {
-    return "Chosen by the model";
+    return "Picked by the model";
   }
   if (manifest.method === "manual") {
-    return "Chosen by you";
+    return "Picked by you";
   }
   return manifest.fallback_reason != null
-    ? "Chosen by rule (model not used)"
-    : "Chosen by rule";
+    ? "Picked by rule (model not used)"
+    : "Picked by rule";
 }
 
 /** A reason that only says a shot is already done or being done: not worth an alert. */
@@ -117,7 +109,6 @@ function ShotRow({
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const { shot, manifest, version } = entry;
-  const status = STATUS[entry.status];
   const chosen = entry.status !== "not_selected";
   const choosing = isJobActive(entry.job);
   // The newest model job failed and nothing newer was stored: say why.
@@ -139,18 +130,10 @@ function ShotRow({
         </Badge>
         <Stack gap={2} style={{ flexGrow: 1 }}>
           <Group gap="xs">
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
-            {choosing && (
-              <Badge
-                variant="light"
-                color="blue"
-                leftSection={<Loader size={10} />}
-                title={entry.job?.phase ?? undefined}
-              >
-                Choosing...
-              </Badge>
+            {choosing ? (
+              <StatusBadge status="running" detail={entry.job?.phase ?? "Choosing the pictures"} />
+            ) : (
+              <StatusBadge status={toStatus(entry.status)} />
             )}
             {version !== null && (
               <PromptHoverCard
@@ -241,7 +224,7 @@ function ShotRow({
             onClick={onSelect}
             rightSection={<CostIcon cost={{ paidCalls: 1, upTo: true }} size={12} />}
           >
-            {chosen ? "Select again" : "Select references"}
+            {chosen ? "Regenerate" : "Generate"}
           </Button>
         </Group>
       </Group>
@@ -315,17 +298,13 @@ function SceneRow({
       badges={
         <>
           <Badge variant="light" color="gray">
-            {chosen} of {total} chosen
+            {chosen} of {total} done
           </Badge>
           {active > 0 && (
-            <Badge variant="light" color="blue">
-              {active} running
-            </Badge>
+            <StatusBadge status="running" label={`${active} running`} />
           )}
           {outOfDate > 0 && (
-            <Badge variant="light" color="yellow">
-              {outOfDate} out of date
-            </Badge>
+            <StatusBadge status="out_of_date" label={`${outOfDate} out of date`} />
           )}
         </>
       }
@@ -339,7 +318,7 @@ function SceneRow({
             todo > 0 ? <CostIcon cost={{ paidCalls: todo, upTo: true }} size={12} /> : undefined
           }
         >
-          Select references
+          {chosen + outOfDate === 0 ? "Generate all" : `Generate missing (${todo})`}
         </Button>
       }
     >
@@ -388,8 +367,12 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
   const busy =
     selectAll.isPending || selectScene.isPending || selectOne.isPending;
   const projectBlocked = (data?.blocked_reason ?? null) !== null;
-  // What "Select all" would do: the shots that may be chosen and have no current manifest.
+  // What "Generate missing" would do: the shots that may be chosen and have no current manifest.
   const allCount = entries.reduce((sum, scene) => sum + scene.summary.todo, 0);
+  const noneMade = entries.every(
+    (scene) => (scene.summary.by_status.selected ?? 0) + (scene.summary.by_status.out_of_date ?? 0) === 0,
+  );
+  const allLabel = noneMade ? "Generate all" : `Generate missing (${allCount})`;
   // The shots the last press could not do, with why (for example a missing picture).
   const skipped = [
     ...(selectAll.data?.skipped ?? []),
@@ -426,9 +409,9 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
           <PaidButton
             cost={{ paidCalls: allCount, upTo: true }}
             confirm={{
-              title: `Choose the pictures for ${allCount} ${allCount === 1 ? "shot" : "shots"}?`,
+              title: `Generate the pictures for ${allCount} ${allCount === 1 ? "shot" : "shots"}?`,
               body: "The language model chooses the pictures of each shot that has none or is out of date, one call per shot. Choices you made are left alone. With the model turned off in the settings, the fixed rule chooses at no cost.",
-              confirmLabel: "Select all",
+              confirmLabel: "Generate",
             }}
             onConfirm={() => selectAll.mutate()}
             loading={selectAll.isPending}
@@ -437,7 +420,7 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
             }
             style={{ flexShrink: 0 }}
           >
-            Select all
+            {allLabel}
           </PaidButton>
         </Group>
 
@@ -460,7 +443,7 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
           </Alert>
         )}
         {skipped.some((item) => !isRoutineSkip(item.reason)) && (
-          <Alert color="blue" title="Not chosen">
+          <Alert color="blue" title="Not started">
             <Stack gap={2}>
               {skipped
                 .filter((item) => !isRoutineSkip(item.reason))
@@ -494,10 +477,10 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
             onSelectScene={() =>
               confirmThen(
                 {
-                  title: `Choose the pictures for the shots of ${scene.title}?`,
+                  title: `Generate the pictures for the shots of ${scene.title}?`,
                   body: "The language model chooses the pictures of each shot of this scene that has none or is out of date. Choices you made are left alone. With the model turned off in the settings, the fixed rule chooses at no cost.",
                   cost: { paidCalls: scene.summary.todo, upTo: true },
-                  confirmLabel: "Select references",
+                  confirmLabel: "Generate",
                 },
                 () => selectScene.mutate(scene.id),
               )
@@ -507,10 +490,10 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
                 ? setConfirming({ sceneId: scene.id, shotId: shot.shot.id })
                 : confirmThen(
                     {
-                      title: `Choose the pictures for ${shot.shot.id}?`,
+                      title: `${shot.status === "not_selected" ? "Generate" : "Regenerate"} the pictures for ${shot.shot.id}?`,
                       body: "The language model chooses this shot's pictures. An earlier choice stays in its versions. With the model turned off in the settings, the fixed rule chooses at no cost.",
                       cost: { paidCalls: 1, upTo: true },
-                      confirmLabel: "Select",
+                      confirmLabel: shot.status === "not_selected" ? "Generate" : "Regenerate",
                     },
                     () =>
                       selectOne.mutate({
@@ -534,9 +517,9 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
       </Stack>
       <ReplaceManualModal
         opened={confirming !== null}
-        title="Choose the pictures again?"
+        title="Regenerate the pictures?"
         what={`The newest choice of pictures for ${confirming?.shotId ?? "this shot"}`}
-        confirmLabel="Choose again"
+        confirmLabel="Regenerate"
         cost={{ paidCalls: 1, upTo: true }}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {

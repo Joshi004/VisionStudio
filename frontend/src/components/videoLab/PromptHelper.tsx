@@ -169,15 +169,15 @@ export function PromptHelper({ durationS, hasFirstFrame, models, onUse }: Prompt
           <PaidButton
             cost={{ paidCalls: 1 }}
             confirm={{
-              title: "Write the prompt with AI?",
-              body: "The language model writes the prompt from your idea. It shows here, and you choose whether to use it.",
-              confirmLabel: "Write the prompt",
+              title: "Generate the prompt?",
+              body: "The language model writes the prompt from your idea. It shows here, and you decide whether to use it.",
+              confirmLabel: "Generate",
             }}
             onConfirm={write}
             disabled={!canWrite}
             loading={draft.isPending}
           >
-            Write the prompt
+            Generate the prompt
           </PaidButton>
           {current && (
             <Group gap="xs">
@@ -218,11 +218,10 @@ export function PromptHelper({ durationS, hasFirstFrame, models, onUse }: Prompt
             ))}
             <Group gap="sm">
               <Button size="compact-sm" onClick={() => onUse(result.prompt)}>
-                Use this prompt
+                Use this
               </Button>
               <Text size="xs" c="dimmed">
-                It replaces the prompt in the form. Pressing Write the prompt again makes a new
-                one.
+                It replaces the prompt in the form. Generating again makes a new one.
               </Text>
             </Group>
           </Stack>

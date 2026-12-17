@@ -28,7 +28,7 @@ import {
 } from "../../api/shotPrompts";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { FeedbackBadge } from "./FeedbackBadge";
-import { FeedbackModal } from "./FeedbackModal";
+import { OVERWRITE_OWN_VERSION, RegenerateDialog } from "../../ui/RegenerateDialog";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { PromptLegend } from "./PromptLegend";
 import { ReplaceManualModal } from "./ReplaceManualModal";
@@ -37,18 +37,10 @@ import { ShotPromptEditor } from "./ShotPromptEditor";
 import { CostIcon } from "../../ui/CostLine";
 import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 type ShotPromptsPanelProps = {
   projectId: number;
-};
-
-const STATUS: Record<
-  ShotPromptEntry["status"],
-  { label: string; color: string }
-> = {
-  not_compiled: { label: "Not compiled", color: "gray" },
-  compiled: { label: "Compiled", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
 };
 
 const FORMAT_LABELS: Record<string, string> = {
@@ -84,7 +76,6 @@ function ShotRow({
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const { shot, prompt, version, job } = entry;
-  const status = STATUS[entry.status];
   const compiled = entry.status !== "not_compiled";
   // A prompt made before the pieces were kept has none to edit: compiling it again gives it some.
   const editable = prompt !== null && Object.keys(prompt.pieces).length > 0;
@@ -102,9 +93,7 @@ function ShotRow({
         </Badge>
         <Stack gap={2} style={{ flexGrow: 1 }}>
           <Group gap="xs">
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} />
             {version !== null && (
               <PromptHoverCard jobId={version.job_id} source={version.source}>
                 <Badge variant="light" style={{ cursor: "help" }}>
@@ -155,7 +144,7 @@ function ShotRow({
             </Text>
           ))}
           {job?.status === "failed" && (
-            <Alert color="red" p="xs" title="The last compilation failed">
+            <Alert color="red" p="xs" title="The last try failed">
               {job.error ?? "The job failed."}
             </Alert>
           )}
@@ -177,7 +166,7 @@ function ShotRow({
               title={
                 editable
                   ? undefined
-                  : "This prompt was compiled before its pieces were kept. Compile it again to edit it."
+                  : "This prompt was made before its pieces were kept. Regenerate it to edit it."
               }
               disabled={
                 !editable || !entry.can_run || busy || isJobActive(job) || editing
@@ -198,7 +187,7 @@ function ShotRow({
             onClick={onCompile}
             rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
           >
-            {compiled ? "Compile again" : "Compile"}
+            {compiled ? "Regenerate" : "Generate"}
           </Button>
           {prompt !== null && (
             <Button
@@ -209,7 +198,7 @@ function ShotRow({
               onClick={onFeedback}
               rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
             >
-              Regenerate with feedback
+              Regenerate with a note…
             </Button>
           )}
         </Group>
@@ -299,17 +288,13 @@ function SceneRow({
       badges={
         <>
           <Badge variant="light" color="gray">
-            {compiled} of {total} compiled
+            {compiled} of {total} done
           </Badge>
           {active > 0 && (
-            <Badge variant="light" color="blue">
-              {active} running
-            </Badge>
+            <StatusBadge status="running" label={`${active} running`} />
           )}
           {outOfDate > 0 && (
-            <Badge variant="light" color="yellow">
-              {outOfDate} out of date
-            </Badge>
+            <StatusBadge status="out_of_date" label={`${outOfDate} out of date`} />
           )}
         </>
       }
@@ -323,7 +308,7 @@ function SceneRow({
             todo > 0 ? <CostIcon cost={{ paidCalls: todo }} size={12} /> : undefined
           }
         >
-          Compile scene
+          {compiled + outOfDate === 0 ? "Generate all" : `Generate missing (${todo})`}
         </Button>
       }
     >
@@ -345,7 +330,7 @@ function SceneRow({
 }
 
 /**
- * The H3 prompts stage: for each shot with a planned request, the final prompt the video model
+ * The prompts stage: for each shot with a planned request, the final prompt the video model
  * is given. A language model writes the creative pieces (the style, each subject, the summary,
  * the shot and the soundscape) and code writes everything else: the headings, the labels, the
  * lines that say how each picture and audio is used, who does not speak, and "N/A" for music.
@@ -377,8 +362,13 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
   const busy =
     compileAll.isPending || compileScene.isPending || compileOne.isPending;
   const projectBlocked = (data?.blocked_reason ?? null) !== null;
-  // What "Compile all" would do: the shots that may be compiled and have no current prompt.
+  // What "Generate missing" would do: the shots that may be made and have no current prompt.
   const allCount = entries.reduce((sum, scene) => sum + scene.summary.todo, 0);
+  // Nothing made yet anywhere: the button says "Generate all".
+  const noneMade = entries.every(
+    (scene) => (scene.summary.by_status.compiled ?? 0) + (scene.summary.by_status.out_of_date ?? 0) === 0,
+  );
+  const allLabel = noneMade ? "Generate all" : `Generate missing (${allCount})`;
   // The shots the last press could not do, with why.
   const skipped = [
     ...(compileAll.data?.skipped ?? []),
@@ -392,22 +382,22 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
-            <Title order={4}>H3 prompts</Title>
+            <Title order={4}>Prompts</Title>
             <Text size="sm" c="dimmed">
               Writes the final prompt each shot is made from, with one model call
               per shot. The model writes the style, the descriptions, the shot
               and the soundscape; the labels, the lines that say how each
               picture and speech is used, and the music line (always off) are
-              written by rule. A shot&apos;s prompt is compiled by itself when
+              written by rule. A shot&apos;s prompt is generated by itself when
               its request is planned.
             </Text>
           </Stack>
           <PaidButton
             cost={{ paidCalls: allCount }}
             confirm={{
-              title: `Compile ${allCount} ${allCount === 1 ? "prompt" : "prompts"}?`,
-              body: "The model writes the prompt of each shot that is not compiled or is out of date, one call per shot. Prompts you wrote are left alone.",
-              confirmLabel: "Compile all",
+              title: `Generate ${allCount} ${allCount === 1 ? "prompt" : "prompts"}?`,
+              body: "The model writes the prompt of each shot that has none or is out of date, one call per shot. Prompts you wrote are left alone.",
+              confirmLabel: "Generate",
             }}
             onConfirm={() => compileAll.mutate()}
             loading={compileAll.isPending}
@@ -416,7 +406,7 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
             }
             style={{ flexShrink: 0 }}
           >
-            Compile all
+            {allLabel}
           </PaidButton>
         </Group>
 
@@ -431,7 +421,7 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
           />
         )}
         {skipped.length > 0 && (
-          <Alert color="blue" title="Not compiled">
+          <Alert color="blue" title="Not started">
             <Stack gap={2}>
               {skipped.map((item) => (
                 <Text key={`${item.scene_id}/${item.shot_id}`} size="sm">
@@ -463,10 +453,10 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
             onCompileScene={() =>
               confirmThen(
                 {
-                  title: `Compile the prompts of ${scene.title}?`,
-                  body: "The model writes the prompt of each shot of this scene that is not compiled or is out of date. Prompts you wrote are left alone.",
+                  title: `Generate the prompts of ${scene.title}?`,
+                  body: "The model writes the prompt of each shot of this scene that has none or is out of date. Prompts you wrote are left alone.",
                   cost: { paidCalls: scene.summary.todo },
-                  confirmLabel: "Compile scene",
+                  confirmLabel: "Generate",
                 },
                 () => compileScene.mutate(scene.id),
               )
@@ -476,10 +466,10 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
                 ? setConfirming({ sceneId: scene.id, shotId: shot.shot.id })
                 : confirmThen(
                     {
-                      title: `Compile the prompt of ${shot.shot.id}?`,
+                      title: `${shot.status === "not_compiled" ? "Generate" : "Regenerate"} the prompt of ${shot.shot.id}?`,
                       body: "The model writes this shot's prompt. An earlier prompt stays in its versions.",
                       cost: { paidCalls: 1 },
-                      confirmLabel: "Compile",
+                      confirmLabel: shot.status === "not_compiled" ? "Generate" : "Regenerate",
                     },
                     () =>
                       compileOne.mutate({
@@ -504,16 +494,17 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
           />
         ))}
       </Stack>
-      <FeedbackModal
+      <RegenerateDialog
         opened={feedbackFor !== null}
-        title={`Feedback on the prompt of ${feedbackFor?.entry.shot.id ?? "this shot"}`}
-        what="the prompt of this shot"
-        initialText={feedbackFor?.entry.version?.feedback ?? ""}
-        writtenByUser={feedbackFor?.entry.needs_confirmation ?? false}
-        submitLabel="Write the prompt again"
+        title={`Regenerate the prompt of ${feedbackFor?.entry.shot.id ?? "this shot"} with a note`}
+        description="The model reads your note with the version you see now and writes the prompt of this shot again. The step's fixed instructions and checks still apply, and the earlier versions stay."
+        note="required"
+        initialNote={feedbackFor?.entry.version?.feedback ?? ""}
+        notice={feedbackFor?.entry.needs_confirmation ? "The newest version was written by you." : undefined}
+        overwrite={feedbackFor?.entry.needs_confirmation ? OVERWRITE_OWN_VERSION : undefined}
         cost={{ paidCalls: 1 }}
-        onCancel={() => setFeedbackFor(null)}
-        onSubmit={(text) => {
+        onClose={() => setFeedbackFor(null)}
+        onSubmit={(text = "") => {
           if (feedbackFor !== null) {
             compileOne.mutate({
               sceneId: feedbackFor.sceneId,
@@ -527,9 +518,9 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
       />
       <ReplaceManualModal
         opened={confirming !== null}
-        title="Compile this prompt again?"
+        title="Regenerate this prompt?"
         what={`The newest prompt of ${confirming?.shotId ?? "this shot"}`}
-        confirmLabel="Compile again"
+        confirmLabel="Regenerate"
         cost={{ paidCalls: 1 }}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {

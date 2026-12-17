@@ -4,7 +4,7 @@ import type {
   MusicPlanCue,
   MusicPlanTimeline,
 } from "../../api/musicPlan";
-import { formatClock } from "../../format";
+import { formatClock, formatClockRange } from "../../format";
 
 export const KIND_LABELS: Record<string, string> = {
   score: "Score",
@@ -17,7 +17,7 @@ export const KIND_LABELS: Record<string, string> = {
 export const MAKER_LABELS: Record<string, string> = {
   ace_step: "ACE-Step",
   stable_audio_3: "Stable Audio 3",
-  h3: "H3",
+  h3: "With the clip (H3)",
 };
 
 export const JOIN_LABELS: Record<string, string> = {
@@ -171,5 +171,5 @@ export function cueLines(timeline: MusicPlanTimeline, cue: MusicPlanCue): CueSce
 /** The cue as one line of the plan: where it sits in time. */
 export function cueTimes(cue: MusicPlanCue): string {
   const { start, end } = cueSpan(cue);
-  return cue.at ? formatClock(start) : `${formatClock(start)} to ${formatClock(end)}`;
+  return cue.at ? formatClock(start) : formatClockRange(start, end);
 }

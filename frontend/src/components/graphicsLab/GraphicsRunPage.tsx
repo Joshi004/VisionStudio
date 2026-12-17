@@ -20,7 +20,7 @@ import { BackLink } from "../../ui/BackLink";
 type GraphicsRunPageProps = {
   runId: number;
   onBack: () => void;
-  /** Opens another run (Ask again makes one). */
+  /** Opens another run (Regenerate makes one). */
   onOpenRun: (id: number) => void;
 };
 

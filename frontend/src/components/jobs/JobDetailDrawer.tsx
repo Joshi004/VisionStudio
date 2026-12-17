@@ -4,7 +4,7 @@ import { Link } from "react-router";
 
 import { useJob, type JobDetail } from "../../api/jobs";
 import { isJobActive } from "../../api/polling";
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { useNow } from "../../hooks/useNow";
 import { elapsedText, jobTypeLabel, labPathFor } from "./jobFormat";
 import { JobActions } from "./JobActions";
@@ -24,8 +24,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function when(iso: string | null | undefined): string {
-  return iso ? formatDateTime(iso) : "—";
+function when(iso: string | null | undefined) {
+  return <TimeAgo time={iso} fallback="—" size="sm" c="inherit" />;
 }
 
 function Json({ title, value }: { title: string; value: unknown }) {
@@ -34,7 +34,7 @@ function Json({ title, value }: { title: string; value: unknown }) {
       <Title order={5}>{title}</Title>
       {value === null || value === undefined ? (
         <Text size="sm" c="dimmed">
-          Nothing yet.
+          None yet.
         </Text>
       ) : (
         <Code block style={{ maxHeight: 320, overflow: "auto" }}>

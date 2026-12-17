@@ -150,6 +150,8 @@ export function CalloutPlanEditor({
   onCancel,
 }: CalloutPlanEditorProps) {
   const [drafts, setDrafts] = useState<Draft[]>(() => initial.map(toDraft));
+  const [startDrafts] = useState(() => JSON.stringify(drafts));
+  const dirty = JSON.stringify(drafts) !== startDrafts;
 
   const lineOf = (draft: Draft) =>
     script.find((line) => line.scene_id === draft.sceneId && line.unit_id === draft.unitId);
@@ -161,7 +163,7 @@ export function CalloutPlanEditor({
     <Stack gap="sm">
       <Text size="sm" c="dimmed">
         Turn a callout off to keep it out of the video, or change its words, type and colour. You
-        cannot add or remove callouts here: run the plan again for that.
+        cannot add or remove callouts here: regenerate the plan for that.
       </Text>
       {drafts.map((draft, index) => {
         const line = lineOf(draft);
@@ -331,6 +333,7 @@ export function CalloutPlanEditor({
         saving={saving}
         error={error}
         errorTitle="Could not save the callouts"
+        dirty={dirty}
         onSave={() => onSave({ callouts: drafts.map(toEdit) })}
         onCancel={onCancel}
       />

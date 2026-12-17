@@ -1,6 +1,5 @@
 import {
   Anchor,
-  Badge,
   Button,
   Group,
   Paper,
@@ -11,7 +10,7 @@ import {
 
 import { Highlighted } from "../common/SpokenSearch";
 import { reviewCardId, scrollToCard, type ReviewFilter } from "./reviewMarks";
-import { ICON_SIZE, Icons } from "../../ui/icons";
+import { StatusBadge } from "../../ui/status";
 
 /* The folds of the evidence and footage reviews (REV-010); see `decisionGroups.ts`. */
 
@@ -27,7 +26,7 @@ type DecisionSummaryProps = {
   noun: string;
 };
 
-/** The top line of a review: how many are still to decide, the switch, and **Next to decide**. */
+/** The top line of a review: how many are still to review, the switch, and **Next to review**. */
 export function DecisionSummary({
   toDecide,
   total,
@@ -39,7 +38,7 @@ export function DecisionSummary({
   return (
     <Group gap="sm" align="center">
       <Text size="sm" fw={600} c={toDecide > 0 ? undefined : "dimmed"}>
-        {toDecide > 0 ? `Still to decide: ${toDecide} of ${total}` : "Everything is decided"}
+        {toDecide > 0 ? `Still to review: ${toDecide} of ${total}` : "Everything is reviewed"}
       </Text>
       <SegmentedControl
         size="xs"
@@ -47,7 +46,7 @@ export function DecisionSummary({
         onChange={(value) => onFilter(value as ReviewFilter)}
         data={[
           { value: "all", label: "All" },
-          { value: "to_review", label: "To decide" },
+          { value: "to_review", label: "To review" },
         ]}
       />
       <Button
@@ -57,7 +56,7 @@ export function DecisionSummary({
         onClick={() => nextKey !== null && scrollToCard(nextKey)}
         title={`Scrolls to the first ${noun} you have not decided on yet.`}
       >
-        Next to decide
+        Next to review
       </Button>
     </Group>
   );
@@ -67,7 +66,7 @@ export function DecisionSummary({
 export function DecidedDivider({ count }: { count: number }) {
   return (
     <Text size="xs" c="dimmed" fw={600} mt={4}>
-      Decided ({count})
+      Reviewed ({count})
     </Text>
   );
 }
@@ -79,8 +78,8 @@ type DecidedLineProps = {
   words: string[];
   /** The verdicts and what is shown, after the words. */
   detail: string;
-  /** The badge: "Decided" with a check, or what a card that cannot be decided says. */
-  badge?: string;
+  /** True when the card changed since it was reviewed (a mark that changed since its round). */
+  changed?: boolean;
   onUnfold: () => void;
 };
 
@@ -91,7 +90,7 @@ export function DecidedLine({
   text,
   words,
   detail,
-  badge,
+  changed = false,
   onUnfold,
 }: DecidedLineProps) {
   return (
@@ -103,14 +102,7 @@ export function DecidedLine({
         title="Click to open it for this visit. Your decisions stay as they are."
       >
         <Group gap="xs" wrap="nowrap" align="flex-start">
-          <Badge
-            color={badge === undefined ? "green" : "gray"}
-            variant="light"
-            style={{ flexShrink: 0 }}
-            leftSection={badge === undefined ? <Icons.accepted size={ICON_SIZE.badge} /> : undefined}
-          >
-            {badge ?? "Decided"}
-          </Badge>
+          <StatusBadge status={changed ? "changed" : "reviewed"} style={{ flexShrink: 0 }} />
           <Text size="sm" fw={600} style={{ flexShrink: 0 }}>
             {label}
           </Text>
@@ -126,7 +118,7 @@ export function DecidedLine({
   );
 }
 
-/** Where a card the owner just decided was, for a few seconds: "… moved to Decided · Show". */
+/** Where a card the owner just decided was, for a few seconds: "… moved to Reviewed · Show". */
 export function MovedNote({
   label,
   text,
@@ -142,7 +134,7 @@ export function MovedNote({
         {label} &ldquo;{text}&rdquo;
       </Text>
       <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
-        moved to Decided ·
+        moved to Reviewed ·
       </Text>
       <Anchor component="button" type="button" size="xs" onClick={onShow} style={{ flexShrink: 0 }}>
         Show

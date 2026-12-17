@@ -41,11 +41,11 @@ export function EnvironmentViews({ environmentId }: { environmentId: number }) {
               {
                 title:
                   view.status === "ready"
-                    ? `Remake the view ${view.name}?`
-                    : `Make the view ${view.name}?`,
+                    ? `Regenerate the view ${view.name}?`
+                    : `Generate the view ${view.name}?`,
                 body: "The remote server edits the newest canonical picture to look this way. Earlier pictures are kept.",
                 cost: { remoteJobs: 1, remoteUnit: "picture" },
-                confirmLabel: view.status === "ready" ? "Remake" : "Make",
+                confirmLabel: view.status === "ready" ? "Regenerate" : "Generate",
               },
               () => remake.mutate(view.id),
             )

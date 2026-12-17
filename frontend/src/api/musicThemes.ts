@@ -92,7 +92,7 @@ export function useRunMusicThemes(projectId: number) {
 export function useChooseThemeCandidate(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
-    meta: { errorTitle: "Could not choose the recording" },
+    meta: { errorTitle: "Could not use this recording" },
     mutationFn: async (input: { themeId: string; candidateId: number }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/music-themes/{theme_id}/choose",
@@ -117,7 +117,7 @@ export function useChooseThemeCandidate(projectId: number) {
 export function useRegenerateThemeVersion(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
-    meta: { errorTitle: "Could not make the version again" },
+    meta: { errorTitle: "Could not regenerate the version" },
     mutationFn: async (input: { themeId: string; emotion: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/music-themes/{theme_id}/versions/{emotion}/regenerate",

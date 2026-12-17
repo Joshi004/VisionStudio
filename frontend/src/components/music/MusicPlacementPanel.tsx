@@ -31,7 +31,7 @@ import {
   KIND_COLORS,
   KIND_LABELS,
 } from "./musicPlanView";
-import { formatClock } from "../../format";
+import { formatClock, formatClockRange, formatClockTenths } from "../../format";
 import { PaidButton } from "../../ui/PaidButton";
 
 type MusicPlacementPanelProps = {
@@ -52,8 +52,9 @@ const CHOSEN_BY_LABELS: Record<string, string> = {
   model: "the model",
 };
 
+/** A placed position, where tenths matter: "1:15.4". */
 function exact(seconds: number): string {
-  return `${seconds.toFixed(2)} s`;
+  return formatClockTenths(seconds);
 }
 
 /**
@@ -120,9 +121,9 @@ export function MusicPlacementPanel({ projectId }: MusicPlacementPanelProps) {
               <PaidButton
                 cost={{ paidCalls: 1 }}
                 confirm={{
-                  title: latest ? "Place the music again?" : "Place the music?",
+                  title: latest ? "Regenerate the placement?" : "Place the music?",
                   body: "The model places every anchor of the plan on the real moments of the video, in one call. Earlier versions stay.",
-                  confirmLabel: latest ? "Re-run" : "Run",
+                  confirmLabel: latest ? "Regenerate" : "Generate",
                 }}
                 onConfirm={startRun}
                 loading={run.isPending || active}
@@ -134,7 +135,7 @@ export function MusicPlacementPanel({ projectId }: MusicPlacementPanelProps) {
                   blocked !== null
                 }
               >
-                {latest ? "Re-run" : "Run"}
+                {latest ? "Regenerate" : "Generate"}
               </PaidButton>
             </Group>
           </Group>
@@ -180,8 +181,8 @@ export function MusicPlacementPanel({ projectId }: MusicPlacementPanelProps) {
             <Alert color="yellow" title="Out of date">
               <Stack gap={4}>
                 <Text size="sm">
-                  Something this placement was made from has changed. Press
-                  Re-run to place the music again.
+                  Something this placement was made from has changed.
+                  Regenerate it to place the music again.
                 </Text>
                 {data.reasons.length > 0 && (
                   <List size="sm">
@@ -386,7 +387,7 @@ function MusicPlacementView({
             <Title order={5}>For the mix</Title>
             {content.h3_sounds.length > 0 && (
               <>
-                <Text size="sm">Sounds H3 makes, found at:</Text>
+                <Text size="sm">Sounds made with the clips, found at:</Text>
                 <List size="sm">
                   {content.h3_sounds.map((sound) => (
                     <List.Item key={sound.cue_id}>
@@ -445,7 +446,7 @@ function PlacedLine({
           <b>{item.item_id}</b>,{" "}
           {item.moment
             ? `lands at ${exact(item.moment.chosen_s)}`
-            : `${exact(start)} to ${exact(end)}`}
+            : formatClockRange(start, end, true)}
           : {item.summary}
         </Text>
       </Group>

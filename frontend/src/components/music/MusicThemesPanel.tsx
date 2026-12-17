@@ -33,6 +33,8 @@ import { Measurements } from "../musicLab/MusicRunRating";
 import { tokens } from "../../ui/theme";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon, CostLine } from "../../ui/CostLine";
+import { StatusBadge } from "../../ui/status";
+import { Disclosure } from "../../ui/Disclosure";
 import type { Cost } from "../../ui/cost";
 
 type MusicThemesPanelProps = {
@@ -80,10 +82,10 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
     } else {
       confirmThen(
         {
-          title: themeId === undefined ? "Record the themes?" : "Record this theme?",
+          title: themeId === undefined ? "Generate the themes?" : "Generate this theme?",
           body: "For each theme the model writes a prompt, then the remote server records its candidates. Earlier recordings stay in the Music lab.",
           cost: costOf(themeId),
-          confirmLabel: themeId === undefined ? "Record the themes" : "Record",
+          confirmLabel: "Generate",
         },
         () => start(themeId, false),
       );
@@ -99,7 +101,7 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
               <Title order={4}>Music themes</Title>
               <Text size="sm" c="dimmed">
                 Each theme of the Music Bible is recorded as a few candidates. The one you or the
-                checks choose is its canonical recording; a version of it is then made for each
+                checks pick is the recording in use; a version of it is then made for each
                 emotion.
               </Text>
             </Stack>
@@ -109,7 +111,7 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
               loading={run.isPending || anyActive}
               disabled={isLoading || isError || musicOff || blocked !== null || !anyWork}
             >
-              Record the themes
+              {themes.every((theme) => theme.version === null) ? "Generate all" : `Generate missing (${themes.filter((theme) => theme.action !== null && !theme.active).length})`}
             </Button>
           </Group>
 
@@ -157,13 +159,13 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
       <Modal
         opened={confirming !== null}
         onClose={() => setConfirming(null)}
-        title="Record the themes again?"
+        title="Regenerate the themes?"
         centered
       >
         <Stack gap="md">
           <Text size="sm">
-            A theme you chose the recording of has changed. Recording it again makes new candidates
-            and replaces your choice once one is chosen. The earlier recordings stay in the Music
+            A theme whose recording you picked has changed. Regenerating it makes new candidates
+            and replaces your pick once one is in use. The earlier recordings stay in the Music
             lab.
           </Text>
           <CostLine cost={costOf(confirming?.themeId)} />
@@ -179,7 +181,7 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
                 start(themeId, true);
               }}
             >
-              Record again
+              Regenerate
             </Button>
           </Group>
         </Stack>
@@ -197,28 +199,32 @@ type ThemeCardProps = {
 
 function statusBadge(theme: MusicThemeEntry) {
   if (theme.active) {
-    return <Badge color="blue">Recording</Badge>;
+    return <StatusBadge status="running" detail="Recording" />;
   }
   if (theme.done) {
-    return <Badge color="green">Done</Badge>;
+    return <StatusBadge status="done" />;
   }
   if (theme.out_of_date) {
-    return <Badge color="yellow">Out of date</Badge>;
+    return <StatusBadge status="out_of_date" />;
   }
   if (theme.version === null) {
-    return <Badge color="gray">Not recorded</Badge>;
+    return <StatusBadge status="not_started" />;
   }
-  return <Badge color="orange">Incomplete</Badge>;
+  return theme.chosen_candidate_id === null ? (
+    <StatusBadge status="to_review" detail="Listen to the candidates and use one." />
+  ) : (
+    <StatusBadge status="ready" detail="The emotional versions can be generated." />
+  );
 }
 
 function recordLabel(theme: MusicThemeEntry) {
   if (theme.action === "versions") {
-    return "Make the versions";
+    return "Generate the versions";
   }
   if (theme.action === "candidates") {
-    return "Record more candidates";
+    return "Generate more candidates";
   }
-  return theme.version === null ? "Record" : "Record again";
+  return theme.version === null ? "Generate" : "Regenerate";
 }
 
 function fieldsLine(fields: MusicThemeEntry["fields"]) {
@@ -289,14 +295,11 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
         )}
 
         {caption !== null && (
-          <details>
-            <summary style={{ cursor: "pointer", fontSize: "var(--mantine-font-size-xs)" }}>
-              What was sent: {fieldsLine(theme.fields)}
-            </summary>
-            <Text size="xs" mt={4} style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-              {caption}
+          <Disclosure label="Technical">
+            <Text size="xs" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+              {`What was sent: ${fieldsLine(theme.fields)}\n${caption}`}
             </Text>
-          </details>
+          </Disclosure>
         )}
 
         {theme.candidates.length > 0 && (
@@ -304,7 +307,7 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
             <Text size="xs" fw={700} c="dimmed" tt="uppercase">
               Candidates
               {theme.chosen_by !== null && (
-                <> (chosen {theme.chosen_by === "owner" ? "by you" : "by the checks"})</>
+                <> (picked {theme.chosen_by === "owner" ? "by you" : "by the checks"})</>
               )}
             </Text>
             <SimpleGrid cols={{ base: 1, md: 2 }}>
@@ -336,10 +339,10 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
                   onRegenerate={() =>
                     confirmThen(
                       {
-                        title: `Make the ${version.emotion} version again?`,
-                        body: "The remote server records a new take of this version. The current one stays until the new one is chosen.",
+                        title: `Regenerate the ${version.emotion} version?`,
+                        body: "The remote server records a new take of this version. The one in use stays until the new one is ready.",
                         cost: { remoteJobs: 1, remoteUnit: "recording" },
-                        confirmLabel: "Make it again",
+                        confirmLabel: "Regenerate",
                       },
                       () => regenerate.mutate({ themeId: theme.theme_id, emotion: version.emotion }),
                     )
@@ -351,9 +354,7 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
                   <Text size="sm" fw={600}>
                     {emotion}
                   </Text>
-                  <Text size="xs" c="dimmed">
-                    Not recorded yet.
-                  </Text>
+                  <StatusBadge status="not_started" />
                 </Paper>
               ))}
             </SimpleGrid>
@@ -430,7 +431,7 @@ function CandidateCard({
           <Text size="sm" fw={600}>
             Candidate {candidate.position}
           </Text>
-          {candidate.chosen && <Badge variant="light">Canonical</Badge>}
+          {candidate.chosen && <StatusBadge status="in_use" />}
         </Group>
         <Recording run={run} />
         {run !== null && <Measurements run={run} />}
@@ -438,7 +439,7 @@ function CandidateCard({
         {!candidate.chosen && run?.url != null && (
           <Group>
             <Button variant="default" size="xs" disabled={busy} onClick={onChoose}>
-              Choose this one
+              Use this
             </Button>
           </Group>
         )}
@@ -464,11 +465,7 @@ function VersionCard({
           <Text size="sm" fw={600}>
             {version.emotion}
           </Text>
-          {!version.current && (
-            <Badge color="yellow" variant="light">
-              Made from an earlier choice
-            </Badge>
-          )}
+          {!version.current && <StatusBadge status="out_of_date" detail="Made from an earlier pick" />}
         </Group>
         <Recording run={run} />
         {run !== null && <Measurements run={run} />}
@@ -482,7 +479,7 @@ function VersionCard({
               onClick={onRegenerate}
               rightSection={<CostIcon cost={{ remoteJobs: 1 }} size={12} />}
             >
-              Make this again
+              Regenerate
             </Button>
           </Group>
         )}

@@ -5,7 +5,7 @@ import type { JobStatus, JobType, JobsFilter } from "../../api/jobs";
 import { isJobStatus, isJobType } from "./jobFormat";
 
 const PROJECT_PARAM = "project";
-const STATUS_PARAM = "status";
+const JOB_FILTER_URL_KEY = "status";
 const TYPE_PARAM = "type";
 const PAGE_PARAM = "page";
 
@@ -62,7 +62,7 @@ export function useActivityFilters(): ActivityFilters {
 
   const filter: JobsFilter = {
     project: projectFrom(params.get(PROJECT_PARAM)),
-    statuses: knownValues(params.getAll(STATUS_PARAM), isJobStatus),
+    statuses: knownValues(params.getAll(JOB_FILTER_URL_KEY), isJobStatus),
     types: knownValues(params.getAll(TYPE_PARAM), isJobType),
   };
   const page = positiveIntegerFrom(params.get(PAGE_PARAM)) ?? 1;
@@ -99,8 +99,8 @@ export function useActivityFilters(): ActivityFilters {
   const setStatuses = useCallback(
     (statuses: JobStatus[]) => {
       change((next) => {
-        next.delete(STATUS_PARAM);
-        statuses.forEach((status) => next.append(STATUS_PARAM, status));
+        next.delete(JOB_FILTER_URL_KEY);
+        statuses.forEach((status) => next.append(JOB_FILTER_URL_KEY, status));
         next.delete(PAGE_PARAM);
       });
     },
@@ -135,7 +135,7 @@ export function useActivityFilters(): ActivityFilters {
   const clear = useCallback(() => {
     change((next) => {
       next.delete(PROJECT_PARAM);
-      next.delete(STATUS_PARAM);
+      next.delete(JOB_FILTER_URL_KEY);
       next.delete(TYPE_PARAM);
       next.delete(PAGE_PARAM);
     });

@@ -24,11 +24,12 @@ import { ORIENTATION_LABELS, snippet, stateText } from "./graphicsLabView";
 import {
   measureRows,
   NUMBERS_NOTE,
-  OUTCOME_COLORS,
-  OUTCOME_LABELS,
+  trialOutcome,
   trialMarkdown,
 } from "./graphicsTrialView";
 import { BackLink } from "../../ui/BackLink";
+import { TimeAgo } from "../../ui/TimeAgo";
+import { StatusBadge } from "../../ui/status";
 
 type GraphicsTrialSummaryProps = {
   setNo: number;
@@ -75,9 +76,7 @@ function OutcomeBadge({ run, engineKey }: { run: GraphicTrialRun; engineKey: str
   }
   return (
     <Stack gap={2} align="flex-start">
-      <Badge color={OUTCOME_COLORS[outcome.kind]} variant="light">
-        {OUTCOME_LABELS[outcome.kind]}
-      </Badge>
+      <StatusBadge {...trialOutcome(outcome.kind)} />
       {outcome.kind === "video" && (
         <Text size="xs" c="dimmed">
           {outcome.verdict ?? "not judged"}
@@ -200,7 +199,7 @@ export function GraphicsTrialSummary({
             <Stack gap={2}>
               <Title order={4}>Trial set {summary.set_no}</Title>
               <Text size="xs" c="dimmed">
-                {new Date(summary.created_at).toLocaleString()} ·{" "}
+                <TimeAgo time={summary.created_at} size="xs" c="inherit" /> ·{" "}
                 {summary.with_voice ? "with a voice" : "no voice"} · {summary.runs.length} runs
               </Text>
             </Stack>
@@ -231,7 +230,7 @@ export function GraphicsTrialSummary({
               <EngineTable summary={summary} />
               <Text size="xs" c="dimmed">
                 A render that was made again does not change these counts: they read the newest
-                attempt that is not a Render again, which is the one you judge. {NUMBERS_NOTE}
+                attempt that is not a repeat render, which is the one you judge. {NUMBERS_NOTE}
               </Text>
             </Stack>
           </Paper>

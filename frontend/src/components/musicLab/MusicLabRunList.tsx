@@ -14,6 +14,8 @@ import { Measurements, OutsideWindowLine, Verdict } from "./MusicRunRating";
 import { sourceLine } from "./musicEditView";
 import { groupRuns, paramsLine, sentLines, stateFromRun, type MusicLabFormState } from "./musicLabView";
 import { ErrorState } from "../../ui/ErrorState";
+import { Disclosure } from "../../ui/Disclosure";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { SkeletonCards } from "../../ui/Skeletons";
 
 type RunCardProps = {
@@ -101,18 +103,15 @@ function RunCard({ run, now, catalog, onLoad, onEdit, selection }: RunCardProps)
           {paramsLine(run)}
         </Text>
 
-        <details>
-          <summary style={{ cursor: "pointer", fontSize: "var(--mantine-font-size-xs)" }}>
-            What was sent
-          </summary>
-          <Stack gap={2} mt={4}>
+        <Disclosure label="Technical">
+          <Stack gap={2}>
             {lines.map((line) => (
               <Text key={line} size="xs" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                 {line}
               </Text>
             ))}
           </Stack>
-        </details>
+        </Disclosure>
 
         {run.url !== null && <Verdict run={run} />}
 
@@ -190,9 +189,7 @@ export function MusicLabRunList({
           <Stack key={group.key} gap="xs">
             <Group gap="xs">
               <Badge variant="outline">{first.kind}</Badge>
-              <Text size="xs" c="dimmed">
-                {new Date(first.created_at).toLocaleString()}
-              </Text>
+              <TimeAgo time={first.created_at} size="xs" />
             </Group>
             {description !== "" && (
               <Text size="sm" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
@@ -211,7 +208,7 @@ export function MusicLabRunList({
       {runs.hasNextPage && (
         <Group>
           <Button variant="default" onClick={() => runs.fetchNextPage()} loading={runs.isFetchingNextPage}>
-            Show older runs
+            Load more
           </Button>
         </Group>
       )}

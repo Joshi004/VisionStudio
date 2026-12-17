@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Alert, Badge, Button, Group, NumberInput, SegmentedControl, Stack, Text } from "@mantine/core";
+import { formatSeconds } from "../../format";
 
 import { ErrorState } from "../../ui/ErrorState";
 import {
@@ -36,7 +37,7 @@ function checksOf(result: GraphicTestCardResult): [string, boolean][] {
 
 function renderSeconds(result: GraphicTestCardResult): string | null {
   const metrics = result.metrics as { render_s?: unknown } | null;
-  return typeof metrics?.render_s === "number" ? `${metrics.render_s.toFixed(1)} s` : null;
+  return typeof metrics?.render_s === "number" ? formatSeconds(metrics.render_s) : null;
 }
 
 function fileSize(bytes: number): string {

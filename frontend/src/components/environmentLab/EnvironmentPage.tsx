@@ -208,7 +208,7 @@ export function EnvironmentPage({ environmentId, onBack, onEdit }: EnvironmentPa
             <Paper withBorder p="md">
               <Stack gap="xs">
                 <Text size="sm" fw={600}>
-                  Canonical picture{data.version !== null ? ` (version ${data.version})` : ""}
+                  Picture in use{data.version !== null ? ` (version ${data.version})` : ""}
                 </Text>
                 {data.image !== null ? (
                   <img
@@ -224,7 +224,7 @@ export function EnvironmentPage({ environmentId, onBack, onEdit }: EnvironmentPa
                   />
                 ) : (
                   <Text size="sm" c="dimmed">
-                    No picture for this version yet. Press Make the picture.
+                    No picture for this version yet. Press Generate the picture.
                   </Text>
                 )}
               </Stack>

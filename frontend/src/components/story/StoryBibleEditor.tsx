@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDraftChanged } from "../../hooks/useUnsavedChanges";
 import { Stack, Text, TextInput, Textarea } from "@mantine/core";
 
 import type { StoryBibleInput } from "../../api/storyBible";
@@ -35,6 +36,7 @@ export function StoryBibleEditor({
     storytelling_style: { narration: initial.storytelling_style.narration },
     world_rules: [...initial.world_rules],
   });
+  const dirty = useDraftChanged(draft);
   const change = (part: Partial<StoryBibleInput>) => setDraft({ ...draft, ...part });
 
   return (
@@ -89,6 +91,7 @@ export function StoryBibleEditor({
         date.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the Story Bible"

@@ -31,7 +31,7 @@ import {
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { FeedbackBadge } from "./FeedbackBadge";
-import { FeedbackModal } from "./FeedbackModal";
+import { OVERWRITE_OWN_VERSION, RegenerateDialog } from "../../ui/RegenerateDialog";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneTimelineView } from "./SceneTimelineView";
@@ -39,17 +39,18 @@ import { ShotPlanEditor } from "./ShotPlanEditor";
 import { ShotPlanView } from "./ShotPlanView";
 import { CostIcon } from "../../ui/CostLine";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge, toStatus } from "../../ui/status";
+import type { StatusKey } from "../../ui/status";
+import { formatClockTenths } from "../../format";
+import { bulkGenerateLabel } from "./bulkGenerate";
 import { confirmThen } from "../../ui/confirmAction";
 
 type ShotPlansPanelProps = {
   projectId: number;
 };
 
-/** What the timeline of a scene's newest plan says, as a badge. Nothing for a scene with no plan. */
-function timelineBadge(entry: ShotPlanEntry): {
-  label: string;
-  color: string;
-} | null {
+/** What the timeline of a scene's newest plan says, as a status. Nothing for a scene with no plan. */
+function timelineBadge(entry: ShotPlanEntry): { status: StatusKey; label: string } | null {
   const timeline = entry.timeline;
   if (timeline === null) {
     return null;
@@ -59,26 +60,16 @@ function timelineBadge(entry: ShotPlanEntry): {
   ).length;
   const flagged = timeline.problems.length - blocking;
   if (blocking > 0) {
-    return { label: "Timeline blocked", color: "red" };
+    return { status: "problem", label: "Timeline blocked" };
   }
   if (flagged > 0) {
     return {
-      label:
-        flagged === 1 ? "Timeline: 1 warning" : `Timeline: ${flagged} warnings`,
-      color: "yellow",
+      status: "warning",
+      label: flagged === 1 ? "Timeline: 1 warning" : `Timeline: ${flagged} warnings`,
     };
   }
-  return { label: "Timeline OK", color: "green" };
+  return { status: "done", label: "Timeline OK" };
 }
-
-const STATUS: Record<
-  ShotPlanEntry["status"],
-  { label: string; color: string }
-> = {
-  not_planned: { label: "Not planned", color: "gray" },
-  planned: { label: "Planned", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
 
 type EntryRowProps = {
   entry: ShotPlanEntry;
@@ -128,7 +119,6 @@ function EntryRow({
   const [editing, setEditing] = useState(false);
   const job = entry.job;
   const active = isJobActive(job);
-  const status = STATUS[entry.status];
   const timeline = timelineBadge(entry);
   const replanning = active && entry.replan_attempt > 0;
   // The tries are used up and the plan still has problems.
@@ -157,9 +147,7 @@ function EntryRow({
             <Text size="sm" fw={500}>
               {entry.title}
             </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} />
             {entry.version !== null && (
               <PromptHoverCard jobId={entry.version.job_id} source={entry.version.source}>
                 <Badge variant="light" style={{ cursor: "help" }}>
@@ -171,22 +159,21 @@ function EntryRow({
             {entry.shots !== null && entry.total_seconds !== null && (
               <Badge variant="light" color="gray">
                 {entry.shots.shots.length} shots,{" "}
-                {entry.total_seconds.toFixed(1)} s
+                {formatClockTenths(entry.total_seconds)}
               </Badge>
             )}
             {timeline !== null && (
-              <Badge
-                variant="light"
-                color={timeline.color}
-                title={entry.generation_blocked_reason ?? undefined}
-              >
-                {timeline.label}
-              </Badge>
+              <StatusBadge
+                status={timeline.status}
+                label={timeline.label}
+                detail={entry.generation_blocked_reason ?? undefined}
+              />
             )}
             {replanning && (
-              <Badge variant="light" color="blue">
-                Re-planning (try {entry.replan_attempt} of {replanMaxTries})
-              </Badge>
+              <StatusBadge
+                status="running"
+                label={`Regenerating (try ${entry.replan_attempt} of ${replanMaxTries})`}
+              />
             )}
             {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
           </Group>
@@ -210,14 +197,11 @@ function EntryRow({
               </Text>
               {entry.shots.evidence.map((result) => (
                 <Group key={result.claim_id} gap={6} wrap="nowrap" align="flex-start">
-                  <Badge
-                    variant="light"
-                    color={result.shown === result.pieces ? "green" : "orange"}
+                  <StatusBadge
+                    status={result.shown === result.pieces ? "done" : "warning"}
+                    label={`${result.shown} of ${result.pieces} ${result.pieces === 1 ? "piece" : "pieces"}`}
                     style={{ flexShrink: 0 }}
-                  >
-                    {result.shown} of {result.pieces}{" "}
-                    {result.pieces === 1 ? "piece" : "pieces"}
-                  </Badge>
+                  />
                   <Text size="xs">
                     <Text span fs="italic">
                       “{result.text}”
@@ -257,11 +241,11 @@ function EntryRow({
           {triesUsed && (
             <Text size="xs" c="dimmed">
               {replanMaxTries === 0
-                ? "Automatic re-planning is off."
-                : `The ${replanMaxTries} automatic re-plans are used.`}{" "}
+                ? "Automatic regenerating is off."
+                : `The ${replanMaxTries} automatic tries are used.`}{" "}
               {entry.generation_ready
                 ? "The remaining problems are warnings: generation may use these shots."
-                : "Generation stays blocked for this scene until the shots are planned again."}
+                : "Generation stays blocked for this scene until the shots are regenerated."}
             </Text>
           )}
           {job?.status === "failed" && (
@@ -309,18 +293,18 @@ function EntryRow({
             onClick={onPlan}
             rightSection={<CostIcon cost={{ paidJobs: 1 }} size={12} />}
           >
-            {planned ? "Plan again" : "Plan"}
+            {planned ? "Regenerate" : "Generate"}
           </Button>
           {entry.shots !== null && (
             <Button
               size="compact-sm"
               variant="default"
-              title="Plan this scene again, with a note from you for the model"
+              title="Regenerate this scene's plan, with a note from you for the model"
               disabled={!entry.can_run || busy || editing}
               onClick={onFeedback}
               rightSection={<CostIcon cost={{ paidJobs: 1 }} size={12} />}
             >
-              Regenerate with feedback
+              Regenerate with a note…
             </Button>
           )}
         </Group>
@@ -371,7 +355,7 @@ function EntryRow({
  * The Shot Planning stage: one model call per scene decides how the audience sees its events,
  * as a list of shots with their target lengths and the speech each one carries. A scene can
  * only be planned once the speech of every unit is made, because the plan is built on the
- * measured lengths. **Plan all** covers every such scene whose plan is missing or out of date.
+ * measured lengths. **Generate missing** covers every such scene whose plan is missing or out of date.
  */
 export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
   const { data, isLoading, isError, error, refetch, isRefetching } = useShotPlans(projectId);
@@ -403,6 +387,7 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
   const allCount = entries.filter(
     (entry) => entry.can_run && entry.status !== "planned",
   ).length;
+  const anyMade = entries.some((entry) => entry.status !== "not_planned");
   const skipped = planAll.data?.skipped ?? [];
 
   return (
@@ -424,9 +409,9 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
           <PaidButton
             cost={{ paidJobs: allCount }}
             confirm={{
-              title: `Plan the shots of ${allCount} ${allCount === 1 ? "scene" : "scenes"}?`,
+              title: `Generate the shot plans of ${allCount} ${allCount === 1 ? "scene" : "scenes"}?`,
               body: "The model plans each scene that is not planned or is out of date. A scene whose timeline has a problem is planned again by itself, a few times at most. Plans you wrote are left alone.",
-              confirmLabel: "Plan all",
+              confirmLabel: "Generate",
             }}
             onConfirm={() => planAll.mutate()}
             loading={planAll.isPending}
@@ -434,7 +419,7 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
               isLoading || isError || busy || projectBlocked || allCount === 0
             }
           >
-            Plan all
+            {bulkGenerateLabel(anyMade, allCount)}
           </PaidButton>
         </Group>
 
@@ -497,10 +482,10 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
                 ? setConfirming(entry)
                 : confirmThen(
                     {
-                      title: `Plan the shots of ${entry.title}?`,
+                      title: `${entry.shots !== null ? "Regenerate" : "Generate"} the shot plan of ${entry.title}?`,
                       body: "The model plans the shots of this scene. A scene whose timeline has a problem is planned again by itself, a few times at most. The earlier plan stays in its versions.",
                       cost: { paidJobs: 1 },
-                      confirmLabel: "Plan",
+                      confirmLabel: entry.shots !== null ? "Regenerate" : "Generate",
                     },
                     () => planOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
                   )
@@ -515,16 +500,17 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
           />
         ))}
       </Stack>
-      <FeedbackModal
+      <RegenerateDialog
         opened={feedbackFor !== null}
-        title={`Feedback on the shot plan of ${feedbackFor?.title ?? "this scene"}`}
-        what="the shot plan of this scene"
-        initialText={feedbackFor?.version?.feedback ?? ""}
-        writtenByUser={feedbackFor?.needs_confirmation ?? false}
-        submitLabel="Plan with feedback"
+        title={`Regenerate the shot plan of ${feedbackFor?.title ?? "this scene"} with a note`}
+        description="The model reads your note with the version you see now and writes the shot plan of this scene again. The step's fixed instructions and checks still apply, and the earlier versions stay."
+        note="required"
+        initialNote={feedbackFor?.version?.feedback ?? ""}
+        notice={feedbackFor?.needs_confirmation ? "The newest version was written by you." : undefined}
+        overwrite={feedbackFor?.needs_confirmation ? OVERWRITE_OWN_VERSION : undefined}
         cost={{ paidJobs: 1 }}
-        onCancel={() => setFeedbackFor(null)}
-        onSubmit={(text) => {
+        onClose={() => setFeedbackFor(null)}
+        onSubmit={(text = "") => {
           if (feedbackFor !== null) {
             planOne.mutate({
               sceneId: feedbackFor.id,
@@ -537,9 +523,9 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
       />
       <ReplaceManualModal
         opened={confirming !== null}
-        title="Plan this scene again?"
+        title="Regenerate this scene's shot plan?"
         what={`The newest shot plan of ${confirming?.title ?? "this scene"}`}
-        confirmLabel="Plan again"
+        confirmLabel="Regenerate"
         cost={{ paidJobs: 1 }}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {

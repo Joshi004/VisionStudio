@@ -7,6 +7,7 @@ import {
   IconArrowRight,
   IconArrowsSort,
   IconArrowUp,
+  IconBan,
   IconBook2,
   IconBrandYoutube,
   IconChartDots3,
@@ -184,8 +185,10 @@ export const Icons = {
   failed: IconAlertTriangle,
   outOfDate: IconHistory,
   ready: IconPlayerPlay,
+  /** `paused` uses `pause`. */
   waiting: IconHourglass,
   off: IconCircleOff,
+  cancelled: IconBan,
   notStarted: IconCircleDashed,
   toReview: IconEye,
   accepted: IconCheck,

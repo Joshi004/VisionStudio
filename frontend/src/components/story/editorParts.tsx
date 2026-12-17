@@ -59,18 +59,24 @@ type EditorActionsProps = {
   /** The title of that error, for example "Could not save the Story Bible". */
   errorTitle: string;
   canSave?: boolean;
+  /**
+   * True when the editor holds changes: the second button then says **Discard changes**
+   * (§4.11); "Cancel" only closes an editor that changed nothing.
+   */
+  dirty?: boolean;
   /** More buttons, shown right after Save (for example "Save and generate"). */
   extra?: ReactNode;
   onSave: () => void;
   onCancel: () => void;
 };
 
-/** The server's reason a save was refused, then Save and Cancel. */
+/** The server's reason a save was refused, then Save and Cancel (or Discard changes). */
 export function EditorActions({
   saving,
   error,
   errorTitle,
   canSave = true,
+  dirty = false,
   extra,
   onSave,
   onCancel,
@@ -88,7 +94,7 @@ export function EditorActions({
         </Button>
         {extra}
         <Button variant="default" onClick={onCancel} disabled={saving}>
-          Cancel
+          {dirty ? "Discard changes" : "Cancel"}
         </Button>
       </Group>
     </Stack>

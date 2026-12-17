@@ -1,4 +1,5 @@
 import { Button, Group, Paper, Slider, Stack, Switch, Text } from "@mantine/core";
+import { formatClockTenths } from "../../format";
 
 import { beatFrames } from "./graphicsLabView";
 import type { SyncedVideos } from "./useSyncedVideos";
@@ -95,7 +96,7 @@ export function GraphicsPlaybackBar({
             Beat
           </Button>
           <Text size="sm" data-testid="playback-position" style={{ fontVariantNumeric: "tabular-nums" }}>
-            Frame {sync.frame + 1} of {frames}, {(sync.frame / fps).toFixed(2)} s
+            Frame {sync.frame + 1} of {frames}, {formatClockTenths(sync.frame / fps)}
           </Text>
           <Group gap="md" ml="auto">
             <Switch
@@ -119,7 +120,7 @@ export function GraphicsPlaybackBar({
           value={sync.frame}
           onChange={sync.seekFrame}
           disabled={!hasVideos}
-          label={(value) => `${(value / fps).toFixed(1)} s`}
+          label={(value) => formatClockTenths(value / fps)}
           marks={beats.map((value) => ({ value }))}
           size="sm"
           mb={6}

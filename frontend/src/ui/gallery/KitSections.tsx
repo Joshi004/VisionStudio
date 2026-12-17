@@ -128,6 +128,7 @@ const ICON_GROUPS: { title: string; concepts: IconConcept[] }[] = [
       "ready",
       "waiting",
       "off",
+      "cancelled",
       "notStarted",
       "toReview",
       "accepted",
@@ -651,7 +652,7 @@ export function FilterSection() {
               hideEmpty
               options={[
                 { value: "all", label: "All", count: 33 },
-                { value: "to_review", label: "To decide", count: 12 },
+                { value: "to_review", label: "To review", count: 12 },
                 { value: "failed", label: "Failed", count: 0 },
               ]}
             />

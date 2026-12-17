@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDraftChanged } from "../../hooks/useUnsavedChanges";
 import {
   Button,
   Group,
@@ -102,6 +103,7 @@ export function MusicBibleEditor({
     },
     ambience_signature: initial.ambience_signature,
   });
+  const dirty = useDraftChanged(draft);
   const change = (part: Partial<MusicBibleInput>) => setDraft({ ...draft, ...part });
 
   type Theme = MusicBibleInput["themes"][number];
@@ -407,6 +409,7 @@ export function MusicBibleEditor({
         were.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the Music Bible"

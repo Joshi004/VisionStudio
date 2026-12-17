@@ -1,8 +1,9 @@
-import { Badge, Group, Progress, Stack, Text, Tooltip } from "@mantine/core";
+import { Group, Progress, Stack, Text, Tooltip } from "@mantine/core";
 
 import type { JobSummary } from "../../api/jobs";
 import { formatBytes, formatTime } from "../../format";
-import { showsPhase, stageColor, stageLabel, statusColor } from "./jobFormat";
+import { showsPhase, stageWords } from "./jobFormat";
+import { StatusBadge, toStatus } from "../../ui/status";
 import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type BadgeJob = Pick<JobSummary, "status" | "phase"> & {
@@ -125,21 +126,23 @@ function DownloadLine({ download }: { download: NonNullable<JobSummary["download
 }
 
 /**
- * The job's stage as a coloured badge (its status when the stage is not known), with the phase
- * next to it while the job is active. An info mark follows when the remote server does not answer
+ * The job's status (§4.11, from its stage when known), with the stage's own words and the phase
+ * next to it while they add something. An info mark follows when the remote server does not answer
  * (the badge is then the last known state), and an upload or a download of the result in
  * progress shows its bar below.
  */
 export function JobStatusBadge({ job }: { job: BadgeJob }) {
   const stage = job.stage;
+  const status = stage ? toStatus(stage, "jobStage") : toStatus(job.status, "job");
+  const words = stage ? stageWords(stage) : null;
+  const phase = job.phase && showsPhase(job.status) ? job.phase : null;
+  const detail = [words, phase].filter((part): part is string => part !== null && part !== "").join(" · ");
   const row = (
     <Group gap={6} wrap="nowrap">
-      <Badge color={stage ? stageColor(stage) : statusColor(job.status)} variant="light">
-        {stage ? stageLabel(stage) : job.status}
-      </Badge>
-      {job.phase && showsPhase(job.status) && (
+      <StatusBadge status={status} />
+      {detail !== "" && (
         <Text size="xs" c="dimmed">
-          {job.phase}
+          {detail}
         </Text>
       )}
       {job.connection && (

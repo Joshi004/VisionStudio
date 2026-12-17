@@ -3,7 +3,7 @@ import { Alert, Anchor, Stack } from "@mantine/core";
 import { Link } from "react-router";
 
 import { useGpuStatus, type GpuStatus } from "../api/gpu";
-import { formatDateTime } from "../format";
+import { TimeAgo } from "../ui/TimeAgo";
 
 /**
  * The red banner: the server does not answer, or its API could not be fetched. The yellow one:
@@ -16,7 +16,12 @@ function serverBanner(status: GpuStatus): ReactNode {
     return (
       <Alert color="yellow" title="Remote server busy">
         The server did not answer the last check in time
-        {server.checked_at ? ` (${formatDateTime(server.checked_at)})` : ""}, but it answered
+        {server.checked_at ? (
+          <>
+            {" "}(<TimeAgo time={server.checked_at} size="sm" c="inherit" />)
+          </>
+        ) : null}
+        , but it answered
         another request a moment ago. The connection to it is probably full with transfers, so
         it is slow, not down. Jobs keep going.
       </Alert>
@@ -26,7 +31,7 @@ function serverBanner(status: GpuStatus): ReactNode {
   if (server.state === "unreachable") {
     return (
       <Alert color="red" title="Remote server unreachable">
-        Last checked {server.checked_at ? formatDateTime(server.checked_at) : "recently"} at{" "}
+        Last checked {server.checked_at ? <TimeAgo time={server.checked_at} size="sm" c="inherit" /> : "recently"} at{" "}
         {server.called_url}: {server.error ?? "no answer"}. Jobs that need it wait until it
         answers.
       </Alert>
@@ -37,7 +42,11 @@ function serverBanner(status: GpuStatus): ReactNode {
     return (
       <Alert color="red" title="The remote server API could not be checked">
         {contract.message ?? "The server did not answer."}
-        {contract.checked_at ? ` (checked ${formatDateTime(contract.checked_at)})` : ""}
+        {contract.checked_at ? (
+          <>
+            {" "}(<TimeAgo time={contract.checked_at} prefix="checked" size="sm" c="inherit" />)
+          </>
+        ) : null}
       </Alert>
     );
   }
@@ -57,7 +66,12 @@ function contractBanner(status: GpuStatus): ReactNode {
       <Alert color="yellow" title="Remote server API changed">
         {names.length > 0 ? names.join(", ") : "The recorded API"} differs from the approved
         version
-        {contract.checked_at ? ` (found ${formatDateTime(contract.checked_at)})` : ""}. New remote server
+        {contract.checked_at ? (
+          <>
+            {" "}(<TimeAgo time={contract.checked_at} prefix="found" size="sm" c="inherit" />)
+          </>
+        ) : null}
+        . New remote server
         jobs wait until you review and approve the change. Jobs waiting: {waitingJobs}.{" "}
         <Anchor component={Link} to="/settings" size="sm">
           Review in Settings

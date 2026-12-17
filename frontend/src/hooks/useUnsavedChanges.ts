@@ -133,8 +133,16 @@ export function useUnsavedChanges(dirty: boolean, prompt: ConfirmOptions = DISCA
  * editing, so it starts from the saved value each time.
  */
 export function useUnsavedDraft(draft: unknown): boolean {
-  const [start] = useState(() => JSON.stringify(draft));
-  const dirty = JSON.stringify(draft) !== start;
+  const dirty = useDraftChanged(draft);
   useUnsavedChanges(dirty);
   return dirty;
+}
+
+/**
+ * True while `draft` differs from what it was on the first render, without the leave guard: for
+ * an editor's **Discard changes** / **Cancel** button (§4.11). Mount the editor only while editing.
+ */
+export function useDraftChanged(draft: unknown): boolean {
+  const [start] = useState(() => JSON.stringify(draft));
+  return JSON.stringify(draft) !== start;
 }

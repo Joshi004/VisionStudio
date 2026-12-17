@@ -1,11 +1,13 @@
-import { Badge, Button, Checkbox, Group, Stack, Table, Text, Title } from "@mantine/core";
+import { Button, Checkbox, Group, Stack, Table, Text, Title } from "@mantine/core";
 
 import { useLabRuns } from "../../api/imageLab";
-import { formatDateTime } from "../../format";
+import { formatSeconds } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
+import { StatusBadge } from "../../ui/status";
 import { useSelection } from "../../hooks/useSelection";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
 import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
-import { engineText, runStatusColor, sizeText } from "./labView";
+import { engineText, runStatus, sizeText } from "./labView";
 import { ErrorState } from "../../ui/ErrorState";
 import { SkeletonRows } from "../../ui/Skeletons";
 
@@ -22,7 +24,7 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
   return (
     <Stack gap="sm">
       <Group justify="space-between">
-        <Title order={4}>History</Title>
+        <Title order={4}>Runs</Title>
         {rows.length > 0 && (
           <LabSampleBulkBar
             kind="image_run"
@@ -34,7 +36,7 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
       {runs.isLoading && <SkeletonRows count={6} withLeading />}
       {runs.isError && (
         <ErrorState
-          title="Could not load the history"
+          title="Could not load the runs"
           error={runs.error}
           onRetry={runs.refetch}
           retrying={runs.isRefetching}
@@ -87,7 +89,7 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
                   <Table.Td>
                     <Text size="sm">{run.id}</Text>
                     <Text size="xs" c="dimmed">
-                      {formatDateTime(run.created_at)}
+                      <TimeAgo time={run.created_at} size="xs" c="inherit" />
                     </Text>
                   </Table.Td>
                   <Table.Td>
@@ -107,7 +109,7 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
                     <Text size="sm">{sizeText(run)}</Text>
                   </Table.Td>
                   <Table.Td style={{ whiteSpace: "nowrap" }}>
-                    <Text size="sm">{run.seconds !== null ? `${run.seconds.toFixed(1)} s` : ""}</Text>
+                    <Text size="sm">{run.seconds !== null ? formatSeconds(run.seconds) : ""}</Text>
                     {run.status === "running" && run.phase !== null && (
                       <Text size="xs" c="dimmed">
                         {run.phase}
@@ -115,9 +117,7 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
                     )}
                   </Table.Td>
                   <Table.Td>
-                    <Badge color={runStatusColor(run.status)} variant="light">
-                      {run.status}
-                    </Badge>
+                    <StatusBadge status={runStatus(run.status)} />
                     {run.http_status !== null && run.status === "failed" && (
                       <Text size="xs" c="dimmed">
                         HTTP {run.http_status}
@@ -146,7 +146,7 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
           onClick={() => void runs.fetchNextPage()}
           style={{ alignSelf: "flex-start" }}
         >
-          Show older runs
+          Load more
         </Button>
       )}
     </Stack>

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
-import { ACTIVE_POLL_MS, STATUS_POLL_MS } from "./polling";
+import { ACTIVE_POLL_MS, BACKGROUND_POLL_MS } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
 
@@ -61,7 +61,7 @@ export function useProjectActivity(projectId: number) {
       const busy =
         data !== undefined &&
         (data.queued > 0 || data.running > 0 || data.paused > 0 || data.pipeline_active);
-      return busy ? ACTIVE_POLL_MS : STATUS_POLL_MS;
+      return busy ? ACTIVE_POLL_MS : BACKGROUND_POLL_MS;
     },
   });
 }

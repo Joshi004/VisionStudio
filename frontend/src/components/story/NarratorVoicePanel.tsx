@@ -23,6 +23,7 @@ import {
 import { useVoices } from "../../api/voiceLab";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge, toStatus } from "../../ui/status";
 import { CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 
@@ -31,15 +32,6 @@ const DERIVE_COST: Cost = { paidCalls: 1, remoteJobs: 1, remoteUnit: "voice samp
 
 type NarratorVoicePanelProps = {
   projectId: number;
-};
-
-const STATUS: Record<NarratorVoice["status"], { label: string; color: string }> = {
-  unavailable: { label: "Not available", color: "gray" },
-  none: { label: "No voice", color: "gray" },
-  in_progress: { label: "Making", color: "blue" },
-  failed: { label: "Failed", color: "red" },
-  ready: { label: "Ready", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
 };
 
 function progressText(narrator: NarratorVoice): string | null {
@@ -55,7 +47,7 @@ function deriveLabel(narrator: NarratorVoice): string {
   if (narrator.status === "failed") {
     return "Retry";
   }
-  return narrator.version === null ? "Derive from the Story Bible" : "Derive again";
+  return narrator.version === null ? "Generate" : "Regenerate";
 }
 
 /**
@@ -72,7 +64,7 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
   const [picked, setPicked] = useState<string | null>(null);
 
   const busy = derive.isPending || choose.isPending;
-  const status = narrator ? STATUS[narrator.status] : null;
+  const status = narrator ? toStatus(narrator.status) : null;
   const progress = narrator ? progressText(narrator) : null;
   const active = narrator?.status === "in_progress";
   const source = narrator?.version?.source ?? null;
@@ -100,10 +92,10 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
               confirm={{
                 title:
                   narrator.version === null
-                    ? "Derive the narrator's voice?"
-                    : "Derive the narrator's voice again?",
+                    ? "Generate the narrator's voice?"
+                    : "Regenerate the narrator's voice?",
                 body: "The model describes the voice from the Story Bible's storytelling style, then the remote server makes a sample of it. Earlier voices stay in the saved voices.",
-                confirmLabel: narrator.status === "failed" ? "Retry" : "Derive",
+                confirmLabel: deriveLabel(narrator),
               }}
               askInstead={narrator.needs_confirmation ? () => setConfirming(true) : undefined}
               onConfirm={() => derive.mutate({ confirmReplaceManual: false })}
@@ -129,9 +121,7 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
         {narrator && status && (
           <Stack gap={4}>
             <Group gap="xs">
-              <Badge variant="light" color={status.color}>
-                {status.label}
-              </Badge>
+              <StatusBadge status={status} detail={progress ?? undefined} />
               {source !== null && (
                 <Badge variant="light" color={source === "ai" ? "blue" : "teal"}>
                   {source === "ai" ? "from the Story Bible" : "chosen by hand"}
@@ -215,7 +205,7 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
               }
             }}
           >
-            Use this voice
+            Use this
           </Button>
         </Group>
       </Stack>
@@ -228,7 +218,7 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
       >
         <Stack gap="md">
           <Text size="sm">
-            The narrator&apos;s voice was chosen by hand. Deriving one from the Story Bible
+            The narrator&apos;s voice was chosen by hand. Regenerating it from the Story Bible
             replaces that choice. The earlier voice stays in the saved voices.
           </Text>
           <CostLine cost={DERIVE_COST} />
@@ -243,7 +233,7 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
                 setConfirming(false);
               }}
             >
-              Derive a voice
+              Regenerate
             </Button>
           </Group>
         </Stack>

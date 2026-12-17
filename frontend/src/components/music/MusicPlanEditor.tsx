@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useDraftChanged } from "../../hooks/useUnsavedChanges";
 import {
   Button,
   Group,
@@ -134,6 +135,7 @@ export function MusicPlanEditor({
     ),
   );
   const [counter, setCounter] = useState(1);
+  const dirty = useDraftChanged({ cues, boundaries });
 
   const anchorOptions = useMemo(() => buildAnchorOptions(timeline), [timeline]);
   const kindOptions = explainer ? EXPLAINER_KIND_OPTIONS : KIND_OPTIONS;
@@ -377,7 +379,7 @@ export function MusicPlanEditor({
               <SimpleGrid cols={{ base: 1, md: 2 }}>
                 <Select
                   label="Sound event"
-                  description="Only a sound event the shot already carries can be made by H3."
+                  description="Only a sound event the shot already carries can be made with the clip."
                   placeholder="Pick a sound event"
                   searchable
                   data={soundEvents.map((event) => ({
@@ -445,6 +447,7 @@ export function MusicPlanEditor({
       )}
 
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the music plan"

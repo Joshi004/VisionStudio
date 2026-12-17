@@ -88,7 +88,7 @@ export function ShotPlanEditor({
 }: ShotPlanEditorProps) {
   const [shots, setShots] = useState<ShotDraft[]>(initial.shots.map(toDraft));
   // Leaving the page with changes asks first (UX-001).
-  useUnsavedDraft(shots);
+  const dirty = useUnsavedDraft(shots);
 
   const eventOptions = (events?.events ?? []).map((event) => ({
     value: event.id,
@@ -245,6 +245,7 @@ export function ShotPlanEditor({
         again.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the shot plan"

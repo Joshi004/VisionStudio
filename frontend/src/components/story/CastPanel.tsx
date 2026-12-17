@@ -118,7 +118,7 @@ function CastSection({
             <Button
               size="compact-xs"
               variant="subtle"
-              color="red"
+              color="gray"
               disabled={disabled}
               onClick={() => onRemove(member.library_id)}
               title="Takes it out of the cast. It stays in the lab."

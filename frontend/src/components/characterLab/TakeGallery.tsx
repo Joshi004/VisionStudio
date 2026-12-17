@@ -52,7 +52,7 @@ export function TakeGallery({ characterId, onReuse }: TakeGalleryProps) {
             loading={gallery.isFetchingNextPage}
             onClick={() => void gallery.fetchNextPage()}
           >
-            Older
+            Load more
           </Button>
         </Group>
       )}

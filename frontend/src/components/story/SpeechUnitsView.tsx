@@ -1,38 +1,24 @@
-import { Alert, Badge, Button, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { Alert, Badge, Button, Group, Stack, Text } from "@mantine/core";
 
 import { isPoorMatch } from "../../api/speechAudio";
 import type { SpeechUnitAudio } from "../../api/speechAudio";
 import type { SpeechUnit, SpeechUnitsContent } from "../../api/speechUnits";
+import { formatSeconds } from "../../format";
+import { StatusBadge, toStatus } from "../../ui/status";
 
-const KIND_LABEL: Record<SpeechUnit["kind"], { label: string; color: string }> =
-  {
-    narration: { label: "Narration", color: "blue" },
-    dialogue: { label: "Dialogue", color: "teal" },
-  };
-
-const AUDIO_STATUS: Record<
-  SpeechUnitAudio["status"],
-  { label: string; color: string }
-> = {
-  unavailable: { label: "Cannot be made", color: "gray" },
-  none: { label: "Not made", color: "gray" },
-  in_progress: { label: "Being made", color: "blue" },
-  failed: { label: "Failed", color: "red" },
-  ready: { label: "Made", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
+const KIND_LABEL: Record<SpeechUnit["kind"], string> = {
+  narration: "Narration",
+  dialogue: "Dialogue",
 };
 
 type WordTiming = NonNullable<SpeechUnitAudio["word_timing"]>;
 
-/** How the timing of an explainer speech's words stands (EXPLAINER-007). "none" shows nothing. */
-const TIMING_STATUS: Record<
-  Exclude<WordTiming["status"], "none">,
-  { label: string; color: string }
-> = {
-  in_progress: { label: "Timing words", color: "blue" },
-  failed: { label: "Timing failed", color: "red" },
-  timed: { label: "Words timed", color: "green" },
-  estimated: { label: "Timing estimated", color: "orange" },
+/** The words of the timing of an explainer speech's words (EXPLAINER-007). "none" shows nothing. */
+const TIMING_WORDS: Record<Exclude<WordTiming["status"], "none">, string> = {
+  in_progress: "Timing words",
+  failed: "Timing failed",
+  timed: "Words timed",
+  estimated: "Timing estimated",
 };
 
 function timingHint(timing: WordTiming): string | null {
@@ -60,21 +46,13 @@ export function TimingBadge({ timing }: { timing: WordTiming }) {
   if (timing.status === "none") {
     return null;
   }
-  const status = isPoorMatch(timing)
-    ? { label: "Words timed, low match", color: "yellow" }
-    : TIMING_STATUS[timing.status];
-  const hint = timingHint(timing);
-  const badge = (
-    <Badge variant="light" color={status.color}>
-      {status.label}
-    </Badge>
-  );
-  return hint === null ? (
-    badge
-  ) : (
-    <Tooltip label={hint} multiline w={320} withArrow>
-      {badge}
-    </Tooltip>
+  const poor = isPoorMatch(timing);
+  return (
+    <StatusBadge
+      status={poor ? "warning" : toStatus(timing.status)}
+      label={poor ? "Words timed, low match" : TIMING_WORDS[timing.status]}
+      detail={timingHint(timing) ?? undefined}
+    />
   );
 }
 
@@ -104,19 +82,16 @@ type AudioLineProps = {
  * measured length, why it is out of date or cannot be made, and the button to make it.
  */
 function AudioLine({ unitId, audio, busy, onMake }: AudioLineProps) {
-  const status = AUDIO_STATUS[audio.status];
   const label =
     audio.status === "none" || audio.status === "unavailable"
-      ? "Make"
+      ? "Generate"
       : audio.status === "failed"
         ? "Retry"
-        : "Make again";
+        : "Regenerate";
   return (
     <Stack gap={4} pl={146}>
       <Group gap="xs" align="center">
-        <Badge variant="light" color={status.color}>
-          {status.label}
-        </Badge>
+        <StatusBadge status={toStatus(audio.status)} />
         {audio.word_timing !== null && <TimingBadge timing={audio.word_timing} />}
         {audio.voice_name !== null && (
           <Text size="xs" c="dimmed">
@@ -175,7 +150,6 @@ function UnitRow({
   busy: boolean;
   onMake?: (unitId: string) => void;
 }) {
-  const kind = KIND_LABEL[unit.kind];
   const speaker =
     unit.speaker_id !== null
       ? (characterNames[unit.speaker_id] ?? unit.speaker_id)
@@ -194,11 +168,11 @@ function UnitRow({
         </Badge>
         <Badge
           variant="light"
-          color={kind.color}
+          color={unit.kind === "dialogue" ? "teal" : "blue"}
           miw={90}
           style={{ flexShrink: 0 }}
         >
-          {kind.label}
+          {KIND_LABEL[unit.kind]}
         </Badge>
         <Stack gap={0} style={{ flexGrow: 1 }}>
           <Text size="sm" fw={600}>
@@ -227,7 +201,7 @@ function UnitRow({
             style={{ textTransform: "none" }}
             title="Estimated from the words and the speech pace; the real length is measured when the speech is made"
           >
-            ~{unit.estimated_seconds.toFixed(1)} s
+            ~{formatSeconds(unit.estimated_seconds)}
           </Badge>
           {measured !== null && (
             <Badge
@@ -236,7 +210,7 @@ function UnitRow({
               style={{ textTransform: "none" }}
               title="Measured from the speech that was made"
             >
-              {measured.toFixed(1)} s
+              {formatSeconds(measured)}
             </Badge>
           )}
         </Stack>

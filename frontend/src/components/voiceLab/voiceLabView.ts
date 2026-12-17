@@ -1,4 +1,5 @@
 import type { VoiceLabRun, VoiceLabRunCreate } from "../../api/voiceLab";
+import { formatSeconds } from "../../format";
 
 export type VoiceMode = "design" | "clone" | "direction";
 
@@ -137,7 +138,7 @@ export function paramsLine(run: VoiceLabRun): string {
     parts.push(`guidance ${cfgScale}`);
   }
   if (run.duration_s !== null) {
-    parts.push(`${run.duration_s.toFixed(1)} s`);
+    parts.push(formatSeconds(run.duration_s));
   }
   return parts.join(" · ");
 }

@@ -150,7 +150,7 @@ export function useRemoveEvidenceClaim(projectId: number) {
 export function useSuggestEvidenceClaims(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not ask GLM for claims" },
+    meta: { errorTitle: "Could not get claim suggestions" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/evidence-claims/suggest",
@@ -158,7 +158,7 @@ export function useSuggestEvidenceClaims(projectId: number) {
       );
       if (!data) {
         throw new ApiError(
-          detailMessage(error, `Could not ask GLM for claims (HTTP ${response.status}).`),
+          detailMessage(error, `Could not get claim suggestions (HTTP ${response.status}).`),
           response.status,
         );
       }

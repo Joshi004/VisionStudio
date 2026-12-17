@@ -719,7 +719,7 @@ export function useContinueTake() {
 export function useRerunTake() {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "The take was not run again" },
+    meta: { errorTitle: "Could not regenerate the take" },
     mutationFn: async (input: { takeId: number; body: TakeRerun }) => {
       const { data, error, response } = await api.POST("/api/lab/characters/takes/{take_id}/rerun", {
         params: { path: { take_id: input.takeId } },

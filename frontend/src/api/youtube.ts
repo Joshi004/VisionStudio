@@ -313,7 +313,7 @@ export type YouTubeRetryRequest = {
 export function useRetryYouTubeUpload(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not try the upload again", errorShownInline: true },
+    meta: { errorTitle: "Could not retry the upload", errorShownInline: true },
     mutationFn: async ({ uploadId, step }: YouTubeRetryRequest) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/youtube/uploads/{upload_id}/retry",

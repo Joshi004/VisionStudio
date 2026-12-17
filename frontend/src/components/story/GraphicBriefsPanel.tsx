@@ -33,11 +33,10 @@ import { BriefEditing } from "./BriefEditorModal";
 import { EDIT_BRIEF_HOVER, briefEditTarget } from "./briefDraft";
 import type { BriefEditTarget } from "./briefDraft";
 import { FeedbackBadge } from "./FeedbackBadge";
-import { FeedbackModal } from "./FeedbackModal";
+import { RegenerateDialog } from "../../ui/RegenerateDialog";
 import { briefSourceText, factText } from "./briefText";
 import { OwnerNote, ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
 import {
-  LAPSED_LABEL,
   NOT_REVIEWED,
   firstToReview,
   graphicLabel,
@@ -49,21 +48,14 @@ import {
   type ReviewItem,
   type ReviewState,
 } from "./reviewMarks";
-import { ICON_SIZE, Icons } from "../../ui/icons";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { formatClockRange, formatClockTenths } from "../../format";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 
 type GraphicBriefsPanelProps = {
   projectId: number;
-};
-
-const STATUS_BADGE: Record<GraphicShot["status"], { label: string; color: string }> = {
-  none: { label: "No brief yet", color: "gray" },
-  writing: { label: "Being written", color: "blue" },
-  ready: { label: "Ready", color: "green" },
-  failed: { label: "Failed", color: "red" },
-  out_of_date: { label: "Out of date", color: "yellow" },
 };
 
 /**
@@ -164,12 +156,12 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
     }
     confirmThen(
       {
-        title: shot.brief ? "Rewrite the brief?" : "Write the brief?",
+        title: shot.brief ? "Regenerate the brief?" : "Generate the brief?",
         body: shot.brief
           ? "The model writes a new version of this brief from the shot's words. The graphics of the earlier brief stay."
           : "The model writes the brief of this graphic from the shot's words.",
         cost: ONE_COST,
-        confirmLabel: shot.brief ? "Rewrite" : "Write",
+        confirmLabel: shot.brief ? "Regenerate" : "Generate",
       },
       start,
     );
@@ -241,16 +233,15 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
         <BriefEditing projectId={projectId} target={editing} onClose={() => setEditing(null)} />
       )}
 
-      <FeedbackModal
+      <RegenerateDialog
         opened={noting !== null}
-        title="Feedback on the graphic brief"
-        what="the graphic brief"
-        initialText={noting?.shot.brief?.feedback ?? ""}
-        writtenByUser={false}
-        submitLabel="Write with feedback"
+        title="Regenerate the graphic brief with a note"
+        description="The model reads your note with the version you see now and writes the brief again. The step's fixed instructions and checks still apply, and the earlier versions stay."
+        note="required"
+        initialNote={noting?.shot.brief?.feedback ?? ""}
         cost={ONE_COST}
-        onCancel={() => setNoting(null)}
-        onSubmit={(text) => {
+        onClose={() => setNoting(null)}
+        onSubmit={(text = "") => {
           if (noting !== null) {
             startRun(noting.sceneId, noting.shot, noting.overlay, text);
           }
@@ -377,7 +368,6 @@ function ShotBrief({
   onEdit,
 }: ShotBriefProps) {
   const active = isJobActive(shot.job);
-  const badge = STATUS_BADGE[shot.status];
   const hasBrief = shot.brief !== null;
 
   return (
@@ -389,31 +379,19 @@ function ShotBrief({
               <Text size="sm" fw={600}>
                 {graphicLabel(shot.id, overlay !== undefined)}
               </Text>
-              <Badge color={badge.color} variant="light">
-                {badge.label}
-              </Badge>
+              <StatusBadge status={toStatus(shot.status)} />
               {review.reviewed && (
-                <Badge
-                  color="green"
-                  variant="light"
-                  title="Its graphic is marked as reviewed on the Graphics step."
-                  leftSection={<Icons.reviewed size={ICON_SIZE.badge} />}
-                >
-                  Reviewed
-                </Badge>
+                <StatusBadge status="reviewed" detail="Its graphic is marked reviewed on the Graphics step." />
               )}
               {review.lapsed && (
-                <Badge
-                  color="orange"
-                  variant="light"
-                  title="Its graphic was marked as reviewed, and the video it uses has changed since."
-                >
-                  {LAPSED_LABEL}
-                </Badge>
+                <StatusBadge
+                  status="changed"
+                  detail="Its graphic was marked reviewed, and the video it uses has changed since."
+                />
               )}
               {shot.brief && <FeedbackBadge text={shot.brief.feedback} />}
               <Text size="xs" c="dimmed">
-                {shot.start_s.toFixed(1)} to {shot.end_s.toFixed(1)} s
+                {formatClockRange(shot.start_s, shot.end_s, true)}
               </Text>
             </Group>
             <ShotWords shot={shot} words={words} />
@@ -432,7 +410,7 @@ function ShotBrief({
                 onClick={onFold}
                 title="Folds this card to one line again."
               >
-                Fold
+                Close
               </Button>
             )}
             {hasBrief && (
@@ -442,9 +420,9 @@ function ShotBrief({
                 disabled={!shot.can_run || active || starting}
                 onClick={() => onNote(shot)}
                 rightSection={<CostIcon cost={ONE_COST} size={12} />}
-                title="One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; make the graphics again from the Graphics step or with Redo. You write what should be different."
+                title="One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; regenerate the graphics from the Graphics step. You write what should be different."
               >
-                Rewrite with a note…
+                Regenerate with a note…
               </Button>
             )}
             {hasBrief && (
@@ -466,11 +444,11 @@ function ShotBrief({
               rightSection={<CostIcon cost={ONE_COST} size={12} />}
               title={
                 hasBrief
-                  ? "One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; make the graphics again from the Graphics step or with Redo."
+                  ? "One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; regenerate the graphics from the Graphics step."
                   : "One paid model call: writes the brief of this graphic from the shot's words."
               }
             >
-              {hasBrief ? "Rewrite the brief" : "Write the brief"}
+              {hasBrief ? "Regenerate" : "Generate"}
             </Button>
           </Group>
         </Group>
@@ -490,8 +468,8 @@ function ShotBrief({
           <Alert color="yellow" title="Out of date">
             <Stack gap={4}>
               <Text size="sm">
-                Something this brief was written from has changed. Press Rewrite the brief to make a
-                new one.
+                Something this brief was written from has changed. Press Regenerate to make a new
+                one.
               </Text>
               {shot.reasons.length > 0 && (
                 <List size="sm">
@@ -606,7 +584,7 @@ function BriefDetails({ brief }: { brief: GraphicShotBrief }) {
             {content.beats.map((beat) => (
               <Table.Tr key={beat.id}>
                 <Table.Td>{beat.id}</Table.Td>
-                <Table.Td>{beat.at_s !== null ? `${beat.at_s.toFixed(1)} s` : "?"}</Table.Td>
+                <Table.Td>{beat.at_s !== null ? formatClockTenths(beat.at_s) : "?"}</Table.Td>
                 <Table.Td>&ldquo;{beat.phrase}&rdquo;</Table.Td>
                 <Table.Td>{beat.shows}</Table.Td>
                 <Table.Td>{beat.refs.join(", ")}</Table.Td>

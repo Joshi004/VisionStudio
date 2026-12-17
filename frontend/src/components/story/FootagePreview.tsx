@@ -3,6 +3,7 @@ import { Button, Group, Stack, Text } from "@mantine/core";
 import type { FootagePreview as FootagePreviewData } from "../../api/footageFiles";
 import { isJobActive } from "../../api/polling";
 import { tokens } from "../../ui/theme";
+import { StatusBadge } from "../../ui/status";
 
 type FootagePreviewProps = {
   /** The newest preview of the piece, or null when none was made. */
@@ -29,18 +30,10 @@ export function FootagePreview({ preview, disabled, starting, onStart }: Footage
           disabled={disabled}
           onClick={onStart}
         >
-          {preview === null ? "Preview video" : "Preview again"}
+          Preview
         </Button>
-        {preview?.status === "queued" && (
-          <Text size="xs" c="dimmed">
-            Waiting to start
-          </Text>
-        )}
-        {preview?.status === "running" && (
-          <Text size="xs" c="dimmed">
-            Drawing the video
-          </Text>
-        )}
+        {preview?.status === "queued" && <StatusBadge status="queued" />}
+        {preview?.status === "running" && <StatusBadge status="running" detail="Drawing the video" />}
       </Group>
 
       {preview?.status === "failed" && (
@@ -58,7 +51,7 @@ export function FootagePreview({ preview, disabled, starting, onStart }: Footage
         <Stack gap={4} align="flex-start">
           {preview.out_of_date && (
             <Text size="xs" c="orange">
-              This preview was drawn with other settings than a new one would be. Press Preview
+              This preview was drawn with other settings than a new one would be. Preview it
               again to see how it looks now.
             </Text>
           )}

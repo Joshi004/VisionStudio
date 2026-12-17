@@ -9,7 +9,7 @@ import {
   KIND_COLORS,
   KIND_LABELS,
 } from "./musicPlanView";
-import { formatClock } from "../../format";
+import { formatClock, formatClockRange, formatClockTenths, formatSeconds } from "../../format";
 
 type MusicPlacementStripProps = {
   content: MusicPlacementContent;
@@ -57,9 +57,11 @@ function placementBlock(item: PlacedSound, rate: number): Block {
     start,
     end: start + Math.max(length, 0.05),
     color: flagged ? "red" : (KIND_COLORS[item.kind] ?? "gray"),
-    title: `${item.item_id}: ${KIND_LABELS[item.kind] ?? item.kind}, ${start.toFixed(2)} s to ${(
-      start + length
-    ).toFixed(2)} s. ${item.summary}`,
+    title: `${item.item_id}: ${KIND_LABELS[item.kind] ?? item.kind}, ${formatClockRange(
+      start,
+      start + length,
+      true,
+    )}. ${item.summary}`,
     text: item.cue_id.replace("cue_", ""),
     fadeIn: share(item.fade_in.samples),
     fadeOut: share(item.fade_out.samples),
@@ -114,7 +116,7 @@ export function MusicPlacementStrip({ content }: MusicPlacementStripProps) {
         start: cut,
         end: cut + total * 0.002,
         color: "gray",
-        title: `Shot cut at ${cut.toFixed(2)} s`,
+        title: `Shot cut at ${formatClockTenths(cut)}`,
       })),
     },
     { label: "Score", blocks: ofLane("score") },
@@ -127,9 +129,9 @@ export function MusicPlacementStrip({ content }: MusicPlacementStripProps) {
         start: join.point_s - join.length_s / 2,
         end: join.point_s + join.length_s / 2,
         color: "indigo",
-        title: `${JOIN_LABELS[join.type] ?? join.type} from ${join.from_cue} to ${join.to_cue} at ${join.point_s.toFixed(
-          2,
-        )} s, ${join.length_s.toFixed(2)} s long${
+        title: `${JOIN_LABELS[join.type] ?? join.type} from ${join.from_cue} to ${join.to_cue} at ${formatClockTenths(
+          join.point_s,
+        )}, ${formatSeconds(join.length_s, 2)} long${
           join.made_as !== join.type
             ? ` (made as ${JOIN_LABELS[join.made_as] ?? join.made_as})`
             : ""

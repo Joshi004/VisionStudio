@@ -146,7 +146,7 @@ export function ColourSection() {
 
 const TYPE_ROLES = [
   { role: "Page title", spec: "24 / 32 · 600", node: <Title order={2}>Gema4VsQwen4</Title> },
-  { role: "Section title", spec: "18 / 26 · 600", node: <Title order={4}>Make the graphics</Title> },
+  { role: "Section title", spec: "18 / 26 · 600", node: <Title order={4}>Graphics of scene 2</Title> },
   { role: "Card title", spec: "15 / 22 · 600", node: <Title order={5}>Scene 1: The puzzle</Title> },
   {
     role: "Body",

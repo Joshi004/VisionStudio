@@ -5,7 +5,9 @@ import { useGraphicsRuns } from "../../api/graphicsLab";
 import { useSelection } from "../../hooks/useSelection";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
 import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
-import { ORIENTATION_LABELS, snippet, stateText } from "./graphicsLabView";
+import { ORIENTATION_LABELS, runStatus, snippet, stateText } from "./graphicsLabView";
+import { StatusBadge } from "../../ui/status";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { SkeletonRows } from "../../ui/Skeletons";
 
 /**
@@ -70,9 +72,10 @@ export function GraphicsRunList({ onOpen }: { onOpen: (runId: number) => void })
               </Group>
             </Group>
             <Group justify="space-between">
-              <Text size="xs" c="dimmed">
-                {stateText(run.state)} · {new Date(run.created_at).toLocaleString()}
-              </Text>
+              <Group gap={6}>
+                <StatusBadge status={runStatus(run.state)} size="xs" detail={stateText(run.state)} />
+                <TimeAgo time={run.created_at} size="xs" />
+              </Group>
               <Group gap="xs">
                 <Button size="compact-xs" variant="subtle" onClick={() => onOpen(run.id)}>
                   Open
@@ -87,7 +90,7 @@ export function GraphicsRunList({ onOpen }: { onOpen: (runId: number) => void })
       {runs.hasNextPage && (
         <Group>
           <Button variant="default" onClick={() => runs.fetchNextPage()} loading={runs.isFetchingNextPage}>
-            Show older runs
+            Load more
           </Button>
         </Group>
       )}

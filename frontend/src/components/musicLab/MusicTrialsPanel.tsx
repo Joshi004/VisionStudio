@@ -33,12 +33,12 @@ import {
   caseStatus,
   progressLine,
   runLabel,
-  STATUS_COLORS,
-  STATUS_LABELS,
   TRIAL_GROUPS,
 } from "./musicTrialsView";
 import { ErrorState } from "../../ui/ErrorState";
+import { Disclosure } from "../../ui/Disclosure";
 import { formatSeconds } from "../../format";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 const ANSWERS: TrialAnswer[] = ["yes", "partly", "no"];
 
@@ -114,18 +114,15 @@ function OutputCard({
         <Measurements run={run} />
         <OutsideWindowLine run={run} />
 
-        <details>
-          <summary style={{ cursor: "pointer", fontSize: "var(--mantine-font-size-xs)" }}>
-            What was sent
-          </summary>
-          <Stack gap={2} mt={4}>
+        <Disclosure label="Technical">
+          <Stack gap={2}>
             {sentLines(run, catalog).map((line) => (
               <Text key={line} size="xs" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                 {line}
               </Text>
             ))}
           </Stack>
-        </details>
+        </Disclosure>
 
         {run.url !== null && <Verdict run={run} />}
       </Stack>
@@ -197,9 +194,7 @@ function CaseCard({ trial, catalog }: { trial: MusicTrialCase; catalog: MusicCat
             <Badge variant="outline">{trial.id}</Badge>
             <Text fw={600}>{trial.title}</Text>
           </Group>
-          <Badge color={STATUS_COLORS[status]} variant="light">
-            {STATUS_LABELS[status]}
-          </Badge>
+          <StatusBadge status={toStatus(status, "trial")} />
         </Group>
 
         <Stack gap={4}>

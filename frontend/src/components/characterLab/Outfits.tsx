@@ -29,6 +29,7 @@ import { ReferenceStrip } from "./LookPicker";
 import { ErrorState } from "../../ui/ErrorState";
 import type { Cost } from "../../ui/cost";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 export const OUTFIT_NAME_MAX_CHARS = 60;
 export const OUTFIT_NOTE_MAX_CHARS = 120;
@@ -169,15 +170,12 @@ function OutfitCard({
           </Badge>
         )}
         {!outfit.is_default && (
-          <Badge variant="light" color={hasPictures ? "green" : "gray"} size="sm">
-            {busy ? "making pictures" : hasPictures ? "pictures ready" : "no pictures yet"}
-          </Badge>
+          <StatusBadge
+            status={outfit.pictures_out_of_date ? "out_of_date" : toStatus(outfit.pictures_status)}
+            detail={busy ? "Making the pictures" : hasPictures ? "Pictures of every angle" : "No pictures of this outfit"}
+          />
         )}
-        {outfit.pictures_out_of_date && (
-          <Badge variant="light" color="yellow" size="sm">
-            out of date
-          </Badge>
-        )}
+        {outfit.is_default && outfit.pictures_out_of_date && <StatusBadge status="out_of_date" />}
       </Group>
       {outfit.note !== null && outfit.note !== "" && <Text size="xs">{outfit.note}</Text>}
       <Text size="xs" c="dimmed">
@@ -212,16 +210,16 @@ function OutfitCard({
             cost={OUTFIT_PICTURES_COST}
             confirm={{
               title: hasPictures
-                ? `Make the pictures of ${outfit.name} again?`
-                : `Make the pictures of ${outfit.name}?`,
+                ? `Regenerate the pictures of ${outfit.name}?`
+                : `Generate the pictures of ${outfit.name}?`,
               body: "The remote server edits the character's front picture into this outfit, then makes the other four angles. Earlier pictures are kept.",
-              confirmLabel: hasPictures ? "Remake" : "Make pictures",
+              confirmLabel: hasPictures ? "Regenerate" : "Generate",
             }}
             onConfirm={() => makePictures.mutate(outfit.id as number)}
             loading={makePictures.isPending}
             disabled={busy || (outfit.blocked_reason !== null && !hasPictures)}
           >
-            {hasPictures ? "Remake pictures" : "Make pictures"}
+            {hasPictures ? "Regenerate pictures" : "Generate pictures"}
           </PaidButton>
           <Button
             size="compact-xs"

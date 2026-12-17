@@ -26,6 +26,7 @@ import {
 import { useCharacterVersions, useLibraryCharacters } from "../../api/characterLab";
 import { ErrorState } from "../../ui/ErrorState";
 import { CAST_MODE_LABELS, useProjectCast, type CastMode } from "../../api/projectCast";
+import { StatusBadge } from "../../ui/status";
 
 type CharacterLinksPanelProps = {
   projectId: number;
@@ -116,13 +117,11 @@ function LinkedLine({
         </Badge>
       )}
       {link.newer_version_available && (
-        <Badge
-          variant="light"
-          color="yellow"
-          title="The Character Lab has a newer version. The project keeps the pinned one until you choose to adopt the new one."
-        >
-          newer version available (v{link.newest_version})
-        </Badge>
+        <StatusBadge
+          status="warning"
+          label={`Newer version available (v${link.newest_version})`}
+          detail="The Character Lab has a newer version. The project keeps the pinned one until you choose to adopt the new one."
+        />
       )}
       {link.archived && (
         <Badge variant="light" color="orange">
@@ -138,7 +137,7 @@ function LinkedLine({
       <Button
         size="compact-xs"
         variant="subtle"
-        color="red"
+        color="gray"
         disabled={disabled}
         onClick={onUnlink}
         title="Removes the link. The character stays in the Character Lab."
@@ -293,9 +292,7 @@ export function CharacterLinksPanel({ projectId }: CharacterLinksPanelProps) {
                 <Stack gap={4}>
                   {entry.missing && (
                     <Group gap="xs" wrap="nowrap" align="flex-start">
-                      <Badge variant="light" color="red" style={{ flexShrink: 0 }}>
-                        Deleted from library
-                      </Badge>
+                      <StatusBadge status="problem" label="Deleted from library" style={{ flexShrink: 0 }} />
                       <Text size="xs" c="red">
                         {entry.missing.name} was deleted from the Character Lab. Create it again or
                         pick another character; the scenes and shots that used it will need

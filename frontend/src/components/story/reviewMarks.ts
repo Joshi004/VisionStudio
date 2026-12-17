@@ -4,7 +4,7 @@ import type { ShotGraphic } from "../../api/shotGraphics";
  * The owner's reviewed marks on graphics (REV-003, `Review_usability_implementation_phases.md`
  * §4.3), shared by the Graphics and the Graphic briefs steps. The mark is stored by the server
  * with the video the graphic uses; a reviewed card folds to one line at the end of its scene, and
- * opens again with "Changed since you reviewed it" when that video changes. Unfolding a line is
+ * opens again with "Changed since review" when that video changes. Unfolding a line is
  * for this visit only and changes nothing stored. The components are in `GraphicReview.tsx`.
  */
 
@@ -15,8 +15,6 @@ export type ReviewFilter = "all" | "to_review";
 export type ReviewState = { reviewed: boolean; lapsed: boolean };
 
 export const NOT_REVIEWED: ReviewState = { reviewed: false, lapsed: false };
-
-export const LAPSED_LABEL = "Changed since you reviewed it";
 
 /** The key of one graphic, the same in both steps: a shot's id, or an overlay's `{first}-{last}`. */
 export function reviewKey(sceneId: string, isOverlay: boolean, itemId: string): string {

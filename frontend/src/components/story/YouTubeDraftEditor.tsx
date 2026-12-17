@@ -158,7 +158,7 @@ export function YouTubeDraftEditor({
         </Button>
         {changed && (
           <Button variant="subtle" color="gray" onClick={undo} disabled={saving}>
-            Undo changes
+            Discard changes
           </Button>
         )}
         {!changed && (

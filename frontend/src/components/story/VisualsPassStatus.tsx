@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { Button, Group, Paper, Popover, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import {
@@ -6,6 +6,9 @@ import {
   type ProjectDetail,
   type ProjectUpdate,
 } from "../../api/projects";
+import { CopyField } from "../../ui/CopyField";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { StatusBadge } from "../../ui/status";
 
 type Layer = "evidence" | "footage" | "graphics";
 
@@ -57,14 +60,19 @@ export function VisualsPassStatus({ project, counts }: Props) {
     update.mutate(body);
   };
 
+  const undecided = layers.filter((layer) => !project[FIELDS[layer]]).map((layer) => LABELS[layer].toLowerCase());
+
   return (
     <Paper withBorder p="xs" radius="sm">
       <Stack gap={6}>
-        <Text size="xs" c="dimmed">
-          {waiting
-            ? `The run waits for the visuals pass: no shot is planned until each layer is decided. Run /vision-visuals ${project.id}, or decide a layer here.`
-            : "The visuals are decided. The run goes on with them."}
-        </Text>
+        <Group gap="xs" justify="space-between" wrap="nowrap" align="flex-start">
+          <Text size="xs" c="dimmed">
+            {waiting
+              ? `The run waits for the visuals pass to decide the ${listText(undecided)}: no shot is planned until then. You can also decide a layer here.`
+              : "The visuals are decided. The run goes on with them."}
+          </Text>
+          {waiting && <HowToRun projectId={project.id} />}
+        </Group>
         {layers.map((layer) => {
           const count = counts[layer] ?? 0;
           const decided = project[FIELDS[layer]];
@@ -76,17 +84,16 @@ export function VisualsPassStatus({ project, counts }: Props) {
                   {LABELS[layer]}
                 </Text>
                 {!decided ? (
-                  <Badge color="yellow" variant="light">
-                    Waiting for the visuals pass
-                  </Badge>
+                  <StatusBadge status="waiting" detail="Waits for the visuals pass, or for you to decide it here." />
                 ) : count > 0 ? (
-                  <Badge color="teal" variant="light">
-                    Set · {count} {count === 1 ? one : many}
-                  </Badge>
+                  <>
+                    <StatusBadge status="done" />
+                    <Text size="xs" c="dimmed">
+                      {count} {count === 1 ? one : many}
+                    </Text>
+                  </>
                 ) : (
-                  <Badge color="gray" variant="light">
-                    None for this video
-                  </Badge>
+                  <StatusBadge status="off" label="None for this video" />
                 )}
               </Group>
               <Group gap={6} wrap="nowrap">
@@ -100,7 +107,7 @@ export function VisualsPassStatus({ project, counts }: Props) {
                         onClick={() => decide(layer, true)}
                         title={`Keep the ${count} ${count === 1 ? one : many} marked here and let the run go on with them.`}
                       >
-                        Done
+                        Use these
                       </Button>
                     )}
                     {count === 0 && (
@@ -137,5 +144,35 @@ export function VisualsPassStatus({ project, counts }: Props) {
         )}
       </Stack>
     </Paper>
+  );
+}
+
+/** "evidence", "evidence and footage", "evidence, footage and graphics". */
+function listText(items: string[]): string {
+  if (items.length <= 1) {
+    return items.join("");
+  }
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** **How to run it**: the visuals pass is a Claude Code command; it is copied from here. */
+function HowToRun({ projectId }: { projectId: number }) {
+  return (
+    <Popover width={340} position="bottom-end" withArrow shadow="md">
+      <Popover.Target>
+        <Button size="compact-xs" variant="subtle" leftSection={<Icons.info size={ICON_SIZE.inline} />}>
+          How to run it
+        </Button>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="xs">
+          <Text size="sm">
+            The visuals pass runs in Claude Code, opened in the Vision AI STD folder. Paste this command there.
+            It reviews the evidence, footage and graphics, asks you once, and decides each layer.
+          </Text>
+          <CopyField value={`/vision-visuals ${projectId}`} copyLabel="Copy the command" />
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
   );
 }

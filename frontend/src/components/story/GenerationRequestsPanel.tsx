@@ -30,18 +30,10 @@ import { ReferencePictureCard } from "./ReferencePictureCard";
 import { pictureLabel } from "./referencePictureFormat";
 import { SceneSection } from "./SceneSection";
 import { formatSeconds } from "../../format";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 type GenerationRequestsPanelProps = {
   projectId: number;
-};
-
-const STATUS: Record<
-  GenerationRequestEntry["status"],
-  { label: string; color: string }
-> = {
-  not_planned: { label: "Not planned", color: "gray" },
-  planned: { label: "Planned", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
 };
 
 const ROUTE_LABELS: Record<string, string> = {
@@ -123,7 +115,6 @@ type ShotRowProps = {
 function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
   const [open, setOpen] = useState(false);
   const { shot, request, version } = entry;
-  const status = STATUS[entry.status];
   const planned = entry.status !== "not_planned";
 
   return (
@@ -139,9 +130,7 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
         </Badge>
         <Stack gap={2} style={{ flexGrow: 1 }}>
           <Group gap="xs">
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} />
             {version !== null && (
               <PromptHoverCard
                 source={version.source}
@@ -226,7 +215,7 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
             disabled={!entry.can_run || busy || entry.status === "planned"}
             onClick={onPlan}
           >
-            {planned ? "Plan again" : "Plan"}
+            {planned ? "Regenerate" : "Generate"}
           </Button>
         </Group>
       </Group>
@@ -288,13 +277,9 @@ function SceneRow({
       badges={
         <>
           <Badge variant="light" color="gray">
-            {planned} of {total} planned
+            {planned} of {total} done
           </Badge>
-          {outOfDate > 0 && (
-            <Badge variant="light" color="yellow">
-              {outOfDate} out of date
-            </Badge>
-          )}
+          {outOfDate > 0 && <StatusBadge status="out_of_date" label={`${outOfDate} out of date`} />}
         </>
       }
       actions={
@@ -304,7 +289,7 @@ function SceneRow({
           disabled={busy || todo === 0}
           onClick={onPlanScene}
         >
-          Plan scene
+          {planned + outOfDate > 0 ? `Generate missing (${todo})` : `Generate all (${todo})`}
         </Button>
       }
     >
@@ -343,8 +328,11 @@ export function GenerationRequestsPanel({
   const entries = data?.entries ?? [];
   const busy = planAll.isPending || planScene.isPending || planOne.isPending;
   const projectBlocked = (data?.blocked_reason ?? null) !== null;
-  // What "Plan all" would do: the shots that may be planned and have no current request.
+  // What "Generate missing" would do: the shots that may be planned and have no current request.
   const allCount = entries.reduce((sum, scene) => sum + scene.summary.todo, 0);
+  const anyPlanned = entries.some(
+    (scene) => (scene.summary.by_status.planned ?? 0) + (scene.summary.by_status.out_of_date ?? 0) > 0,
+  );
   // The shots the last press could not do, with why.
   const skipped = [
     ...(planAll.data?.skipped ?? []),
@@ -374,7 +362,7 @@ export function GenerationRequestsPanel({
             }
             style={{ flexShrink: 0 }}
           >
-            Plan all
+            {anyPlanned ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </Button>
         </Group>
 
@@ -389,7 +377,7 @@ export function GenerationRequestsPanel({
           />
         )}
         {skipped.some((item) => !item.reason.startsWith("Already")) && (
-          <Alert color="blue" title="Not planned">
+          <Alert color="blue" title="Not started">
             <Stack gap={2}>
               {skipped
                 .filter((item) => !item.reason.startsWith("Already"))

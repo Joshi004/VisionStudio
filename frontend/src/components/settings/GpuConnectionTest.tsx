@@ -1,6 +1,7 @@
 import { Button, Group, Paper, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
+import { TimeAgo } from "../../ui/TimeAgo";
 import {
   useGpuConnection,
   useTestGpuConnection,
@@ -26,7 +27,8 @@ function Outcome({ result }: { result: ConnectionTest }) {
         </Text>
       )}
       <Text size="xs" c="dimmed">
-        Called {result.called_url} at {new Date(result.checked_at).toLocaleString()}
+        Called {result.called_url}{" "}
+        <TimeAgo time={result.checked_at} size="xs" c="inherit" />
       </Text>
     </Stack>
   );

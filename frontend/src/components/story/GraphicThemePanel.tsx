@@ -25,7 +25,7 @@ import {
 import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { FeedbackBadge } from "./FeedbackBadge";
-import { FeedbackModal } from "./FeedbackModal";
+import { RegenerateDialog } from "../../ui/RegenerateDialog";
 import { PaidButton } from "../../ui/PaidButton";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
@@ -63,8 +63,8 @@ const MOTION_LABELS: Record<string, string> = {
 
 /**
  * The graphics theme stage of a continuous explainer: the one look every chart, diagram and text
- * card of the video shares. The model writes it from the Story Bible. Run / Write again makes a
- * new version, and Write again with a note gives the model what to change.
+ * card of the video shares. The model writes it from the Story Bible. Generate / Regenerate makes
+ * a new version, and Regenerate with a note… gives the model what to change.
  */
 export function GraphicThemePanel({ projectId }: GraphicThemePanelProps) {
   const { data, isLoading, isError, error, refetch, isRefetching } = useGraphicTheme(projectId);
@@ -124,22 +124,22 @@ export function GraphicThemePanel({ projectId }: GraphicThemePanelProps) {
                 disabled={cannotRun || latest === null || active}
                 rightSection={<CostIcon cost={RUN_COST} />}
               >
-                Write again with a note
+                Regenerate with a note…
               </Button>
               <PaidButton
                 cost={RUN_COST}
                 confirm={{
-                  title: latest ? "Write the graphics look again?" : "Write the graphics look?",
+                  title: latest ? "Regenerate the graphics look?" : "Generate the graphics look?",
                   body: latest
                     ? "The model writes a new version from the Story Bible. Earlier versions stay."
                     : "The model writes the graphics look from the Story Bible.",
-                  confirmLabel: latest ? "Write again" : "Run",
+                  confirmLabel: latest ? "Regenerate" : "Generate",
                 }}
                 onConfirm={() => startRun()}
                 loading={run.isPending || active}
                 disabled={cannotRun}
               >
-                {latest ? "Write again" : "Run"}
+                {latest ? "Regenerate" : "Generate"}
               </PaidButton>
             </Group>
           </Group>
@@ -169,7 +169,7 @@ export function GraphicThemePanel({ projectId }: GraphicThemePanelProps) {
             <Alert color="yellow" title="Out of date">
               <Stack gap={4}>
                 <Text size="sm">
-                  Something this look was written from has changed. Press Write again to make a
+                  Something this look was written from has changed. Press Regenerate to make a
                   new one.
                 </Text>
                 {data.reasons.length > 0 && (
@@ -196,16 +196,15 @@ export function GraphicThemePanel({ projectId }: GraphicThemePanelProps) {
         />
       )}
 
-      <FeedbackModal
+      <RegenerateDialog
         opened={noting}
-        title="Feedback on the graphics look"
-        what="the graphics look"
-        initialText={latest?.feedback ?? ""}
-        writtenByUser={false}
-        submitLabel="Write with feedback"
+        title="Regenerate the graphics look with a note"
+        description="The model reads your note with the version you see now and writes the graphics look again. The step's fixed instructions and checks still apply, and the earlier versions stay."
+        note="required"
+        initialNote={latest?.feedback ?? ""}
         cost={RUN_COST}
-        onCancel={() => setNoting(false)}
-        onSubmit={(text) => {
+        onClose={() => setNoting(false)}
+        onSubmit={(text = "") => {
           setNoting(false);
           startRun(text);
         }}

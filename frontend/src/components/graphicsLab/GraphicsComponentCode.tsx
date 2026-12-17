@@ -1,9 +1,9 @@
-import { Alert, Anchor, Code, Collapse, Group, Loader, Stack, Text } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import { Alert, Code, Group, Loader, Stack, Text } from "@mantine/core";
 
 import type { GraphicRender } from "../../api/graphicsLab";
 import { isJobActive } from "../../api/polling";
 import { readComponentInput } from "./graphicsLabView";
+import { Disclosure } from "../../ui/Disclosure";
 
 type GraphicsComponentCodeProps = {
   /** The newest render of the generated-component engine (or one attempt of a project's graphic). */
@@ -17,7 +17,6 @@ type GraphicsComponentCodeProps = {
  */
 export function GraphicsComponentCode({ render }: GraphicsComponentCodeProps) {
   const component = readComponentInput(render.input);
-  const [showCode, { toggle }] = useDisclosure(false);
 
   if (isJobActive(render.input_job)) {
     return (
@@ -66,14 +65,11 @@ export function GraphicsComponentCode({ render }: GraphicsComponentCodeProps) {
           </Stack>
         </Alert>
       )}
-      <Anchor component="button" type="button" size="xs" onClick={toggle} ta="left">
-        {showCode ? "Hide the code" : "Show the code"}
-      </Anchor>
-      <Collapse expanded={showCode}>
+      <Disclosure label="Technical" title="The code the model wrote">
         <Code block style={{ maxHeight: 280, overflow: "auto" }}>
           {component.code}
         </Code>
-      </Collapse>
+      </Disclosure>
     </Stack>
   );
 }

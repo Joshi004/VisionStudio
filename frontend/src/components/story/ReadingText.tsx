@@ -109,10 +109,10 @@ export function ReadingText({
                 if (result?.status === "failed") {
                   confirmThen(
                     {
-                      title: "Lay the text out again?",
+                      title: "Retry laying out the text?",
                       body: "The model lays the text out for reading again. The text itself does not change.",
                       cost: RETRY_COST,
-                      confirmLabel: "Try again",
+                      confirmLabel: "Retry",
                     },
                     () => retry.mutate(),
                   );
@@ -121,7 +121,7 @@ export function ReadingText({
                 }
               }}
             >
-              Try again
+              Retry
             </Button>
           </Group>
         </Alert>

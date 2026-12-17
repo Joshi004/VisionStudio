@@ -19,11 +19,12 @@ import {
   type LibraryEnvironment,
   type ReferenceCandidate,
 } from "../../api/environmentLab";
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { tokens } from "../../ui/theme";
 import { ErrorState } from "../../ui/ErrorState";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 const PICTURE_STYLE = {
   width: "100%",
@@ -83,9 +84,7 @@ function CandidateTile({
         </Text>
       )}
       {candidate.chosen ? (
-        <Badge variant="filled" color="blue">
-          Canonical
-        </Badge>
+        <StatusBadge status="in_use" detail="The picture of this version" />
       ) : (
         <Button
           size="compact-sm"
@@ -94,7 +93,7 @@ function CandidateTile({
           loading={choosing}
           onClick={onChoose}
         >
-          Use this one
+          Use this
         </Button>
       )}
     </Stack>
@@ -138,7 +137,7 @@ function AttemptView({
             </Text>
           ) : (
             <Text size="sm" fw={500}>
-              Choose the one you like. It becomes the picture of version {attempt.version}.
+              Use the one you like. It becomes the picture of version {attempt.version}.
             </Text>
           )}
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
@@ -201,16 +200,16 @@ export function ReferencePicker({ environment }: { environment: LibraryEnvironme
           confirm={{
             title:
               environment.image === null
-                ? "Make the reference picture?"
-                : "Make a new reference picture?",
+                ? "Generate the reference picture?"
+                : "Regenerate the reference picture?",
             body: "The model writes the prompt and the remote server draws four wide pictures to choose from. Earlier attempts are kept.",
-            confirmLabel: "Make pictures",
+            confirmLabel: environment.image === null ? "Generate" : "Regenerate",
           }}
           onConfirm={() => start.mutate(environment.id)}
           loading={start.isPending}
           disabled={environment.archived || environment.picture_locked || writingPrompt}
         >
-          {environment.image === null ? "Make the picture" : "Make a new picture"}
+          {environment.image === null ? "Generate the picture" : "Regenerate the picture"}
         </PaidButton>
       </Group>
       <Text size="xs" c="dimmed">
@@ -220,13 +219,13 @@ export function ReferencePicker({ environment }: { environment: LibraryEnvironme
 
       {environment.archived && (
         <Alert color="orange" p="xs">
-          This environment is archived. Unarchive it to make a picture.
+          This environment is archived. Unarchive it to generate a picture.
         </Alert>
       )}
       {environment.picture_locked && (
         <Alert color="blue" p="xs">
           A story project uses this version, and it already has its picture, so the picture cannot
-          be replaced. Edit the environment to make a new version, and make its picture here.
+          be replaced. Edit the environment to make a new version, and generate its picture here.
         </Alert>
       )}
       {references.isLoading && <Loader size="xs" />}
@@ -241,7 +240,7 @@ export function ReferencePicker({ environment }: { environment: LibraryEnvironme
       )}
       {references.data && attempts.length === 0 && (
         <Text size="xs" c="dimmed">
-          No picture has been made yet.
+          Not started: no picture yet.
         </Text>
       )}
 
@@ -268,19 +267,12 @@ export function ReferencePicker({ environment }: { environment: LibraryEnvironme
                     <Text size="sm" fw={500}>
                       Version {attempt.version}
                     </Text>
-                    <Badge
-                      variant="light"
-                      color={attempt.status === "failed" ? "red" : "gray"}
-                      size="sm"
-                    >
-                      {attempt.status === "ready"
-                        ? "pictures"
-                        : attempt.status === "failed"
-                          ? "failed"
-                          : "writing the prompt"}
-                    </Badge>
+                    <StatusBadge
+                      status={toStatus(attempt.status)}
+                      detail={attempt.status === "writing_prompt" ? "Writing the prompt" : undefined}
+                    />
                     <Text size="xs" c="dimmed">
-                      {formatDateTime(attempt.created_at)}
+                      <TimeAgo time={attempt.created_at} size="xs" c="inherit" />
                     </Text>
                   </Group>
                 </Accordion.Control>

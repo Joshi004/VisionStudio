@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDraftChanged } from "../../hooks/useUnsavedChanges";
 import { Badge, Button, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
 
 import type { SpeechUnit, SpeechUnitInput } from "../../api/speechUnits";
@@ -55,6 +56,7 @@ export function SpeechUnitsEditor({
   onCancel,
 }: SpeechUnitsEditorProps) {
   const [groups, setGroups] = useState<EventParts[]>(toGroups(initial));
+  const dirty = useDraftChanged(groups);
   // Where the cursor is in a part, by group and part, for "Split here".
   const [cursors, setCursors] = useState<Record<string, number>>({});
 
@@ -157,6 +159,7 @@ export function SpeechUnitsEditor({
         of date.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the speech units"

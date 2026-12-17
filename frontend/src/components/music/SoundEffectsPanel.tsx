@@ -2,16 +2,13 @@ import { useState } from "react";
 import { Link } from "react-router";
 import {
   Alert,
-  Badge,
   Button,
   Group,
   Loader,
-  Modal,
   Paper,
   SimpleGrid,
   Stack,
   Text,
-  Textarea,
   Title,
 } from "@mantine/core";
 
@@ -30,7 +27,10 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { Measurements } from "../musicLab/MusicRunRating";
 import { tokens } from "../../ui/theme";
 import { confirmThen } from "../../ui/confirmAction";
-import { CostIcon, CostLine } from "../../ui/CostLine";
+import { CostIcon } from "../../ui/CostLine";
+import { RegenerateDialog } from "../../ui/RegenerateDialog";
+import { StatusBadge } from "../../ui/status";
+import { Disclosure } from "../../ui/Disclosure";
 import { PaidButton } from "../../ui/PaidButton";
 
 // The longest note the server accepts (`NOTE_MAX_CHARS`).
@@ -63,10 +63,10 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
   const makeOne = (role: SoundEffect["role"]) =>
     confirmThen(
       {
-        title: "Make this sound again?",
+        title: "Generate takes for this sound?",
         body: "The model writes the prompt, then several takes are recorded and checked. The earlier takes stay.",
         cost: { paidCalls: 1, remoteJobs: 1, remoteUnit: "set of takes", remoteUnitPlural: "sets of takes" },
-        confirmLabel: "Make",
+        confirmLabel: "Generate",
       },
       () => run.mutate({ role }),
     );
@@ -81,7 +81,7 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
               <Text size="sm" c="dimmed">
                 One soft sound for every piece of evidence, made once for the
                 project. The model writes the prompt, several takes are recorded
-                and checked, and the first that passes is selected. The graphics
+                and checked, and the first that passes is used. The graphics
                 sound from the sound kit in the Lab, planned from each graphic's
                 motion, so they need nothing made here.
               </Text>
@@ -94,9 +94,9 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
                 remoteUnitPlural: "sets of takes",
               }}
               confirm={{
-                title: "Make the sound effects?",
-                body: "For each sound the model writes the prompt, then several takes are recorded and checked; the first that passes is selected.",
-                confirmLabel: "Make the sound effects",
+                title: `Generate ${toMake} sound ${toMake === 1 ? "effect" : "effects"}?`,
+                body: "For each sound the model writes the prompt, then several takes are recorded and checked; the first that passes is used.",
+                confirmLabel: "Generate",
               }}
               onConfirm={() => run.mutate({})}
               loading={run.isPending || anyActive}
@@ -109,7 +109,9 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
                 !anyWork
               }
             >
-              Make the sound effects
+              {sounds.every((sound) => sound.takes.length === 0)
+                ? "Generate all"
+                : `Generate missing (${toMake})`}
             </PaidButton>
           </Group>
 
@@ -172,18 +174,18 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
 
 function statusBadge(sound: SoundEffect) {
   if (sound.active) {
-    return <Badge color="blue">Working</Badge>;
+    return <StatusBadge status="running" />;
   }
   if (sound.locked) {
-    return <Badge color="teal">Locked</Badge>;
+    return <StatusBadge status="locked" />;
   }
   if (sound.done) {
-    return <Badge color="green">Done</Badge>;
+    return <StatusBadge status="done" />;
   }
   if (sound.takes.length === 0) {
-    return <Badge color="gray">Not made</Badge>;
+    return <StatusBadge status="not_started" />;
   }
-  return <Badge color="orange">Needs a choice</Badge>;
+  return <StatusBadge status="to_review" detail="Listen to the takes and use one." />;
 }
 
 function makeLabel(sound: SoundEffect) {
@@ -191,9 +193,9 @@ function makeLabel(sound: SoundEffect) {
     return "Retry";
   }
   if (sound.action === "generate") {
-    return "Make";
+    return "Generate";
   }
-  return "Make again";
+  return "Regenerate";
 }
 
 type SoundCardProps = {
@@ -246,7 +248,7 @@ function SoundCard({ projectId, sound, onMake, making }: SoundCardProps) {
           </Alert>
         )}
         {sound.last_error !== null && !sound.done && (
-          <Alert color="orange" title="No take is selected">
+          <Alert color="orange" title="No take is in use">
             {sound.last_error}
           </Alert>
         )}
@@ -304,54 +306,27 @@ function Recording({ run }: { run: SoundEffectTake["run"] }) {
 
 function takeBadge(take: SoundEffectTake) {
   if (take.rejected) {
-    return (
-      <Badge color="red" variant="light">
-        Rejected
-      </Badge>
-    );
+    return <StatusBadge status="rejected" />;
   }
   if (take.selected) {
-    return (
-      <Badge variant="light">
-        {take.locked
-          ? "Locked"
-          : take.selected_by === "owner"
-            ? "Chosen by you"
-            : "Selected"}
-      </Badge>
+    const by = take.selected_by === "owner" ? "Picked by you" : "Picked by the checks";
+    return take.locked ? (
+      <StatusBadge status="locked" detail={`In use. ${by}.`} />
+    ) : (
+      <StatusBadge status="in_use" detail={by} />
     );
   }
   switch (take.status) {
     case "generating":
-      return (
-        <Badge color="blue" variant="light">
-          Recording
-        </Badge>
-      );
+      return <StatusBadge status="running" detail="Recording" />;
     case "checking":
-      return (
-        <Badge color="blue" variant="light">
-          Checking
-        </Badge>
-      );
+      return <StatusBadge status="running" detail="Checking" />;
     case "failed":
-      return (
-        <Badge color="red" variant="light">
-          Failed
-        </Badge>
-      );
+      return <StatusBadge status="failed" />;
     case "check_failed":
-      return (
-        <Badge color="orange" variant="light">
-          Did not pass
-        </Badge>
-      );
+      return <StatusBadge status="warning" label="Did not pass" />;
     default:
-      return (
-        <Badge color="green" variant="light">
-          Passed
-        </Badge>
-      );
+      return <StatusBadge status="done" label="Passed" />;
   }
 }
 
@@ -416,24 +391,15 @@ function TakeCard({
             Your note: {take.reject_note}
           </Text>
         )}
-        <details>
-          <summary
-            style={{
-              cursor: "pointer",
-              fontSize: "var(--mantine-font-size-xs)",
-            }}
-          >
-            What was sent (seed {take.seed})
-          </summary>
+        <Disclosure label="Technical">
           <Text
             size="xs"
-            mt={4}
             ff="monospace"
             style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
           >
-            {JSON.stringify(take.fields, null, 2)}
+            {`What was sent, seed ${take.seed}:\n${JSON.stringify(take.fields, null, 2)}`}
           </Text>
-        </details>
+        </Disclosure>
         <Group gap="xs">
           {canSelect && (
             <Button
@@ -442,7 +408,7 @@ function TakeCard({
               disabled={busy}
               onClick={onSelect}
             >
-              Select
+              Use this
             </Button>
           )}
           {canReject && (
@@ -493,59 +459,20 @@ function RejectModal({
   onClose: () => void;
 }) {
   const reject = useRejectSoundEffectTake(projectId);
-  const [note, setNote] = useState("");
-  const trimmed = note.trim();
-
-  const close = () => {
-    setNote("");
-    reject.reset();
-    onClose();
-  };
-
   return (
-    <Modal
+    <RegenerateDialog
       opened={take !== null}
-      onClose={close}
-      title="Reject this take"
-      centered
-    >
-      <Stack gap="md">
-        <Text size="sm">
-          Say what is wrong with the sound. The model reads your note, the
-          prompt and what was measured, writes a new prompt, and a new take is
-          made from it. The rejected take stays.
-        </Text>
-        <Textarea
-          label="What is wrong"
-          value={note}
-          onChange={(event) => setNote(event.currentTarget.value)}
-          maxLength={NOTE_MAX_CHARS}
-          autosize
-          minRows={3}
-          data-autofocus
-        />
-        <CostLine cost={{ paidCalls: 1, remoteJobs: 1, remoteUnit: "set of takes", remoteUnitPlural: "sets of takes" }} />
-        <Group justify="flex-end">
-          <Button variant="default" onClick={close}>
-            Cancel
-          </Button>
-          <Button
-            loading={reject.isPending}
-            disabled={trimmed === "" || take === null}
-            onClick={() => {
-              if (take === null) {
-                return;
-              }
-              reject.mutate(
-                { takeId: take.id, note: trimmed },
-                { onSuccess: close },
-              );
-            }}
-          >
-            Reject and rewrite
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+      onClose={onClose}
+      title="Reject this take and regenerate"
+      description="Say what is wrong with the sound. The model reads your note, the prompt and what was measured, writes a new prompt, and a new take is made from it. The rejected take stays."
+      note="required"
+      noteLabel="What is wrong"
+      noteDescription="It is used once, for this new prompt."
+      maxLength={NOTE_MAX_CHARS}
+      cost={{ paidCalls: 1, remoteJobs: 1, remoteUnit: "set of takes", remoteUnitPlural: "sets of takes" }}
+      onSubmit={(note = "") =>
+        take === null ? undefined : reject.mutateAsync({ takeId: take.id, note })
+      }
+    />
   );
 }

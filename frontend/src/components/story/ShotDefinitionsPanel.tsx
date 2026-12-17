@@ -40,7 +40,7 @@ import {
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { FeedbackBadge } from "./FeedbackBadge";
-import { FeedbackModal } from "./FeedbackModal";
+import { OVERWRITE_OWN_VERSION, RegenerateDialog } from "../../ui/RegenerateDialog";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneSection } from "./SceneSection";
@@ -48,6 +48,9 @@ import { ShotDefinitionEditor } from "./ShotDefinitionEditor";
 import { ShotDefinitionView } from "./ShotDefinitionView";
 import { CostIcon } from "../../ui/CostLine";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { formatSeconds } from "../../format";
+import { bulkGenerateLabel } from "./bulkGenerate";
 import { confirmThen } from "../../ui/confirmAction";
 
 type ShotDefinitionsPanelProps = {
@@ -58,26 +61,6 @@ type ShotDefinitionsPanelProps = {
 type Confirming =
   | { kind: "define"; sceneId: string; shotId: string }
   | { kind: "repair"; sceneId: string; boundaryId: string; label: string };
-
-const STATUS: Record<
-  ShotDefinitionEntry["status"],
-  { label: string; color: string }
-> = {
-  not_defined: { label: "Not defined", color: "gray" },
-  defined: { label: "Defined", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
-
-const CONTINUITY_STATUS: Record<
-  SceneContinuity["status"],
-  { label: string; color: string }
-> = {
-  not_checked: { label: "Continuity not checked", color: "gray" },
-  checking: { label: "Checking continuity", color: "blue" },
-  reconciling: { label: "Repairing cuts", color: "blue" },
-  consistent: { label: "Continuity OK", color: "green" },
-  mismatches: { label: "Continuity mismatch", color: "orange" },
-};
 
 /** A boundary's side as a person reads it: a shot's id, or the scene's start or end. */
 function boundaryName(side: string): string {
@@ -127,7 +110,6 @@ function ShotRow({
   const [editing, setEditing] = useState(false);
   const { shot, job } = entry;
   const active = isJobActive(job);
-  const status = STATUS[entry.status];
   const defined = entry.status !== "not_defined";
   const reason = sceneBlocked || active ? null : entry.blocked_reason;
 
@@ -144,9 +126,7 @@ function ShotRow({
         </Badge>
         <Stack gap={2} style={{ flexGrow: 1 }}>
           <Group gap="xs">
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} />
             {entry.version !== null && (
               <PromptHoverCard jobId={entry.version.job_id} source={entry.version.source}>
                 <Badge variant="light" style={{ cursor: "help" }}>
@@ -156,7 +136,7 @@ function ShotRow({
             )}
             <FeedbackBadge text={entry.version?.feedback} />
             <Badge variant="light" color="gray">
-              {shot.duration_seconds.toFixed(1)} s
+              {formatSeconds(shot.duration_seconds)}
             </Badge>
             {continuity?.redefined_round != null && (
               <Badge
@@ -224,18 +204,18 @@ function ShotRow({
             onClick={onDefine}
             rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
           >
-            {defined ? "Define again" : "Define"}
+            {defined ? "Regenerate" : "Generate"}
           </Button>
           {entry.definition !== null && (
             <Button
               size="compact-xs"
               variant="default"
-              title="Define this shot again, with a note from you for the model"
+              title="Regenerate this shot's definition, with a note from you for the model"
               disabled={!entry.can_run || busy || editing}
               onClick={onFeedback}
               rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
             >
-              Regenerate with feedback
+              Regenerate with a note…
             </Button>
           )}
         </Group>
@@ -315,23 +295,25 @@ function ContinuityLine({
   busy: boolean;
   onCheck: () => void;
 }) {
-  const status = CONTINUITY_STATUS[continuity.status];
-  const running =
-    continuity.status === "checking" || continuity.status === "reconciling";
+  const status = toStatus(continuity.status);
+  const running = status === "running";
+  // The continuity's own words: the badge sits next to the scene's other badges.
   const label =
     continuity.status === "reconciling"
       ? `Repairing cuts (round ${continuity.round} of ${continuity.max_rounds})`
-      : continuity.status === "mismatches"
-        ? `${continuity.mismatches.length} ${
-            continuity.mismatches.length === 1 ? "mismatch" : "mismatches"
-          }`
-        : status.label;
+      : continuity.status === "checking"
+        ? "Checking continuity"
+        : continuity.status === "mismatches"
+          ? `${continuity.mismatches.length} continuity ${
+              continuity.mismatches.length === 1 ? "mismatch" : "mismatches"
+            }`
+          : continuity.status === "consistent"
+            ? "Continuity checked"
+            : "Continuity not checked";
   return (
     <Stack gap={4}>
       <Group gap="xs">
-        <Badge variant="light" color={status.color}>
-          {label}
-        </Badge>
+        <StatusBadge status={status} label={label} />
         {continuity.status === "mismatches" &&
           continuity.round_limit_reached && (
             <Text size="xs" c="dimmed">
@@ -469,23 +451,13 @@ function SceneRow({
               color="gray"
               title="The version of the scene's shot plan the shots are read from"
             >
-              {defined} of {total} defined
+              {defined} of {total} done
             </Badge>
           ) : (
-            <Badge variant="light" color="gray">
-              Shots not planned
-            </Badge>
+            <StatusBadge status="waiting" detail="The scene's shots are not planned yet." />
           )}
-          {active > 0 && (
-            <Badge variant="light" color="blue">
-              {active} running
-            </Badge>
-          )}
-          {outOfDate > 0 && (
-            <Badge variant="light" color="yellow">
-              {outOfDate} out of date
-            </Badge>
-          )}
+          {active > 0 && <StatusBadge status="running" label={`${active} running`} />}
+          {outOfDate > 0 && <StatusBadge status="out_of_date" label={`${outOfDate} out of date`} />}
         </>
       }
       note={
@@ -505,8 +477,8 @@ function SceneRow({
             <Text key={item.character_id} size="xs" c="orange">
               {characterNames[item.character_id] ?? item.character_id} wears a
               different look than at the end of the scene before (
-              {item.previous_look}, now {item.look}). Define this scene again
-              with a note, or change the look.
+              {item.previous_look}, now {item.look}). Regenerate this scene&apos;s
+              shots with a note, or change the look.
             </Text>
           ))}
           {continuity !== undefined && total > 0 && (
@@ -529,7 +501,7 @@ function SceneRow({
             todo > 0 ? <CostIcon cost={{ paidCalls: todo }} size={12} /> : undefined
           }
         >
-          Define shots
+          {bulkGenerateLabel(defined + outOfDate > 0, todo)}
         </Button>
       }
     >
@@ -569,7 +541,7 @@ function SceneRow({
 /**
  * The Shot Definition stage: one model call per shot turns its skeleton into a full cinematic
  * specification. A scene's shots can only be defined once its shot plan is current and ready
- * for generation and the looks and states are resolved. **Define all** covers every such shot
+ * for generation and the looks and states are resolved. **Generate missing** covers every such shot
  * whose definition is missing or out of date.
  */
 export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
@@ -630,8 +602,11 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
       character.name,
     ]),
   );
-  // What "Define all" would start: the shots of scenes that may run and are not defined and current.
+  // What "Generate missing" would start: the shots of scenes that may run and are not defined and current.
   const allCount = entries.reduce((sum, scene) => sum + scene.summary.todo, 0);
+  const anyMade = entries.some(
+    (scene) => (scene.summary.by_status.defined ?? 0) + (scene.summary.by_status.out_of_date ?? 0) > 0,
+  );
   // A scene that was skipped, and a shot the user wrote (it is only redefined by its own
   // button). The other shot-level skips ("already defined") are not worth showing.
   const manualShots = new Set(
@@ -691,9 +666,9 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
             <PaidButton
               cost={{ paidCalls: allCount }}
               confirm={{
-                title: `Define ${allCount} ${allCount === 1 ? "shot" : "shots"}?`,
+                title: `Generate ${allCount} shot ${allCount === 1 ? "definition" : "definitions"}?`,
                 body: "The model describes each shot that is not defined or is out of date. Shots you wrote are left alone. Once a scene's shots are all defined, its continuity is checked, which adds calls.",
-                confirmLabel: "Define all",
+                confirmLabel: "Generate",
               }}
               onConfirm={() => defineAll.mutate()}
               loading={defineAll.isPending}
@@ -701,7 +676,7 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
                 isLoading || isError || busy || projectBlocked || allCount === 0
               }
             >
-              Define all
+              {bulkGenerateLabel(anyMade, allCount)}
             </PaidButton>
           </Group>
         </Group>
@@ -768,24 +743,25 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
             onDefineScene={() =>
               confirmThen(
                 {
-                  title: `Define the shots of ${scene.title}?`,
+                  title: `Generate the missing shot definitions of ${scene.title}?`,
                   body: "The model describes each shot of this scene that is not defined or is out of date. Shots you wrote are left alone.",
                   cost: { paidCalls: scene.summary.todo },
-                  confirmLabel: "Define shots",
+                  confirmLabel: "Generate",
                 },
                 () => defineScene.mutate(scene.id),
               )
             }
-            onDefineShot={(shotId) =>
-              scene.shots.find((shot) => shot.shot.id === shotId)
-                ?.needs_confirmation
+            onDefineShot={(shotId) => {
+              const shotEntry = scene.shots.find((shot) => shot.shot.id === shotId);
+              const again = shotEntry !== undefined && shotEntry.status !== "not_defined";
+              return shotEntry?.needs_confirmation
                 ? setConfirming({ kind: "define", sceneId: scene.id, shotId })
                 : confirmThen(
                     {
-                      title: `Define ${shotId}?`,
+                      title: `${again ? "Regenerate" : "Generate"} the definition of ${shotId}?`,
                       body: "The model describes this shot. An earlier definition stays in its versions.",
                       cost: { paidCalls: 1 },
-                      confirmLabel: "Define",
+                      confirmLabel: again ? "Regenerate" : "Generate",
                     },
                     () =>
                       defineOne.mutate({
@@ -793,8 +769,8 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
                         shotId,
                         confirmReplaceManual: false,
                       }),
-                  )
-            }
+                  );
+            }}
             onFeedbackShot={(entry) =>
               setFeedbackFor({ sceneId: scene.id, entry })
             }
@@ -848,16 +824,17 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
           />
         ))}
       </Stack>
-      <FeedbackModal
+      <RegenerateDialog
         opened={feedbackFor !== null}
-        title={`Feedback on the definition of ${feedbackFor?.entry.shot.id ?? "this shot"}`}
-        what="the definition of this shot"
-        initialText={feedbackFor?.entry.version?.feedback ?? ""}
-        writtenByUser={feedbackFor?.entry.needs_confirmation ?? false}
-        submitLabel="Define with feedback"
+        title={`Regenerate the definition of ${feedbackFor?.entry.shot.id ?? "this shot"} with a note`}
+        description="The model reads your note with the version you see now and writes the definition of this shot again. The step's fixed instructions and checks still apply, and the earlier versions stay."
+        note="required"
+        initialNote={feedbackFor?.entry.version?.feedback ?? ""}
+        notice={feedbackFor?.entry.needs_confirmation ? "The newest version was written by you." : undefined}
+        overwrite={feedbackFor?.entry.needs_confirmation ? OVERWRITE_OWN_VERSION : undefined}
         cost={{ paidCalls: 1 }}
-        onCancel={() => setFeedbackFor(null)}
-        onSubmit={(text) => {
+        onClose={() => setFeedbackFor(null)}
+        onSubmit={(text = "") => {
           if (feedbackFor !== null) {
             defineOne.mutate({
               sceneId: feedbackFor.sceneId,
@@ -874,14 +851,14 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
         title={
           confirming?.kind === "repair"
             ? "Fix this cut?"
-            : "Define this shot again?"
+            : "Regenerate this shot's definition?"
         }
         what={
           confirming?.kind === "repair"
             ? `A shot at the cut ${confirming.label}`
             : `The newest definition of ${confirming?.shotId ?? "this shot"}`
         }
-        confirmLabel={confirming?.kind === "repair" ? "Fix the cut" : "Define again"}
+        confirmLabel={confirming?.kind === "repair" ? "Fix the cut" : "Regenerate"}
         cost={confirming?.kind === "repair" ? { paidJobs: 1 } : { paidCalls: 1 }}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {

@@ -6,11 +6,11 @@ import type { Cost } from "../../ui/cost";
 
 type ReplaceManualModalProps = {
   opened: boolean;
-  /** The question, for example "Find the relations again?". */
+  /** The question, for example "Regenerate the relations?". */
   title: string;
   /** What is about to be replaced, for example "The newest relations". */
   what: string;
-  /** The button that goes ahead, for example "Find again". */
+  /** The button that goes ahead, for example "Regenerate". */
   confirmLabel: string;
   /** What running the model again starts (§4.12); shown under the sentence. */
   cost?: Cost;

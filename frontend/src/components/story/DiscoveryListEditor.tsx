@@ -41,6 +41,9 @@ export function DiscoveryListEditor({
     })),
   );
 
+  const [startRows] = useState(() => JSON.stringify(rows));
+  const dirty = JSON.stringify(rows) !== startRows;
+
   const change = (index: number, part: Partial<Row>) =>
     setRows(rows.map((row, position) => (position === index ? { ...row, ...part } : row)));
 
@@ -116,6 +119,7 @@ export function DiscoveryListEditor({
         saving={saving}
         error={error}
         errorTitle={`Could not save the ${noun}s`}
+        dirty={dirty}
         onSave={() =>
           onSave(rows.map((row) => ({ id: row.id, name: row.name, description: row.description })))
         }

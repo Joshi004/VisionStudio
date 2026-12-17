@@ -111,7 +111,7 @@ export function useRunMusicBible(projectId: number) {
 export function useChooseMusicDirection(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not choose the direction" },
+    meta: { errorTitle: "Could not use this direction" },
     mutationFn: async (input: { version: number; directionId: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/music-bible/choose",

@@ -96,7 +96,7 @@ export function useRunSoundEffects(projectId: number) {
 export function useSelectSoundEffectTake(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
-    meta: { errorTitle: "Could not select the take" },
+    meta: { errorTitle: "Could not use this take" },
     mutationFn: async (takeId: number) => {
       const { error, response } = await api.POST(
         "/api/projects/{project_id}/sound-effects/{take_id}/select",

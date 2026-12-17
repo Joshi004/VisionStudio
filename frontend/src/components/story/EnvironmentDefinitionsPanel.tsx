@@ -35,6 +35,7 @@ import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon, CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 type EnvironmentDefinitionsPanelProps = {
   projectId: number;
@@ -50,13 +51,6 @@ function defineCost(environments: number): Cost {
 
 /** Making or replacing one reference picture: its prompt, then the picture. */
 const PICTURE_COST: Cost = { paidCalls: 1, remoteJobs: 1, remoteUnit: "picture" };
-
-const STATUS: Record<EnvironmentDefinitionEntry["status"], { label: string; color: string }> = {
-  unlinked: { label: "Not linked", color: "gray" },
-  not_defined: { label: "Not defined", color: "gray" },
-  defined: { label: "Defined", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
 
 function labPath(environmentId: number): string {
   return `/lab/environments?environment=${environmentId}`;
@@ -145,7 +139,7 @@ function PictureBlock({ entry, busy, onRetry, onReplace }: PictureProps) {
             onClick={onRetry}
             rightSection={<CostIcon cost={PICTURE_COST} size={12} />}
           >
-            {picture.status === "failed" ? "Retry the picture" : "Make the picture"}
+            {picture.status === "failed" ? "Retry" : "Generate the picture"}
           </Button>
           {!picture.can_run && picture.blocked_reason !== null && (
             <Text size="xs" c="dimmed">
@@ -184,7 +178,6 @@ function EntryRow({
   const [open, setOpen] = useState(false);
   const job = entry.job;
   const active = isJobActive(job);
-  const status = STATUS[entry.status];
   const defined = entry.status === "defined" || entry.status === "out_of_date";
   // Why this one environment cannot be defined, when that is about the environment itself.
   const reason = projectBlocked || active ? null : entry.blocked_reason;
@@ -205,9 +198,10 @@ function EntryRow({
             <Text size="sm" fw={500}>
               {entry.name}
             </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge
+              status={toStatus(entry.status)}
+              detail={entry.status === "unlinked" ? "Link it to a library environment first." : undefined}
+            />
             {entry.environment_id !== null && entry.environment_name !== null && (
               <Anchor component={Link} to={labPath(entry.environment_id)} size="sm">
                 {entry.environment_name}
@@ -217,7 +211,7 @@ function EntryRow({
               <Badge
                 variant="light"
                 color="teal"
-                title="Chosen from the Character Lab: defining it asks first, because it overwrites the profile"
+                title="Chosen from the Environment library: generating its definition asks first, because it overwrites the profile"
               >
                 from the library
               </Badge>
@@ -270,7 +264,7 @@ function EntryRow({
             onClick={onDefine}
             rightSection={<CostIcon cost={defineCost(1)} size={12} />}
           >
-            {defined ? "Re-define" : "Define"}
+            {defined ? "Regenerate" : "Generate"}
           </Button>
         </Group>
       </Group>
@@ -294,7 +288,7 @@ function EntryRow({
 /**
  * The Environment Definition stage: one model call per linked environment writes its
  * architecture, layout, look, landmarks, mood and continuity rules. The definition is saved onto
- * the environment's Character Lab profile as a new version, the project pins that version, and
+ * the environment's Environment library profile as a new version, the project pins that version, and
  * its canonical picture is made by itself. **Define all** covers the environments made for this
  * project; one chosen from the library is defined on its own, after the user confirms that its
  * profile will be overwritten.
@@ -317,12 +311,16 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
     replacePicture.isPending;
   const entries = data?.entries ?? [];
   const projectBlocked = (data?.blocked_reason ?? null) !== null;
-  // What "Define all" would start: the linked environments made for this project that may run
+  // What "Generate missing" would start: the linked environments made for this project that may run
   // and are not defined and up to date already.
   const allCount = entries.filter(
     (entry) => entry.can_run && !entry.needs_confirmation && entry.status !== "defined",
   ).length;
   const skipped = defineAll.data?.skipped ?? [];
+  // Nothing defined yet: "Generate all"; else the ones not defined or out of date: "Generate missing".
+  const anyDefined = entries.some(
+    (entry) => entry.definition !== null || entry.status === "defined" || entry.status === "out_of_date",
+  );
 
   const define = (entry: EnvironmentDefinitionEntry) => {
     if (entry.needs_confirmation) {
@@ -331,10 +329,10 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
       const name = entry.environment_name ?? entry.name;
       confirmThen(
         {
-          title: entry.definition !== null ? `Define ${name} again?` : `Define ${name}?`,
+          title: entry.definition !== null ? `Regenerate the definition of ${name}?` : `Generate the definition of ${name}?`,
           body: "The model writes the environment's architecture, layout, look and mood, then its reference picture is made. Earlier versions stay in its version history.",
           cost: defineCost(1),
-          confirmLabel: entry.definition !== null ? "Re-define" : "Define",
+          confirmLabel: entry.definition !== null ? "Regenerate" : "Generate",
         },
         () => defineOne.mutate({ discoveryId: entry.id, confirmOverwrite: false }),
       );
@@ -349,22 +347,24 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
             <Title order={4}>Environment definitions</Title>
             <Text size="sm" c="dimmed">
               Writes each environment&apos;s architecture, layout, look, landmarks and mood, saves
-              them to its Character Lab environment as a new version that this project pins, and
+              them to its Environment library environment as a new version that this project pins, and
               makes its reference picture.
             </Text>
           </Stack>
           <PaidButton
             cost={defineCost(allCount)}
             confirm={{
-              title: "Define all the environments?",
-              body: "The model writes each environment made for this project that is not defined yet, then its reference picture is made. Environments chosen from the library are defined one at a time. Earlier versions stay.",
-              confirmLabel: "Define all",
+              title: anyDefined
+                ? `Generate the ${allCount} missing environment definitions?`
+                : "Generate all the environment definitions?",
+              body: "The model writes each environment made for this project that is not defined yet or is out of date, then its reference picture is made. Environments chosen from the library are generated one at a time. Earlier versions stay.",
+              confirmLabel: anyDefined ? "Generate missing" : "Generate all",
             }}
             onConfirm={() => defineAll.mutate()}
             loading={defineAll.isPending}
             disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
-            Define all
+            {anyDefined ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </PaidButton>
         </Group>
 
@@ -396,8 +396,8 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
         )}
         {data && data.discovery_version === null && (
           <Text size="sm" c="dimmed">
-            Find the environments first (above), link them to the Character Lab, find the scenes,
-            then define them here.
+            Find the environments first (above), link them to the Environment library, find the
+            scenes, then generate their definitions here.
           </Text>
         )}
         {entries.length > 0 && <Divider />}
@@ -412,10 +412,10 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
             onRetryPicture={() =>
               confirmThen(
                 {
-                  title: `Make the picture of ${entry.name}?`,
+                  title: entry.picture.status === "failed" ? `Retry the picture of ${entry.name}?` : `Generate the picture of ${entry.name}?`,
                   body: "The model writes the picture's prompt and the remote server draws it.",
                   cost: PICTURE_COST,
-                  confirmLabel: "Make the picture",
+                  confirmLabel: entry.picture.status === "failed" ? "Retry" : "Generate",
                 },
                 () => retryPicture.mutate(entry.id),
               )
@@ -467,8 +467,8 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
         {confirming && (
           <Stack gap="md">
             <Text size="sm">
-              {confirming.environment_name ?? confirming.name} was chosen from the Character Lab.
-              Defining it replaces its description, atmosphere and era with the new definition, and
+              {confirming.environment_name ?? confirming.name} was chosen from the Environment
+              library. Generating its definition replaces its description, atmosphere and era with the new definition, and
               adds a new version. What it has now stays readable in its version history.
             </Text>
             <CostLine cost={defineCost(1)} />
@@ -483,7 +483,7 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
                   setConfirming(null);
                 }}
               >
-                Define and overwrite
+                {confirming.definition !== null ? "Regenerate and overwrite" : "Generate and overwrite"}
               </Button>
             </Group>
           </Stack>

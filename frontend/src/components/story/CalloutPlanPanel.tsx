@@ -35,6 +35,7 @@ import { ROLE_LABELS, TYPE_LABELS, roleColour } from "./calloutPlanView";
 import { formatClock } from "../../format";
 import { PaidButton } from "../../ui/PaidButton";
 import type { Cost } from "../../ui/cost";
+import { StatusBadge } from "../../ui/status";
 
 /** Writing the callout plan is one model call. */
 const RUN_COST: Cost = { paidCalls: 1 };
@@ -124,16 +125,16 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
               <PaidButton
                 cost={RUN_COST}
                 confirm={{
-                  title: latest ? "Write the callout plan again?" : "Write the callout plan?",
+                  title: latest ? "Regenerate the callout plan?" : "Generate the callout plan?",
                   body: "The model suggests the callouts from the script. Earlier versions stay.",
-                  confirmLabel: latest ? "Re-run" : "Run",
+                  confirmLabel: latest ? "Regenerate" : "Generate",
                 }}
                 askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
                 onConfirm={() => startRun(false)}
                 loading={run.isPending || active}
                 disabled={isLoading || isError || editing || notWanted || blocked !== null}
               >
-                {latest ? "Re-run" : "Run"}
+                {latest ? "Regenerate" : "Generate"}
               </PaidButton>
             </Group>
           </Group>
@@ -163,7 +164,7 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
             <Alert color="yellow" title="Out of date">
               <Stack gap={4}>
                 <Text size="sm">
-                  Something this plan was written from has changed. Press Re-run to write a new
+                  Something this plan was written from has changed. Regenerate it to write a new
                   one. Until then it cannot be edited.
                 </Text>
                 {data.reasons.length > 0 && (
@@ -206,9 +207,9 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
       )}
       <ReplaceManualModal
         opened={confirming}
-        title="Run the callout plan again?"
+        title="Regenerate the callout plan?"
         what="The newest callout plan"
-        confirmLabel="Re-run"
+        confirmLabel="Regenerate"
         cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
@@ -319,9 +320,7 @@ function CalloutPlanView({ plan, script }: { plan: CalloutPlanOut; script: Callo
                     <Badge variant="light">{TYPE_LABELS[callout.type]}</Badge>
                     {callout.role && <RoleBadge role={callout.role} accent={accent.colour} />}
                     {!callout.enabled && (
-                      <Badge color="gray" variant="outline">
-                        Off
-                      </Badge>
+                      <StatusBadge status="off" />
                     )}
                   </Group>
                   <Text size="xs" c="dimmed">

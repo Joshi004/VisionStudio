@@ -20,7 +20,7 @@ import {
   VOICE_UPLOAD_MAX_MB,
   type Voice,
 } from "../../api/voiceLab";
-import { audioFormatLabel, formatBytes } from "../../format";
+import { audioFormatLabel, formatBytes, formatSeconds } from "../../format";
 import { NAME_MAX_CHARS, TRANSCRIPT_MAX_CHARS } from "./voiceLabView";
 
 function AddVoiceModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
@@ -203,7 +203,7 @@ export function VoiceLibrary() {
               style={{ width: "100%" }}
             />
             <Text size="xs" c="dimmed">
-              {audioFormatLabel(voice.mime)} · {voice.duration_s.toFixed(1)} s ·{" "}
+              {audioFormatLabel(voice.mime)} · {formatSeconds(voice.duration_s)} ·{" "}
               {formatBytes(voice.size_bytes)} ·{" "}
               {voice.origin === "upload" ? "uploaded" : "made in the Voice lab"}
             </Text>

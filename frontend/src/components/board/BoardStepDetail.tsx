@@ -1,11 +1,12 @@
 import { Suspense, useMemo } from "react";
-import { Badge, Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
+import { Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
 import { useNavigate } from "react-router";
 
 import type { BoardStep } from "../../api/pipelineBoard";
 import type { ProjectDetail } from "../../api/projects";
 import { ProjectPanelsContext, type ProjectPanels } from "../story/projectPanels";
-import { STATUS_DISPLAY, WORKSPACE_ITEMS, stepPath } from "./boardSteps";
+import { WORKSPACE_ITEMS, stepPath } from "./boardSteps";
+import { StatusBadge, toStatus } from "../../ui/status";
 import { StepPanel } from "./StepPanel";
 
 type BoardStepDetailProps = {
@@ -43,18 +44,14 @@ export function BoardStepDetail({ project, stepKey, step }: BoardStepDetailProps
 
   const title =
     step?.label ?? WORKSPACE_ITEMS.find((item) => item.key === stepKey)?.label ?? stepKey;
-  const status = step !== undefined ? STATUS_DISPLAY[step.status] : null;
+  const status = step !== undefined ? toStatus(step.status, "board") : null;
 
   return (
     <ProjectPanelsContext.Provider value={panels}>
       <Stack gap="sm">
         <Group gap="sm">
           <Title order={3}>{title}</Title>
-          {status !== null && (
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
-          )}
+          {status !== null && <StatusBadge status={status} size="md" />}
         </Group>
         {step?.notes.map((note) => (
           <Text key={note} size="sm" c="dimmed">

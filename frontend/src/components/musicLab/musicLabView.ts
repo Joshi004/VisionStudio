@@ -8,6 +8,7 @@ import type {
   MusicModel,
   MusicModelInfo,
 } from "../../api/musicLab";
+import { formatSeconds } from "../../format";
 
 export const MAX_VARIANTS = 4;
 export const SEED_MAX = 2147483647;
@@ -400,7 +401,7 @@ export function paramsLine(run: LabMusicRun): string {
     parts.push(`seed ${seed}`);
   }
   if (run.duration_s !== null) {
-    parts.push(`${run.duration_s.toFixed(1)} s`);
+    parts.push(formatSeconds(run.duration_s));
   }
   if (run.sample_rate !== null) {
     const channels = run.channels === 1 ? "mono" : run.channels === 2 ? "stereo" : null;

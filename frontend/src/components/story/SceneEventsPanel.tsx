@@ -31,6 +31,8 @@ import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneEventsEditor } from "./SceneEventsEditor";
 import { SceneEventsView } from "./SceneEventsView";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { bulkGenerateLabel, bulkGenerateTitle } from "./bulkGenerate";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
@@ -42,15 +44,6 @@ type SceneEventsPanelProps = {
   projectId: number;
   /** The project's speech mode, which decides the event types an edit may use. */
   speechMode: SpeechMode;
-};
-
-const STATUS: Record<
-  SceneEventsEntry["status"],
-  { label: string; color: string }
-> = {
-  not_extracted: { label: "Not extracted", color: "gray" },
-  extracted: { label: "Extracted", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
 };
 
 type EntryRowProps = {
@@ -89,7 +82,6 @@ function EntryRow({
   const [editing, setEditing] = useState(false);
   const job = entry.job;
   const active = isJobActive(job);
-  const status = STATUS[entry.status];
   const extracted =
     entry.status === "extracted" || entry.status === "out_of_date";
   // Why this one scene cannot be extracted, when that is about the scene itself.
@@ -112,9 +104,7 @@ function EntryRow({
             <Text size="sm" fw={500}>
               {entry.title}
             </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} />
             {entry.version !== null && (
               <PromptHoverCard jobId={entry.version.job_id} source={entry.version.source}>
                 <Badge variant="light" style={{ cursor: "help" }}>
@@ -189,7 +179,7 @@ function EntryRow({
             onClick={onExtract}
             rightSection={<CostIcon cost={ONE_COST} size={12} />}
           >
-            {extracted ? "Re-extract" : "Extract"}
+            {extracted ? "Regenerate" : "Generate"}
           </Button>
         </Group>
       </Group>
@@ -229,14 +219,14 @@ function EntryRow({
 /**
  * The Event Extraction stage: one model call per scene lists what happens in it, in story order,
  * as narration, dialogue, actions, sounds and pauses. A scene can only be extracted once it is
- * defined. **Extract all** covers every defined scene whose events are missing or out of date.
+ * defined. **Generate missing** covers every defined scene whose events are missing or out of date.
  */
 export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProps) {
   const { data, isLoading, isError, error, refetch, isRefetching } = useSceneEvents(projectId);
   const extractAll = useExtractAllEvents(projectId);
   const extractOne = useExtractOneSceneEvents(projectId);
   const save = useSaveSceneEvents(projectId);
-  // The scene whose newest events the user wrote, waiting for "yes, extract them again".
+  // The scene whose newest events the user wrote, waiting for "yes, regenerate them".
   const [confirming, setConfirming] = useState<SceneEventsEntry | null>(null);
 
   const busy = extractAll.isPending || extractOne.isPending;
@@ -245,10 +235,11 @@ export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProp
   const characterNames = Object.fromEntries(
     (data?.characters ?? []).map((character) => [character.id, character.name]),
   );
-  // What "Extract all" would start: the scenes that may run and are not extracted and current.
+  // What "Generate missing" would start: the scenes that may run and are not extracted and current.
   const allCount = entries.filter(
     (entry) => entry.can_run && entry.status !== "extracted",
   ).length;
+  const anyMade = entries.some((entry) => entry.status !== "not_extracted");
   const skipped = extractAll.data?.skipped ?? [];
 
   return (
@@ -266,15 +257,15 @@ export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProp
           <PaidButton
             cost={{ paidCalls: allCount }}
             confirm={{
-              title: "Extract the events of all the scenes?",
+              title: bulkGenerateTitle(anyMade, "scene events"),
               body: "The model lists the narration and dialogue events of each scene that has none yet or is out of date. Earlier versions stay.",
-              confirmLabel: "Extract all",
+              confirmLabel: "Generate",
             }}
             onConfirm={() => extractAll.mutate()}
             loading={extractAll.isPending}
             disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
-            Extract all
+            {bulkGenerateLabel(anyMade, allCount)}
           </PaidButton>
         </Group>
 
@@ -320,10 +311,10 @@ export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProp
                 ? setConfirming(entry)
                 : confirmThen(
                     {
-                      title: entry.events !== null ? "Extract the events again?" : "Extract the events?",
+                      title: entry.events !== null ? "Regenerate the events?" : "Generate the events?",
                       body: `The model lists the narration and dialogue events of “${entry.title}”. Earlier versions stay.`,
                       cost: ONE_COST,
-                      confirmLabel: entry.events !== null ? "Re-extract" : "Extract",
+                      confirmLabel: entry.events !== null ? "Regenerate" : "Generate",
                     },
                     () => extractOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
                   )
@@ -339,9 +330,9 @@ export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProp
       </Stack>
       <ReplaceManualModal
         opened={confirming !== null}
-        title="Extract the events again?"
+        title="Regenerate the events?"
         what={`The newest events of ${confirming?.title ?? "this scene"}`}
-        confirmLabel="Re-extract"
+        confirmLabel="Regenerate"
         cost={ONE_COST}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {

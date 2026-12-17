@@ -209,9 +209,9 @@ export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
             <PaidButton
               cost={{ remoteJobs: 1 + form.parts.length }}
               confirm={{
-                title: "Make this test?",
+                title: "Generate this test?",
                 body: `The remote server makes one speech and ${form.parts.length} video clip${form.parts.length === 1 ? "" : "s"}. The clips start by themselves once the speech is made and its words are timed.`,
-                confirmLabel: "Make the test",
+                confirmLabel: "Generate the test",
               }}
               onConfirm={() =>
                 create.mutate({ characterId: character.id, body: toAvTestIn(form) })
@@ -219,7 +219,7 @@ export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
               loading={create.isPending}
               disabled={problem !== null}
             >
-              Make the test
+              Generate the test
             </PaidButton>
             <Text size="xs" c="dimmed">
               {problem ??

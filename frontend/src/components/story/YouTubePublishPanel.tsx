@@ -39,7 +39,9 @@ import {
   type YouTubeSendRequest,
   type YouTubeUpload,
 } from "../../api/youtube";
-import { formatBytes, formatDateTime } from "../../format";
+import { formatBytes } from "../../format";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { DISCARD_CHANGES } from "../../hooks/useUnsavedChanges";
 import { askConfirm, type ConfirmOptions } from "../common/confirm";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
@@ -86,11 +88,11 @@ function renderKey(panel: YouTubePanel | undefined): string | null {
   return panel.rendering !== null ? `rendering-${panel.rendering.job_id}` : null;
 }
 
-/** Asked before Draft again replaces a draft that has edits that are not saved. */
+/** Asked before Regenerate the draft replaces a draft that has edits that are not saved. */
 const DRAFT_AGAIN_UNSAVED: ConfirmOptions = {
-  title: "Discard your edits and draft again?",
+  title: "Discard your edits and regenerate the draft?",
   body: "Your changes to the title, description, hashtags or tags are not saved. The new draft replaces them in the editor.",
-  confirmLabel: "Discard edits and draft again",
+  confirmLabel: "Discard edits and regenerate",
   cancelLabel: "Keep editing",
   destructive: true,
 };
@@ -202,12 +204,12 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
       setConfirmOwn(true);
     } else if (
       await confirmAction({
-        title: draft ? "Draft again?" : "Draft for YouTube?",
+        title: draft ? "Regenerate the draft?" : "Generate the draft for YouTube?",
         body: makesThumbnail
           ? "The model writes the title, description, hashtags and tags from the story. There is no current thumbnail, so four ideas are written and drawn too, and the first picture to finish is chosen."
           : "The model writes the title, description, hashtags and tags from the story. Earlier drafts stay in the history.",
         cost: draftCost,
-        confirmLabel: draft ? "Draft again" : "Draft",
+        confirmLabel: draft ? "Regenerate" : "Generate",
       })
     ) {
       startDraft();
@@ -428,7 +430,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
                 loading={draftRun.isPending || writing}
                 disabled={isLoading || isError || blocked !== null}
               >
-                {draft ? "Draft again" : "Draft for YouTube"}
+                {draft ? "Regenerate the draft…" : "Generate the draft…"}
               </Button>
             </Group>
             {draftRun.data?.thumbnail_note != null && (
@@ -447,7 +449,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
                 <Stack gap={4}>
                   <Text size="sm">
                     Something it was written from has changed. You can still use
-                    it, or draft again.
+                    it, or regenerate it.
                   </Text>
                   <List size="sm">
                     {draft.reasons.map((reason) => (
@@ -641,7 +643,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
       <Modal
         opened={confirmOwn}
         onClose={() => setConfirmOwn(false)}
-        title="Draft again?"
+        title="Regenerate the draft?"
         centered
       >
         <Stack gap="sm">
@@ -661,7 +663,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
                 startDraft();
               }}
             >
-              Draft again
+              Regenerate
             </Button>
           </Group>
         </Stack>
@@ -752,16 +754,14 @@ function isUploadActive(upload: YouTubeUpload): boolean {
   );
 }
 
-const UPLOAD_STATE: Record<
-  YouTubeUpload["state"],
-  { label: string; color: string }
-> = {
-  uploading: { label: "Sending", color: "blue" },
-  processing: { label: "YouTube is processing it", color: "blue" },
-  finishing: { label: "Setting thumbnail and captions", color: "blue" },
-  processed: { label: "Uploaded", color: "green" },
-  gave_up: { label: "Uploaded, still processing", color: "yellow" },
-  failed: { label: "Failed", color: "red" },
+/** What an upload is doing, next to its status. */
+const UPLOAD_WORDS: Record<YouTubeUpload["state"], string> = {
+  uploading: "Sending",
+  processing: "YouTube is processing it",
+  finishing: "Setting thumbnail and captions",
+  processed: "Uploaded",
+  gave_up: "Uploaded, YouTube still processing",
+  failed: "The upload failed",
 };
 
 /** Every upload of the project, newest first, with its progress, links and result. */
@@ -795,7 +795,7 @@ function UploadsCard({
       <Stack gap="md">
         <Title order={5}>Uploads</Title>
         {retryError !== null && (
-          <Alert color="red" title="Could not try again">
+          <Alert color="red" title="Could not retry">
             {retryError}
           </Alert>
         )}
@@ -870,9 +870,8 @@ function UploadRow({
   sendingStep: "thumbnail" | "captions" | null;
   onSend: (step: "thumbnail" | "captions") => void;
 }) {
-  const state = UPLOAD_STATE[upload.state];
   const finishing = upload.state === "finishing";
-  // Offered on a processed upload; the captions one is left out while their own Try again is
+  // Offered on a processed upload; the captions one is left out while their own Retry is
   // shown, because both would do the same.
   const canSendThumbnail = upload.send_steps.includes("thumbnail");
   const canSendCaptions =
@@ -894,13 +893,15 @@ function UploadRow({
           Render {upload.render_number},{" "}
           {upload.channel_title ?? "a channel that was disconnected"}
         </Text>
-        <Badge variant="light" color={state.color}>
-          {state.label}
-        </Badge>
+        <StatusBadge
+          status={toStatus(upload.state)}
+          label={upload.state === "gave_up" ? "Still processing" : undefined}
+          detail={UPLOAD_WORDS[upload.state]}
+        />
       </Group>
       <Text size="xs" c="dimmed">
         {upload.title ? `"${upload.title}", ` : ""}
-        {formatDateTime(upload.created_at)}
+        <TimeAgo time={upload.created_at} size="xs" c="inherit" />
         {upload.privacy_sent ? `, asked for ${upload.privacy_sent}` : ""}
       </Text>
       {upload.state === "uploading" && (
@@ -1011,7 +1012,7 @@ function UploadRow({
             <Text size="sm">{upload.error ?? "The job failed."}</Text>
             {upload.video_id && (
               <Text size="xs" c="dimmed">
-                The video is already on YouTube; trying again will not send it
+                The video is already on YouTube; retrying will not send it
                 twice.
               </Text>
             )}
@@ -1022,7 +1023,7 @@ function UploadRow({
                   onClick={() => onRetry()}
                   loading={retrying !== null && retrying.step === undefined}
                 >
-                  Try again
+                  Retry
                 </Button>
               </Group>
             )}
@@ -1066,7 +1067,7 @@ function StepLine({
     if (result === null) {
       text = "Being sent.";
     } else {
-      text = result.status === "failed" ? "Trying again." : "Sending again.";
+      text = result.status === "failed" ? "Retrying." : "Sending again.";
     }
   } else if (result === null) {
     text = "Not sent yet.";
@@ -1088,12 +1089,12 @@ function StepLine({
       </Text>
       {!working && result?.later && result.at && (
         <Text size="xs" c="dimmed">
-          Sent later, {formatDateTime(result.at)}.
+          Sent later, <TimeAgo time={result.at} size="xs" c="inherit" />.
         </Text>
       )}
       {canRetry && (
         <Button size="compact-xs" onClick={onRetry} loading={retrying}>
-          Try again
+          Retry
         </Button>
       )}
       {sendLabel !== null && (
@@ -1131,7 +1132,7 @@ function PublishedBefore({
       {earlier.map((upload) => (
         <Text key={upload.id} size="xs" c="dimmed">
           {upload.channel_title ?? "A channel that was disconnected"},{" "}
-          {formatDateTime(upload.created_at)}
+          <TimeAgo time={upload.created_at} size="xs" c="inherit" />
           {upload.privacy_applied ? `, ${upload.privacy_applied}` : ""}
           {upload.video_id && (
             <>

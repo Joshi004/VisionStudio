@@ -155,7 +155,7 @@ function PresenterFields({
       )}
       <Select
         label="5. Set (optional)"
-        description="An environment from the Environment Lab to speak in. Without one, a studio is designed from the script."
+        description="An environment from the Environment library to speak in. Without one, a studio is designed from the script."
         placeholder="Design a studio from the script"
         clearable
         searchable
@@ -555,7 +555,7 @@ function CreateProjectForm({ onClose }: { onClose: () => void }) {
             {voiceTrack === "continuous" && (
               <Switch
                 label="AI suggestions"
-                description="Ask GLM to propose evidence claims, footage marks and graphics before you review them. Each ask is a paid call. Off, the visuals are marked by the visuals agent and by you. You can change it later in the project settings."
+                description="The model (GLM) suggests evidence claims, footage marks and graphics before you review them. Each suggestion round is a paid call. Off, the visuals are marked by the visuals agent and by you. You can change it later in the project settings."
                 checked={aiSuggestions}
                 onChange={(event) => setAiSuggestions(event.currentTarget.checked)}
               />

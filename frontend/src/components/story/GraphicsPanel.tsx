@@ -45,12 +45,11 @@ import { BriefHoverCard } from "./BriefHoverCard";
 import { EDIT_BRIEF_HOVER, briefEditOptions } from "./briefDraft";
 import type { BriefEditOption, BriefEditTarget } from "./briefDraft";
 import { attemptLabel } from "./briefText";
-import { FeedbackModal } from "./FeedbackModal";
 import { OwnerNote, ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
-import { RedoModal } from "./RedoModal";
+import { RegenerateGraphicDialog } from "./RegenerateGraphicDialog";
+import { RegenerateDialog } from "../../ui/RegenerateDialog";
 import { REDO_HOVER, type RedoRequest } from "./redo";
 import {
-  LAPSED_LABEL,
   firstToReview,
   graphicLabel,
   reviewCardId,
@@ -60,30 +59,14 @@ import {
   type ReviewFilter,
   type ReviewItem,
 } from "./reviewMarks";
-import { ICON_SIZE, Icons } from "../../ui/icons";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { formatClockRange } from "../../format";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 
 type GraphicsPanelProps = {
   projectId: number;
-};
-
-const SHOT_BADGE: Record<ShotGraphic["status"], { label: string; color: string }> = {
-  none: { label: "Nothing made yet", color: "gray" },
-  working: { label: "Being made", color: "blue" },
-  ready: { label: "Ready", color: "green" },
-  failed: { label: "Failed", color: "red" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
-
-const ENGINE_BADGE: Record<ShotGraphicEngine["status"], { label: string; color: string }> = {
-  none: { label: "Nothing yet", color: "gray" },
-  writing: { label: "Writing", color: "blue" },
-  rendering: { label: "Drawing", color: "blue" },
-  ready: { label: "Ready", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-  failed: { label: "Failed", color: "red" },
 };
 
 // Used when the shot cannot be worked out now (no player is shown then).
@@ -308,7 +291,7 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
 /** One new try of a graphic is one paid model call. */
 const NEW_TRY_COST: Cost = { paidCalls: 1 };
 
-/** What "Make the graphics" may start: one paid model call for each engine, at most. */
+/** What "Generate missing" may start: one paid model call for each engine, at most. */
 function makeCost(shot: ShotGraphic): Cost {
   return { paidCalls: Math.max(shot.engines.length, 1), upTo: true };
 }
@@ -317,10 +300,10 @@ function makeCost(shot: ShotGraphic): Cost {
 function confirmMake(shot: ShotGraphic, start: () => void) {
   confirmThen(
     {
-      title: "Make the graphics?",
+      title: "Generate the missing graphics?",
       body: "The model writes only what is missing for the newest brief. Nothing is asked again when a video is current.",
       cost: makeCost(shot),
-      confirmLabel: "Make",
+      confirmLabel: "Generate",
     },
     start,
   );
@@ -335,10 +318,10 @@ function confirmNewTry(note: string | undefined, start: () => void) {
   }
   confirmThen(
     {
-      title: "Make a new try?",
+      title: "Regenerate this graphic?",
       body: "The model writes this graphic again from the same brief. The earlier tries stay.",
       cost: NEW_TRY_COST,
-      confirmLabel: "New try",
+      confirmLabel: "Regenerate",
     },
     start,
   );
@@ -350,12 +333,12 @@ type GraphicHandlers = {
   /** A new try; with `note`, the owner's note on the attempt `fromAttempt`. */
   onAskAgain: (shot: ShotGraphic, note?: string, fromAttempt?: number) => void;
   /**
-   * **Redo…** (REV-008): a new brief then a new graphic, or a new try from this brief, with the
+   * **Regenerate…** (REV-008): a new brief then a new graphic, or a new try from this brief, with the
    * note about the try the card shows (`fromAttempt`).
    */
   onRedo: (shot: ShotGraphic, request: RedoRequest, fromAttempt: number | undefined) => Promise<void>;
   /**
-   * **Use this one**: the video uses this try, of any brief, while it fits (REV-006). `null`
+   * **Use this**: the video uses this try, of any brief, while it fits (REV-006). `null`
    * clears the pick: the video uses the newest current try again.
    */
   onPick: (shot: ShotGraphic, attemptId: number | null) => void;
@@ -465,9 +448,9 @@ function usedText(shot: ShotGraphic): string {
   }
   const name = shot.engines.find((engine) => engine.key === used.engine)?.label ?? used.engine;
   if (used.because === "picked") {
-    return `Used in the video: ${name}, brief v${used.brief_version} · attempt ${used.attempt} (your pick)`;
+    return `In use: ${name}, brief v${used.brief_version} · attempt ${used.attempt} (your pick)`;
   }
-  return `Used in the video: ${name}`;
+  return `In use: ${name}`;
 }
 
 /** The brief an attempt was drawn from, from the shot's briefs (REV-004). */
@@ -552,7 +535,6 @@ function ShotGraphics({
   const fps = resolved?.fps ?? FALLBACK_FPS;
   const frames = resolved?.frames ?? 1;
   const working = shot.status === "working";
-  const badge = SHOT_BADGE[shot.status];
 
   const shown = shot.engines.map((engine) => ({
     engine,
@@ -589,26 +571,17 @@ function ShotGraphics({
               <Text size="sm" fw={600}>
                 {graphicLabel(shot.id, isOverlay)}
               </Text>
-              <Badge color={badge.color} variant="light">
-                {badge.label}
-              </Badge>
-              {shot.reviewed && (
-                <Badge color="green" variant="light" leftSection={<Icons.reviewed size={ICON_SIZE.badge} />}>
-                  Reviewed
-                </Badge>
-              )}
+              <StatusBadge status={toStatus(shot.status)} />
+              {shot.reviewed && <StatusBadge status="reviewed" />}
               {shot.review_lapsed && (
-                <Badge
-                  color="orange"
-                  variant="light"
-                  title="You marked this graphic as reviewed, and the video it uses has changed since."
-                >
-                  {LAPSED_LABEL}
-                </Badge>
+                <StatusBadge
+                  status="changed"
+                  detail="You marked this graphic reviewed, and the video it uses has changed since."
+                />
               )}
               {working && <Loader size="xs" />}
               <Text size="xs" c="dimmed">
-                {shot.start_s.toFixed(1)} to {shot.end_s.toFixed(1)} s
+                {formatClockRange(shot.start_s, shot.end_s, true)}
               </Text>
               {shot.brief_version !== null && (
                 <BriefHoverCard brief={shot.briefs.find((brief) => brief.id === shot.brief_id)}>
@@ -651,7 +624,7 @@ function ShotGraphics({
               title={REDO_HOVER}
               rightSection={<CostIcon cost={NEW_TRY_COST} size={12} />}
             >
-              Redo…
+              Regenerate…
             </Button>
             {(edit === undefined || edit.target !== null) && (
               <Button
@@ -679,9 +652,9 @@ function ShotGraphics({
                 disabled={!shot.can_run}
                 onClick={() => onMake(shot)}
                 rightSection={<CostIcon cost={makeCost(shot)} size={12} />}
-                title="Makes only what is missing for the newest brief. Nothing is asked again when a video is current."
+                title="Generates only what is missing for the newest brief. Nothing is asked again when a video is current."
               >
-                Make the graphics
+                Generate missing
               </Button>
             )}
           </Group>
@@ -692,8 +665,8 @@ function ShotGraphics({
             <Loader size="xs" />
             <Text size="sm" c="dimmed">
               {shot.brief_then_make
-                ? "Rewriting the brief, then making the graphics"
-                : "Rewriting the brief"}
+                ? "Regenerating the brief, then the graphics"
+                : "Regenerating the brief"}
             </Text>
           </Group>
         )}
@@ -724,7 +697,7 @@ function ShotGraphics({
           <Alert color="yellow" title="Out of date">
             <Stack gap={4}>
               <Text size="sm">
-                Something these graphics were made from has changed. Press Make the graphics to draw
+                Something these graphics were made from has changed. Press Generate missing to make
                 them again.
               </Text>
               {shot.reasons.length > 0 && (
@@ -759,7 +732,7 @@ function ShotGraphics({
           </Text>
           {shot.pick !== null && (
             <Tooltip
-              label="Use this one, on a try, pins that try across new briefs. This clears the pick: the video uses the newest current try again."
+              label="Use this, on a try, pins that try across new briefs. This clears the pick: the video uses the newest current try again."
               multiline
               w={320}
               withArrow
@@ -805,7 +778,7 @@ function ShotGraphics({
         </Stack>
       </Stack>
       {redoing && (
-        <RedoModal
+        <RegenerateGraphicDialog
           shot={shot}
           label={isOverlay ? "this graphic" : graphicLabel(shot.id, false).toLowerCase()}
           onClose={() => setRedoing(false)}
@@ -824,8 +797,8 @@ type ReviewButtonsProps = {
 };
 
 /**
- * The reviewed mark of a card (REV-003): **Mark as reviewed** (again, once it has lapsed), or on a
- * reviewed card opened for this visit **Fold** and **Unmark**. A graphic with no video used cannot
+ * The reviewed mark of a card (REV-003): **Mark reviewed** (again, once it has lapsed), or on a
+ * reviewed card opened for this visit **Close** and **Unmark**. A graphic with no video used cannot
  * be marked.
  */
 function ReviewButtons({ shot, reviewBusy, onReviewed, onFold }: ReviewButtonsProps) {
@@ -839,7 +812,7 @@ function ReviewButtons({ shot, reviewBusy, onReviewed, onFold }: ReviewButtonsPr
             onClick={onFold}
             title="Folds this card to one line again."
           >
-            Fold
+            Close
           </Button>
         )}
         <Button
@@ -870,7 +843,7 @@ function ReviewButtons({ shot, reviewBusy, onReviewed, onFold }: ReviewButtonsPr
               : "Folds this card to one line on every visit, until the video it uses changes. It changes nothing in the video."
           }
         >
-          {shot.review_lapsed ? "Mark as reviewed again" : "Mark as reviewed"}
+          {shot.review_lapsed ? "Mark reviewed again" : "Mark reviewed"}
         </Button>
       </span>
     </Tooltip>
@@ -936,7 +909,7 @@ type VersionCardProps = {
   /** A new try; with `note`, the owner's note on the attempt `fromAttempt` (REV-005). */
   onAskAgain: (note?: string, fromAttempt?: number) => void;
   pickDisabled: boolean;
-  /** **Use this one** on a try that fits (REV-006). */
+  /** **Use this** on a try that fits (REV-006). */
   onPick: (attemptId: number) => void;
   /** The card plays its sound preview (SND-006), and is the one heard. */
   withSounds: boolean;
@@ -959,7 +932,6 @@ function VersionCard({
   withSounds,
   onWithSounds,
 }: VersionCardProps) {
-  const badge = ENGINE_BADGE[engine.status];
   const busy = engine.status === "writing" || engine.status === "rendering";
   const soundsUrl = attempt?.sounds_url ?? null;
   const playsSounds = withSounds && soundsUrl !== null;
@@ -969,7 +941,7 @@ function VersionCard({
     attempt?.repair_of != null
       ? engine.attempts.find((item) => item.id === attempt.repair_of)
       : undefined;
-  // New try with a note… (REV-005): the dialog starts from the version's newest note.
+  // Regenerate with a note… (REV-005): the dialog starts from the version's newest note.
   const [noting, setNoting] = useState(false);
   const lastNote = engine.attempts.find((item) => item.note !== null)?.note ?? "";
   // The tries of the newest brief, then those of earlier briefs (REV-006), behind a toggle when
@@ -982,7 +954,7 @@ function VersionCard({
     earlier.length <= EARLIER_SHOWN ||
     earlier.some((item) => item.id === shot.used?.attempt_id || item.id === attempt?.id);
   const isUsed = attempt !== undefined && attempt.id === shot.used?.attempt_id;
-  // **Use this one** pins a try (REV-006). The newest brief's newest try that fits is what the
+  // **Use this** pins a try (REV-006). The newest brief's newest try that fits is what the
   // version switch already chooses, so it is not offered there.
   const switchChooses = newest.find((item) => item.fits)?.id;
   const canPick = attempt !== undefined && attempt.fits && !isUsed && attempt.id !== switchChooses;
@@ -1000,15 +972,13 @@ function VersionCard({
           </Text>
           <Group gap={6} wrap="nowrap">
             {busy && <Loader size="xs" />}
-            <Badge color={badge.color} variant="light">
-              {badge.label}
-            </Badge>
+            <StatusBadge status={toStatus(engine.status)} />
           </Group>
         </Group>
 
         {engine.failed_outright && (
           <Alert color="red" p="xs" title="The generated component failed">
-            Its repairs are used up and nothing more will be tried for it. Press New try to try a
+            Its repairs are used up and nothing more will be tried for it. Press Regenerate to try a
             new one.
           </Alert>
         )}
@@ -1047,11 +1017,11 @@ function VersionCard({
                 </Badge>
               )}
               {isUsed && (
-                <Badge size="xs" variant="light" color="green">
-                  {shot.used?.because === "picked"
-                    ? "Used in the video · your pick"
-                    : "Used in the video"}
-                </Badge>
+                <StatusBadge
+                  status="in_use"
+                  size="xs"
+                  detail={shot.used?.because === "picked" ? "Your pick" : "The newest try that fits"}
+                />
               )}
               <BriefHoverCard
                 brief={briefOf(shot, attempt)}
@@ -1075,9 +1045,9 @@ function VersionCard({
                   variant="light"
                   disabled={pickDisabled}
                   onClick={() => attempt && onPick(attempt.id)}
-                  title="The video uses this try, even after the brief is rewritten, while it still fits. Use the newest clears it. No model call."
+                  title="The video uses this try, even after the brief is regenerated, while it still fits. Use the newest clears it. No model call."
                 >
-                  Use this one
+                  Use this
                 </Button>
               )}
             </Group>
@@ -1128,7 +1098,7 @@ function VersionCard({
             rightSection={<CostIcon cost={NEW_TRY_COST} size={12} />}
             title="One paid model call: the model writes this graphic again from the same brief. The earlier tries stay."
           >
-            New try
+            Regenerate
           </Button>
           <Button
             size="compact-xs"
@@ -1138,19 +1108,18 @@ function VersionCard({
             rightSection={<CostIcon cost={NEW_TRY_COST} size={12} />}
             title="One paid model call: the model writes this graphic again from the same brief, reading your note with the try you see. The earlier tries stay."
           >
-            New try with a note…
+            Regenerate with a note…
           </Button>
         </Group>
-        <FeedbackModal
+        <RegenerateDialog
           opened={noting}
-          title={`New try of the ${engine.label.toLowerCase()}, with a note`}
-          what="this graphic"
-          initialText={lastNote}
-          writtenByUser={false}
-          submitLabel="New try"
+          title={`Regenerate the ${engine.label.toLowerCase()} with a note`}
+          description="The model writes this graphic again from the same brief, reading your note with the try you see. The earlier tries stay."
+          note="required"
+          initialNote={lastNote}
           cost={NEW_TRY_COST}
-          onCancel={() => setNoting(false)}
-          onSubmit={(text) => {
+          onClose={() => setNoting(false)}
+          onSubmit={(text = "") => {
             onAskAgain(text, attempt?.id);
             setNoting(false);
           }}

@@ -131,7 +131,7 @@ export function BadgeSection() {
     <GallerySection
       id="badges"
       title="Badges"
-      description="Light, small, sentence case. Status badges will come only from StatusBadge (UX-006)."
+      description="Light, small, sentence case. For counts, kinds and tags; a status is always a StatusBadge (next section)."
     >
       <Specimen label="Light (default)">
         <Group gap="xs">

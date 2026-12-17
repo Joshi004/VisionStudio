@@ -313,7 +313,7 @@ export function ProjectPage() {
           <CollapsiblePanel panelKey="generation_requests" title="Generation planning">
             <GenerationRequestsPanel projectId={project.id} />
           </CollapsiblePanel>
-          <CollapsiblePanel panelKey="shot_prompts" title="H3 prompts">
+          <CollapsiblePanel panelKey="shot_prompts" title="Prompts">
             <ShotPromptsPanel projectId={project.id} />
           </CollapsiblePanel>
           <CollapsiblePanel

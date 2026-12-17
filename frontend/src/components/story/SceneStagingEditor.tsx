@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDraftChanged } from "../../hooks/useUnsavedChanges";
 import { Button, Group, Paper, Select, Stack, Text, TextInput } from "@mantine/core";
 
 import type {
@@ -49,6 +50,7 @@ export function SceneStagingEditor({
   const [cameraHalf, setCameraHalf] = useState<string | null>(initial.axis.camera_half);
   const [note, setNote] = useState(initial.axis.note);
   const [moves, setMoves] = useState<StagingMove[]>(initial.moves);
+  const dirty = useDraftChanged({ placements, groupSide, between, cameraHalf, note, moves });
 
   const nameOf = (id: string) => characters.find((item) => item.id === id)?.name ?? id;
   const zoneOptions = (environment?.zones ?? []).map((zone) => ({
@@ -266,6 +268,7 @@ export function SceneStagingEditor({
         Saving adds a new version written by you. The shots after it will say they are out of date.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the scene staging"

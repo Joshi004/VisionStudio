@@ -2,7 +2,8 @@ import { Alert, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core"
 
 import { useDbSnapshots, useMakeDbSnapshot } from "../../api/dbSnapshots";
 import { describeError } from "../../api/errors";
-import { formatBytes, formatRelative } from "../../format";
+import { formatBytes } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 
 /** The "Backups" tab of Settings: the database snapshot kept in the files folder (STOR-004). */
 export function DatabaseSnapshotsSection() {
@@ -30,8 +31,7 @@ export function DatabaseSnapshotsSection() {
     last = (
       <Stack gap={2}>
         <Text fw={500} c={data.stale ? "orange" : "green"}>
-          Last snapshot: {new Date(data.last.made_at).toLocaleString()} (
-          {formatRelative(data.last.made_at)})
+          Last snapshot: <TimeAgo time={data.last.made_at} c="inherit" />
         </Text>
         <Text size="xs" c="dimmed">
           {data.last.name}, {formatBytes(data.last.size_bytes)}

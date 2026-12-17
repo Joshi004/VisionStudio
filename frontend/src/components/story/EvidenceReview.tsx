@@ -32,7 +32,6 @@ import { DecidedDivider, DecidedLine, DecisionSummary, MovedNote } from "./Decis
 import { claimDetail, useDecisionFolds } from "./decisionGroups";
 import { EvidencePreview, ReadabilityWarning } from "./EvidencePreview";
 import { SoundbiteClipPanel, type ClipClaim, type CutWords } from "./SoundbiteClipPanel";
-import { CLAIM_STATUS_COLOR, CLAIM_STATUS_LABEL } from "./evidenceLabels";
 import {
   firstToReview,
   reviewCardId,
@@ -42,6 +41,7 @@ import {
 } from "./reviewMarks";
 import { safeHref } from "./safeHref";
 import { tint } from "../../ui/theme";
+import { StatusBadge, researchOutcome } from "../../ui/status";
 
 type EvidenceReviewProps = {
   projectId: number;
@@ -199,21 +199,9 @@ function PieceCard({
               {TIER_LABEL[item.source_tier] ?? item.source_tier}
             </Badge>
           )}
-          {item.usable && item.verdict === null && (
-            <Badge size="sm" color="yellow" variant="light">
-              Undecided
-            </Badge>
-          )}
-          {item.verdict === "accepted" && (
-            <Badge size="sm" color="green" variant="filled">
-              Accepted
-            </Badge>
-          )}
-          {item.verdict === "rejected" && (
-            <Badge size="sm" color="gray" variant="filled">
-              Rejected
-            </Badge>
-          )}
+          {item.usable && item.verdict === null && <StatusBadge status="to_review" />}
+          {item.verdict === "accepted" && <StatusBadge status="accepted" />}
+          {item.verdict === "rejected" && <StatusBadge status="rejected" />}
         </Group>
 
         {!item.usable && (
@@ -426,7 +414,7 @@ function ClaimCard({
   /** Folds a decided card the owner opened (REV-010). */
   onFold?: () => void;
 }) {
-  const key = claim.status ?? claim.result_state;
+  const outcome = researchOutcome(claim.status ?? claim.result_state);
   const disabled = !editable || saving;
   const isBiteClaim = claim.want === "soundbite";
   const clipClaim: ClipClaim = { want: claim.want, speaker: claim.speaker };
@@ -516,28 +504,18 @@ function ClaimCard({
         <Group gap="xs">
           <Text fw={700}>{claim.claim_id}</Text>
           <Badge size="sm" variant="outline" color="gray">
-            {claim.origin === "owner" ? "Your mark" : "Proposed by GLM"}
+            {claim.origin === "owner" ? "Your mark" : "Suggestion"}
           </Badge>
-          <Badge size="sm" variant="light" color={CLAIM_STATUS_COLOR[key] ?? "gray"}>
-            {CLAIM_STATUS_LABEL[key] ?? key}
-          </Badge>
+          <StatusBadge status={outcome.status} label={outcome.label} />
           {isBiteClaim && (
             <Badge size="sm" variant="filled" color="grape">
               Sound bite{claim.speaker !== null ? `: ${claim.speaker}` : ""}
             </Badge>
           )}
-          {claim.decided ? (
-            <Badge size="sm" variant="light" color="green">
-              Decided
-            </Badge>
-          ) : (
-            <Badge size="sm" variant="light" color="yellow">
-              Undecided
-            </Badge>
-          )}
+          <StatusBadge status={claim.decided ? "reviewed" : "to_review"} />
           {onFold !== undefined && (
             <Button size="compact-xs" variant="subtle" ml="auto" onClick={onFold}>
-              Fold
+              Close
             </Button>
           )}
         </Group>
@@ -705,9 +683,7 @@ export function EvidenceReview({ projectId }: EvidenceReviewProps) {
       <Group justify="space-between" align="center">
         <Title order={5}>Review the evidence</Title>
         {data?.done === true && (
-          <Badge color="green" variant="light">
-            Review done
-          </Badge>
+          <StatusBadge status="done" label="Review done" />
         )}
       </Group>
       <Text size="xs" c="dimmed">

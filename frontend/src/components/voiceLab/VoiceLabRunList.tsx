@@ -6,7 +6,7 @@ import { isJobActive } from "../../api/polling";
 import { useVoiceLabRuns, type VoiceLabRun } from "../../api/voiceLab";
 import { useNow } from "../../hooks/useNow";
 import { useSelection, type Selection } from "../../hooks/useSelection";
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { JobActions } from "../jobs/JobActions";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
@@ -70,7 +70,7 @@ function RunCard({
           </Text>
         )}
         <Text size="xs" c="dimmed">
-          {paramsLine(run)} · {formatDateTime(run.created_at)}
+          {paramsLine(run)} · <TimeAgo time={run.created_at} size="xs" c="inherit" />
         </Text>
         {job !== null && (
           <Text size="xs" c="dimmed">
@@ -159,7 +159,7 @@ export function VoiceLabRunList({ onLoad }: VoiceLabRunListProps) {
           onClick={() => void runs.fetchNextPage()}
           loading={runs.isFetchingNextPage}
         >
-          Older runs
+          Load more
         </Button>
       )}
     </Stack>

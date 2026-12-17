@@ -1,18 +1,8 @@
-import { Anchor, Badge, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Group, Stack, Text } from "@mantine/core";
 
 import type { PipelineLane } from "../../api/storyPipeline";
 import { useProjectPanels } from "./projectPanels";
-
-const LANE_STATUS: Record<
-  PipelineLane["status"],
-  { label: string; color: string }
-> = {
-  waiting: { label: "Waiting", color: "gray" },
-  going: { label: "Going", color: "blue" },
-  review: { label: "Your review", color: "yellow" },
-  problem: { label: "Problem", color: "red" },
-  done: { label: "Done", color: "green" },
-};
+import { StatusBadge, toStatus } from "../../ui/status";
 
 /** The panel that holds the scene's own buttons, with its newest scene render. */
 const SCENE_PANEL = "shot_generation";
@@ -27,7 +17,7 @@ function laneText(lane: PipelineLane): string {
     return "Every step is complete";
   }
   if (lane.status === "review") {
-    return lane.review_label ?? "Waiting for your review";
+    return lane.review_label ?? "Needs your review";
   }
   return lane.step_label ?? "";
 }
@@ -60,18 +50,9 @@ export function PipelineLaneList({ lanes }: PipelineLaneListProps) {
         Scenes
       </Text>
       {lanes.map((lane) => {
-        const status = LANE_STATUS[lane.status];
         return (
           <Group key={lane.scene_id} gap="xs" wrap="nowrap">
-            <Badge
-              variant="light"
-              color={status.color}
-              size="sm"
-              w={92}
-              style={{ flexShrink: 0 }}
-            >
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(lane.status, "lane")} w={104} style={{ flexShrink: 0 }} />
             <Text size="sm">
               {lane.index !== null ? `Scene ${lane.index}: ` : ""}
               {lane.title}

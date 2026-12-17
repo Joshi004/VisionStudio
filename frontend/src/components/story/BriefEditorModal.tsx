@@ -432,6 +432,7 @@ export function BriefEditorModal({
           saving={saving}
           error={error}
           errorTitle="The brief was not saved"
+          dirty={changed}
           canSave={problem === null}
           onSave={() => onSave(toContent(draft), false)}
           onCancel={onCancel}
@@ -439,10 +440,10 @@ export function BriefEditorModal({
             <Button
               variant="light"
               disabled={problem !== null || saving}
-              title="Saves the brief, then makes the graphic from it: 1 paid model call."
+              title="Saves the brief, then generates the graphic from it: 1 paid model call."
               onClick={() => onSave(toContent(draft), true)}
             >
-              Save and make the graphic
+              Save and generate the graphic
             </Button>
           }
         />

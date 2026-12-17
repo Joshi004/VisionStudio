@@ -1,5 +1,6 @@
 import type { JobSummary } from "../../api/jobs";
 import { formatDuration } from "../../format";
+import { statusLabel, toStatus } from "../../ui/status";
 
 const TYPE_LABELS: Record<JobSummary["type"], string> = {
   lab_video: "Video lab clip",
@@ -142,26 +143,10 @@ export function labPathFor(type: JobSummary["type"]): string {
   }
 }
 
-const STATUS_COLORS: Record<JobSummary["status"], string> = {
-  queued: "gray",
-  running: "blue",
-  succeeded: "green",
-  failed: "red",
-  cancelled: "gray",
-};
-
-export function statusColor(status: JobSummary["status"]): string {
-  return STATUS_COLORS[status];
-}
-
-/** The five statuses a job is stored with, in the order it goes through them, with labels. */
-export const JOB_STATUSES: { value: JobSummary["status"]; label: string }[] = [
-  { value: "queued", label: "Queued" },
-  { value: "running", label: "Running" },
-  { value: "succeeded", label: "Succeeded" },
-  { value: "failed", label: "Failed" },
-  { value: "cancelled", label: "Cancelled" },
-];
+/** The five statuses a job is stored with, in the order it goes through them, with their words (§4.11). */
+export const JOB_STATUSES: { value: JobSummary["status"]; label: string }[] = (
+  ["queued", "running", "succeeded", "failed", "cancelled"] as const
+).map((value) => ({ value, label: statusLabel(toStatus(value, "job")) }));
 
 /** True when `value` is one of the job statuses (a stray value from the address is not). */
 export function isJobStatus(value: string): value is JobSummary["status"] {
@@ -170,48 +155,29 @@ export function isJobStatus(value: string): value is JobSummary["status"] {
 
 export type JobStage = JobSummary["stage"];
 
-const STAGE_LABELS: Record<JobStage, string> = {
-  waiting: "Waiting",
+/** A job's stage in words, finer than its status: shown next to the status badge. */
+const STAGE_WORDS: Record<JobStage, string> = {
+  waiting: "Waiting for a slot",
   paused: "Paused",
   resubmitting: "Submitting again",
   starting: "Starting",
   waiting_to_upload: "Waiting to upload",
   uploading: "Uploading",
-  waiting_for_gpu: "On server, waiting to start",
-  running_on_server: "Running on server",
-  fetching_result: "Fetching result",
+  waiting_for_gpu: "On the server, waiting to start",
+  running_on_server: "Running on the server",
+  fetching_result: "Fetching the result",
   server_unreachable: "Server not answering",
-  not_found: "Not found on server",
+  not_found: "Not found on the server",
   running: "Running",
-  completed: "Completed",
+  completed: "Done",
   failed: "Failed",
   cancelled: "Cancelled",
 };
 
-const STAGE_COLORS: Record<JobStage, string> = {
-  waiting: "gray",
-  paused: "orange",
-  resubmitting: "yellow",
-  starting: "blue",
-  waiting_to_upload: "gray",
-  uploading: "cyan",
-  waiting_for_gpu: "yellow",
-  running_on_server: "blue",
-  fetching_result: "teal",
-  server_unreachable: "orange",
-  not_found: "orange",
-  running: "blue",
-  completed: "green",
-  failed: "red",
-  cancelled: "gray",
-};
-
-export function stageLabel(stage: JobStage): string {
-  return STAGE_LABELS[stage];
-}
-
-export function stageColor(stage: JobStage): string {
-  return STAGE_COLORS[stage];
+/** The stage's own words, or null when the status badge already says it. */
+export function stageWords(stage: JobStage): string | null {
+  const words = STAGE_WORDS[stage];
+  return words === statusLabel(toStatus(stage, "jobStage")) ? null : words;
 }
 
 /** A rough length of time: rounded to the minute from two minutes up, so it does not look exact. */
@@ -268,17 +234,17 @@ export function elapsedText(job: Timed, now: number): string {
   return `${verb} ${formatDuration((finished - created) / 1000)}`;
 }
 
-const QUEUE_STATE_LABELS: Record<string, string> = {
+const QUEUE_REASONS: Record<string, string> = {
   scheduling: "being scheduled",
   model_limit: "model at its limit",
-  gpu_limit: "all GPUs busy",
+  gpu_limit: "the remote server is full",
   priority: "behind more urgent work",
   slurm_pending: "waiting for the cluster",
   model_loading: "model loading",
 };
 
 /**
- * The GPU server's priority for a job and why it holds the job back: "Priority 3 · all GPUs
+ * The remote server's priority for a job and why it holds the job back: "Priority 3 · all GPUs
  * busy". Empty when the job has no priority on the server and no reason to show.
  */
 export function priorityText(
@@ -289,7 +255,7 @@ export function priorityText(
     parts.push(`Priority ${job.server_priority}`);
   }
   if (job.queue_state != null) {
-    parts.push(QUEUE_STATE_LABELS[job.queue_state] ?? job.queue_state);
+    parts.push(QUEUE_REASONS[job.queue_state] ?? job.queue_state);
   }
   return parts.join(" · ");
 }

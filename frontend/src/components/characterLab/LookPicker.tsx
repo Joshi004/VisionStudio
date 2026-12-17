@@ -84,14 +84,14 @@ function CandidateTile({
         </Text>
       )}
       <Button size="compact-sm" disabled={candidate.url === null} loading={choosing} onClick={onChoose}>
-        Use this one
+        Use this
       </Button>
     </Stack>
   );
 }
 
 /**
- * The five angle pictures of a look. Without `onRedo` there are no Redo buttons (the story
+ * The five angle pictures of a look. Without `onRedo` there are no Regenerate buttons (the story
  * workspace shows the strip with its own).
  */
 /** One new picture of one angle, on the remote server. */
@@ -158,7 +158,7 @@ export function ReferenceStrip({
                   onClick={() => onRedo(angle)}
                   rightSection={<CostIcon cost={ANGLE_COST} size={12} />}
                 >
-                  Redo
+                  Regenerate
                 </Button>
               )
             )}
@@ -193,7 +193,7 @@ function EarlierLookTile({
         Look {look.version}
       </Text>
       <Button size="compact-sm" variant="default" loading={using} disabled={disabled} onClick={onUse}>
-        Use this look
+        Use this
       </Button>
     </Stack>
   );
@@ -315,7 +315,7 @@ export function LookPicker({
       {latest?.status === "choosing" && (
         <Stack gap="sm">
           <Text size="sm" fw={500}>
-            Choose the one you like. It becomes the master.
+            Use the one you like. It becomes the master.
           </Text>
           <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
             {latest.candidates.map((candidate, index) => (
@@ -348,10 +348,10 @@ export function LookPicker({
             onRedo={(angle) =>
               confirmThen(
                 {
-                  title: "Make this angle again?",
+                  title: "Regenerate this angle?",
                   body: "The remote server makes a new picture for this angle.",
                   cost: ANGLE_COST,
-                  confirmLabel: "Make again",
+                  confirmLabel: "Regenerate",
                 },
                 () => redo.mutate({ lookId: latest.id, angle }),
               )

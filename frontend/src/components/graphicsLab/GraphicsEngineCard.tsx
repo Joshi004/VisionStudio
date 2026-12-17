@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { Button, Group, Paper, Stack, Text } from "@mantine/core";
 
 import {
   useAskEngineAgain,
@@ -17,6 +17,7 @@ import { GraphicsTemplateSpec } from "./GraphicsTemplateSpec";
 import { GraphicsVideoFrame } from "./GraphicsVideoFrame";
 import { renderState } from "./graphicsLabView";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge } from "../../ui/status";
 
 /** The engines that draw from a template spec (GFX-006). They share one model call. */
 const TEMPLATE_ENGINES: ReadonlyArray<GraphicEngine["key"]> = [
@@ -96,20 +97,10 @@ export function GraphicsEngineCard({
           <Text size="sm" fw={600}>
             {engine.label}
           </Text>
-          {!engine.built && (
-            <Badge variant="light" color="gray">
-              Not built yet
-            </Badge>
-          )}
-          {engine.retired && (
-            <Badge variant="light" color="gray">
-              Retired
-            </Badge>
-          )}
+          {!engine.built && <StatusBadge status="not_started" detail="This engine is not built yet." />}
+          {engine.retired && <StatusBadge status="off" label="Retired" />}
           {engine.built && !engine.retired && !engine.renderer_built && (
-            <Badge variant="light" color="gray">
-              Renderer not built yet
-            </Badge>
+            <StatusBadge status="waiting" label="Renderer not built" detail="The engine is built; its renderer is not yet." />
           )}
         </Group>
 
@@ -121,10 +112,12 @@ export function GraphicsEngineCard({
 
         {state !== null && (
           <Group gap={6} wrap="nowrap">
-            {state.busy && <Loader size="xs" />}
-            <Badge variant="light" color={state.color} style={{ maxWidth: "100%" }}>
-              {state.label}
-            </Badge>
+            <StatusBadge status={state.status} label={state.label} />
+            {state.busy && state.detail !== undefined && (
+              <Text size="xs" c="dimmed">
+                {state.detail}
+              </Text>
+            )}
           </Group>
         )}
 
@@ -185,19 +178,19 @@ export function GraphicsEngineCard({
                 cost={{ paidCalls: 1 }}
                 confirm={{
                   title: isTemplate
-                    ? "Ask again for both template cards?"
-                    : `Ask again for ${engine.label}?`,
+                    ? "Regenerate both template cards?"
+                    : `Regenerate ${engine.label}?`,
                   body: isTemplate
                     ? "The model writes the input of both template engines again, and each renders it as a new attempt. Earlier attempts stay."
                     : "The model writes this engine's input again and renders it as a new attempt. Earlier attempts stay.",
-                  confirmLabel: "Ask again",
+                  confirmLabel: "Regenerate",
                 }}
                 onConfirm={ask}
                 tooltip="Writes this engine's input again and renders it as a new attempt."
                 loading={askAgain.isPending}
                 disabled={working || resolved === null}
               >
-                {isTemplate ? "Ask again (both template cards)" : "Ask again"}
+                {isTemplate ? "Regenerate (both template cards)" : "Regenerate"}
               </PaidButton>
               <Button
                 size="compact-xs"
@@ -209,7 +202,7 @@ export function GraphicsEngineCard({
                 }
                 title="Free: renders the same input again and compares the frames with this attempt."
               >
-                Render again
+                Repeat render
               </Button>
             </Group>
           </Stack>

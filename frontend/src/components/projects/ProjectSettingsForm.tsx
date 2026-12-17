@@ -26,6 +26,7 @@ import { speechModeLabel } from "./speechModes";
 import { TAKE_SOURCES, isTakeSource } from "./takeSources";
 import { DELIVERY_MAX_CHARS, voiceTrackLabel } from "./voiceTracks";
 import { changedFields, initialDraft, type Draft, type NUMBER_FIELDS } from "./settingsDraft";
+import { StatusBadge } from "../../ui/status";
 
 type ProjectSettingsFormProps = {
   project: ProjectDetail;
@@ -258,9 +259,11 @@ export function ProjectSettingsForm({
                     <Text size="sm" fw={500}>
                       Graphics
                     </Text>
-                    <Badge variant="light" color={project.graphics ? "green" : "gray"}>
-                      {project.graphics ? "On" : "Off"}
-                    </Badge>
+                    {project.graphics ? (
+                      <StatusBadge status="done" label="On" />
+                    ) : (
+                      <StatusBadge status="off" />
+                    )}
                     <Text size="xs" c="dimmed">
                       Graphics are fixed after creation.
                     </Text>
@@ -297,13 +300,13 @@ export function ProjectSettingsForm({
                   </Text>
                   <Switch
                     label="AI suggestions"
-                    description="Ask GLM to propose evidence claims, footage marks and graphics. Each ask is a paid call."
+                    description="The model (GLM) suggests evidence claims, footage marks and graphics. Each suggestion round is a paid call."
                     checked={draft.ai_suggestions}
                     onChange={(event) => edit("ai_suggestions", event.currentTarget.checked)}
                   />
                   <Text size="xs" c="dimmed">
-                    When off, a run skips those three steps and GLM is never asked: the visuals are
-                    marked by the visuals agent and by you. What GLM already proposed is kept.
+                    When off, a run skips those three steps and the model is never asked: the visuals
+                    are marked by the visuals agent and by you. Suggestions already made are kept.
                   </Text>
                 </>
               )}

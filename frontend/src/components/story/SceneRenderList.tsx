@@ -17,19 +17,15 @@ import {
   type SceneRender,
   type SceneRenderState,
 } from "../../api/sceneRenders";
-import { formatBytes, formatDateTime } from "../../format";
+import { formatBytes, formatClockTenths } from "../../format";
+import { StatusBadge, statusLabel, toStatus } from "../../ui/status";
+import { TimeAgo } from "../../ui/TimeAgo";
 
-const STATUS: Record<SceneRender["status"], { label: string; color: string }> =
-  {
-    current: { label: "Current", color: "green" },
-    out_of_date: { label: "Out of date", color: "yellow" },
-  };
-
-/** "4.25 s, 102 frames, 1280x720, 1.2 MB, with sound, 1 placeholder". */
+/** "0:04.3, 102 frames, 1280x720, 1.2 MB, with sound, 1 placeholder". */
 function renderText(render: SceneRender): string {
   const parts: string[] = [];
   if (render.duration_s !== null) {
-    parts.push(`${render.duration_s.toFixed(2)} s`);
+    parts.push(formatClockTenths(render.duration_s));
   }
   if (render.frame_count !== null) {
     parts.push(`${render.frame_count} frames`);
@@ -60,7 +56,7 @@ function nextRenderText(scene: SceneRenderState): string | null {
     return null;
   }
   const parts = [
-    `The next render will be ${scene.planned_seconds.toFixed(2)} s`,
+    `The next render will be ${formatClockTenths(scene.planned_seconds)} long`,
   ];
   if (scene.placeholders > 0) {
     parts.push(
@@ -80,21 +76,14 @@ function nextRenderText(scene: SceneRenderState): string | null {
 /** A badge for a scene's row: a render is being made, or how its newest render stands. */
 export function SceneRenderStatus({ scene }: { scene: SceneRenderState }) {
   if (isJobActive(scene.job)) {
-    return (
-      <Badge variant="light" color="blue">
-        Rendering scene
-      </Badge>
-    );
+    return <StatusBadge status="running" label="Rendering the scene" />;
   }
   const newest = scene.renders[0];
   if (newest === undefined) {
     return null;
   }
-  return (
-    <Badge variant="light" color={STATUS[newest.status].color}>
-      Scene video {STATUS[newest.status].label.toLowerCase()}
-    </Badge>
-  );
+  const status = toStatus(newest.status);
+  return <StatusBadge status={status} label={`Scene video ${statusLabel(status).toLowerCase()}`} />;
 }
 
 type SceneVideoProps = {
@@ -124,9 +113,7 @@ export function SceneVideo({ scene }: SceneVideoProps) {
             <Badge variant="outline" color="gray">
               Scene render {newest.render_number}
             </Badge>
-            <Badge variant="light" color={STATUS[newest.status].color}>
-              {STATUS[newest.status].label}
-            </Badge>
+            <StatusBadge status={toStatus(newest.status)} />
             <Text size="xs" c="dimmed">
               {renderText(newest)}
             </Text>
@@ -203,11 +190,9 @@ function SceneRenderRow({ scene }: { scene: SceneRenderState }) {
                 <Badge variant="outline" color="gray">
                   Scene render {render.render_number}
                 </Badge>
-                <Badge variant="light" color={STATUS[render.status].color}>
-                  {STATUS[render.status].label}
-                </Badge>
+                <StatusBadge status={toStatus(render.status)} />
                 <Text size="xs" c="dimmed">
-                  {formatDateTime(render.created_at)}, {renderText(render)}
+                  <TimeAgo time={render.created_at} size="xs" c="inherit" />, {renderText(render)}
                 </Text>
                 <Anchor href={render.url} download size="xs">
                   Download

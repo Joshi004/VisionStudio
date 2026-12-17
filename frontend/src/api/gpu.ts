@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
-import { STATUS_POLL_MS } from "./polling";
+import { BACKGROUND_POLL_MS } from "./polling";
 import type { components } from "./schema";
 
 export type ConnectionTest = components["schemas"]["ConnectionTest"];
@@ -20,7 +20,7 @@ export type ApproveResponse = components["schemas"]["ApproveResponse"];
 /** Every GPU query starts with this key, so one call refreshes them all. */
 export const GPU_KEY = ["gpu"] as const;
 const GPU_CONNECTION_KEY = ["gpu", "connection"] as const;
-const GPU_STATUS_KEY = ["gpu", "status"] as const;
+const GPU_HEALTH_KEY = ["gpu", "status"] as const;
 const GPU_CONTRACT_KEY = ["gpu", "contract"] as const;
 
 async function fetchConnection() {
@@ -61,7 +61,7 @@ export function useTestGpuConnection() {
 async function fetchStatus() {
   const { data, response } = await api.GET("/api/gpu/status");
   if (!data) {
-    throw new ApiError(`Could not load the GPU status (HTTP ${response.status}).`, response.status);
+    throw new ApiError(`Could not load the remote server status (HTTP ${response.status}).`, response.status);
   }
   return data;
 }
@@ -72,9 +72,9 @@ async function fetchStatus() {
  */
 export function useGpuStatus() {
   return useQuery({
-    queryKey: GPU_STATUS_KEY,
+    queryKey: GPU_HEALTH_KEY,
     queryFn: fetchStatus,
-    refetchInterval: STATUS_POLL_MS,
+    refetchInterval: BACKGROUND_POLL_MS,
   });
 }
 

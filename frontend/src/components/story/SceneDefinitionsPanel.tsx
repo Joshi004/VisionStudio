@@ -31,6 +31,8 @@ import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneDefinitionEditor } from "./SceneDefinitionEditor";
 import { SceneDefinitionView } from "./SceneDefinitionView";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { bulkGenerateLabel, bulkGenerateTitle } from "./bulkGenerate";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
@@ -40,15 +42,6 @@ const ONE_COST: Cost = { paidCalls: 1 };
 
 type SceneDefinitionsPanelProps = {
   projectId: number;
-};
-
-const STATUS: Record<
-  SceneDefinitionEntry["status"],
-  { label: string; color: string }
-> = {
-  not_defined: { label: "Not defined", color: "gray" },
-  defined: { label: "Defined", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
 };
 
 type EntryRowProps = {
@@ -86,7 +79,6 @@ function EntryRow({
   const [editing, setEditing] = useState(false);
   const job = entry.job;
   const active = isJobActive(job);
-  const status = STATUS[entry.status];
   const defined = entry.status === "defined" || entry.status === "out_of_date";
   // Why this one scene cannot be defined, when that is about the scene itself.
   const reason = projectBlocked || active ? null : entry.blocked_reason;
@@ -107,9 +99,7 @@ function EntryRow({
             <Text size="sm" fw={500}>
               {entry.title}
             </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} />
             {entry.version !== null && (
               <PromptHoverCard jobId={entry.version.job_id} source={entry.version.source}>
                 <Badge variant="light" style={{ cursor: "help" }}>
@@ -170,7 +160,7 @@ function EntryRow({
             onClick={onDefine}
             rightSection={<CostIcon cost={ONE_COST} size={12} />}
           >
-            {defined ? "Re-define" : "Define"}
+            {defined ? "Regenerate" : "Generate"}
           </Button>
         </Group>
       </Group>
@@ -208,7 +198,7 @@ function EntryRow({
  * The Scene Definition stage: one model call per scene writes its story context, where and when
  * it happens, who is in it, the mood, the dramatic goal and where each character starts and
  * ends. It can only run once every character and environment is defined, because each scene
- * chooses among them. **Define all** covers every scene that is not defined and up to date.
+ * chooses among them. **Generate missing** covers every scene that is not defined and up to date.
  */
 export function SceneDefinitionsPanel({
   projectId,
@@ -219,16 +209,17 @@ export function SceneDefinitionsPanel({
   const save = useSaveSceneDefinition(projectId);
   const characters = useDiscovery(projectId, "characters").data?.latest?.items ?? [];
   const environments = useDiscovery(projectId, "environments").data?.latest?.items ?? [];
-  // The scene whose newest definition the user wrote, waiting for "yes, define it again".
+  // The scene whose newest definition the user wrote, waiting for "yes, regenerate it".
   const [confirming, setConfirming] = useState<SceneDefinitionEntry | null>(null);
 
   const busy = defineAll.isPending || defineOne.isPending;
   const entries = data?.entries ?? [];
   const projectBlocked = (data?.blocked_reason ?? null) !== null;
-  // What "Define all" would start: the scenes that may run and are not defined and up to date.
+  // What "Generate missing" would start: the scenes that may run and are not defined and up to date.
   const allCount = entries.filter(
     (entry) => entry.can_run && entry.status !== "defined",
   ).length;
+  const anyMade = entries.some((entry) => entry.status !== "not_defined");
   const skipped = defineAll.data?.skipped ?? [];
 
   return (
@@ -246,15 +237,15 @@ export function SceneDefinitionsPanel({
           <PaidButton
             cost={{ paidCalls: allCount }}
             confirm={{
-              title: "Define all the scenes?",
+              title: bulkGenerateTitle(anyMade, "scene definitions"),
               body: "The model writes a definition for each scene that is not defined or is out of date. Earlier versions stay.",
-              confirmLabel: "Define all",
+              confirmLabel: "Generate",
             }}
             onConfirm={() => defineAll.mutate()}
             loading={defineAll.isPending}
             disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
-            Define all
+            {bulkGenerateLabel(anyMade, allCount)}
           </PaidButton>
         </Group>
 
@@ -297,10 +288,10 @@ export function SceneDefinitionsPanel({
                 ? setConfirming(entry)
                 : confirmThen(
                     {
-                      title: entry.definition !== null ? "Define this scene again?" : "Define this scene?",
+                      title: entry.definition !== null ? "Regenerate this scene's definition?" : "Generate this scene's definition?",
                       body: `The model writes the definition of “${entry.title}”. Earlier versions stay.`,
                       cost: ONE_COST,
-                      confirmLabel: entry.definition !== null ? "Re-define" : "Define",
+                      confirmLabel: entry.definition !== null ? "Regenerate" : "Generate",
                     },
                     () => defineOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
                   )
@@ -318,9 +309,9 @@ export function SceneDefinitionsPanel({
       </Stack>
       <ReplaceManualModal
         opened={confirming !== null}
-        title="Define this scene again?"
+        title="Regenerate this scene's definition?"
         what={`The newest definition of ${confirming?.title ?? "this scene"}`}
-        confirmLabel="Re-define"
+        confirmLabel="Regenerate"
         cost={ONE_COST}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {

@@ -4,6 +4,7 @@ import { Alert, Badge, Button, Group, Paper, Select, Stack, Text, TextInput } fr
 import type { FootageFile } from "../../api/footageFiles";
 import { FOOTAGE_KINDS, type FootageMark, type FootageMarkEdit } from "../../api/footageMarks";
 import { FootageFilesSection } from "./FootageFilesSection";
+import { StatusBadge } from "../../ui/status";
 
 type Props = {
   projectId: number;
@@ -43,18 +44,10 @@ export function FootageMarkCard({
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Group gap="xs" wrap="nowrap" align="flex-start">
             <Badge color={isOwner ? "orange" : "blue"} variant="light">
-              {isOwner ? "You" : "GLM"}
+              {isOwner ? "You" : "Suggestion"}
             </Badge>
-            {mark.origin === "glm" && mark.kept === null && (
-              <Badge color="gray" variant="outline">
-                To decide
-              </Badge>
-            )}
-            {dropped && (
-              <Badge color="gray" variant="outline">
-                Dropped
-              </Badge>
-            )}
+            {mark.origin === "glm" && mark.kept === null && <StatusBadge status="to_review" />}
+            {dropped && <StatusBadge status="off" label="Dismissed" />}
             <Text size="sm" fw={500} style={{ whiteSpace: "pre-wrap" }}>
               {mark.text}
             </Text>
@@ -72,7 +65,7 @@ export function FootageMarkCard({
                     onClick={() => onEdit({ kept: true })}
                     disabled={busy || mark.words_changed}
                   >
-                    {dropped ? "Keep again" : "Keep"}
+                    Keep
                   </Button>
                 )}
                 {mark.kept !== false && (
@@ -82,7 +75,7 @@ export function FootageMarkCard({
                     onClick={() => onEdit({ kept: false })}
                     disabled={busy}
                   >
-                    Drop
+                    Dismiss
                   </Button>
                 )}
               </>
@@ -98,7 +91,7 @@ export function FootageMarkCard({
           <Alert color="yellow" p="xs">
             {isOwner
               ? "The words of this mark are no longer in the story. Remove it and mark the new words."
-              : "The words of this proposal are no longer in the story. Drop it."}
+              : "The words of this suggestion are no longer in the story. Dismiss it."}
           </Alert>
         )}
         {!dropped && (

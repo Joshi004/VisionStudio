@@ -22,6 +22,7 @@ import {
 } from "./KitSections";
 import { ColourSection, ShapeSection, TypeSection } from "./ThemeSections";
 import { LoadStateSection, ToastSection } from "./FeedbackKitSections";
+import { RegenerateSection, StatusSection } from "./VocabularySections";
 
 const CONTENTS = [
   { id: "colour", label: "Colour" },
@@ -29,6 +30,7 @@ const CONTENTS = [
   { id: "shape", label: "Spacing and shape" },
   { id: "buttons", label: "Buttons" },
   { id: "badges", label: "Badges" },
+  { id: "status", label: "Status" },
   { id: "inputs", label: "Inputs" },
   { id: "data", label: "Tabs and tables" },
   { id: "cards", label: "Cards" },
@@ -43,6 +45,7 @@ const CONTENTS = [
   { id: "filters", label: "Filters" },
   { id: "toasts", label: "Toasts and confirmations" },
   { id: "load-states", label: "Loading, errors and empty" },
+  { id: "regenerate", label: "Regenerate with a note" },
 ];
 
 /**
@@ -76,6 +79,7 @@ export function DevUiPage() {
       <ShapeSection />
       <ButtonSection />
       <BadgeSection />
+      <StatusSection />
       <InputSection />
       <DataSection />
       <SurfaceSection />
@@ -90,6 +94,7 @@ export function DevUiPage() {
       <FilterSection />
       <ToastSection />
       <LoadStateSection />
+      <RegenerateSection />
     </Stack>
   );
 }

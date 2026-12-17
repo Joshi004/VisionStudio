@@ -39,7 +39,8 @@ import {
   describeAnchor,
   refLabel,
 } from "./musicPlanView";
-import { formatClock } from "../../format";
+import { formatClock, formatClockRange, formatSeconds } from "../../format";
+import { StatusBadge } from "../../ui/status";
 import { PaidButton } from "../../ui/PaidButton";
 
 type MusicPlanPanelProps = {
@@ -136,16 +137,16 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
               <PaidButton
                 cost={{ paidJobs: 1 }}
                 confirm={{
-                  title: latest ? "Write the music plan again?" : "Write the music plan?",
+                  title: latest ? "Regenerate the music plan?" : "Generate the music plan?",
                   body: "The model writes the plan, then critics review it in rounds and a reviser improves it: several calls. Earlier versions stay.",
-                  confirmLabel: latest ? "Re-run" : "Run",
+                  confirmLabel: latest ? "Regenerate" : "Generate",
                 }}
                 askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
                 onConfirm={() => startRun(false)}
                 loading={run.isPending || active}
                 disabled={isLoading || isError || editing || musicOff || blocked !== null}
               >
-                {latest ? "Re-run" : "Run"}
+                {latest ? "Regenerate" : "Generate"}
               </PaidButton>
             </Group>
           </Group>
@@ -181,7 +182,7 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
             <Alert color="yellow" title="Out of date">
               <Stack gap={4}>
                 <Text size="sm">
-                  Something this plan was written from has changed. Press Re-run to write a new
+                  Something this plan was written from has changed. Regenerate it to write a new
                   one.
                 </Text>
                 {data.reasons.length > 0 && (
@@ -223,9 +224,9 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
       )}
       <ReplaceManualModal
         opened={confirming}
-        title="Run the music plan again?"
+        title="Regenerate the music plan?"
         what="The newest music plan"
-        confirmLabel="Re-run"
+        confirmLabel="Regenerate"
         cost={{ paidJobs: 1 }}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
@@ -299,7 +300,7 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
       {soundRequests.length > 0 && (
         <Paper withBorder p="md">
           <Stack gap={4}>
-            <Title order={5}>Sound requests for H3</Title>
+            <Title order={5}>Sounds made with the clips</Title>
             <List size="sm">
               {soundRequests.map((request) => (
                 <List.Item key={request.cue_id}>
@@ -321,7 +322,8 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
             {facts.longest_without_score
               ? ` The longest stretch without score is ${formatClock(
                   facts.longest_without_score.length_s,
-                )} (${formatClock(facts.longest_without_score.start_s)} to ${formatClock(
+                )} (${formatClockRange(
+                  facts.longest_without_score.start_s,
                   facts.longest_without_score.end_s,
                 )}).`
               : ""}
@@ -332,14 +334,14 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
               .join(", ") || "No cues"}
             {facts.silences.length > 0
               ? `. Silences: ${facts.silences
-                  .map((item) => `${formatClock(item.start_s)} to ${formatClock(item.end_s)}`)
+                  .map((item) => formatClockRange(item.start_s, item.end_s))
                   .join(", ")}`
               : ""}
             .
           </Text>
           {facts.rerouted.length > 0 && (
             <Text size="sm" c="orange">
-              Made by Stable Audio 3 instead of H3: {facts.rerouted.join(", ")}.
+              Made as separate sounds instead of with the clips: {facts.rerouted.join(", ")}.
             </Text>
           )}
         </Stack>
@@ -370,23 +372,13 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
                   <Stack key={critique.lens} gap={2}>
                     <Group gap="xs">
                       <Text size="sm">{LENS_LABELS[critique.lens] ?? critique.lens}</Text>
-                      <Badge
-                        size="sm"
-                        variant="light"
-                        color={
-                          critique.verdict === "ok"
-                            ? "green"
-                            : critique.verdict === "change"
-                              ? "yellow"
-                              : "red"
-                        }
-                      >
-                        {critique.verdict === "ok"
-                          ? "Fine"
-                          : critique.verdict === "change"
-                            ? "Changes asked"
-                            : "Failed"}
-                      </Badge>
+                      {critique.verdict === "ok" ? (
+                        <StatusBadge status="done" label="Fine" />
+                      ) : critique.verdict === "change" ? (
+                        <StatusBadge status="warning" label="Changes asked" />
+                      ) : (
+                        <StatusBadge status="failed" />
+                      )}
                     </Group>
                     {critique.failure && (
                       <Text size="xs" c="orange">
@@ -441,7 +433,7 @@ function anchorLines(cue: MusicPlanCue, timeline: MusicPlanOut["timeline"]): str
   if (cue.end_style) parts.push(`End: ${END_STYLE_LABELS[cue.end_style] ?? cue.end_style}.`);
   for (const post of cue.posts ?? []) {
     parts.push(
-      `Rises in the pause after ${refLabel(timeline, post.after)} (${post.length_s.toFixed(1)} s).`,
+      `Rises in the pause after ${refLabel(timeline, post.after)} (${formatSeconds(post.length_s)}).`,
     );
   }
   return parts.join(" ");

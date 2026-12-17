@@ -1,7 +1,7 @@
 import { Accordion, Badge, Group, Loader, Stack, Text } from "@mantine/core";
 
 import { useEnvironmentVersions, type EnvironmentVersion } from "../../api/environmentLab";
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { EnvironmentDefinitionView } from "./EnvironmentDefinitionView";
 import { eraText, VERSION_CHANGE_LABELS } from "./environmentLabView";
 import { tokens } from "../../ui/theme";
@@ -180,7 +180,7 @@ export function EnvironmentVersionHistory({ environmentId }: { environmentId: nu
                     </Badge>
                   ))}
                   <Text size="xs" c="dimmed">
-                    {formatDateTime(version.created_at)}
+                    <TimeAgo time={version.created_at} size="xs" c="inherit" />
                   </Text>
                 </Group>
               </Accordion.Control>

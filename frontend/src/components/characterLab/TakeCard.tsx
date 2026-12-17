@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Accordion, Alert, Badge, Button, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
+import { Accordion, Alert, Button, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
 
 import {
   failedStepJob,
@@ -7,9 +7,9 @@ import {
   useContinueTake,
   useRerunTake,
   type CharacterTake,
-  type TakeStatus,
 } from "../../api/characterLab";
-import { formatDateTime } from "../../format";
+import { formatSeconds } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { JobActions } from "../jobs/JobActions";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
@@ -27,24 +27,10 @@ import {
   takeSummary,
   type PromptDrafts,
   type PromptKey,
-  type StepState,
 } from "./characterLabView";
 import { tokens } from "../../ui/theme";
 import { PaidButton } from "../../ui/PaidButton";
-
-const STATUS_BADGES: Record<TakeStatus, { label: string; color: string }> = {
-  running: { label: "running", color: "blue" },
-  failed: { label: "failed", color: "red" },
-  waiting: { label: "waiting", color: "gray" },
-  done: { label: "done", color: "green" },
-};
-
-const STEP_STATE_TEXT: Record<StepState, string> = {
-  done: "done",
-  running: "running",
-  failed: "failed",
-  todo: "not started",
-};
+import { StatusBadge, toStatus } from "../../ui/status";
 
 const FRAME_STYLE = {
   maxWidth: "100%",
@@ -184,9 +170,9 @@ function PromptEditor({ take, running }: { take: CharacterTake; running: boolean
             remoteUnit: "step",
           }}
           confirm={{
-            title: "Run this take again?",
+            title: "Regenerate the changed steps of this take?",
             body: "Each changed prompt makes its step again on the remote server, and the steps that depend on it follow. The earlier results stay in the take's history.",
-            confirmLabel: "Run again",
+            confirmLabel: "Regenerate",
           }}
           onConfirm={() =>
             rerun.mutate(
@@ -197,7 +183,7 @@ function PromptEditor({ take, running }: { take: CharacterTake; running: boolean
           loading={rerun.isPending}
           disabled={running || problem !== null}
         >
-          Run again
+          Regenerate
         </PaidButton>
         {running ? (
           <Text size="xs" c="dimmed">
@@ -229,7 +215,6 @@ export function TakeCard({
   onReuse: (take: CharacterTake) => void;
 }) {
   const status = takeStatus(take);
-  const badge = STATUS_BADGES[status];
   const steps = takeSteps(take);
   const failedJob = failedStepJob(take);
   const next = take.next_step;
@@ -241,15 +226,13 @@ export function TakeCard({
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Stack gap={2}>
             <Group gap="xs">
-              <Badge variant="light" color={badge.color}>
-                {badge.label}
-              </Badge>
+              <StatusBadge status={toStatus(status)} />
               <Text size="sm" fw={600}>
                 {takeSummary(take)}
               </Text>
             </Group>
             <Text size="xs" c="dimmed">
-              {formatDateTime(take.created_at)}
+              <TimeAgo time={take.created_at} size="xs" c="inherit" />
               {take.character_version !== null && ` · character v${take.character_version}`}
             </Text>
           </Stack>
@@ -297,9 +280,7 @@ export function TakeCard({
                     </Text>
                   </>
                 ) : (
-                  <Text size="xs" c="dimmed">
-                    {STEP_STATE_TEXT[row.state]}
-                  </Text>
+                  <StatusBadge status={toStatus(row.state)} size="xs" />
                 )}
               </Group>
               {row.job !== null && <JobActions job={row.job} />}
@@ -331,19 +312,19 @@ export function TakeCard({
               confirm={{
                 title:
                   status === "failed"
-                    ? `Try ${STEP_LABELS[next].toLowerCase()} again?`
+                    ? `Retry ${STEP_LABELS[next].toLowerCase()}?`
                     : `Continue with ${STEP_LABELS[next].toLowerCase()}?`,
                 body:
                   next === "prompts"
                     ? "The language model writes the take's prompts. The next steps start by themselves."
                     : "The remote server makes this step. The next steps start by themselves.",
-                confirmLabel: status === "failed" ? "Try again" : "Continue",
+                confirmLabel: status === "failed" ? "Retry" : "Continue",
               }}
               onConfirm={() => proceed.mutate(take.id)}
               loading={proceed.isPending}
             >
               {status === "failed"
-                ? `Try ${STEP_LABELS[next].toLowerCase()} again`
+                ? `Retry: ${STEP_LABELS[next].toLowerCase()}`
                 : `Continue: ${STEP_LABELS[next].toLowerCase()}`}
             </PaidButton>
             <Text size="xs" c="dimmed">
@@ -362,10 +343,10 @@ export function TakeCard({
               <Stack gap="sm">
                 <Text size="xs" c="dimmed">
                   Seed: {take.seed ?? "random"}
-                  {take.duration_s !== null ? ` · Requested length: ${take.duration_s.toFixed(2)} s` : ""}
-                  {take.video?.duration_s != null ? ` · Clip: ${take.video.duration_s.toFixed(2)} s` : ""}
-                  {take.voice?.duration_s != null ? ` · Made speech: ${take.voice.duration_s.toFixed(2)} s` : ""}
-                  {take.audio_ref?.duration_s != null ? ` · Speech sent: ${take.audio_ref.duration_s.toFixed(2)} s` : ""}
+                  {take.duration_s !== null ? ` · Requested length: ${formatSeconds(take.duration_s, 2)}` : ""}
+                  {take.video?.duration_s != null ? ` · Clip: ${formatSeconds(take.video.duration_s, 2)}` : ""}
+                  {take.voice?.duration_s != null ? ` · Made speech: ${formatSeconds(take.voice.duration_s, 2)}` : ""}
+                  {take.audio_ref?.duration_s != null ? ` · Speech sent: ${formatSeconds(take.audio_ref.duration_s, 2)}` : ""}
                   {take.negative_prompt ? ` · Negative prompt: ${take.negative_prompt}` : ""}
                   {take.audio_marker !== null
                     ? ` · Speech: ${take.audio_marker}${take.match_audio_duration ? ", clip as long as the speech" : ""}`

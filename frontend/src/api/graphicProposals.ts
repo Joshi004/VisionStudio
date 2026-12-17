@@ -93,7 +93,7 @@ export function useDecideGraphicProposal(projectId: number) {
 export function useSuggestGraphicProposals(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not ask GLM for graphics" },
+    meta: { errorTitle: "Could not get graphic suggestions" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/graphic-proposals/suggest",
@@ -103,7 +103,7 @@ export function useSuggestGraphicProposals(projectId: number) {
         throw new ApiError(
           detailMessage(
             error,
-            `Could not ask GLM for graphics (HTTP ${response.status}).`,
+            `Could not get graphic suggestions (HTTP ${response.status}).`,
           ),
           response.status,
         );

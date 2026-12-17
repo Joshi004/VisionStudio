@@ -31,6 +31,8 @@ import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneStagingEditor } from "./SceneStagingEditor";
 import { SceneStagingView } from "./SceneStagingView";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { bulkGenerateLabel, bulkGenerateTitle } from "./bulkGenerate";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
@@ -40,12 +42,6 @@ const ONE_COST: Cost = { paidCalls: 1 };
 
 type SceneStagingPanelProps = {
   projectId: number;
-};
-
-const STATUS: Record<SceneStagingEntry["status"], { label: string; color: string }> = {
-  not_staged: { label: "Not staged", color: "gray" },
-  staged: { label: "Staged", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
 };
 
 type EntryRowProps = {
@@ -81,7 +77,6 @@ function EntryRow({
   const [editing, setEditing] = useState(false);
   const job = entry.job;
   const active = isJobActive(job);
-  const status = STATUS[entry.status];
   const staged = entry.status === "staged" || entry.status === "out_of_date";
   const reason = projectBlocked || active ? null : entry.blocked_reason;
   // The editor offers the zones of the environment the staging was written for.
@@ -102,9 +97,7 @@ function EntryRow({
             <Text size="sm" fw={500}>
               {entry.title}
             </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} />
             {entry.version !== null && (
               <PromptHoverCard jobId={entry.version.job_id} source={entry.version.source}>
                 <Badge variant="light" style={{ cursor: "help" }}>
@@ -161,7 +154,7 @@ function EntryRow({
             onClick={onStage}
             rightSection={<CostIcon cost={ONE_COST} size={12} />}
           >
-            {staged ? "Re-stage" : "Stage"}
+            {staged ? "Regenerate" : "Generate"}
           </Button>
         </Group>
       </Group>
@@ -199,14 +192,14 @@ function EntryRow({
  * The Scene Staging stage: one model call per scene decides where each character stands, which
  * way they face, which side of the screen they are on and what is behind them, so two people in
  * one room keep their own backgrounds. A scene can be staged once it is defined and its events
- * are extracted. **Stage all** covers every scene whose staging is missing or out of date.
+ * are extracted. **Generate missing** covers every scene whose staging is missing or out of date.
  */
 export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
   const { data, isLoading, isError, error, refetch, isRefetching } = useSceneStaging(projectId);
   const stageAll = useStageAllScenes(projectId);
   const stageOne = useStageOneScene(projectId);
   const save = useSaveSceneStaging(projectId);
-  // The scene whose newest staging the user wrote, waiting for "yes, stage it again".
+  // The scene whose newest staging the user wrote, waiting for "yes, regenerate it".
   const [confirming, setConfirming] = useState<SceneStagingEntry | null>(null);
 
   const busy = stageAll.isPending || stageOne.isPending;
@@ -216,6 +209,7 @@ export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
     (data?.characters ?? []).map((character) => [character.id, character.name]),
   );
   const allCount = entries.filter((entry) => entry.can_run && entry.status !== "staged").length;
+  const anyMade = entries.some((entry) => entry.status !== "not_staged");
   const skipped = stageAll.data?.skipped ?? [];
 
   return (
@@ -232,15 +226,15 @@ export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
           <PaidButton
             cost={{ paidCalls: allCount }}
             confirm={{
-              title: "Stage all the scenes?",
+              title: bulkGenerateTitle(anyMade, "scene stagings"),
               body: "The model stages each scene that is not staged yet or is out of date. Earlier versions stay.",
-              confirmLabel: "Stage all",
+              confirmLabel: "Generate",
             }}
             onConfirm={() => stageAll.mutate()}
             loading={stageAll.isPending}
             disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
-            Stage all
+            {bulkGenerateLabel(anyMade, allCount)}
           </PaidButton>
         </Group>
 
@@ -286,10 +280,10 @@ export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
                 ? setConfirming(entry)
                 : confirmThen(
                     {
-                      title: entry.staging !== null ? "Stage the scene again?" : "Stage the scene?",
+                      title: entry.staging !== null ? "Regenerate the scene's staging?" : "Generate the scene's staging?",
                       body: `The model writes the staging of “${entry.title}”. Earlier versions stay.`,
                       cost: ONE_COST,
-                      confirmLabel: entry.staging !== null ? "Re-stage" : "Stage",
+                      confirmLabel: entry.staging !== null ? "Regenerate" : "Generate",
                     },
                     () => stageOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
                   )
@@ -305,9 +299,9 @@ export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
       </Stack>
       <ReplaceManualModal
         opened={confirming !== null}
-        title="Stage the scene again?"
+        title="Regenerate the scene's staging?"
         what={`The newest staging of ${confirming?.title ?? "this scene"}`}
-        confirmLabel="Re-stage"
+        confirmLabel="Regenerate"
         cost={ONE_COST}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {

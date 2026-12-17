@@ -357,9 +357,9 @@ export function MusicEditPanel({ state, onChange, catalog }: MusicEditPanelProps
           <PaidButton
             cost={{ remoteJobs: variants, remoteUnit: "edit" }}
             confirm={{
-              title: variants === 1 ? "Make this edit?" : `Make ${variants} variants of this edit?`,
+              title: variants === 1 ? "Generate this edit?" : `Generate ${variants} variants of this edit?`,
               body: "Each variant waits for a free place on the remote server and appears in the runs below. The source is not changed.",
-              confirmLabel: "Make the edit",
+              confirmLabel: "Generate",
             }}
             onConfirm={() =>
               create.mutate(toEditRequest(state, catalog), {
@@ -372,7 +372,7 @@ export function MusicEditPanel({ state, onChange, catalog }: MusicEditPanelProps
             loading={create.isPending}
             disabled={problem !== null}
           >
-            Make the edit
+            Generate the edit
           </PaidButton>
           {problem !== null && (
             <Text size="xs" c="dimmed">

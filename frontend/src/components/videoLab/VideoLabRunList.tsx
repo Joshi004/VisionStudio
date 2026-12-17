@@ -4,7 +4,7 @@ import { isJobActive } from "../../api/polling";
 import { useLabVideoRuns, type LabVideoRun } from "../../api/videoLab";
 import { useNow } from "../../hooks/useNow";
 import { useSelection, type Selection } from "../../hooks/useSelection";
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { H3_MODEL, videoModelLabel } from "../../videoModels";
 import { JobActions } from "../jobs/JobActions";
 import { elapsedText, serverEstimateText } from "../jobs/jobFormat";
@@ -253,7 +253,7 @@ export function VideoLabRunList({ onLoad }: VideoLabRunListProps) {
                               ? " · from a first frame"
                               : " · text-to-video"}{" "}
                       ·{" "}
-                      {formatDateTime(first.created_at)}
+                      <TimeAgo time={first.created_at} size="xs" c="inherit" />
                     </Text>
                   </Stack>
                 </Group>
@@ -291,7 +291,7 @@ export function VideoLabRunList({ onLoad }: VideoLabRunListProps) {
           onClick={() => void runs.fetchNextPage()}
           loading={runs.isFetchingNextPage}
         >
-          Older runs
+          Load more
         </Button>
       )}
     </Stack>

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Badge, Button, Code, Group, Paper, Stack, Table, Text, Title } from "@mantine/core";
 
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { JobDetailDrawer } from "../jobs/JobDetailDrawer";
 import { PromptHoverCard } from "./PromptHoverCard";
 
@@ -91,11 +91,7 @@ export function ArtifactViewer({
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
             <Title order={4}>{title}</Title>
-            {createdAt && (
-              <Text size="xs" c="dimmed">
-                {formatDateTime(createdAt)}
-              </Text>
-            )}
+            {createdAt && <TimeAgo time={createdAt} size="xs" prefix="Made" />}
           </Stack>
           <Group gap="xs">
             <PromptHoverCard jobId={jobId} source={source}>

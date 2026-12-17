@@ -22,6 +22,8 @@ import { ApiOperations } from "./ApiOperations";
 import { ContractDiff } from "./ContractDiff";
 import { ContractSourcesEditor } from "./ContractSourcesEditor";
 import { ErrorState } from "../../ui/ErrorState";
+import { StatusBadge } from "../../ui/status";
+import { TimeAgo } from "../../ui/TimeAgo";
 
 const BASE_LABELS = { gpu: "Remote server", transcription: "Transcription" } as const;
 
@@ -36,19 +38,19 @@ const OUTCOME_LABELS: Record<ApproveResponse["sources"][number]["outcome"], stri
 
 function SourceStatusBadge({ source }: { source: ContractSourceOverview }) {
   if (!source.approved) {
-    return <Badge color="blue">Not approved</Badge>;
+    return <StatusBadge status="needs_you" label="Not approved" />;
   }
   switch (source.last_check?.status) {
     case "ok":
-      return <Badge color="green">Unchanged</Badge>;
+      return <StatusBadge status="done" label="Unchanged" />;
     case "changed":
-      return <Badge color="yellow">Changed</Badge>;
+      return <StatusBadge status="changed" label="Changed" detail="Changed since you approved it." />;
     case "unreadable":
-      return <Badge color="red">Cannot be read</Badge>;
+      return <StatusBadge status="failed" label="Cannot be read" />;
     case "unreachable":
-      return <Badge color="red">Unreachable</Badge>;
+      return <StatusBadge status="failed" label="Unreachable" />;
     default:
-      return <Badge color="gray">Approved</Badge>;
+      return <StatusBadge status="done" label="Approved" />;
   }
 }
 
@@ -75,7 +77,7 @@ function SourceCard({ source }: { source: ContractSourceOverview }) {
             Version {approved.api_version ?? "unknown"} · fingerprint{" "}
             <Code title={approved.fingerprint}>{shortFingerprint(approved.fingerprint)}</Code> ·
             approved{" "}
-            {approved.approved_at ? formatDateTime(approved.approved_at) : "at an unknown time"}
+            <TimeAgo time={approved.approved_at} size="sm" c="inherit" fallback="at an unknown time" />
             {approved.operation_count !== null ? ` · ${approved.operation_count} operations` : ""}
           </Text>
         ) : (
@@ -229,8 +231,8 @@ export function ContractSection() {
           </Text>
           {data?.last_check ? (
             <Text size="xs" c="dimmed">
-              Last API check: {data.last_check.status.replace("_", " ")} at{" "}
-              {formatDateTime(data.last_check.checked_at)}
+              Last API check: {data.last_check.status.replace("_", " ")},{" "}
+              <TimeAgo time={data.last_check.checked_at} size="xs" c="inherit" />
             </Text>
           ) : (
             data && (

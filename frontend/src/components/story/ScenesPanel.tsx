@@ -116,9 +116,9 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
   if (!hasStory) {
     blocker = "Save the story above first: the scenes are found in the saved text.";
   } else if (bible.data && bible.data.latest === null) {
-    blocker = "Run the Story Bible first: the scenes are found with its help.";
+    blocker = "Generate the Story Bible first: the scenes are found with its help.";
   } else if (bible.data?.out_of_date) {
-    blocker = "The Story Bible is out of date. Re-run it first.";
+    blocker = "The Story Bible is out of date. Regenerate it first.";
   }
 
   const startRun = (confirmReplaceManual: boolean) => {
@@ -167,11 +167,11 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
               <PaidButton
                 cost={RUN_COST}
                 confirm={{
-                  title: latest ? "Find the scenes again?" : "Find the scenes?",
+                  title: latest ? "Regenerate the scenes?" : "Generate the scenes?",
                   body: latest
                     ? "The model divides the saved story into scenes again, as a new version. Earlier versions stay."
                     : "The model divides the saved story into its scenes.",
-                  confirmLabel: latest ? "Re-run" : "Run",
+                  confirmLabel: latest ? "Regenerate" : "Generate",
                 }}
                 askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
                 onConfirm={() => startRun(false)}
@@ -185,7 +185,7 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
                   editing
                 }
               >
-                {latest ? "Re-run" : "Run"}
+                {latest ? "Regenerate" : "Generate"}
               </PaidButton>
             </Group>
           </Group>
@@ -213,8 +213,8 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
           )}
           {data?.out_of_date && !viewingOlder && (
             <Alert color="yellow" title="Out of date">
-              The story or the Story Bible has changed since these scenes were made. Press Re-run
-              to make new ones.
+              The story or the Story Bible has changed since these scenes were made. Press
+              Regenerate to make new ones.
             </Alert>
           )}
         </Stack>
@@ -257,9 +257,9 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
       )}
       <ReplaceManualModal
         opened={confirming}
-        title="Find the scenes again?"
+        title="Regenerate the scenes?"
         what="The newest list of scenes"
-        confirmLabel="Re-run"
+        confirmLabel="Regenerate"
         cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {

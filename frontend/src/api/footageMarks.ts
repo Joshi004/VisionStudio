@@ -146,7 +146,7 @@ export function useRemoveFootageMark(projectId: number) {
 export function useSuggestFootageMarks(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not ask GLM for footage" },
+    meta: { errorTitle: "Could not get footage suggestions" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/footage-marks/suggest",
@@ -154,7 +154,7 @@ export function useSuggestFootageMarks(projectId: number) {
       );
       if (!data) {
         throw new ApiError(
-          detailMessage(error, `Could not ask GLM for footage (HTTP ${response.status}).`),
+          detailMessage(error, `Could not get footage suggestions (HTTP ${response.status}).`),
           response.status,
         );
       }

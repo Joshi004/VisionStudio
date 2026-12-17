@@ -79,6 +79,9 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
   const nameOf = (id: string) => characters.find((item) => item.id === id)?.name ?? id;
   const options = characters.map((item) => ({ value: item.id, label: item.name }));
   const editing = drafts !== null;
+  // Discard changes, rather than Cancel, once the drafts differ from the saved relations.
+  const dirty =
+    drafts !== null && JSON.stringify(drafts) !== JSON.stringify(data?.relations ?? []);
 
   const startEdit = () => {
     save.reset();
@@ -124,16 +127,16 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
               <PaidButton
                 cost={FIND_COST}
                 confirm={{
-                  title: data?.latest ? "Find the relations again?" : "Find the relations?",
+                  title: data?.latest ? "Regenerate the relations?" : "Generate the relations?",
                   body: "The model reads the characters and finds how they are related. Earlier versions stay.",
-                  confirmLabel: data?.latest ? "Find again" : "Find relations",
+                  confirmLabel: data?.latest ? "Regenerate" : "Generate",
                 }}
                 askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
                 onConfirm={() => find.mutate({ confirmReplaceManual: false })}
                 loading={find.isPending || active}
                 disabled={isLoading || isError || editing || !(data?.can_run ?? false)}
               >
-                {data?.latest ? "Find again" : "Find relations"}
+                {data?.latest ? "Regenerate" : "Generate"}
               </PaidButton>
             </Group>
           </Group>
@@ -167,7 +170,7 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
                     {text}
                   </Text>
                 ))}
-                <Text size="sm">Find the relations again, or edit them.</Text>
+                <Text size="sm">Regenerate the relations, or edit them.</Text>
               </Stack>
             </Alert>
           )}
@@ -232,7 +235,7 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
                   Save
                 </Button>
                 <Button variant="default" onClick={() => setDrafts(null)} disabled={save.isPending}>
-                  Cancel
+                  {dirty ? "Discard changes" : "Cancel"}
                 </Button>
               </Group>
             </Stack>
@@ -290,9 +293,9 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
 
       <ReplaceManualModal
         opened={confirming}
-        title="Find the relations again?"
+        title="Regenerate the relations?"
         what="The newest relations"
-        confirmLabel="Find again"
+        confirmLabel="Regenerate"
         cost={FIND_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {

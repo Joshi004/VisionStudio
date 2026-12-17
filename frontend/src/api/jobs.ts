@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
 import { GPU_KEY } from "./gpu";
-import { ACTIVE_POLL_MS, STATUS_POLL_MS, isJobActive } from "./polling";
+import { ACTIVE_POLL_MS, BACKGROUND_POLL_MS, isJobActive } from "./polling";
 import type { components } from "./schema";
 
 export type JobSummary = components["schemas"]["JobSummary"];
@@ -137,7 +137,7 @@ export function useJobCapacity() {
     refetchInterval: (query) =>
       query.state.data?.pools.some((pool) => pool.running + pool.queued > 0)
         ? ACTIVE_POLL_MS
-        : STATUS_POLL_MS,
+        : BACKGROUND_POLL_MS,
   });
 }
 

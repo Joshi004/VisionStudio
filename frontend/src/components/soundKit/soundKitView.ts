@@ -1,5 +1,6 @@
 import type { KitRole, KitSource, KitTake, SoundKit } from "../../api/soundKit";
 import { formatSeconds } from "../../format";
+import type { StatusKey } from "../../ui/status";
 
 /** What the generate form holds for one role. */
 export type KitBatchForm = {
@@ -52,14 +53,15 @@ export function targetText(role: KitRole): string {
   return `${role.kept} kept of ${role.target_min}–${role.target_max}`;
 }
 
-export function targetColor(role: KitRole): string {
+/** Where a role stands against its target, as a status key (§4.11); the words are `targetText`. */
+export function targetStatus(role: KitRole): StatusKey {
   if (role.kept > role.target_max) {
-    return "yellow";
+    return "warning";
   }
   if (role.target_met) {
-    return "green";
+    return "done";
   }
-  return role.kept > 0 ? "blue" : "gray";
+  return "not_started";
 }
 
 export function kindText(role: KitRole): string {
@@ -67,14 +69,15 @@ export function kindText(role: KitRole): string {
   return `${kind}, ${role.min_s}–${role.max_s} s each.`;
 }
 
-export function stateBadge(take: KitTake): { label: string; color: string } {
+/** A take's decision, as a status key and its words: kept, dismissed, or still to listen to. */
+export function takeStatus(take: KitTake): { status: StatusKey; label?: string } {
   switch (take.state) {
     case "kept":
-      return { label: "Kept", color: "green" };
+      return { status: "accepted", label: "Kept" };
     case "dropped":
-      return { label: "Dropped", color: "gray" };
+      return { status: "rejected", label: "Dismissed" };
     default:
-      return { label: "Candidate", color: "blue" };
+      return { status: "to_review" };
   }
 }
 
@@ -98,13 +101,19 @@ export function originText(item: Pick<KitTake, "origin" | "seed" | "project_id">
   return item.seed === null ? "Generated" : `Generated, seed ${item.seed}`;
 }
 
-export const SOURCE_STATUS: Record<KitSource["status"], { label: string; color: string }> = {
-  generating: { label: "Making the sound", color: "blue" },
-  waiting: { label: "Waiting to be sliced", color: "gray" },
-  slicing: { label: "Cutting into takes", color: "blue" },
-  done: { label: "Done", color: "green" },
-  failed: { label: "Failed", color: "red" },
-};
+/** What a source is doing now, in words, for the detail next to its status. */
+export function sourceDetail(source: KitSource): string | undefined {
+  switch (source.status) {
+    case "generating":
+      return "Making the sound";
+    case "waiting":
+      return "Waiting to be cut into takes";
+    case "slicing":
+      return "Cutting into takes";
+    default:
+      return undefined;
+  }
+}
 
 /** The sources of a role worth showing: those still working, failed or that gave no takes. */
 export function sourcesToShow(kit: SoundKit, role: KitRole): KitSource[] {

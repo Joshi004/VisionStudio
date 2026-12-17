@@ -33,6 +33,7 @@ import { tokens } from "../../ui/theme";
 import { confirmThen } from "../../ui/confirmAction";
 import { PaidButton } from "../../ui/PaidButton";
 import { CostIcon } from "../../ui/CostLine";
+import { StatusBadge } from "../../ui/status";
 import type { Cost } from "../../ui/cost";
 
 type MusicBiblePanelProps = {
@@ -84,7 +85,7 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
         title: "Write the Bible for this direction?",
         body: "The model expands this direction into a new Music Bible version. The current version stays in the list.",
         cost: CHOOSE_COST,
-        confirmLabel: "Choose this direction",
+        confirmLabel: "Use this direction",
       },
       () => {
         setPicked(null);
@@ -133,9 +134,9 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
               <PaidButton
                 cost={RUN_COST}
                 confirm={{
-                  title: latest ? "Run the Music Bible again?" : "Write the Music Bible?",
+                  title: latest ? "Regenerate the Music Bible?" : "Generate the Music Bible?",
                   body: "The model writes four directions, chooses one and expands it into a new version. Earlier versions stay.",
-                  confirmLabel: latest ? "Re-run" : "Run",
+                  confirmLabel: latest ? "Regenerate" : "Generate",
                 }}
                 onConfirm={() => startRun(false)}
                 askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
@@ -144,7 +145,7 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
                   !hasStory || isLoading || isError || editing || musicOff || blocked !== null
                 }
               >
-                {latest ? "Re-run" : "Run"}
+                {latest ? "Regenerate" : "Generate"}
               </PaidButton>
             </Group>
           </Group>
@@ -185,7 +186,7 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
             <Alert color="yellow" title="Out of date">
               <Stack gap={4}>
                 <Text size="sm">
-                  Something this version was written from has changed. Press Re-run to write a new
+                  Something this version was written from has changed. Regenerate it to write a new
                   one.
                 </Text>
                 {data.reasons.length > 0 && (
@@ -235,9 +236,9 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
       )}
       <ReplaceManualModal
         opened={confirming}
-        title="Run the Music Bible again?"
+        title="Regenerate the Music Bible?"
         what="The newest Music Bible (or its chosen direction)"
-        confirmLabel="Re-run"
+        confirmLabel="Regenerate"
         cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
@@ -305,9 +306,10 @@ function MusicBibleView({
                     <Group justify="space-between" wrap="nowrap">
                       <Text fw={600}>{direction.name}</Text>
                       {chosen && (
-                        <Badge variant="light">
-                          Chosen {choice.by === "owner" ? "by you" : "by the model"}
-                        </Badge>
+                        <StatusBadge
+                          status="in_use"
+                          detail={choice.by === "owner" ? "Picked by you" : "Picked by the model"}
+                        />
                       )}
                     </Group>
                     <Text size="sm">{direction.summary}</Text>
@@ -331,7 +333,7 @@ function MusicBibleView({
                           rightSection={<CostIcon cost={CHOOSE_COST} />}
                           onClick={() => onChoose(direction.id)}
                         >
-                          Choose this direction
+                          Use this direction…
                         </Button>
                       </Group>
                     )}

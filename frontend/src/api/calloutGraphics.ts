@@ -131,7 +131,7 @@ export function useMakeCalloutGraphic(projectId: number) {
 export function useAskCalloutGraphicAgain(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not ask again", errorShownInline: true },
+    meta: { errorTitle: "Could not regenerate", errorShownInline: true },
     mutationFn: async (input: { calloutId: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/callout-graphics/{callout_id}/ask-again",

@@ -7,7 +7,7 @@ import {
   type MusicPreviewTarget,
 } from "../../api/musicPreview";
 import { isJobActive } from "../../api/polling";
-import { formatClock } from "../../format";
+import { formatClockRange } from "../../format";
 
 type MusicPreviewPlayerProps = {
   projectId: number;
@@ -61,7 +61,7 @@ export function MusicPreviewPlayer({
           <audio controls preload="metadata" src={mine.url} style={{ width: "100%" }} />
           {mine.window_start_s !== null && mine.window_end_s !== null && (
             <Text size="xs" c="dimmed">
-              {formatClock(mine.window_start_s)} to {formatClock(mine.window_end_s)} of the
+              {formatClockRange(mine.window_start_s, mine.window_end_s)} of the
               story. Press again after a change to hear the new mix.
             </Text>
           )}

@@ -25,34 +25,47 @@ import {
   type FootageRound,
 } from "../../api/footage";
 import type { ProjectDetail } from "../../api/projects";
-import { formatDateTime } from "../../format";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { CLAIM_STATUS_COLOR, CLAIM_STATUS_LABEL } from "./evidenceLabels";
+import { StatusBadge, researchOutcome, statusLabel, toStatus } from "../../ui/status";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { FootageReview } from "./FootageReview";
 
 type FootagePanelProps = {
   project: ProjectDetail;
 };
 
-const ROUND_STATUS_LABEL: Record<FootageRound["status"], string> = {
-  brief_written: "Brief written, waiting for the research",
-  imported: "Results imported, waiting for your review",
-  reviewed: "Reviewed",
-};
+/** A research round's status, with what it waits for on hover. */
+function RoundBadge({ round }: { round: FootageRound }) {
+  const status = toStatus(round.status, "round");
+  const detail =
+    round.status === "brief_written"
+      ? "The brief is written; the research has not come back yet."
+      : round.status === "imported"
+        ? "The results are imported; your review is next."
+        : undefined;
+  return (
+    <StatusBadge
+      status={status}
+      label={`Round ${round.round_no}: ${statusLabel(status).toLowerCase()}`}
+      detail={detail}
+    />
+  );
+}
 
-const MARK_STATE_LABEL: Record<FootageMarkState["state"], string> = {
-  owner_file: "Your file",
-  reviewed: "Reviewed",
-  no_footage: "No footage here",
-  waiting: "Waiting for research",
-};
-
-const MARK_STATE_COLOR: Record<FootageMarkState["state"], string> = {
-  owner_file: "green",
-  reviewed: "green",
-  no_footage: "gray",
-  waiting: "orange",
-};
+/** Where one footage mark stands: the owner's own file, reviewed, none wanted, or waiting. */
+function MarkStateBadge({ state }: { state: FootageMarkState["state"] }) {
+  const status = toStatus(state, "footageMark");
+  if (state === "owner_file") {
+    return <StatusBadge status={status} label="Your file" />;
+  }
+  if (state === "no_footage") {
+    return <StatusBadge status={status} label="No footage here" />;
+  }
+  if (state === "waiting") {
+    return <StatusBadge status={status} detail="Waits for the research." />;
+  }
+  return <StatusBadge status={status} />;
+}
 
 function markStatusKey(mark: FootageImportMark): string {
   return mark.status ?? mark.result_state;
@@ -60,7 +73,7 @@ function markStatusKey(mark: FootageImportMark): string {
 
 /** One mark of the import report. Every text shown is plain text. */
 function ImportMarkRow({ mark }: { mark: FootageImportMark }) {
-  const key = markStatusKey(mark);
+  const outcome = researchOutcome(markStatusKey(mark));
   const refused = mark.items.filter((item) => !item.usable);
   const hasNotes =
     mark.problems.length > 0 ||
@@ -73,9 +86,7 @@ function ImportMarkRow({ mark }: { mark: FootageImportMark }) {
         <Text size="sm" fw={600}>
           {mark.mark_id}
         </Text>
-        <Badge size="sm" variant="light" color={CLAIM_STATUS_COLOR[key] ?? "gray"}>
-          {CLAIM_STATUS_LABEL[key] ?? key}
-        </Badge>
+        <StatusBadge status={outcome.status} label={outcome.label} />
         {mark.items.length > 0 && (
           <Text size="xs" c="dimmed">
             {mark.items.filter((item) => item.usable).length} of {mark.items.length} pieces usable
@@ -123,11 +134,10 @@ function ImportReport({ report }: { report: FootageImport }) {
         <Text size="sm" fw={600}>
           Import {report.version}
         </Text>
-        {Object.entries(report.report.by_status).map(([key, count]) => (
-          <Badge key={key} size="sm" variant="light" color={CLAIM_STATUS_COLOR[key] ?? "gray"}>
-            {CLAIM_STATUS_LABEL[key] ?? key}: {count}
-          </Badge>
-        ))}
+        {Object.entries(report.report.by_status).map(([key, count]) => {
+          const outcome = researchOutcome(key);
+          return <StatusBadge key={key} status={outcome.status} label={`${outcome.label}: ${count}`} />;
+        })}
         <Text size="xs" c="dimmed">
           {report.report.usable_items} of {report.report.items} pieces of footage usable
         </Text>
@@ -236,34 +246,22 @@ export function FootagePanel({ project }: FootagePanelProps) {
                 {data.marks_count} {data.marks_count === 1 ? "mark counts" : "marks count"}
               </Badge>
               {data.covered_marks > 0 && (
-                <Badge color="green" variant="light">
-                  {data.covered_marks} with footage
-                </Badge>
+                <StatusBadge status="done" label={`${data.covered_marks} with footage`} />
               )}
               {data.skipped_marks > 0 && (
-                <Badge color="gray" variant="light">
-                  {data.skipped_marks} with no footage
-                </Badge>
+                <StatusBadge status="off" label={`${data.skipped_marks} with no footage`} />
               )}
               {data.waiting_marks > 0 && (
-                <Badge color="orange" variant="light">
-                  {data.waiting_marks} waiting for research
-                </Badge>
+                <StatusBadge status="waiting" label={`${data.waiting_marks} waiting for research`} />
               )}
-              {round !== null && (
-                <Badge color={round.status === "reviewed" ? "green" : "orange"} variant="light">
-                  Round {round.round_no}: {ROUND_STATUS_LABEL[round.status]}
-                </Badge>
-              )}
+              {round !== null && <RoundBadge round={round} />}
               {round?.out_of_date === true && (
-                <Badge color="yellow" variant="light">
-                  New marks since this brief
-                </Badge>
+                <StatusBadge status="out_of_date" label="New marks since this brief" />
               )}
             </Group>
 
             {data.awaiting !== null && (
-              <Alert color="orange" title="Waiting for you">
+              <Alert color="orange" title="Needs you">
                 {data.awaiting}
               </Alert>
             )}
@@ -280,9 +278,7 @@ export function FootagePanel({ project }: FootagePanelProps) {
                     <Text size="sm" fw={600}>
                       {mark.id}
                     </Text>
-                    <Badge size="sm" variant="light" color={MARK_STATE_COLOR[mark.state]}>
-                      {MARK_STATE_LABEL[mark.state]}
-                    </Badge>
+                    <MarkStateBadge state={mark.state} />
                     <Text size="sm" lineClamp={1} style={{ flex: 1, minWidth: 0 }}>
                       {mark.text}
                     </Text>
@@ -306,7 +302,7 @@ export function FootagePanel({ project }: FootagePanelProps) {
                 <Text size="sm">
                   Round {round.round_no} carries {round.marks}{" "}
                   {round.marks === 1 ? "mark" : "marks"} and was written{" "}
-                  {formatDateTime(round.created_at)}.
+                  <TimeAgo time={round.created_at} c="inherit" size="sm" />.
                 </Text>
                 {round.host_folder !== null ? (
                   <CopyLine label="Folder (on your Mac)" value={round.host_folder} />
@@ -329,7 +325,7 @@ export function FootagePanel({ project }: FootagePanelProps) {
                     loading={importResults.isPending}
                     disabled={data.can_import !== true}
                   >
-                    {latestImport === null ? "Import footage" : "Import again"}
+                    {latestImport === null ? "Import footage" : "Import"}
                   </Button>
                 </Group>
                 {data.can_import !== true && data.import_blocked_reason !== null && (

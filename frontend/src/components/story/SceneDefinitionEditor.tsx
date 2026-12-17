@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDraftChanged } from "../../hooks/useUnsavedChanges";
 import {
   Button,
   Checkbox,
@@ -81,6 +82,7 @@ export function SceneDefinitionEditor({
   onCancel,
 }: SceneDefinitionEditorProps) {
   const [draft, setDraft] = useState<Draft>(toDraft(initial));
+  const dirty = useDraftChanged(draft);
   const change = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
 
   // A choice the definition already made stays in the list, even if the story's list lost it,
@@ -315,6 +317,7 @@ export function SceneDefinitionEditor({
         date.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the scene definition"

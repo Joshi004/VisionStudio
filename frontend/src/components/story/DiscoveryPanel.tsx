@@ -87,9 +87,9 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
   if (!hasStory) {
     blocker = "Save the story above first: the list is found in the saved text.";
   } else if (bible.data && bible.data.latest === null) {
-    blocker = "Run the Story Bible first: the list is found with its help.";
+    blocker = "Generate the Story Bible first: the list is found with its help.";
   } else if (bible.data?.out_of_date) {
-    blocker = "The Story Bible is out of date. Re-run it first.";
+    blocker = "The Story Bible is out of date. Regenerate it first.";
   }
 
   const startRun = (confirmReplaceManual: boolean) => {
@@ -137,9 +137,9 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
               <PaidButton
                 cost={RUN_COST}
                 confirm={{
-                  title: latest ? `Find the ${texts.noun}s again?` : `Find the ${texts.noun}s?`,
+                  title: latest ? `Regenerate the ${texts.noun}s?` : `Generate the ${texts.noun}s?`,
                   body: `The model reads the saved story and lists its ${texts.noun}s. Earlier versions stay.`,
-                  confirmLabel: latest ? "Re-run" : "Run",
+                  confirmLabel: latest ? "Regenerate" : "Generate",
                 }}
                 askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
                 onConfirm={() => startRun(false)}
@@ -153,7 +153,7 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
                   editing
                 }
               >
-                {latest ? "Re-run" : "Run"}
+                {latest ? "Regenerate" : "Generate"}
               </PaidButton>
             </Group>
           </Group>
@@ -181,7 +181,7 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
           )}
           {data?.out_of_date && !viewingOlder && (
             <Alert color="yellow" title="Out of date">
-              The story or the Story Bible has changed since this list was made. Press Re-run to
+              The story or the Story Bible has changed since this list was made. Regenerate it to
               make a new one.
             </Alert>
           )}
@@ -243,9 +243,9 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
       )}
       <ReplaceManualModal
         opened={confirming}
-        title={`Find the ${texts.noun}s again?`}
+        title={`Regenerate the ${texts.noun}s?`}
         what={`The newest list of ${texts.noun}s`}
-        confirmLabel="Re-run"
+        confirmLabel="Regenerate"
         cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {

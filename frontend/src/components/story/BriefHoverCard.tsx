@@ -4,6 +4,7 @@ import { Badge, Group, HoverCard, Stack, Text } from "@mantine/core";
 import type { GraphicShotBrief } from "../../api/graphicBriefs";
 import { KIND_LABELS, OP_LABELS } from "../graphicsLab/graphicsLabView";
 import { briefSourceText, factText } from "./briefText";
+import { formatClockTenths } from "../../format";
 
 const WRAP = { whiteSpace: "pre-wrap", wordBreak: "break-word" } as const;
 
@@ -24,7 +25,7 @@ type BriefHoverCardProps = {
  * Hover over an attempt of a graphic, or over its brief's version, to read the brief it was drawn
  * from (REV-004): the kind, the intent, the visual brief, the numbers, the beats, who wrote it and
  * the note it was written with. With `note`, also the note the attempt itself was written with
- * (**New try with a note…**, REV-005), and with `misfit` why the attempt cannot be used now
+ * (**Regenerate with a note…**, REV-005), and with `misfit` why the attempt cannot be used now
  * (REV-006). Nothing is loaded: the graphics state carries the briefs.
  */
 export function BriefHoverCard({
@@ -126,7 +127,7 @@ function BriefSummary({ brief }: { brief: GraphicShotBrief }) {
           </Text>
           {content.beats.map((beat) => (
             <Text key={beat.id} size="xs" style={WRAP}>
-              {beat.at_s !== null ? `At ${beat.at_s.toFixed(1)} s, ` : ""}
+              {beat.at_s !== null ? `At ${formatClockTenths(beat.at_s)}, ` : ""}
               &ldquo;{beat.phrase}
               &rdquo;: {beat.shows}
               {beat.refs.length > 0 ? ` (${beat.refs.join(", ")})` : ""}

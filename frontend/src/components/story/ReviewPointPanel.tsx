@@ -44,7 +44,7 @@ function scrollToStep(stepKey: string) {
 /**
  * Shown while a run waits at a review point. The run has made what the point covers; the
  * owner looks at it in the stage panels below (and may edit it there), approves or rejects
- * each target, and presses Continue. A rejected target is made again, and the run waits here
+ * each target, and presses Continue. A rejected target is regenerated, and the run waits here
  * once more so the new result can be looked at. Everything not rejected counts as approved.
  */
 export function ReviewPointPanel({
@@ -89,7 +89,7 @@ export function ReviewPointPanel({
             : "The run has made this stage for this scene and the scene is waiting for you. The other scenes go on."}{" "}
           Look at it in the panels below and change anything you like: edits
           follow the usual out-of-date rules, and the run reads their result
-          when it continues. Reject what you want made again; the run then waits
+          when it continues. Reject what you want regenerated; the run then waits
           here once more. Rejecting something you wrote, or chose from the
           library, allows it to be replaced.
         </Text>
@@ -154,7 +154,7 @@ export function ReviewPointPanel({
               ? sceneLabel === undefined
                 ? "Continue"
                 : "Approve this scene"
-              : `Remake ${rejectedTargets.length} rejected and review again`}
+              : `Regenerate ${rejectedTargets.length} rejected and review again`}
           </Button>
         </Group>
       </Stack>

@@ -25,6 +25,7 @@ import { CreateProjectModal } from "../components/projects/CreateProjectModal";
 import { DeleteProjectModal } from "../components/projects/DeleteProjectModal";
 import { capitalise } from "../format";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { TimeAgo } from "../ui/TimeAgo";
 
 const PAGE_SIZE = 20;
 
@@ -134,7 +135,9 @@ export function ProjectsPage() {
                   <Table.Td>
                     <Badge variant="light">{capitalise(project.orientation)}</Badge>
                   </Table.Td>
-                  <Table.Td>{new Date(project.created_at).toLocaleString()}</Table.Td>
+                  <Table.Td>
+                    <TimeAgo time={project.created_at} c="inherit" />
+                  </Table.Td>
                   <Table.Td>{project.has_script ? "Yes" : "No"}</Table.Td>
                   <Table.Td>
                     <Button

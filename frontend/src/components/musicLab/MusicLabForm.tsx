@@ -227,7 +227,7 @@ export function MusicLabForm({ state, onChange, catalog, onRun, running, onWrite
 
         <Stack gap={4} align="flex-start">
           <Button type="submit" loading={running} disabled={problem !== null}>
-            Make the sound
+            Generate
           </Button>
           {problem !== null && (
             <Text size="xs" c="dimmed">

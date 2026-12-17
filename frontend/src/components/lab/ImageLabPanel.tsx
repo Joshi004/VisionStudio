@@ -53,10 +53,10 @@ export function ImageLabPanel({ form, onFormChange: setForm }: ImageLabPanelProp
     if (form.engine === "qwen") {
       confirmThen(
         {
-          title: "Make this picture with Qwen-Image?",
+          title: "Generate this picture with Qwen-Image?",
           body: "Qwen-Image-2.1 makes one picture on your remote server, in a few minutes. The run is kept with its exact request.",
           cost: { remoteJobs: 1, remoteUnit: "picture" },
-          confirmLabel: "Make the picture",
+          confirmLabel: "Generate",
         },
         () => {
           setShown("qwen");
@@ -69,13 +69,13 @@ export function ImageLabPanel({ form, onFormChange: setForm }: ImageLabPanelProp
     confirmThen(
       {
         title:
-          images > 1 ? "Make this image set with Seedream?" : "Make this picture with Seedream?",
+          images > 1 ? "Generate this image set with Seedream?" : "Generate this picture with Seedream?",
         body:
           images > 1
             ? `Bitdeer charges for each image it makes: up to ${images} images, about $${PRICE_PER_IMAGE_USD.toFixed(3)} each. Nothing is retried.`
             : "Bitdeer charges for the image it makes. Nothing is retried.",
         cost: { dollars: images * PRICE_PER_IMAGE_USD, upTo: images > 1 },
-        confirmLabel: "Make",
+        confirmLabel: "Generate",
       },
       () => {
         setShown("seedream");

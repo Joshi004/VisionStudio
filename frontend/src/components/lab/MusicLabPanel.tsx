@@ -48,11 +48,11 @@ export function MusicLabPanel({ form, onFormChange, editForm, onEditFormChange }
       {
         title:
           models.length === 1
-            ? "Write this model's fields from the brief?"
-            : `Write the fields of ${models.length} models from the brief?`,
+            ? "Generate this model's fields from the brief?"
+            : `Generate the fields of ${models.length} models from the brief?`,
         body: "The language model writes each model's fields the way that model reads them. You can edit them before you run.",
         cost: { paidCalls: models.length },
-        confirmLabel: "Write the fields",
+        confirmLabel: "Generate",
       },
       () => void writeFields(models),
     );

@@ -55,7 +55,7 @@ function HooksSection({ hooks }: { hooks: ThumbnailHooks }) {
 /**
  * The optional thumbnail step. The model first finds what would make people click, then writes
  * ideas; each idea gets an image prompt from the image-prompt model and is drawn from it; the app
- * draws the headline on the picture. One picture can be chosen. Nothing is deleted when the story
+ * draws the headline on the picture. One picture can be in use. Nothing is deleted when the story
  * changes: old ideas and pictures stay and are marked out of date.
  */
 export function ThumbnailsPanel({ projectId }: ThumbnailsPanelProps) {
@@ -72,7 +72,7 @@ export function ThumbnailsPanel({ projectId }: ThumbnailsPanelProps) {
               An optional picture to represent the video. Ask for an idea, with
               a hint if you like and with or without the presenter. Its image
               prompt is written next, and the picture is drawn from the prompt
-              when you press Draw (or straight away with Generate idea & draw).
+              when you press Generate picture (or straight away with Generate idea and picture).
               The headline is drawn on top by the app, so the letters are always
               correct.
             </Text>

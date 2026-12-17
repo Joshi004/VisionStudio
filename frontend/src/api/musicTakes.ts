@@ -105,7 +105,7 @@ export function useRunMusicTakes(projectId: number) {
 export function useSelectMusicTake(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
-    meta: { errorTitle: "Could not select the take" },
+    meta: { errorTitle: "Could not use this take" },
     mutationFn: async (takeId: number) => {
       const { error, response } = await api.POST(
         "/api/projects/{project_id}/music-takes/{take_id}/select",

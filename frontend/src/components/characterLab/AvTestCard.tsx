@@ -1,8 +1,9 @@
-import { Alert, Badge, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Alert, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { useCopyAvTest, useRenderAvTest, type AvSegment, type AvTest } from "../../api/avLab";
 import type { JobSummary } from "../../api/jobs";
-import { formatDateTime, formatSeconds } from "../../format";
+import { formatClockRange, formatSeconds } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import type { Selection } from "../../hooks/useSelection";
 import { JobActions } from "../jobs/JobActions";
 import { elapsedText } from "../jobs/jobFormat";
@@ -11,18 +12,12 @@ import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
 import { AvMarkedText } from "./AvMarkedText";
 import {
   AV_MARKER_LABELS,
-  AV_STATUS_BADGES,
+  AV_STEP_WORDS,
   otherMarker,
 } from "./avLabView";
 import { ORIENTATION_LABELS } from "./characterLabView";
 import { tokens } from "../../ui/theme";
-
-const SEGMENT_BADGES: Record<AvSegment["status"], { label: string; color: string }> = {
-  waiting: { label: "waiting", color: "gray" },
-  working: { label: "working", color: "blue" },
-  ready: { label: "ready", color: "green" },
-  failed: { label: "failed", color: "red" },
-};
+import { StatusBadge, toStatus } from "../../ui/status";
 
 const VIDEO_STYLE = { width: "100%", maxHeight: 460, background: tokens.stage } as const;
 
@@ -47,19 +42,16 @@ function JobLine({ label, job, now }: { label: string; job: JobSummary | null; n
 }
 
 function Segment({ segment }: { segment: AvSegment }) {
-  const badge = SEGMENT_BADGES[segment.status];
   return (
     <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group gap="xs" wrap="wrap">
-          <Badge variant="light" color={badge.color}>
-            {badge.label}
-          </Badge>
+          <StatusBadge status={toStatus(segment.status)} />
           <Text size="sm" fw={600}>
             Part {segment.position}
           </Text>
           <Text size="xs" c="dimmed">
-            {formatSeconds(segment.start_s)} to {formatSeconds(segment.end_s)} of the speech · clip of{" "}
+            {formatClockRange(segment.start_s, segment.end_s, true)} of the speech · clip of{" "}
             {segment.clip_frames} frames ({formatSeconds(segment.clip_frames / 24)})
             {segment.step !== null ? ` · ${segment.step} running` : ""}
           </Text>
@@ -170,7 +162,6 @@ export function AvTestCard({
 }) {
   const render = useRenderAvTest();
   const copy = useCopyAvTest();
-  const badge = AV_STATUS_BADGES[test.status];
   const other = otherMarker(test.audio_marker);
   const canCopy = test.timing !== null && test.segments.length > 0;
   const rendered = test.mixed_url !== null && test.tts_only_url !== null;
@@ -188,16 +179,14 @@ export function AvTestCard({
                   onChange={() => selection.toggle(test.id)}
                 />
               )}
-              <Badge variant="light" color={badge.color}>
-                {badge.label}
-              </Badge>
+              <StatusBadge status={toStatus(test.status, "avTest")} detail={AV_STEP_WORDS[test.status]} />
               <Text size="sm" fw={600}>
                 Test {test.id} · {AV_MARKER_LABELS[test.audio_marker]} ·{" "}
                 {ORIENTATION_LABELS[test.orientation]}
               </Text>
             </Group>
             <Text size="xs" c="dimmed">
-              {formatDateTime(test.created_at)}
+              <TimeAgo time={test.created_at} size="xs" c="inherit" />
               {test.copied_from_id !== null ? ` · copied from test ${test.copied_from_id}` : ""}
             </Text>
           </Stack>
@@ -270,7 +259,7 @@ export function AvTestCard({
               disabled={!test.can_render}
               onClick={() => render.mutate(test.id)}
             >
-              {rendered ? "Render again" : "Render the two videos"}
+              {rendered ? "Regenerate the videos" : "Generate the two videos"}
             </Button>
             <Text size="xs" c="dimmed">
               Nothing is paid for: the videos are made on this machine.

@@ -7,6 +7,7 @@ import type {
 import type { Voice } from "../../api/voiceLab";
 import { H3_MODEL, type LabVideoModel } from "../../videoModels";
 import type { ReferenceItem } from "../imageLab/labView";
+import { formatSeconds } from "../../format";
 
 export type LabMode = "quality" | "fast";
 export type LabOrientation = "portrait" | "landscape";
@@ -563,7 +564,7 @@ export function runStats(run: LabVideoRun): string {
     parts.push(`${run.frame_count} frames`);
   }
   if (run.duration_s !== null) {
-    parts.push(`${run.duration_s.toFixed(2)} s`);
+    parts.push(formatSeconds(run.duration_s, 2));
   }
   if (run.url !== null) {
     parts.push(run.audio_codec !== null ? `sound: ${run.audio_codec}` : "no sound");
@@ -596,13 +597,13 @@ export function paramsLine(run: LabVideoRun): string {
   if (duration !== null) {
     parts.push(
       run.params.match_audio_duration === true
-        ? `${duration.toFixed(2)} s (the audio's)`
-        : `${duration.toFixed(2)} s requested`,
+        ? `${formatSeconds(duration, 2)} (the audio's)`
+        : `${formatSeconds(duration, 2)} requested`,
     );
   }
   const audioSeconds = audioSecondsOf(run);
   if (audioSeconds.length > 0) {
-    parts.push(`audio ${audioSeconds.map((seconds) => `${seconds.toFixed(2)} s`).join(" + ")}`);
+    parts.push(`audio ${audioSeconds.map((seconds) => formatSeconds(seconds, 2)).join(" + ")}`);
   }
   const frames = numberParam(run, "num_frames");
   if (frames !== null) {

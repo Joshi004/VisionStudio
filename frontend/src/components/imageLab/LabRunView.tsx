@@ -2,10 +2,8 @@ import { useState } from "react";
 import {
   Alert,
   Anchor,
-  Badge,
   Button,
   Code,
-  Collapse,
   Group,
   Loader,
   SimpleGrid,
@@ -15,9 +13,12 @@ import {
 import { Link } from "react-router";
 
 import type { LabImage, LabRun } from "../../api/imageLab";
-import { formatBytes, formatDateTime } from "../../format";
+import { formatBytes, formatSeconds } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
+import { StatusBadge } from "../../ui/status";
+import { Disclosure } from "../../ui/Disclosure";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
-import { costLine, engineText, paramsLine, runStatusColor } from "./labView";
+import { costLine, engineText, paramsLine, runStatus } from "./labView";
 
 type LabRunViewProps = {
   run: LabRun;
@@ -30,22 +31,14 @@ type LabRunViewProps = {
 };
 
 function Json({ label, value }: { label: string; value: unknown }) {
-  const [open, setOpen] = useState(false);
   return (
     <Stack gap={4}>
-      <Button
-        size="compact-xs"
-        variant="subtle"
-        onClick={() => setOpen(!open)}
-        style={{ alignSelf: "flex-start" }}
-      >
-        {open ? `Hide ${label}` : `Show ${label}`}
-      </Button>
-      <Collapse expanded={open}>
-        <Code block style={{ maxHeight: 380, overflow: "auto", fontSize: 12 }}>
-          {JSON.stringify(value, null, 2)}
-        </Code>
-      </Collapse>
+      <Text size="xs" fw={600} c="dimmed">
+        {label}
+      </Text>
+      <Code block style={{ maxHeight: 380, overflow: "auto", fontSize: 12 }}>
+        {JSON.stringify(value, null, 2)}
+      </Code>
     </Stack>
   );
 }
@@ -58,18 +51,16 @@ export function LabRunView({ run, onUseAsReference, onLoad, onDeleted }: LabRunV
   return (
     <Stack gap="sm">
       <Group gap="sm" align="center">
-        <Badge color={runStatusColor(run.status)} variant="light">
-          {run.status}
-        </Badge>
+        <StatusBadge status={runStatus(run.status)} />
         <Text size="sm" fw={600}>
           Run {run.id} · {engineText(run)}
         </Text>
         <Text size="sm" c="dimmed">
-          {formatDateTime(run.created_at)}
+          <TimeAgo time={run.created_at} size="sm" c="inherit" />
         </Text>
         {onLoad && (
           <Button size="compact-sm" variant="default" onClick={() => onLoad(run)}>
-            Load into form
+            Load into the form
           </Button>
         )}
         <DeleteLabSampleButton kind="image_run" sampleId={run.id} onDeleted={onDeleted} />
@@ -77,7 +68,7 @@ export function LabRunView({ run, onUseAsReference, onLoad, onDeleted }: LabRunV
 
       <Text size="sm" c="dimmed">
         {[
-          run.seconds !== null ? `${run.seconds.toFixed(1)} s` : null,
+          run.seconds !== null ? formatSeconds(run.seconds) : null,
           run.http_status !== null
             ? `HTTP ${run.http_status}`
             : run.engine === "seedream"
@@ -220,12 +211,18 @@ export function LabRunView({ run, onUseAsReference, onLoad, onDeleted }: LabRunV
         </Stack>
       )}
 
-      {run.usage && <Json label="usage" value={run.usage} />}
-      {run.request !== null && run.request !== undefined && (
-        <Json label="the request (images replaced by their sizes)" value={run.request} />
-      )}
-      {run.response !== null && run.response !== undefined && (
-        <Json label="the answer (images replaced by their sizes)" value={run.response} />
+      {(run.usage || (run.request !== null && run.request !== undefined) || (run.response !== null && run.response !== undefined)) && (
+        <Disclosure label="Technical" title="The exact request and answer">
+          <Stack gap="sm">
+            {run.usage && <Json label="Usage" value={run.usage} />}
+            {run.request !== null && run.request !== undefined && (
+              <Json label="The request (images replaced by their sizes)" value={run.request} />
+            )}
+            {run.response !== null && run.response !== undefined && (
+              <Json label="The answer (images replaced by their sizes)" value={run.response} />
+            )}
+          </Stack>
+        </Disclosure>
       )}
       {run.status === "succeeded" && run.images.length > 0 && (
         <Text size="xs" c="dimmed">

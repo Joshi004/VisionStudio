@@ -198,7 +198,7 @@ export function EnvironmentLibrary({ onOpen, onNew }: EnvironmentLibraryProps) {
             loading={library.isFetchingNextPage}
             onClick={() => void library.fetchNextPage()}
           >
-            Older
+            Load more
           </Button>
         </Group>
       )}

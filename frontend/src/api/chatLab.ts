@@ -134,7 +134,7 @@ export function useSendMessage() {
 export function useRetryReply() {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "The reply was not started again" },
+    meta: { errorTitle: "Could not regenerate the reply" },
     mutationFn: async (input: { chatId: number; messageId: number; model: string | null }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/chats/{chat_id}/messages/{message_id}/retry",

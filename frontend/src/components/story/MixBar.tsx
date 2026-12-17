@@ -65,7 +65,7 @@ export function MixBar({ projectId }: { projectId: number }) {
       <Text size="xs" c="dimmed">
         Estimate from the share of words
         {scenes > 0 ? `; ${planned_scenes} of ${scenes} scenes have shots planned` : ""}.
-        {undecided > 0 ? ` ${undecided} GLM proposals are not counted until you keep them.` : ""}
+        {undecided > 0 ? ` ${undecided} ${undecided === 1 ? "suggestion is" : "suggestions are"} not counted until you keep ${undecided === 1 ? "it" : "them"}.` : ""}
       </Text>
     </Stack>
   );

@@ -39,7 +39,7 @@ export function ShotReferencesEditor({
     manifest.references.map((picture) => picture.lab_image_id),
   );
   // Closing the scene or leaving the page with changes asks first (UX-001).
-  useUnsavedDraft(chosen);
+  const dirty = useUnsavedDraft(chosen);
 
   // The chosen pictures are looked up first, so one that is no longer in the catalog still shows.
   const pictures = new Map<number, Picture>(
@@ -156,6 +156,7 @@ export function ShotReferencesEditor({
         yourself, which stays as it is and says it is out of date.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the references"

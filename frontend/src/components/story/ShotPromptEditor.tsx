@@ -93,7 +93,7 @@ export function ShotPromptEditor({
     ...prompt.pieces,
   });
   // Closing the scene or leaving the page with changes asks first (UX-001).
-  useUnsavedDraft(pieces);
+  const dirty = useUnsavedDraft(pieces);
   const canSave = Object.values(pieces).every((text) => text.trim() !== "");
   const trimmed = () =>
     Object.fromEntries(
@@ -121,6 +121,7 @@ export function ShotPromptEditor({
         gets it exactly as it is built from these pieces.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the shot prompt"

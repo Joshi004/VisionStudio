@@ -7,12 +7,12 @@ import { scrollToCard } from "./reviewMarks";
 /*
  * The evidence and footage reviews put what is still to decide first (REV-010,
  * `Review_usability_implementation_phases.md` §4.9). A decided claim (`claim.decided`) or mark
- * (`mark.decided`, worked out by the server) folds to one line in a "Decided (n)" group at the
+ * (`mark.decided`, worked out by the server) folds to one line in a "Reviewed (n)" group at the
  * end. Nothing is stored for it: the groups come from the decisions themselves. The fold parts are
  * in `DecisionReview.tsx`, and the split and the "next" helpers are those of `reviewMarks.ts`.
  */
 
-/** The time a "Moved to Decided" line stays where the card was. */
+/** The time a "Moved to Reviewed" line stays where the card was. */
 const MOVED_NOTE_MS = 6000;
 
 function plural(count: number, one: string, many: string): string {
@@ -57,7 +57,7 @@ function signatureOf(states: DecidedState[]): string {
 /**
  * The folds of a review, for this visit only.
  * - `unfolded`: the decided cards the owner opened.
- * - `moved`: the cards the owner decided during this visit. Each shows "Moved to Decided" where it
+ * - `moved`: the cards the owner decided during this visit. Each shows "Moved to Reviewed" where it
  *   was for a few seconds, so it does not seem to vanish.
  * A card that becomes decided folds at once; one that is no longer decided opens again at its
  * place among those to decide. The first load moves nothing. `states` is null while loading.
@@ -94,7 +94,7 @@ export function useDecisionFolds(states: DecidedState[] | null) {
     setSeen({ signature, decided });
   }
 
-  // The "Moved to Decided" lines go a few seconds after the last card moved.
+  // The "Moved to Reviewed" lines go a few seconds after the last card moved.
   useEffect(() => {
     if (moved.size === 0) return;
     const timer = window.setTimeout(() => setMoved(new Set()), MOVED_NOTE_MS);
@@ -111,7 +111,7 @@ export function useDecisionFolds(states: DecidedState[] | null) {
     });
   };
 
-  /** "Show" on a "Moved to Decided" line: opens the card in the Decided group and goes to it. */
+  /** "Show" on a "Moved to Reviewed" line: opens the card in the Decided group and goes to it. */
   const show = (key: string) => {
     setMoved((current) => new Set([...current].filter((entry) => entry !== key)));
     setFolded(key, false);

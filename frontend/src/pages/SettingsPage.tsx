@@ -21,6 +21,7 @@ import { GpuConnectionTest } from "../components/settings/GpuConnectionTest";
 import { SettingRow } from "../components/settings/SettingRow";
 import { YouTubeChannelsSection } from "../components/settings/YouTubeChannelsSection";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { StatusBadge } from "../ui/status";
 
 /** The group (tab) that also holds the connection test and the API contract. */
 const GPU_GROUP = "Remote server";
@@ -147,9 +148,11 @@ export function SettingsPage() {
                         {secret.name} is read from .env and is never shown.
                       </Text>
                     </Stack>
-                    <Badge color={secret.is_set ? "green" : "red"}>
-                      Key set: {secret.is_set ? "yes" : "no"}
-                    </Badge>
+                    {secret.is_set ? (
+                      <StatusBadge status="done" label="Key set" />
+                    ) : (
+                      <StatusBadge status="needs_you" label="Key not set" detail={`Add ${secret.name} to .env.`} />
+                    )}
                   </Group>
                 ))}
               </Stack>

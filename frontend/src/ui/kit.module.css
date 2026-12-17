@@ -487,3 +487,53 @@
   border-radius: var(--mantine-radius-lg);
   background-color: var(--app-surface);
 }
+
+/* --- Status (§4.11) ------------------------------------------------------------------------ */
+
+/* `off` and `cancelled`: the badge recedes. */
+.statusFaint {
+  opacity: 0.72;
+}
+
+.statusDot {
+  display: inline-block;
+  flex: none;
+  border-radius: 50%;
+  background-color: var(--status-color);
+  vertical-align: middle;
+}
+
+.statusDot[data-tone="outline"] {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--status-color);
+}
+
+.statusDot[data-tone="faint"] {
+  opacity: 0.45;
+}
+
+.statusDot[data-animated] {
+  animation: app-status-pulse 1.4s var(--app-ease-out) infinite;
+}
+
+@keyframes app-status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statusDot[data-animated] {
+    animation: none;
+  }
+}
+
+.statusIcon {
+  display: inline-flex;
+  vertical-align: middle;
+  cursor: default;
+}
+
+.statusIcon[data-tone="faint"] {
+  opacity: 0.6;
+}

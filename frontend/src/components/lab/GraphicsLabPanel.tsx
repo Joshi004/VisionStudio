@@ -81,10 +81,10 @@ export function GraphicsLabPanel({ form, onFormChange }: GraphicsLabPanelProps) 
             }
             confirmThen(
               {
-                title: "Make this run with a voice?",
+                title: "Generate this run with a voice?",
                 body: "The saved voice reads the line on the remote server, then its words are timed. The brief is written only when you press its button.",
                 cost: { remoteJobs: 1, remoteUnit: "speech", remoteUnitPlural: "speeches" },
-                confirmLabel: "Make the run",
+                confirmLabel: "Generate",
               },
               make,
             );

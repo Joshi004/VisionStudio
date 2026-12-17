@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDraftChanged } from "../../hooks/useUnsavedChanges";
 import { Button, Group, Paper, Select, Stack, Text, TextInput, Textarea } from "@mantine/core";
 
 import type { SceneEvent, SceneEventInput } from "../../api/sceneEvents";
@@ -90,6 +91,7 @@ export function SceneEventsEditor({
   onCancel,
 }: SceneEventsEditorProps) {
   const [rows, setRows] = useState<Row[]>(initial.map(toRow));
+  const dirty = useDraftChanged(rows);
   const typeOptions = typeOptionsFor(speechMode);
 
   const change = (index: number, part: Partial<Row>) =>
@@ -227,6 +229,7 @@ export function SceneEventsEditor({
         of date.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the scene events"

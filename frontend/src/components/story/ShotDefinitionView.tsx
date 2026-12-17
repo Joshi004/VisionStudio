@@ -1,5 +1,6 @@
 import { Badge, Group, Stack, Table, Text } from "@mantine/core";
 import type { ReactNode } from "react";
+import { formatSeconds } from "../../format";
 
 import type {
   ShotDefinitionContent,
@@ -90,7 +91,7 @@ export function ShotDefinitionView({
           {definition.shot_id}
         </Badge>
         <Badge variant="light" color="gray">
-          {definition.duration.toFixed(1)} s
+          {formatSeconds(definition.duration)}
         </Badge>
         <Badge variant="light" color="indigo">
           {sizeLabel(composition.shot_size)}

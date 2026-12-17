@@ -6,7 +6,9 @@ import type {
   GraphicTrialSummary,
 } from "../../api/graphicsLab";
 import { ORIENTATION_LABELS } from "./graphicsLabView";
-import { formatSeconds } from "../../format";
+import { formatDateTime, formatSeconds } from "../../format";
+import { statusLabel } from "../../ui/status";
+import type { StatusKey } from "../../ui/status";
 
 export const ORIENTATION_MODE_LABELS: Record<GraphicTrialOrientation, string> = {
   own: "Each excerpt's own",
@@ -14,21 +16,21 @@ export const ORIENTATION_MODE_LABELS: Record<GraphicTrialOrientation, string> = 
   portrait: "All portrait",
 };
 
-export const OUTCOME_LABELS: Record<GraphicTrialOutcome["kind"], string> = {
-  video: "Video",
-  no_fit: "No template fits",
-  failed: "Failed",
-  working: "Working",
-  not_started: "Not started",
-};
-
-export const OUTCOME_COLORS: Record<GraphicTrialOutcome["kind"], string> = {
-  video: "green",
-  no_fit: "yellow",
-  failed: "red",
-  working: "blue",
-  not_started: "gray",
-};
+/** One run's result on one engine as a status (§4.11), with its own words where they say more. */
+export function trialOutcome(kind: GraphicTrialOutcome["kind"]): { status: StatusKey; label?: string } {
+  switch (kind) {
+    case "video":
+      return { status: "done", label: "Video" };
+    case "no_fit":
+      return { status: "warning", label: "No template fits" };
+    case "failed":
+      return { status: "failed" };
+    case "working":
+      return { status: "running" };
+    case "not_started":
+      return { status: "not_started" };
+  }
+}
 
 /** What a trial will do, in words, for the confirmation: the paid calls and any speeches. */
 export function costText(cost: GraphicTrialCost): string {
@@ -96,7 +98,7 @@ export function measureRows(engines: GraphicTrialEngine[]): MeasureRow[] {
     row("Median tokens (in and out)", (e) =>
       e.median_tokens === null ? NONE : e.median_tokens.toLocaleString("en-US"),
     ),
-    row("Render again", repeatsText),
+    row("Repeat render", repeatsText),
     row("Verdicts", verdictsText),
   ];
 }
@@ -109,7 +111,8 @@ export function outcomeText(outcome: GraphicTrialOutcome | undefined): string {
   if (outcome.kind === "video") {
     return `Video (${outcome.verdict ?? "not judged"})`;
   }
-  return OUTCOME_LABELS[outcome.kind];
+  const result = trialOutcome(outcome.kind);
+  return result.label ?? statusLabel(result.status);
 }
 
 /** A cell of a Markdown table: no line breaks, and the bar that would end the cell escaped. */
@@ -127,7 +130,7 @@ function table(header: string[], rows: string[][]): string {
  * engine), the table of runs, and the note about traced numbers.
  */
 export function trialMarkdown(summary: GraphicTrialSummary): string {
-  const when = new Date(summary.created_at).toLocaleString();
+  const when = formatDateTime(summary.created_at);
   const heading =
     `### Trial set ${summary.set_no} (${when}, ` +
     `${summary.with_voice ? "with a voice" : "no voice"})`;

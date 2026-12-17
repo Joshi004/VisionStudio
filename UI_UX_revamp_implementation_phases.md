@@ -548,6 +548,7 @@ Status icons are in the §4.11 table.
 | `pause` | `IconPlayerPause` | `add` | `IconPlus` |
 | `search` | `IconSearch` | `empty` (`EmptyState` default) | `IconInbox` |
 | `copied` | `IconCheck` | `remoteServer`, `paid` | as above |
+| `cancelled` (status, UX-006) | `IconBan` | `paused` (status) | uses `pause` |
 
 Sizes are `ICON_SIZE`: `badge` 12 (added: a 12 px icon in a 20 px badge), `inline` 14, `button` 16, `nav` 18, `header` 20. The stroke is set once in `ui/theme/global.css` (`.tabler-icon { stroke-width: 1.75 }`), so call sites give only the size. `.app-spin` turns the running icon (and stops under reduced motion).
 
@@ -823,7 +824,9 @@ await runBulk({ verb: "Accept", items, run: (item) => accept.mutateAsync(item), 
 | `out_of_date` | Out of date | yellow | `IconHistory` | its inputs changed after it was made |
 | `ready` | Ready | iris, outlined | `IconPlayerPlay` | can start now |
 | `waiting` | Waiting | gray | `IconHourglass` | waits for another step |
+| `paused` | Paused | yellow, outlined | `IconPlayerPause` | held back until someone continues it (added in UX-006, Appendix C.1) |
 | `off` | Off | gray, faint | `IconCircleOff` | switched off for this project |
+| `cancelled` | Cancelled | gray, faint | `IconBan` | a job stopped before it finished (added in UX-006, for jobs) |
 | `not_started` | Not started | gray, outlined | `IconCircleDashed` | nothing made yet |
 | `to_review` | To review | iris, light | `IconEye` | waits for the owner's decision |
 | `accepted` | Accepted | teal | `IconCheck` | a piece, clip or target approved |
@@ -836,13 +839,15 @@ await runBulk({ verb: "Accept", items, run: (item) => accept.mutateAsync(item), 
 
 The board's backend statuses map as: `attention` to `problem`, `owner` to `needs_you`, and the rest by name.
 
+*As built in UX-006:* `ui/status.ts` holds the dictionary (`STATUS`, `StatusKey`, `statusLabel`) and the only translation of the API's words: `toStatus(word)` for words that mean the same everywhere (`defined`, `planned`, `compiled`… are `done`; `none`, `not_defined`… are `not_started`; `in_progress`, `generating`… are `running`), and `toStatus(word, context)` where a word changes meaning (`board`, `job`, `jobStage`, `trial`, `soundSource`, `avTest`, `lane`, `round`, `footageMark`, `recording`: the board's `ready` can start, a take's `ready` is done). Both are typed, so a word the dictionary does not know fails the type check. Research results keep their own words through `researchOutcome(word)` (Found, Partly found, Nothing found, Contradicted, Blocked, No result, Unusable result), each drawn as the key of the same meaning. `StatusBadge` (`ui/StatusBadge.tsx`) takes `status`, an optional `detail` (the tooltip: what exactly is happening, when, or why it failed) and, rarely, a `label` with more exact words for the same meaning ("Dismissed", "Retired", "None for this video"; never a synonym of another key's word). `StatusDot` and `StatusIcon` carry the words in the tooltip and `aria-label`. On `/dev/ui` under Status.
+
 **One verb list.** Each canonical verb has one meaning. Appendix C maps today's words onto them.
 
 | Verb | Meaning |
 |---|---|
 | **Generate** | make something that does not exist yet |
 | **Regenerate** | make a new version from the same inputs |
-| **Regenerate with a note…** | the same, with a note the model follows |
+| **Regenerate with a note…** | the same, with a note the model follows (`RegenerateDialog`, `ui/RegenerateDialog.tsx`, the app's one note dialog) |
 | **Retry** | run again after a failure |
 | **Edit…** | change by hand |
 | **Use this** | pick one of several versions, takes, tries or looks |
@@ -1141,7 +1146,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 ## 5. Phase overview
 
-**Progress snapshot:** UX-001 to UX-005 completed. Ready now: UX-006, UX-007, UX-008 and UX-009.
+**Progress snapshot:** UX-001 to UX-006 completed. Ready now: UX-007, UX-008, UX-009 and UX-012.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
@@ -1150,7 +1155,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-003 | Theme, type and dark mode | frontend + tool | builder; **owner approves the look** | none | Completed |
 | UX-004 | Icons and the UI kit | frontend | builder | UX-003 | Completed |
 | UX-005 | Feedback, confirmations and costs | frontend | builder | UX-004 | Completed |
-| UX-006 | One vocabulary | frontend | builder | UX-005 | Not Started |
+| UX-006 | One vocabulary | frontend | builder | UX-005 | Completed |
 | UX-007 | Selection and bulk actions | frontend | builder | UX-005 | Not Started |
 | UX-008 | Media kit and poster frames | frontend + backend | builder | UX-004 | Not Started |
 | UX-009 | App shell | frontend | builder | UX-002, UX-005 | Not Started |
@@ -1719,7 +1724,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-006 — One vocabulary
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** The status dictionary and verb list of §4.11, everywhere: one `StatusBadge`, one word for each meaning, one "regenerate with a note" dialog, and no model names in everyday words.
 
@@ -1757,14 +1762,50 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] `ui/status.ts`; all maps replaced
-- [ ] Verbs renamed (Appendix C)
-- [ ] `RegenerateDialog` replaces three dialogs
-- [ ] Model and internal names removed; the visuals pass wording
-- [ ] One time format
-- [ ] Standard checks
+- [x] `ui/status.ts`; all maps replaced
+- [x] Verbs renamed (Appendix C)
+- [x] `RegenerateDialog` replaces three dialogs
+- [x] Model and internal names removed; the visuals pass wording
+- [x] One time format
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change).*
+- **Status dictionary** (`ui/status.ts`): `STATUS` (the 19 keys of §4.11 plus `paused` and `cancelled`; §4.11 updated), `StatusKey`, `statusLabel`, and `toStatus(word)` / `toStatus(word, context)`, the only place the API's words become keys. Unambiguous words are in one table (`defined`, `planned`, `compiled`, `extracted`, `staged`, `generated`, `selected`, `current`, `succeeded`… → `done`; `none`, `not_defined`, `not_planned`… → `not_started`; `in_progress`, `generating`, `writing`… → `running`); words that change meaning have a context: `board`, `job`, `jobStage`, `trial`, `soundSource`, `avTest`, `lane`, `round`, `footageMark`, `recording`. Both forms are typed, so an unknown word fails the type check. `researchOutcome(word)` keeps the research agents' own words (Found, Partly found, Nothing found, Contradicted, Blocked, No result, Unusable result) on the key of the same meaning.
+- **`StatusBadge`, `StatusDot`, `StatusIcon`** (`ui/StatusBadge.tsx`, styles in `kit.module.css`): the key's colour, icon (turning for `running`) and word; `detail` for the tooltip (what exactly, when, why it failed); `label` only for more exact words of the same meaning; `withIcon`; the dot and the icon carry their words in the tooltip and `aria-label`. `Icons.cancelled` (`IconBan`) added (§4.3).
+- **Every status map replaced and deleted**, about 60 in 105 files (263 `StatusBadge`/`StatusDot`/`StatusIcon` call sites): the board (`STATUS_DISPLAY` gone: `attention` → Problem, `owner` → Needs you; "Next" is now a small iris marker on the row, not a badge; the header says "n steps with a problem", "Needs you: <step>", "paused"); jobs (`JobStatusBadge` shows the key, with the stage's own words and the phase as dimmed text next to it, and keeps the not-answering mark and the upload and download lines; `jobFormat`'s `STATUS_COLORS`/`STAGE_COLORS` gone, `JOB_STATUSES` labels come from the dictionary, so the Activity filter says Done for succeeded); every step panel's `STATUS` map (definitions, staging, events, plans, prompts, references, takes, speech units and takes, voices, images, looks and states, views, generation requests, renders, thumbnails, YouTube upload, pipeline steps and lanes, continuity, timing); evidence and footage (`evidenceLabels.ts` deleted, round and mark maps gone); music and sound (`statusBadge`/`takeBadge` functions, `musicTrialsView` `STATUS_LABELS`/`STATUS_COLORS`, `soundKitView` `SOURCE_STATUS`/`stateBadge`); the labs (`TakeCard`, `avLabView`, `EnvironmentViewCard`, `graphicsLabView` `STATE_TEXT`/`renderState`, `graphicsTrialView` outcomes, image lab `runStatusColor`); settings (contract source, YouTube channel, key set). "Selected / Chosen by you / Canonical / Used in the video" are now In use, "Undecided / To decide / Needs a choice" To review, stale is always yellow.
+- **One note dialog** (`ui/RegenerateDialog.tsx`): title, what it regenerates, a note (`required` or `optional`, up to `NOTE_MAX_CHARS` 2,000 or the caller's limit, with a counter), optional choices above the note (children), a yellow notice, **overwrite consent** (a box to tick when the newest version is the owner's own, `OVERWRITE_OWN_VERSION`), the cost line (it is the confirmation; nothing asks again), `busyReason`, ⌘/Ctrl + Enter to send, and a promise from `onSubmit` keeps it open with a spinner until it resolves. `story/FeedbackModal.tsx` and `story/RedoModal.tsx` are deleted and the two `RejectModal`s (music takes, sound effects) now render it; the graphic card's choice of "new brief" or "new graphic" is `story/RegenerateGraphicDialog.tsx`, a wrapper that puts its radio group inside `RegenerateDialog`. Used at 10 call sites: shot definitions, shot plans, shot prompts, the takes' prompt, graphic briefs, graphics (with a note, and Regenerate…), graphics look, callout look, music takes, sound effects.
+- **Verbs** (Appendix C.2) on buttons, menu items, confirmation titles and labels, tooltips and toasts: Define / Plan / Compile / Extract / Stage / Make / Draw / Write / a step's own Run → **Generate**; Re-run, Re-define, Compile again, Make again, Redo, Remake, Redraw, Write again, Ask again, New try… → **Regenerate**; the note forms → **Regenerate with a note…**; Try again → **Retry** (only after a failure); bulk buttons → **Generate all** / **Generate missing (n)** (`story/bulkGenerate.ts`), the run panel's **Regenerate n out of date**; Choose / Select / Use this one / Use this look → **Use this**; Keep / Drop → **Keep / Dismiss**; Mark as reviewed → **Mark reviewed** (the button that only folds a reviewed card is **Close**); Draft again → **Regenerate the draft…**; Choose this direction → **Use this direction…**; Older runs → **Load more**; Load into form → **Load into the form**; Save as a new idea → **Save as new**; the sound kit's Drop (deletes the file) → **Delete…**; What was sent / Show the code → inside a `Disclosure` labelled **Technical**. Editors: `EditorActions` (`story/editorParts.tsx`) takes `dirty` and says **Discard changes** instead of Cancel once something changed, through the new `useDraftChanged` hook (`hooks/useUnsavedChanges.ts`, which `useUnsavedDraft` now uses); the 15 editors, the thumbnail idea and prompt editors, relations and the YouTube draft ("Undo changes") follow it.
+- **Names:** "Ask GLM…" → **Suggest claims… / Suggest graphics… / Suggest footage…**, with GLM named in the tooltip; "GLM proposals" → **Suggestions**; GLM as an author → "Suggestion"; "H3 prompts" → **Prompts**; "Character Lab" on the environment panels → **Environment library**; "GPU server" / GPUs → **remote server** in every user-facing text (api error titles included; `jobFormat` queue reason "the remote server is full"); the callout type `emphasis` is **Key idea** everywhere (`CalloutGraphicsCard`'s copy of the labels now imports `calloutPlanView.TYPE_LABELS`); the image lab's History heading → **Runs**; "Made with your feedback" → "With your note".
+- **The visuals pass** (`story/VisualsPassStatus.tsx`): it says which layers it waits for ("The run waits for the visuals pass to decide the evidence and footage…"), each layer is a `StatusBadge` (Waiting, Done with its count, or Off "None for this video"), and `/vision-visuals {id}` moved into a **How to run it** popover with a `CopyField`.
+- **Times** through `format.ts` only: every `toLocaleString()` date and `formatDateTime` in a page (Projects, Activity, the job drawer, renders, contract, channels, snapshots, connection test, the remote-server banner, the graphics and music lab lists) is a `TimeAgo` (relative, exact on hover); "a s to b s" ranges are `formatClockRange`; positions `formatClock` / `formatClockTenths` (the graphics playback bar and beat times now read `0:02.6`); measured lengths `formatSeconds`. Exact times remain only inside tooltips and the trial Markdown export.
+- **Gallery:** `ui/gallery/VocabularySections.tsx` adds **Status** (every key as badge, dot and icon with its meaning; sizes; detail on hover; the board's words; research outcomes; dots in a list; without icon) and **Regenerate with a note** (required, optional with a choice, overwrite consent, busy; opened for real, nothing sent) to `/dev/ui`.
+
+*The Done-when greps.*
+- Status maps: `grep -rnE "const [A-Z_]*(STATUS|STATE)[A-Z_]*\b" frontend/src` finds only `ui/status.ts`, `JOB_STATUSES` (the filter's list of values, labels from the dictionary), the gallery's `STATUS_FILTERS` and `ShotDefinitionEditor`'s `STATE_KEY`/`MAX_STATE_KEYS` (character state keys, not statuses); `grep -rnE "label: string; ?color: string"` finds nothing. Non-status constants were renamed so the grep stays meaningful (`BACKGROUND_POLL_MS`, `GPU_HEALTH_KEY`, `JOB_FILTER_URL_KEY`, `QUEUE_REASONS`, `STAGE_WORDS`). Kind maps (shot types, event types, how a look was settled) stay, typed `MantineColor`.
+- Words: the list of Appendix C "today" words (`/private/tmp/claude-501/s/529532476948/scratchpad/ux006/words.txt`: New try, Redo, Make again, Re-run, Re-define, Re-plan, Re-extract, Re-stage, Remake, Redraw, Draw again, Write again, Find again, Resolve again, Detail again, Ask again, Regenerate out-of-date, Rewrite with a note, Write with feedback, Regenerate with feedback, Reject and rewrite, Try again, Use this one, Use this look, Choose this one, Select again, Draft again, Choose this direction, Drop, Ask GLM, GLM proposals, Mark as reviewed, Fold, Make the graphics, Define all, Make images/voices/pictures for all, Plan all, Preview again, Import again, Load into form, Older runs, Save as a new idea, Show the code, What was sent, H3 prompts, Character Lab, Needs attention, Waiting for you, Nothing made yet, Nothing yet, No brief yet, Not recorded, Not made, Not detailed, Undecided, Not decided, Needs a choice, To decide, Used in the video, Chosen by you, Canonical, GPU server) finds none as a button or status label. What it still finds: code comments and identifiers (`useRemakeProjectView`, `onFold`, `Menu.Dropdown`, "Drop images here" in the image lab's drop zone), "Character Lab" on character panels and the new-project dialog (C.3 names only the environment panels), the confirmation "Retry the picture of X?" (shown only after a failure), "Redraws the mouth" in a lab description, and "What was sent" as the first words inside a Technical disclosure.
+
+*Planning decides, settled.*
+- Emphasis or Key idea: **Key idea** (it says what the callout is for; Emphasis stays only as a field of the callout look, a different thing).
+- Owner delegated: decided the dictionary gains `paused` (yellow, outlined, the pause icon; Appendix C.1 maps "held back, paused" to it) and `cancelled` (gray, faint, `IconBan`; jobs need it), and §4.11 lists both.
+- Owner delegated: decided `StatusBadge` takes a `label` for more exact words of the same meaning (research outcomes, "Dismissed", "Retired", "None for this video", "Did not pass"), never a synonym of another key; everything else that says what is happening goes in `detail`.
+- Owner delegated: decided a job's badge shows the dictionary key, with the stage's words ("Uploading", "On the server, waiting to start") and the phase as dimmed text beside it, instead of a badge per stage.
+- Owner delegated: decided overwrite consent in `RegenerateDialog` is a box to tick, shown only where the newest version is the owner's own; the music and sound "Reject and rewrite" dialogs keep their required note and their 1,000-character limit, titled "Reject this take and regenerate", button **Regenerate**.
+- Owner delegated: decided "Ask GLM…" becomes **Suggest claims… / graphics… / footage…** (the object named, the model in the tooltip), and dismissed suggestions show Off "Dismissed".
+- Owner delegated: decided the graphics lab's free "Render again" is **Repeat render**, not Regenerate, because it sits next to the paid Regenerate and makes no new code; character definitions keep **Regenerate all (n)** because that endpoint redoes every definition.
+- Owner delegated: decided the visuals pass's per-layer **Done** button is **Use these** (it keeps the marks set and lets the run go on).
+
+*Done differently.*
+- The work was split across five parallel builders by folder, each on its own files, with one shared conventions sheet; the core (`ui/status.ts`, the badges, the dialog), the board, jobs, the visuals pass and the gallery were built first.
+- "Backend OK · FFmpeg …" and the "Generation size 1920 × 1088…" line (Appendix C.3) are left to UX-009 (the status dot in the shell) and UX-012 (project settings chip): they are layout, not words, and the Scope's Names list does not name them.
+- "Character Lab" stays on the character panels and in the new-project dialog (C.3 names only the environment panels).
+
+*How it was checked.*
+- Interaction check (`/private/tmp/claude-501/s/529532476948/scratchpad/ux006/interact.py`, non-GET requests aborted, none happened), light and dark: a badge's detail shows on hover; the required-note dialog is disabled until a note is written and ⌘ + Enter sends it; the overwrite dialog stays disabled until the box is ticked; the graphics step's **Regenerate…** opens the one dialog with its choice, note and "Starts 1 paid model call", and Cancel leaves it; no console errors.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass; `docker compose up --build -d frontend`, every service healthy.
+
+*Screenshots.* Before (light, 1440 × 900, every page of projects 94 and 98, the labs and the main pages): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-006/before/`. After (light and dark, 1440 × 900, same pages, with `metrics.json`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-006/after/`. Checks (gallery status section, the dialog states, the graphics dialog, board, Activity): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-006/checks/`.
 
 ---
 
@@ -3239,6 +3280,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-003 | Completed | One Mantine theme in `ui/theme/` (iris, cool neutrals, Inter 14 px, 32 px controls, sentence-case badges) in light, dark and System with no flash, every hard-coded colour turned into a token, the `/dev/ui` gallery, and the read-only screenshot tool `tools/ui-screens/`. |
 | 2026-12-17 | UX-004 | Completed | Tabler icons through `ui/icons.ts` replace every Unicode stand-in, the kit (`PageHeader`, `InfoHint`, `EmptyState`, `IconAction`, `Disclosure`, `KeyValueList`, `CopyField`, `SplitButton`, `ShortcutHint`, `TimeAgo`, `FilterChips`, `useUrlState`) is on `/dev/ui`, and the copied time, file-type and thumbnail helpers exist once (`format.ts`, `recordingFiles.ts`, `ReferencePictureCard`). |
 | 2026-12-17 | UX-005 | Completed | Toasts (`notify`), one error toast with Retry for every failed mutation (`meta` + `MutationCache`), `ErrorState`, `QueryState` and skeletons, and `confirmAction` / `CostLine` / `PaidButton`: about 150 paid or remote-server actions now ask once with their count (Seedream with its price), deletes name their object, and no other question is red. |
+| 2026-12-17 | UX-006 | Completed | One status dictionary (`ui/status.ts`, `toStatus`, `StatusBadge`/`StatusDot`/`StatusIcon`) replaces about 60 status maps, the verbs and names of Appendix C are in place, `RegenerateDialog` is the one note dialog, the visuals pass says what it waits for with its command behind "How to run it", and every date and time goes through `format.ts`. |
 
 ---
 

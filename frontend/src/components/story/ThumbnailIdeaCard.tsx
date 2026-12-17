@@ -13,7 +13,6 @@ import {
   Text,
   Textarea,
   TextInput,
-  Tooltip,
 } from "@mantine/core";
 
 import { isJobActive } from "../../api/polling";
@@ -34,6 +33,7 @@ import { ThumbnailIdeaEditor } from "./ThumbnailIdeaEditor";
 import { strategyLabel, TEXT_AREA_LABELS } from "./thumbnailLabels";
 import { CostIcon } from "../../ui/CostLine";
 import { confirmThen } from "../../ui/confirmAction";
+import { StatusBadge } from "../../ui/status";
 
 /** The longest image prompt the backend accepts. */
 const MAX_PROMPT_CHARS = 1200;
@@ -94,12 +94,14 @@ export function ThumbnailIdeaCard({
     const trimmed = note.trim();
     confirmThen(
       {
-        title: andDraw ? "Write a new prompt and draw it?" : "Write a new prompt?",
+        title: andDraw
+          ? `${idea.prompts.length > 0 ? "Regenerate" : "Generate"} the prompt and the picture?`
+          : `${idea.prompts.length > 0 ? "Regenerate" : "Generate"} the prompt?`,
         body: andDraw
           ? "The model writes the idea's next prompt, then it is drawn on the remote server. Earlier prompts and pictures stay."
-          : "The model writes the idea's next prompt. Earlier prompts stay. Nothing is drawn until you press Draw.",
+          : "The model writes the idea's next prompt. Earlier prompts stay. Nothing is drawn until you press Generate picture.",
         cost: andDraw ? { paidCalls: 1, remoteJobs: 1, remoteUnit: "picture" } : { paidCalls: 1 },
-        confirmLabel: andDraw ? "Write and draw" : "Write",
+        confirmLabel: idea.prompts.length > 0 ? "Regenerate" : "Generate",
       },
       () =>
         runPrompt.mutate(
@@ -142,11 +144,7 @@ export function ThumbnailIdeaCard({
                 </Badge>
               )}
               {idea.reasons.length > 0 && (
-                <Tooltip label={idea.reasons.join(" ")} multiline w={260}>
-                  <Badge variant="light" color="yellow">
-                    Out of date
-                  </Badge>
-                </Tooltip>
+                <StatusBadge status="out_of_date" detail={idea.reasons.join(" ")} />
               )}
             </Group>
           </Stack>
@@ -277,7 +275,7 @@ export function ThumbnailIdeaCard({
                   color="gray"
                   onClick={() => setEditingPrompt(false)}
                 >
-                  Cancel
+                  {promptText.trim() === shownPrompt?.prompt ? "Cancel" : "Discard changes"}
                 </Button>
               </Group>
             </Stack>
@@ -333,7 +331,7 @@ export function ThumbnailIdeaCard({
               onClick={() => askForPrompt(false)}
               rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
             >
-              {idea.prompts.length > 0 ? "New prompt" : "Write prompt"}
+              {idea.prompts.length > 0 ? "Regenerate prompt" : "Generate prompt"}
             </Button>
             <Button
               size="xs"
@@ -346,8 +344,8 @@ export function ThumbnailIdeaCard({
               }
             >
               {idea.prompts.length > 0
-                ? "New prompt & draw"
-                : "Write prompt & draw"}
+                ? "Regenerate prompt and picture"
+                : "Generate prompt and picture"}
             </Button>
           </Group>
         </Stack>
@@ -363,17 +361,17 @@ export function ThumbnailIdeaCard({
                 shownPrompt &&
                 confirmThen(
                   {
-                    title: pictures.length > 0 ? "Draw this prompt again?" : "Draw this prompt?",
+                    title: pictures.length > 0 ? "Regenerate the picture?" : "Generate the picture?",
                     body: "The picture is drawn on the remote server. Earlier pictures stay.",
                     cost: { remoteJobs: 1, remoteUnit: "picture" },
-                    confirmLabel: "Draw",
+                    confirmLabel: pictures.length > 0 ? "Regenerate" : "Generate",
                   },
                   () => draw.mutate({ ideaId: idea.id, promptId: shownPrompt.id }),
                 )
               }
               rightSection={<CostIcon cost={{ remoteJobs: 1, remoteUnit: "picture" }} />}
             >
-              {pictures.length > 0 ? "Draw again" : "Draw"}
+              {pictures.length > 0 ? "Regenerate picture" : "Generate picture"}
               {shownPrompt && idea.prompts.length > 1
                 ? ` (version ${shownPrompt.version})`
                 : ""}

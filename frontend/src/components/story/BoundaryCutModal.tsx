@@ -11,6 +11,7 @@ import {
 } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
+import { formatSeconds } from "../../format";
 import { uploadError } from "../../api/projects";
 import {
   PREVIEW_SPAN_S,
@@ -291,9 +292,9 @@ function CutEditor({
         </div>
       )}
       <Text size="sm">
-        Cut point: <b>{cut.toFixed(3)} s</b>{" "}
+        Cut point: <b>{formatSeconds(cut, 3)}</b>{" "}
         <Text span size="xs" c="dimmed">
-          (allowed from {windowStart.toFixed(3)} to {windowEnd.toFixed(3)} s)
+          (allowed from {formatSeconds(windowStart, 3)} to {formatSeconds(windowEnd, 3)})
         </Text>
       </Text>
       <Group gap="xs">

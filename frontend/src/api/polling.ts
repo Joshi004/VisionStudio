@@ -10,7 +10,7 @@ export const CHAT_POLL_MS = 1_000;
 export const SLOW_POLL_MS = 30_000;
 
 /** How often the backend status and the remote server banner ask again, whatever is happening. */
-export const STATUS_POLL_MS = 30_000;
+export const BACKGROUND_POLL_MS = 30_000;
 
 /** A job that has not finished: it is waiting to start, or it is running. */
 export function isJobActive(

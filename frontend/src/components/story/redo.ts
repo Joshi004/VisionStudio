@@ -1,10 +1,10 @@
 import type { ShotGraphic } from "../../api/shotGraphics";
 
-/** The hover text of **Redo…** on the Graphics card (§4.4). */
+/** The hover text of **Regenerate…** on the Graphics card (§4.4). */
 export const REDO_HOVER =
-  "Choose what to make again: a new brief and new graphics, or new graphics from this brief. You can add a note. The earlier graphics stay and can still be used.";
+  "Choose what to regenerate: a new brief and new graphics, or new graphics from this brief. You can add a note. The earlier graphics stay and can still be used.";
 
-/** What the owner asked **Redo…** to make again (REV-008). */
+/** What the owner asked **Regenerate…** to make again (REV-008). */
 export type RedoRequest = {
   /** A new brief, then a new graphic from it; else a new graphic from the newest brief. */
   newBrief: boolean;

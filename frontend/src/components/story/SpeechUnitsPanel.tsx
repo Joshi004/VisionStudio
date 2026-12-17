@@ -52,56 +52,14 @@ import { RECORDING_ACCEPT } from "./recordingFiles";
 import { CostIcon } from "../../ui/CostLine";
 import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
+import { StatusBadge, statusLabel, toStatus } from "../../ui/status";
+import { formatSeconds } from "../../format";
 
 type SpeechUnitsPanelProps = {
   projectId: number;
 };
 
-const STATUS: Record<
-  SpeechUnitsEntry["status"],
-  { label: string; color: string }
-> = {
-  not_planned: { label: "Not planned", color: "gray" },
-  planned: { label: "Planned", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
-
-const TAKE_STATUS: Record<
-  SpeechTake["status"],
-  { label: string; color: string }
-> = {
-  unavailable: { label: "Cannot be made", color: "gray" },
-  none: { label: "Not made", color: "gray" },
-  in_progress: { label: "Being made", color: "blue" },
-  failed: { label: "Failed", color: "red" },
-  ready: { label: "Made", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
-
-/** The labels of a take a person records (REC-002). Nothing is "made" or "cannot be made". */
-const RECORDED_TAKE_STATUS: Record<
-  SpeechTake["status"],
-  { label: string; color: string }
-> = {
-  unavailable: { label: "Not recorded", color: "gray" },
-  none: { label: "Not recorded", color: "gray" },
-  in_progress: { label: "Being processed", color: "blue" },
-  failed: { label: "Failed", color: "red" },
-  ready: { label: "Recorded", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
-
 type TakeSource = SpeechSceneAudio["take_source"];
-
-/** One word for where a take stands, for the labels of the Recorded / Generated switch. */
-const TAKE_STATE_WORD: Record<SpeechTake["status"], string> = {
-  unavailable: "none",
-  none: "none",
-  in_progress: "being made",
-  failed: "failed",
-  ready: "ready",
-  out_of_date: "out of date",
-};
 
 function sourceLabel(
   name: string,
@@ -115,7 +73,7 @@ function sourceLabel(
   const word =
     isRecordedKind && take.status === "in_progress"
       ? "being processed"
-      : TAKE_STATE_WORD[take.status];
+      : statusLabel(toStatus(take.status)).toLowerCase();
   return `${name} (${word})`;
 }
 
@@ -167,21 +125,18 @@ function TakeLine({
   const recordedTake = inUseRecorded ? take : otherTake;
   // The take the speech model makes: the one in use, or in a recorded project the other one.
   const generatedTake = inUseRecorded ? otherTake : take;
-  const status = inUseRecorded
-    ? RECORDED_TAKE_STATUS[take.status]
-    : TAKE_STATUS[take.status];
   const makeSubject = generatedTake ?? take;
   const label = recorded
     ? makeSubject.status === "none" || makeSubject.status === "unavailable"
       ? "Generate this scene"
       : makeSubject.status === "failed"
         ? "Retry"
-        : "Generate again"
+        : "Regenerate"
     : take.status === "none" || take.status === "unavailable"
-      ? "Make the take"
+      ? "Generate"
       : take.status === "failed"
         ? "Retry"
-        : "Make the take again";
+        : "Regenerate";
   return (
     <Stack gap={4}>
       {recorded && (
@@ -208,12 +163,22 @@ function TakeLine({
         </Group>
       )}
       <Group gap="xs" align="center">
-        <Badge variant="light" color={status.color}>
-          Take: {status.label}
-        </Badge>
+        <Text size="xs" c="dimmed">
+          Take
+        </Text>
+        <StatusBadge
+          status={toStatus(take.status)}
+          detail={
+            take.status === "in_progress" && inUseRecorded
+              ? "Being processed"
+              : take.status === "unavailable"
+                ? (take.blocked_reason ?? undefined)
+                : undefined
+          }
+        />
         {take.audio !== null && (
           <Text size="xs" c="dimmed">
-            {take.audio.measured_seconds.toFixed(1)} s
+            {formatSeconds(take.audio.measured_seconds)}
           </Text>
         )}
         {inUseRecorded && take.audio !== null && (
@@ -296,7 +261,7 @@ function TakeLine({
         <Text size="xs" c="red">
           Too few words matched ({take.word_timing.match_percent ?? 0}% of{" "}
           {take.word_timing.threshold ?? 0}% needed) to cut on.{" "}
-          {inUseRecorded ? "Record it again." : "Make the take again."}
+          {inUseRecorded ? "Record it again." : "Regenerate the take."}
         </Text>
       )}
       {take.word_timing !== null && isPoorMatch(take.word_timing) && (
@@ -380,7 +345,6 @@ function EntryRow({
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [recordingOpen, setRecordingOpen] = useState(false);
-  const status = STATUS[entry.status];
   const planned = entry.status === "planned" || entry.status === "out_of_date";
   // Why this one scene cannot be planned, when that is about the scene itself.
   const reason = projectBlocked ? null : entry.blocked_reason;
@@ -415,9 +379,7 @@ function EntryRow({
             <Text size="sm" fw={500}>
               {entry.title}
             </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} />
             {entry.version !== null && (
               <PromptHoverCard
                 jobId={entry.version.job_id}
@@ -431,30 +393,27 @@ function EntryRow({
             {entry.units !== null && (
               <Badge variant="light" color="gray">
                 {entry.units.units.length} units, about{" "}
-                {totalSeconds(entry.units).toFixed(1)} s
+                {formatSeconds(totalSeconds(entry.units))}
               </Badge>
             )}
             {entry.units !== null &&
               sceneAudio !== undefined &&
               take === null && (
-                <Badge
-                  variant="light"
-                  color={made === entry.units.units.length ? "green" : "gray"}
-                  title="Units with speech, and the measured length of that speech"
-                >
-                  {made} of {entry.units.units.length} spoken
-                  {made > 0 &&
-                    `, ${measuredSeconds(sceneAudio.units).toFixed(1)} s`}
-                </Badge>
+                <StatusBadge
+                  status={made === entry.units.units.length ? "done" : "not_started"}
+                  withIcon={made === entry.units.units.length}
+                  detail="Units with speech, and the measured length of that speech"
+                  label={`${made} of ${entry.units.units.length} spoken${
+                    made > 0 ? `, ${formatSeconds(measuredSeconds(sceneAudio.units))}` : ""
+                  }`}
+                />
               )}
             {entry.units !== null && entry.units.warnings.length > 0 && (
-              <Badge
-                variant="light"
-                color="yellow"
-                title="Pieces that are over their limit and could not be cut any further"
-              >
-                {entry.units.warnings.length} over the limit
-              </Badge>
+              <StatusBadge
+                status="warning"
+                label={`${entry.units.warnings.length} over the limit`}
+                detail="Pieces that are over their limit and could not be cut any further"
+              />
             )}
           </Group>
           <Text size="sm" c="dimmed">
@@ -527,7 +486,7 @@ function EntryRow({
             disabled={!entry.can_run || busy || editing}
             onClick={onPlan}
           >
-            {planned ? "Plan again" : "Plan"}
+            {planned ? "Regenerate" : "Generate"}
           </Button>
         </Group>
       </Group>
@@ -719,7 +678,7 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
                 isLoading || isError || busy || projectBlocked || allCount === 0
               }
             >
-              Plan all
+              {entries.every((entry) => entry.status === "not_planned") ? "Generate all" : `Generate missing (${allCount})`}
             </Button>
             <PaidButton
               variant="default"
@@ -727,11 +686,11 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
               confirm={{
                 title: recorded
                   ? `Generate the speech of ${speechCount} ${speechCount === 1 ? "scene" : "scenes"}?`
-                  : `Make ${speechCount} ${speechCount === 1 ? "speech" : "speeches"}?`,
+                  : `Generate ${speechCount} ${speechCount === 1 ? "speech" : "speeches"}?`,
                 body: recorded
                   ? "The speech model speaks each scene that has no usable recording, in the presenter's voice, on the remote server, and switches those scenes to it. Your recordings are kept."
                   : "The speech model speaks each item that has no current speech, on the remote server. Earlier speech stays.",
-                confirmLabel: recorded ? "Generate" : "Make all",
+                confirmLabel: "Generate",
               }}
               onConfirm={() => makeAll.mutate()}
               loading={makeAll.isPending}
@@ -744,11 +703,11 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
               }
               tooltip={
                 recorded
-                  ? "Make the speech of every scene that has no usable recording, and switch those scenes to it"
+                  ? "Generate the speech of every scene that has no usable recording, and switch those scenes to it"
                   : "Speak every unit (or every scene, for a continuous explainer) that has no current speech"
               }
             >
-              {recorded ? "Generate missing scenes" : "Make all speech"}
+              {recorded ? `Generate missing scenes (${speechCount})` : `Generate missing speech (${speechCount})`}
             </PaidButton>
           </Group>
         </Group>
@@ -775,7 +734,7 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
         {makeAll.data !== undefined && leftAlone.size > 0 && (
           <Alert
             color="blue"
-            title={`Made ${makeAll.data.job_ids.length} speech${
+            title={`Started ${makeAll.data.job_ids.length} speech${
               makeAll.data.job_ids.length === 1 ? "" : "es"
             }. Left alone:`}
           >
@@ -789,7 +748,7 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
           </Alert>
         )}
         {skipped.length > 0 && (
-          <Alert color="blue" title="Not planned">
+          <Alert color="blue" title="Not started">
             <Stack gap={2}>
               {skipped.map((item) => (
                 <Text key={item.scene_id} size="sm">
@@ -837,7 +796,7 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
                   title: "Speak this unit?",
                   body: "The speech model speaks this unit in its voice, on the remote server. Earlier speech stays.",
                   cost: { remoteJobs: 1, remoteUnit: "speech unit" },
-                  confirmLabel: "Make",
+                  confirmLabel: "Generate",
                 },
                 () => makeOne.mutate({ sceneId: entry.id, unitId }),
               )
@@ -845,12 +804,12 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
             onMakeTake={() =>
               confirmThen(
                 {
-                  title: `Make the take of ${entry.title}?`,
+                  title: `Generate the take of ${entry.title}?`,
                   body: recorded
                     ? "The speech model speaks this scene in the presenter's voice, on the remote server. Your recording is kept, and you can switch back to it at any time."
                     : "The speech model speaks this scene as one take, on the remote server. The earlier take stays.",
                   cost: { remoteJobs: 1, remoteUnit: "scene take" },
-                  confirmLabel: "Make",
+                  confirmLabel: "Generate",
                 },
                 () => makeTake.mutate({ sceneId: entry.id }),
               )
@@ -874,9 +833,9 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
       </Stack>
       <ReplaceManualModal
         opened={confirming !== null}
-        title="Plan the speech units again?"
+        title="Regenerate the speech units?"
         what={`The newest speech units of ${confirming?.title ?? "this scene"}`}
-        confirmLabel="Plan again"
+        confirmLabel="Regenerate"
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (confirming !== null) {

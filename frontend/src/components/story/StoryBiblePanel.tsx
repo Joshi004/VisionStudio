@@ -92,18 +92,18 @@ export function StoryBiblePanel({ projectId, hasStory }: StoryBiblePanelProps) {
               <PaidButton
                 cost={RUN_COST}
                 confirm={{
-                  title: latest ? "Write the Story Bible again?" : "Write the Story Bible?",
+                  title: latest ? "Regenerate the Story Bible?" : "Generate the Story Bible?",
                   body: latest
                     ? "The model writes a new version from the saved story. Earlier versions stay."
                     : "The model writes the Story Bible from the saved story.",
-                  confirmLabel: latest ? "Re-run" : "Run",
+                  confirmLabel: latest ? "Regenerate" : "Generate",
                 }}
                 askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
                 onConfirm={() => startRun(false)}
                 loading={run.isPending || active}
                 disabled={!hasStory || isLoading || isError || editing}
               >
-                {latest ? "Re-run" : "Run"}
+                {latest ? "Regenerate" : "Generate"}
               </PaidButton>
             </Group>
           </Group>
@@ -125,13 +125,13 @@ export function StoryBiblePanel({ projectId, hasStory }: StoryBiblePanelProps) {
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
           {job?.status === "failed" && (
-            <Alert color="red" title="The last run failed">
+            <Alert color="red" title="The last try failed">
               {job.error ?? "The job failed."}
             </Alert>
           )}
           {data?.out_of_date && !viewingOlder && (
             <Alert color="yellow" title="Out of date">
-              The story has changed since this version was written. Press Re-run to write a new
+              The story has changed since this version was written. Press Regenerate to write a new
               one.
             </Alert>
           )}
@@ -170,9 +170,9 @@ export function StoryBiblePanel({ projectId, hasStory }: StoryBiblePanelProps) {
       )}
       <ReplaceManualModal
         opened={confirming}
-        title="Run the Story Bible again?"
+        title="Regenerate the Story Bible?"
         what="The newest Story Bible"
-        confirmLabel="Re-run"
+        confirmLabel="Regenerate"
         cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {

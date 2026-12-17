@@ -1,6 +1,7 @@
-import { Badge, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { Group, Paper, Stack, Text, Title } from "@mantine/core";
 
 import { STORY_STAGES } from "./storyStages";
+import { StatusBadge } from "../../ui/status";
 
 /**
  * The pipeline's stages, in order. A stage is a placeholder until its phase is built; one that
@@ -21,13 +22,11 @@ export function StageList() {
                 {stage.description}
               </Text>
             </Stack>
-            <Badge
-              color={stage.available ? "green" : "gray"}
-              variant="light"
+            <StatusBadge
+              status={stage.available ? "ready" : "off"}
+              label={stage.available ? "Available" : "Not available yet"}
               style={{ flexShrink: 0 }}
-            >
-              {stage.available ? "Available" : "Not available yet"}
-            </Badge>
+            />
           </Group>
         ))}
       </Stack>

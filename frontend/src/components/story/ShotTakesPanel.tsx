@@ -47,7 +47,7 @@ import {
   type ShotTakesEntry,
 } from "../../api/shotTakes";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { FeedbackModal } from "./FeedbackModal";
+import { OVERWRITE_OWN_VERSION, RegenerateDialog } from "../../ui/RegenerateDialog";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { SceneRenderStatus, SceneVideo } from "./SceneRenderList";
 import { SceneSection } from "./SceneSection";
@@ -56,20 +56,11 @@ import { ShotPromptReview } from "./ShotPromptReview";
 import { CostIcon } from "../../ui/CostLine";
 import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
+import { formatSeconds } from "../../format";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 type ShotTakesPanelProps = {
   projectId: number;
-};
-
-const STATUS: Record<
-  ShotTakesEntry["status"],
-  { label: string; color: string }
-> = {
-  not_generated: { label: "Not generated", color: "gray" },
-  generated: { label: "Generated", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-  failed: { label: "Failed checks", color: "red" },
-  unchecked: { label: "Not checked", color: "orange" },
 };
 
 /** What kind of difference "Score dialogue again" forgave, by the matching step. */
@@ -116,14 +107,10 @@ function heardColor(check: NonNullable<ShotTake["dialogue_check"]>): string {
   return "red";
 }
 
-/** The technical check of a take, as a badge. */
+/** The technical check of a take, as a status. */
 function CheckBadge({ take }: { take: ShotTake }) {
   if (take.validation === null) {
-    return take.state === "ready" ? (
-      <Badge variant="light" color="orange">
-        Not checked
-      </Badge>
-    ) : null;
+    return take.state === "ready" ? <StatusBadge status="warning" label="Not checked" /> : null;
   }
   if (take.validation.passed && (take.validation.warnings ?? []).length > 0) {
     const expected = take.validation.expected_frames ?? null;
@@ -132,39 +119,31 @@ function CheckBadge({ take }: { take: ShotTake }) {
         ? expected - take.frame_count
         : null;
     return (
-      <Badge
-        variant="light"
-        color="orange"
-        title={warningTitle(take.validation.warnings ?? [])}
-      >
-        {off === null || off === 0
-          ? "Frame count off"
-          : off > 0
-            ? `${off} ${off === 1 ? "frame" : "frames"} short`
-            : `${-off} ${off === -1 ? "frame" : "frames"} over`}
-      </Badge>
+      <StatusBadge
+        status="warning"
+        detail={warningTitle(take.validation.warnings ?? [])}
+        label={
+          off === null || off === 0
+            ? "Frame count off"
+            : off > 0
+              ? `${off} ${off === 1 ? "frame" : "frames"} short`
+              : `${-off} ${off === -1 ? "frame" : "frames"} over`
+        }
+      />
     );
   }
   if (take.validation.passed) {
-    return (
-      <Badge variant="light" color="green">
-        Check passed
-      </Badge>
-    );
+    return <StatusBadge status="done" label="Check passed" />;
   }
   return take.validation.accepted ? (
-    <Badge variant="light" color="orange">
-      Check failed, used anyway
-    </Badge>
+    <StatusBadge status="warning" label="Check failed, used anyway" />
   ) : (
-    <Badge variant="light" color="red">
-      Check failed
-    </Badge>
+    <StatusBadge status="failed" label="Check failed" />
   );
 }
 
 /**
- * The dialogue check of a take whose shot carries dialogue, as a badge: what the speech in the
+ * The dialogue check of a take whose shot carries dialogue, as a status: what the speech in the
  * clip matched against the lines. Nothing for a shot with no dialogue or a clip that has not
  * passed its technical check (it is not transcribed then).
  */
@@ -183,82 +162,62 @@ function DialogueBadge({ take }: { take: ShotTake }) {
   }
   if (check === null) {
     return take.state === "checking_dialogue" ? (
-      <Badge variant="light" color="blue">
-        Checking dialogue
-      </Badge>
+      <StatusBadge status="running" label="Checking dialogue" />
     ) : (
-      <Badge variant="light" color="orange">
-        Dialogue not checked
-      </Badge>
+      <StatusBadge status="warning" label="Dialogue not checked" />
     );
   }
   if (check.passed && check.warn_only) {
     return (
-      <Badge
-        variant="light"
-        color="orange"
-        title={warningTitle(check.problems)}
-      >
-        {check.outcome === "no_speech"
-          ? "No words heard"
-          : check.outcome === "extra_speech"
-            ? "Extra speech"
-            : `Words heard ${check.similarity}% (${check.threshold}% wanted)`}
-      </Badge>
+      <StatusBadge
+        status="warning"
+        detail={warningTitle(check.problems)}
+        label={
+          check.outcome === "no_speech"
+            ? "No words heard"
+            : check.outcome === "extra_speech"
+              ? "Extra speech"
+              : `Words heard ${check.similarity}% (${check.threshold}% wanted)`
+        }
+      />
     );
   }
   if (check.passed && check.outcome === "not_verifiable") {
     return (
-      <Badge
-        variant="light"
-        color="orange"
-        title="Nothing was heard, but the line is too short for the check to tell whether it was said, so the take is not failed."
-      >
-        Speech not verifiable
-      </Badge>
+      <StatusBadge
+        status="warning"
+        label="Speech not verifiable"
+        detail="Nothing was heard, but the line is too short for the check to tell whether it was said, so the take is not failed."
+      />
     );
   }
   if (check.passed && check.outcome === "close_match") {
     return (
-      <Badge
-        variant="light"
-        color="green"
-        title="One word differs from the line but sounds or is spelled almost the same, on a short line."
-      >
-        Dialogue close match
-      </Badge>
+      <StatusBadge
+        status="done"
+        label="Dialogue close match"
+        detail="One word differs from the line but sounds or is spelled almost the same, on a short line."
+      />
     );
   }
   if (check.passed) {
-    return (
-      <Badge variant="light" color="green">
-        Dialogue matched ({check.similarity}%)
-      </Badge>
-    );
+    return <StatusBadge status="done" label={`Dialogue matched (${check.similarity}%)`} />;
   }
   if (check.outcome === "extra_speech") {
     return check.accepted ? (
-      <Badge variant="light" color="orange">
-        Extra speech, used anyway
-      </Badge>
+      <StatusBadge status="warning" label="Extra speech, used anyway" />
     ) : (
-      <Badge
-        variant="light"
-        color="red"
-        title="The lines were said, but more words were heard outside their time."
-      >
-        Extra speech
-      </Badge>
+      <StatusBadge
+        status="failed"
+        label="Extra speech"
+        detail="The lines were said, but more words were heard outside their time."
+      />
     );
   }
   return check.accepted ? (
-    <Badge variant="light" color="orange">
-      Dialogue {check.similarity}%, used anyway
-    </Badge>
+    <StatusBadge status="warning" label={`Dialogue ${check.similarity}%, used anyway`} />
   ) : (
-    <Badge variant="light" color="red">
-      Dialogue did not match ({check.similarity}%)
-    </Badge>
+    <StatusBadge status="failed" label={`Dialogue did not match (${check.similarity}%)`} />
   );
 }
 
@@ -273,41 +232,25 @@ function SilentBadge({
 }) {
   if (check.passed && check.warn_only) {
     return (
-      <Badge
-        variant="light"
-        color="orange"
-        title={warningTitle(check.problems)}
-      >
-        Speech in a silent shot
-      </Badge>
+      <StatusBadge status="warning" label="Speech in a silent shot" detail={warningTitle(check.problems)} />
     );
   }
   if (check.passed) {
-    return (
-      <Badge variant="light" color="green">
-        No speech heard
-      </Badge>
-    );
+    return <StatusBadge status="done" label="No speech heard" />;
   }
   if (check.report_only) {
     return (
-      <Badge
-        variant="light"
-        color="orange"
-        title="Words were heard in this silent clip. It was made before the check existed, so it is still used. Listen to it, and regenerate it if you want."
-      >
-        Speech heard (older take, still used)
-      </Badge>
+      <StatusBadge
+        status="warning"
+        label="Speech heard (older take, in use)"
+        detail="Words were heard in this silent clip. It was made before the check existed, so it is still used. Listen to it, and regenerate it if you want."
+      />
     );
   }
   return check.accepted ? (
-    <Badge variant="light" color="orange">
-      Speech in a silent shot, used anyway
-    </Badge>
+    <StatusBadge status="warning" label="Speech in a silent shot, used anyway" />
   ) : (
-    <Badge variant="light" color="red">
-      Speech in a silent shot
-    </Badge>
+    <StatusBadge status="failed" label="Speech in a silent shot" />
   );
 }
 
@@ -333,19 +276,11 @@ function canSelect(take: ShotTake): boolean {
   return !dialoguePending;
 }
 
-const TAKE_STATE: Record<ShotTake["state"], { label: string; color: string }> =
-  {
-    generating: { label: "Generating", color: "blue" },
-    checking_dialogue: { label: "Checking dialogue", color: "blue" },
-    ready: { label: "Ready", color: "green" },
-    failed: { label: "Failed", color: "red" },
-  };
-
 /** "2.33 s, 56 frames, 1344x768, with sound". */
 function clipText(take: ShotTake): string {
   const parts: string[] = [];
   if (take.duration_s !== null) {
-    parts.push(`${take.duration_s.toFixed(2)} s`);
+    parts.push(formatSeconds(take.duration_s, 2));
   }
   if (take.frame_count !== null) {
     parts.push(`${take.frame_count} frames`);
@@ -367,7 +302,6 @@ type TakeRowProps = {
 
 /** One take: its number, state, what the clip measured, and a button to select it. */
 function TakeRow({ take, busy, onSelect }: TakeRowProps) {
-  const state = TAKE_STATE[take.state];
   return (
     <Stack gap={2}>
       <Group gap="xs" wrap="nowrap">
@@ -379,16 +313,14 @@ function TakeRow({ take, busy, onSelect }: TakeRowProps) {
             Take {take.take_number}
           </Badge>
         </PromptHoverCard>
-        <Badge variant="light" color={state.color}>
-          {state.label}
-        </Badge>
+        {take.state === "checking_dialogue" ? (
+          <StatusBadge status="running" detail="Checking the dialogue" />
+        ) : (
+          <StatusBadge status={toStatus(take.state)} />
+        )}
         <CheckBadge take={take} />
         <DialogueBadge take={take} />
-        {take.selected && (
-          <Badge variant="light" color="teal">
-            Selected
-          </Badge>
-        )}
+        {take.selected && <StatusBadge status="in_use" />}
         <Text size="xs" c="dimmed" style={{ flexGrow: 1 }}>
           seed {take.seed}
           {take.retry_attempt > 0
@@ -424,7 +356,7 @@ function TakeRow({ take, busy, onSelect }: TakeRowProps) {
               disabled={busy}
               onClick={onSelect}
             >
-              Select
+              Use this
             </Button>
           ))}
       </Group>
@@ -566,7 +498,7 @@ function failureLines(
   }));
   if (newest.validation.kind === "plan") {
     lines.push({
-      text: "Another take cannot fix this. Plan this scene's shots again.",
+      text: "Another take cannot fix this. Regenerate this scene's shot plan.",
       key: "plan",
     });
   } else if (entry.needs_review) {
@@ -606,7 +538,6 @@ function ShotRow({
   const [editing, setEditing] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const { shot, takes, job } = entry;
-  const status = STATUS[entry.status];
   const selected = takes.find((take) => take.selected) ?? null;
   const hasTakes = takes.length > 0;
   const generating = takes.some((take) => take.state === "generating");
@@ -638,14 +569,14 @@ function ShotRow({
     promptEntry === undefined
       ? "The prompt is loading."
       : prompt === null
-        ? "This shot has no compiled prompt."
+        ? "This shot has no prompt yet."
         : promptWorking
           ? "The prompt is being written."
           : !promptEntry.can_run
             ? (promptEntry.blocked_reason ??
               "The prompt cannot be changed now.")
             : !hasPieces
-              ? "This prompt was compiled before its pieces were kept, so it cannot be edited by hand. Feedback still works."
+              ? "This prompt was made before its pieces were kept, so it cannot be edited by hand. Regenerate with a note still works."
               : null;
   // A newer prompt than any take was made from: the user reviews it before a clip is made.
   const madeFrom = takes.flatMap((take) =>
@@ -690,9 +621,11 @@ function ShotRow({
         </Badge>
         <Stack gap={2} style={{ flexGrow: 1 }}>
           <Group gap="xs">
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge
+              status={toStatus(entry.status)}
+              label={entry.status === "unchecked" ? "Not checked" : undefined}
+              detail={entry.status === "failed" ? "The newest take failed a check." : undefined}
+            />
             <Badge
               variant="light"
               color="gray"
@@ -716,13 +649,10 @@ function ShotRow({
               </Badge>
             )}
             {entry.needs_review && (
-              <Badge
-                variant="light"
-                color="red"
-                title="Two takes in a row heard the same words, so the check may be wrong rather than the clip"
-              >
-                Needs your review
-              </Badge>
+              <StatusBadge
+                status="needs_you"
+                detail="Two takes in a row heard the same words, so the check may be wrong rather than the clip"
+              />
             )}
             {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
             <Text size="sm" style={{ wordBreak: "break-word" }}>
@@ -756,7 +686,7 @@ function ShotRow({
           {retrying && (
             <Text size="xs" c="blue">
               The last clip failed a check. Generating it again automatically
-              (retry {newest.retry_attempt} of {maxRetries}). Selecting a take
+              (retry {newest.retry_attempt} of {maxRetries}). Using a take
               stops the retries.
             </Text>
           )}
@@ -774,7 +704,7 @@ function ShotRow({
             </Text>
           )}
           {job?.status === "failed" && !generating && !failed && (
-            <Alert color="red" p="xs" title="The last generation failed">
+            <Alert color="red" p="xs" title="The last try failed">
               {job.error ?? "The job failed."}
             </Alert>
           )}
@@ -823,7 +753,7 @@ function ShotRow({
                   disabled={!canRewrite}
                   onClick={() => setFeedbackOpen(true)}
                 >
-                  Give feedback to the prompt writer
+                  Regenerate the prompt with a note…
                 </Menu.Item>
                 {rewriteHint !== null && (
                   <Menu.Label style={{ maxWidth: 280, whiteSpace: "normal" }}>
@@ -934,16 +864,17 @@ function ShotRow({
           />
         </Stack>
       )}
-      <FeedbackModal
+      <RegenerateDialog
         opened={feedbackOpen}
-        title={`Feedback on the prompt of ${shot.id}`}
-        what="the prompt of this shot"
-        initialText={promptVersion?.feedback ?? ""}
-        writtenByUser={promptEntry?.needs_confirmation ?? false}
-        submitLabel="Write the prompt again"
+        title={`Regenerate the prompt of ${shot.id} with a note`}
+        description="The model reads your note with the version you see now and writes the prompt of this shot again. The step's fixed instructions and checks still apply, and the earlier versions stay."
+        note="required"
+        initialNote={promptVersion?.feedback ?? ""}
+        notice={promptEntry?.needs_confirmation ? "The newest version was written by you." : undefined}
+        overwrite={promptEntry?.needs_confirmation ? OVERWRITE_OWN_VERSION : undefined}
         cost={{ paidCalls: 1 }}
-        onCancel={() => setFeedbackOpen(false)}
-        onSubmit={(text) => {
+        onClose={() => setFeedbackOpen(false)}
+        onSubmit={(text = "") => {
           prompts.onFeedback(text, promptEntry?.needs_confirmation ?? false);
           setFeedbackOpen(false);
         }}
@@ -1044,31 +975,23 @@ function SceneRow({
             <SceneRenderStatus scene={sceneRender} />
           )}
           <Badge variant="light" color="gray">
-            {generated} of {total} generated
+            {generated} of {total} done
           </Badge>
           {active > 0 && (
-            <Badge variant="light" color="blue">
-              {active} running
-            </Badge>
+            <StatusBadge status="running" label={`${active} running`} />
           )}
           {lost > 0 && (
-            <Badge
-              variant="light"
-              color="orange"
-              title="The remote server no longer knows these jobs. Resubmit or cancel them on the Activity page."
-            >
-              {lost} lost
-            </Badge>
+            <StatusBadge
+              status="problem"
+              label={`${lost} lost`}
+              detail="The remote server no longer knows these jobs. Resubmit or cancel them on the Activity page."
+            />
           )}
           {outOfDate > 0 && (
-            <Badge variant="light" color="yellow">
-              {outOfDate} out of date
-            </Badge>
+            <StatusBadge status="out_of_date" label={`${outOfDate} out of date`} />
           )}
           {failedCount > 0 && (
-            <Badge variant="light" color="red">
-              {failedCount} failed checks
-            </Badge>
+            <StatusBadge status="failed" label={`${failedCount} failed checks`} />
           )}
         </>
       }
@@ -1114,7 +1037,7 @@ function SceneRow({
             onClick={onRenderScene}
             title={
               sceneRender?.blocked_reason ??
-              "Renders this scene on its own, with a placeholder for every shot that has no clip yet. It uses no GPU time."
+              "Renders this scene on its own, with a placeholder for every shot that has no clip yet. It uses no remote server time."
             }
           >
             Render scene
@@ -1131,7 +1054,7 @@ function SceneRow({
               ) : undefined
             }
           >
-            Generate scene
+            {generated + outOfDate + failedCount === 0 ? "Generate all" : `Generate missing (${todo})`}
           </Button>
         </Group>
       }
@@ -1221,6 +1144,14 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
     : pushScene.data;
   // What "Generate all" would do: the shots that may be generated and have no good clip.
   const allCount = entries.reduce((sum, scene) => sum + scene.summary.todo, 0);
+  // Nothing made yet anywhere: the button says "Generate all".
+  const noneMade = entries.every(
+    (scene) =>
+      (scene.summary.by_status.generated ?? 0) +
+        (scene.summary.by_status.out_of_date ?? 0) +
+        (scene.summary.by_status.failed ?? 0) ===
+      0,
+  );
   // The shots the last press could not do, with why.
   const skipped = [
     ...(generateAll.data?.skipped ?? []),
@@ -1342,7 +1273,7 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
               confirm={{
                 title: `Generate ${allCount} ${allCount === 1 ? "clip" : "clips"}?`,
                 body: `The video model makes a clip of each shot that has no good clip yet, on the remote server. Each clip takes minutes. Earlier takes stay.${retriesNote}`,
-                confirmLabel: "Generate all",
+                confirmLabel: "Generate",
               }}
               onConfirm={() => generateAll.mutate()}
               loading={generateAll.isPending}
@@ -1350,7 +1281,7 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
                 isLoading || isError || busy || projectBlocked || allCount === 0
               }
             >
-              Generate all
+              {noneMade ? "Generate all" : `Generate missing (${allCount})`}
             </PaidButton>
           </Group>
         </Group>
@@ -1394,7 +1325,7 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
               )}
               {rescored.selected.map((item) => (
                 <Text key={`${item.scene_id}/${item.shot_id}`} size="sm">
-                  Selected take {item.take_number} of {item.shot_id} in{" "}
+                  Now using take {item.take_number} of {item.shot_id} in{" "}
                   {item.scene_id}.
                 </Text>
               ))}
@@ -1426,7 +1357,7 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
           </Alert>
         )}
         {skipped.length > 0 && (
-          <Alert color="blue" title="Not generated">
+          <Alert color="blue" title="Not started">
             <Stack gap={2}>
               {skipped.map((item) => (
                 <Text key={`${item.scene_id}/${item.shot_id}`} size="sm">
@@ -1462,7 +1393,7 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
                   title: `Generate the clips of ${scene.title}?`,
                   body: `The video model makes a clip of each shot of this scene that has no good clip yet, on the remote server, and the scene moves to the front of the queue. Earlier takes stay.${retriesNote}`,
                   cost: { remoteJobs: scene.summary.todo, remoteUnit: "clip" },
-                  confirmLabel: "Generate scene",
+                  confirmLabel: "Generate",
                 },
                 () => generateScene.mutate(scene.id),
               )

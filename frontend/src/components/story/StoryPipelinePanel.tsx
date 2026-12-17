@@ -35,7 +35,6 @@ import {
 import { useProject, useUpdateProject } from "../../api/projects";
 import { useScenes } from "../../api/scenes";
 import { useStaleness } from "../../api/staleness";
-import { formatDateTime } from "../../format";
 import { askConfirm } from "../common/confirm";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { PipelineLaneList } from "./PipelineLaneList";
@@ -44,20 +43,11 @@ import { reviewChoicesKey } from "./reviewChoices";
 import { STOP_RUN } from "./stopRun";
 import { CostIcon } from "../../ui/CostLine";
 import { confirmAction } from "../../ui/confirmAction";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { TimeAgo } from "../../ui/TimeAgo";
 
 type StoryPipelinePanelProps = {
   projectId: number;
-};
-
-const STEP_STATUS: Record<
-  PipelineStepProgress["status"],
-  { label: string; color: string }
-> = {
-  pending: { label: "Waiting", color: "gray" },
-  running: { label: "Running", color: "blue" },
-  done: { label: "Done", color: "green" },
-  skipped: { label: "Up to date", color: "teal" },
-  failed: { label: "Problem", color: "red" },
 };
 
 /**
@@ -153,12 +143,12 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
         : null;
     const remakeText =
       remakeStep !== null
-        ? ` It makes ${remakeStep.toLowerCase()} again for every target of these scenes, and everything after it that this makes out of date.`
+        ? ` It regenerates ${remakeStep.toLowerCase()} for every target of these scenes, and everything after it that this makes out of date.`
         : "";
     const what = regenerating
       ? outOfDateCount === 0
         ? `It looks at ${sceneText}.`
-        : `It makes again the ${outOfDateCount} out-of-date ${outOfDateCount === 1 ? "item" : "items"}${sceneRun ? ` of ${sceneText}` : ""}, with what that makes necessary, and renders.`
+        : `It regenerates the ${outOfDateCount} out-of-date ${outOfDateCount === 1 ? "item" : "items"}${sceneRun ? ` of ${sceneText}` : ""}, with what that makes necessary, and renders.`
       : sceneRun
         ? `It makes the missing work of ${sceneText} (and the story-wide work that is missing), then renders each scene.`
         : "It runs every stage in order and makes whatever is missing, up to the rendered video.";
@@ -181,9 +171,9 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
     if (
       rejected.length > 0 &&
       !(await confirmAction({
-        title: `Remake ${rejected.length} rejected ${rejected.length === 1 ? "item" : "items"}?`,
-        body: "Each rejected item is made again, which starts paid model calls or work on the remote server, and the run waits here again for your review. What you approved is kept.",
-        confirmLabel: "Remake",
+        title: `Regenerate ${rejected.length} rejected ${rejected.length === 1 ? "item" : "items"}?`,
+        body: "Each rejected item is regenerated, which starts paid model calls or work on the remote server, and the run waits here again for your review. What you approved is kept.",
+        confirmLabel: "Regenerate",
       }))
     ) {
       return;
@@ -250,7 +240,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
               It runs every stage in order, skips whatever is already up to
               date, and stops when nothing can go on. A failed step is tried up
               to {data?.max_tries ?? 3} times (the paid calls included).
-              &quot;Only what is out of date&quot; makes again only what exists
+              &quot;Only what is out of date&quot; regenerates only what exists
               and is out of date, with what that makes necessary (and the
               render), and leaves everything else as it is. Earlier clips, speech
               and renders stay until a new one replaces them. Choosing scenes
@@ -276,7 +266,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
               style={{ flexShrink: 0 }}
             >
               {regenerating
-                ? `Regenerate out-of-date${sceneRun ? ` (${sceneText})` : ""}`
+                ? `${outOfDateCount > 0 ? `Regenerate ${outOfDateCount} out of date` : "Regenerate"}${sceneRun ? ` (${sceneText})` : ""}`
                 : sceneRun
                   ? `Run ${sceneText}`
                   : "Run whole pipeline"}
@@ -368,7 +358,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
             {sceneRun && (
               <Select
                 size="xs"
-                label="Make again from"
+                label="Regenerate from"
                 placeholder="Nothing: only what is missing or out of date"
                 data={(data.remake_steps ?? []).map((step) => ({
                   value: step.key,
@@ -387,7 +377,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
                 Only the chosen scenes are looked at. Nothing about the other
                 scenes, the music or the full video is made.
                 {remakeFrom !== null
-                  ? " Making a step again uses the language model (a paid call) or the GPUs for every target of the scene in that step, and everything after it that this makes out of date."
+                  ? " Regenerating a step uses the language model (a paid call) or the remote server for every target of the scene in that step, and everything after it that this makes out of date."
                   : ""}
               </Text>
             )}
@@ -498,7 +488,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
                 {active ? "Running now" : "Last run"}
               </Badge>
               {run.scope === "out_of_date" && (
-                <Badge variant="light" color="orange">
+                <Badge variant="light" color="yellow">
                   Only what is out of date
                 </Badge>
               )}
@@ -520,17 +510,19 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
               )}
               {run.remake_from != null && (
                 <Badge variant="light" color="grape">
-                  Made again from{" "}
+                  Regenerated from{" "}
                   {data?.remake_steps
                     .find((step) => step.key === run.remake_from)
                     ?.label.toLowerCase() ?? run.remake_from}
                 </Badge>
               )}
               <JobStatusBadge job={run} />
-              <Text size="xs" c="dimmed">
-                Started {formatDateTime(run.created_at)}
-                {run.jobs_made > 0 ? `, ${run.jobs_made} jobs made` : ""}
-              </Text>
+              <TimeAgo time={run.created_at} prefix="Started" size="xs" />
+              {run.jobs_made > 0 && (
+                <Text size="xs" c="dimmed">
+                  {run.jobs_made} jobs made
+                </Text>
+              )}
             </Group>
 
             {run.review_at != null && data?.review != null && (
@@ -588,7 +580,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
             )}
 
             {waitingLabel !== null && (
-              <Alert color="orange" title={`Waiting for you: ${waitingLabel.toLowerCase()}`}>
+              <Alert color="orange" title={`Needs you: ${waitingLabel.toLowerCase()}`}>
                 <Stack gap="xs" align="flex-start">
                   <Text size="sm">
                     {run.phase ?? "The run is waiting for your work outside the app."} It goes
@@ -635,18 +627,20 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
 
             <Stack gap={2}>
               {run.steps.map((step) => {
-                const status = STEP_STATUS[step.status];
                 return (
                   <Group key={step.key} gap="xs" wrap="nowrap">
-                    <Badge
-                      variant="light"
-                      color={status.color}
-                      size="sm"
-                      w={92}
+                    <StatusBadge
+                      status={
+                        step.status === "pending"
+                          ? "waiting"
+                          : step.status === "failed"
+                            ? "problem"
+                            : toStatus(step.status)
+                      }
+                      detail={step.status === "skipped" ? "Already up to date" : undefined}
+                      w={104}
                       style={{ flexShrink: 0 }}
-                    >
-                      {status.label}
-                    </Badge>
+                    />
                     <Text size="sm">{step.label}</Text>
                     <Text size="xs" c="dimmed">
                       {progressText(step)}

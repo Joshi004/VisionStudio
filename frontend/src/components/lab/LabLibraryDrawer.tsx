@@ -19,13 +19,14 @@ import { useLabLibrary, useProjectFrames } from "../../api/imageLab";
 import { useProjects } from "../../api/projects";
 import { useLabVideoRuns, type LabVideoRun } from "../../api/videoLab";
 import { useVoiceLabRuns, useVoices, type VoiceLabRun } from "../../api/voiceLab";
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { referenceFromFrame, referenceFromImage, type ReferenceItem } from "../imageLab/labView";
 import { Thumb } from "../imageLab/ReferenceTray";
 import { isLipSyncRun, isReferenceRun } from "../videoLab/videoLabView";
 import { paramsLine as speechParamsLine } from "../voiceLab/voiceLabView";
 import { ErrorState } from "../../ui/ErrorState";
 import { tokens } from "../../ui/theme";
+import { formatSeconds } from "../../format";
 
 /**
  * What the library can do with an item: send it to the tab that can use it. The Lab page
@@ -69,7 +70,7 @@ function MoreButton({
       loading={query.isFetchingNextPage}
       onClick={() => void query.fetchNextPage()}
     >
-      Older
+      Load more
     </Button>
   );
 }
@@ -218,7 +219,7 @@ function VoicesSection() {
                 {voice.name}
               </Text>
               <Text size="xs" c="dimmed">
-                {voice.duration_s.toFixed(2)} s
+                {formatSeconds(voice.duration_s, 2)}
               </Text>
             </Group>
             <audio src={voice.url} controls preload="none" style={{ width: "100%" }} />
@@ -260,7 +261,7 @@ function SpeechSection({ actions }: { actions: LibraryActions }) {
               {run.text}
             </Text>
             <Text size="xs" c="dimmed">
-              {speechParamsLine(run)} · {formatDateTime(run.created_at)}
+              {speechParamsLine(run)} · <TimeAgo time={run.created_at} size="xs" c="inherit" />
             </Text>
             {run.url !== null && (
               <audio src={run.url} controls preload="none" style={{ width: "100%" }} />
@@ -317,7 +318,7 @@ function ClipsSection({ actions }: { actions: LibraryActions }) {
                 </Badge>
               )}
               <Text size="xs" c="dimmed">
-                {formatDateTime(run.created_at)}
+                <TimeAgo time={run.created_at} size="xs" c="inherit" />
               </Text>
             </Group>
             {run.url !== null && (

@@ -18,7 +18,7 @@ import {
   wholeNumber,
   type ModelValues,
 } from "./musicLabView";
-import { formatSeconds } from "../../format";
+import { formatClockRange, formatSeconds } from "../../format";
 
 /** Where the sound to edit comes from: an earlier run (by its number), or a saved recording or join. */
 export type SourceMode = "run" | "saved";
@@ -185,7 +185,7 @@ export function sourceLine(source: RunSource): string {
 
 /** Whether a repaint or an inpaint left the sound outside its window alone, as a short line. */
 export function outsideWindowLine(comparison: OutsideWindow): string {
-  const window = `${formatSeconds(comparison.window_start_s)} to ${formatSeconds(comparison.window_end_s)}`;
+  const window = formatClockRange(comparison.window_start_s, comparison.window_end_s, true);
   const level = `${comparison.outside_db.toFixed(0)} dB`;
   const louder = comparison.gain_db >= 0 ? "louder" : "quieter";
   const gain =

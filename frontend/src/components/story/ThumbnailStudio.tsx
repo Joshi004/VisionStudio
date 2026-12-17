@@ -108,18 +108,18 @@ export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
     confirmThen(
       {
         title: several
-          ? `Write ${input.count} thumbnail ideas?`
-          : "Write a thumbnail idea?",
+          ? `Generate ${input.count} thumbnail ideas?`
+          : "Generate a thumbnail idea?",
         body:
           (several
             ? "The model writes four ideas, then a prompt for each"
             : "The model writes one idea, then its prompt") +
           (input.then === "picture"
             ? ", and each prompt is drawn on the remote server."
-            : ". Nothing is drawn until you press Draw.") +
+            : ". Nothing is drawn until you press Generate picture.") +
           " Your other ideas stay.",
         cost: ideasCost(input.count, input.then),
-        confirmLabel: input.then === "picture" ? "Write and draw" : "Write",
+        confirmLabel: "Generate",
       },
       () =>
         run.mutate(
@@ -185,7 +185,7 @@ export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
               onClick={() => start({ count: 1, then: "picture" })}
               rightSection={<CostIcon cost={ideasCost(1, "picture")} />}
             >
-              Generate idea & draw
+              Generate idea and picture
             </Button>
             <Menu position="bottom-start" withinPortal>
               <Menu.Target>
@@ -215,7 +215,7 @@ export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
           </Group>
           <Text size="xs" c="dimmed">
             Generate idea stops once the idea's prompt is written, so you can
-            read it before drawing. Generate idea & draw goes on to the picture.
+            read it before drawing. Generate idea and picture goes on to the picture.
           </Text>
         </Stack>
       )}

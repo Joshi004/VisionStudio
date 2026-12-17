@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Avatar, Badge, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { Alert, Avatar, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import {
@@ -11,6 +11,8 @@ import {
 } from "../../api/youtube";
 import { DisconnectYouTubeChannelModal } from "./DisconnectYouTubeChannelModal";
 import { notify } from "../../ui/notify";
+import { StatusBadge } from "../../ui/status";
+import { TimeAgo } from "../../ui/TimeAgo";
 
 /** What the sign-in came back with (`?youtube=` on the Settings address), in words. */
 const SIGN_IN_RESULTS: Record<string, { color: string; text: string }> = {
@@ -73,14 +75,19 @@ function ChannelRow({
             <Text fw={500}>{channel.title}</Text>
             <Text size="xs" c="dimmed">
               {channel.channel_id}
-              {channel.last_used_at
-                ? ` · last used ${new Date(channel.last_used_at).toLocaleString()}`
-                : ""}
+              {channel.last_used_at && (
+                <>
+                  {" · "}
+                  <TimeAgo time={channel.last_used_at} prefix="last used" size="xs" c="inherit" />
+                </>
+              )}
             </Text>
           </Stack>
-          <Badge color={needsReconnect ? "orange" : "green"}>
-            {needsReconnect ? "Needs reconnecting" : "Connected"}
-          </Badge>
+          {needsReconnect ? (
+            <StatusBadge status="needs_you" label="Needs reconnecting" />
+          ) : (
+            <StatusBadge status="done" label="Connected" />
+          )}
         </Group>
         <Group gap="xs">
           <Button

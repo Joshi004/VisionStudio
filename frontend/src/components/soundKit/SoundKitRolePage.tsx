@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Badge,
   Button,
   Group,
   NumberInput,
@@ -29,7 +28,7 @@ import { notify } from "../../ui/notify";
 import { PaidButton } from "../../ui/PaidButton";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import {
-  SOURCE_STATUS,
+  sourceDetail,
   callsText,
   defaultForm,
   factsText,
@@ -37,13 +36,14 @@ import {
   kindText,
   originText,
   sourcesToShow,
-  stateBadge,
+  takeStatus,
   takesOf,
-  targetColor,
+  targetStatus,
   targetText,
   type KitBatchForm,
 } from "./soundKitView";
 import { BackLink } from "../../ui/BackLink";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 const ENERGY_OPTIONS = [
   { value: "", label: "Not set" },
@@ -73,12 +73,10 @@ export function SoundKitRolePage({
           <Title order={3}>{role.label}</Title>
           <Text size="sm" c="dimmed">
             {kindText(role)} Keep {role.target_min} to {role.target_max} takes that sound like
-            the same sound. Dropping a take deletes it and its file for good.
+            the same sound. Deleting a take deletes its file for good.
           </Text>
         </Stack>
-        <Badge size="lg" color={targetColor(role)} variant="light">
-          {targetText(role)}
-        </Badge>
+        <StatusBadge size="lg" status={targetStatus(role)} label={targetText(role)} />
       </Group>
 
       <Paper withBorder p="md">
@@ -112,7 +110,7 @@ export function SoundKitRolePage({
         <details>
           <summary>
             <Text span size="sm">
-              Dropped earlier, not deleted yet ({dropped.length})
+              Dismissed earlier, not deleted yet ({dropped.length})
             </Text>
           </summary>
           <SimpleGrid cols={{ base: 1, md: 2 }} mt="sm">
@@ -201,9 +199,9 @@ function GenerateForm({ kit, role }: { kit: SoundKit; role: KitRole }) {
         <PaidButton
           cost={{ remoteJobs: form.calls, remoteUnit: "call" }}
           confirm={{
-            title: `Make ${calls}?`,
+            title: `Generate ${calls}?`,
             body: `This sends ${calls} to the remote server for the ${role.label.toLowerCase()} role, each ${form.seconds} s long. Each file is cut into takes when it is ready.`,
-            confirmLabel: "Start the calls",
+            confirmLabel: "Generate",
           }}
           onConfirm={begin}
           loading={start.isPending}
@@ -225,12 +223,13 @@ function GenerateForm({ kit, role }: { kit: SoundKit; role: KitRole }) {
 }
 
 function SourceRow({ source }: { source: KitSource }) {
-  const status = SOURCE_STATUS[source.status];
   return (
     <Group gap="sm" wrap="nowrap" align="flex-start">
-      <Badge color={status.color} variant="light" style={{ flexShrink: 0 }}>
-        {status.label}
-      </Badge>
+      <StatusBadge
+        status={toStatus(source.status, "soundSource")}
+        detail={sourceDetail(source)}
+        style={{ flexShrink: 0 }}
+      />
       {source.job && source.status !== "done" && <JobStatusBadge job={source.job} />}
       <Stack gap={0} style={{ minWidth: 0 }}>
         <Text size="xs" c="dimmed">
@@ -250,7 +249,7 @@ function SourceRow({ source }: { source: KitSource }) {
 function TakeCard({ take }: { take: KitTake }) {
   const change = useSetKitTakeState();
   const drop = useDeleteKitTake();
-  const badge = stateBadge(take);
+  const decision = takeStatus(take);
   const busy = change.isPending || drop.isPending;
 
   function set(state: KitSettableState) {
@@ -268,12 +267,12 @@ function TakeCard({ take }: { take: KitTake }) {
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap">
           <Group gap="xs">
-            <Badge color={badge.color} variant="light">
-              {badge.label}
-            </Badge>
-            <Badge color={take.passed ? "teal" : "orange"} variant="outline">
-              {take.passed ? "Passed" : "Did not pass"}
-            </Badge>
+            <StatusBadge status={decision.status} label={decision.label} />
+            <StatusBadge
+              status={take.passed ? "done" : "warning"}
+              label={take.passed ? "Passed" : "Did not pass"}
+              withIcon={false}
+            />
           </Group>
           <Text size="xs" c="dimmed">
             Take {take.id}, hit {take.hit_index + 1}
@@ -323,7 +322,7 @@ function TakeCard({ take }: { take: KitTake }) {
             }
             loading={busy}
           >
-            Drop
+            Delete…
           </Button>
           {take.state !== "candidate" && (
             <Button size="xs" variant="subtle" onClick={() => set("candidate")} loading={busy}>

@@ -26,6 +26,7 @@ import { ReferenceStrip } from "../characterLab/LookPicker";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { tokens } from "../../ui/theme";
 import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge, toStatus } from "../../ui/status";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
@@ -66,14 +67,6 @@ function totalCost(items: LookStateImageItem[]): Cost {
 /** Making one angle again is one picture on the remote server. */
 const REDO_COST: Cost = { remoteJobs: 1, remoteUnit: "picture" };
 
-const STATUS: Record<LookStateImageItem["status"], { label: string; color: string }> = {
-  unavailable: { label: "Not available", color: "gray" },
-  none: { label: "No pictures", color: "gray" },
-  in_progress: { label: "Making", color: "blue" },
-  failed: { label: "Failed", color: "red" },
-  ready: { label: "Ready", color: "green" },
-};
-
 /** Where an item that is being made stands, in words. */
 function progressText(item: LookStateImageItem): string | null {
   if (item.status !== "in_progress") {
@@ -92,7 +85,7 @@ function progressText(item: LookStateImageItem): string | null {
 }
 
 function buttonLabel(item: LookStateImageItem): string {
-  return item.status === "failed" ? "Retry" : "Make pictures";
+  return item.status === "failed" ? "Retry" : "Generate";
 }
 
 const KIND_LABELS: Record<LookStateImageItem["kind"], string> = {
@@ -119,7 +112,6 @@ type ItemRowProps = {
  * have got, why it failed, the pictures themselves and the button that makes them.
  */
 function ItemRow({ item, busy, onMake, onRedo, redoingAngle }: ItemRowProps) {
-  const status = STATUS[item.status];
   const active = item.status === "in_progress";
   const progress = progressText(item);
   const look = item.look;
@@ -145,14 +137,8 @@ function ItemRow({ item, busy, onMake, onRedo, redoingAngle }: ItemRowProps) {
             <Text size="sm" c="dimmed">
               of {item.subject_name}
             </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
-            {item.reasons.length > 0 && (
-              <Badge variant="light" color="yellow">
-                Out of date
-              </Badge>
-            )}
+            <StatusBadge status={toStatus(item.status)} detail={progress ?? undefined} />
+            {item.reasons.length > 0 && <StatusBadge status="out_of_date" />}
           </Group>
           <Text size="xs" c="dimmed">
             {item.description}
@@ -187,7 +173,7 @@ function ItemRow({ item, busy, onMake, onRedo, redoingAngle }: ItemRowProps) {
           )}
           {item.failed_angles.length > 0 && item.status !== "failed" && (
             <Text size="xs" c="red">
-              Some angles could not be made; use Redo on them.
+              Some angles could not be made; regenerate them below.
             </Text>
           )}
         </Stack>
@@ -237,8 +223,8 @@ function ItemRow({ item, busy, onMake, onRedo, redoingAngle }: ItemRowProps) {
 
 /**
  * The pictures of the new looks and environment states the resolution created. A new look is
- * the character's canonical front picture edited into the new outfit, then turned to the other
- * angles; a new state is the environment's canonical picture edited into the new condition.
+ * the character's front picture in use edited into the new outfit, then turned to the other
+ * angles; a new state is the environment's picture in use edited into the new condition.
  * Each is made once and shared by every scene that uses it. The finished pictures are saved as
  * a new version of the character or environment that this project pins.
  */
@@ -254,6 +240,7 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
     makeAll.isPending || makeLook.isPending || makeState.isPending || makeViewState.isPending;
   const items = data?.items ?? [];
   const allCount = items.filter((item) => item.can_run).length;
+  const anyMade = items.some((item) => item.status === "ready");
   const skipped = makeAll.data?.skipped ?? [];
 
   return (
@@ -264,22 +251,24 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
             <Title order={4}>New looks and states: pictures</Title>
             <Text size="sm" c="dimmed">
               Draws each new outfit and each new condition (such as night) by editing the
-              canonical picture, so the face and the room stay the same, and each view of a room in each
+              picture in use, so the face and the room stay the same, and each view of a room in each
               condition a scene needs. Only the new ones are made, once each.
             </Text>
           </Stack>
           <PaidButton
             cost={totalCost(items.filter((item) => item.can_run))}
             confirm={{
-              title: "Make the pictures of all the new looks and states?",
+              title: anyMade
+                ? "Generate the missing pictures of the new looks and states?"
+                : "Generate the pictures of all the new looks and states?",
               body: "Each new look and state that has no pictures yet is drawn once. Pictures already made stay.",
-              confirmLabel: "Make pictures",
+              confirmLabel: "Generate",
             }}
             onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending}
             disabled={isLoading || isError || busy || allCount === 0}
           >
-            Make pictures for all
+            {anyMade ? `Generate missing (${allCount})` : "Generate all"}
           </PaidButton>
         </Group>
 
@@ -324,11 +313,11 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
             onMake={() =>
               confirmThen(
                 {
-                  title: `Make the pictures of ${item.name}?`,
+                  title: `${item.status === "failed" ? "Retry" : "Generate"} the pictures of ${item.name}?`,
                   body:
                     item.kind === "look"
-                      ? `The canonical picture of ${item.subject_name} is edited into this look, then turned to the other angles.`
-                      : `The canonical picture of ${item.subject_name} is edited into this condition.`,
+                      ? `The picture of ${item.subject_name} in use is edited into this look, then turned to the other angles.`
+                      : `The picture of ${item.subject_name} in use is edited into this condition.`,
                   cost: itemCost(item),
                   confirmLabel: buttonLabel(item),
                 },
@@ -350,10 +339,10 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
             onRedo={(lookId, angle) =>
               confirmThen(
                 {
-                  title: "Make this angle again?",
+                  title: "Regenerate this angle?",
                   body: "The remote server draws this angle again. The other angles stay.",
                   cost: REDO_COST,
-                  confirmLabel: "Make again",
+                  confirmLabel: "Regenerate",
                 },
                 () => redo.mutate({ lookId, angle }),
               )

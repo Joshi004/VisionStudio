@@ -31,6 +31,7 @@ import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon, CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 type CharacterDefinitionsPanelProps = {
   projectId: number;
@@ -38,13 +39,6 @@ type CharacterDefinitionsPanelProps = {
 
 /** Defining one character is one model call. */
 const ONE_CALL: Cost = { paidCalls: 1 };
-
-const STATUS: Record<DefinitionEntry["status"], { label: string; color: string }> = {
-  unlinked: { label: "Not linked", color: "gray" },
-  not_defined: { label: "Not defined", color: "gray" },
-  defined: { label: "Defined", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
 
 function labPath(characterId: number): string {
   return `/lab/characters?character=${characterId}`;
@@ -67,7 +61,6 @@ function EntryRow({ entry, projectBlocked, busy, onDefine }: EntryRowProps) {
   const [open, setOpen] = useState(false);
   const job = entry.job;
   const active = isJobActive(job);
-  const status = STATUS[entry.status];
   const defined = entry.status === "defined" || entry.status === "out_of_date";
   // Why this one character cannot be defined, when that is about the character itself.
   const reason = projectBlocked || active ? null : entry.blocked_reason;
@@ -88,9 +81,10 @@ function EntryRow({ entry, projectBlocked, busy, onDefine }: EntryRowProps) {
             <Text size="sm" fw={500}>
               {entry.name}
             </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge
+              status={toStatus(entry.status)}
+              detail={entry.status === "unlinked" ? "Link it to a library character first." : undefined}
+            />
             {entry.character_id !== null && entry.character_name !== null && (
               <Anchor component={Link} to={labPath(entry.character_id)} size="sm">
                 {entry.character_name}
@@ -100,7 +94,7 @@ function EntryRow({ entry, projectBlocked, busy, onDefine }: EntryRowProps) {
               <Badge
                 variant="light"
                 color="teal"
-                title="Chosen from the Character Lab: defining it asks first, because it overwrites the profile"
+                title="Chosen from the Character Lab: generating its definition asks first, because it overwrites the profile"
               >
                 from the library
               </Badge>
@@ -145,7 +139,7 @@ function EntryRow({ entry, projectBlocked, busy, onDefine }: EntryRowProps) {
             onClick={onDefine}
             rightSection={<CostIcon cost={ONE_CALL} size={12} />}
           >
-            {defined ? "Re-define" : "Define"}
+            {defined ? "Regenerate" : "Generate"}
           </Button>
         </Group>
       </Group>
@@ -186,6 +180,11 @@ export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPan
   // What "Define all" would start: the linked characters made for this project that may run.
   const allCount = entries.filter((entry) => entry.can_run && !entry.needs_confirmation).length;
   const skipped = defineAll.data?.skipped ?? [];
+  // "Define all" writes every character made for this project again, so with some defined it regenerates.
+  const anyDefined = entries.some(
+    (entry) => entry.definition !== null || entry.status === "defined" || entry.status === "out_of_date",
+  );
+  const allLabel = `${anyDefined ? "Regenerate" : "Generate"} all (${allCount})`;
 
   const define = (entry: DefinitionEntry) => {
     if (entry.needs_confirmation) {
@@ -194,10 +193,10 @@ export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPan
       const name = entry.character_name ?? entry.name;
       confirmThen(
         {
-          title: entry.definition !== null ? `Define ${name} again?` : `Define ${name}?`,
+          title: entry.definition !== null ? `Regenerate the definition of ${name}?` : `Generate the definition of ${name}?`,
           body: "The model writes the character's looks, default clothes, voice and behaviour. Earlier versions stay in its version history.",
           cost: ONE_CALL,
-          confirmLabel: entry.definition !== null ? "Re-define" : "Define",
+          confirmLabel: entry.definition !== null ? "Regenerate" : "Generate",
         },
         () => defineOne.mutate({ discoveryId: entry.id, confirmOverwrite: false }),
       );
@@ -218,15 +217,15 @@ export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPan
           <PaidButton
             cost={{ paidCalls: allCount }}
             confirm={{
-              title: "Define all the characters?",
+              title: anyDefined ? "Regenerate all the character definitions?" : "Generate all the character definitions?",
               body: "The model writes each character made for this project. Characters chosen from the library are defined one at a time. Earlier versions stay.",
-              confirmLabel: "Define all",
+              confirmLabel: anyDefined ? "Regenerate all" : "Generate all",
             }}
             onConfirm={() => defineAll.mutate()}
             loading={defineAll.isPending}
             disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
-            Define all
+            {allLabel}
           </PaidButton>
         </Group>
 
@@ -301,7 +300,7 @@ export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPan
                   setConfirming(null);
                 }}
               >
-                Define and overwrite
+                {confirming.definition !== null ? "Regenerate and overwrite" : "Generate and overwrite"}
               </Button>
             </Group>
           </Stack>

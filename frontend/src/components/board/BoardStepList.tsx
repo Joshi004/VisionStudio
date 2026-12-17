@@ -1,14 +1,14 @@
-import { Badge, Group, NavLink, Stack, Text, Tooltip } from "@mantine/core";
+import { Group, NavLink, Stack, Text, Tooltip } from "@mantine/core";
 import { Link } from "react-router";
 
 import type { BoardStep, PipelineBoard } from "../../api/pipelineBoard";
 import {
   GROUP_LABELS,
   GROUP_ORDER,
-  STATUS_DISPLAY,
   WORKSPACE_ITEMS,
   stepPath,
 } from "./boardSteps";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 type BoardStepListProps = {
   projectId: number;
@@ -87,10 +87,10 @@ export function BoardStepList({ projectId, board, selectedKey }: BoardStepListPr
             {GROUP_LABELS[group] ?? group}
           </Text>
           {steps.map((step) => {
-            const status = STATUS_DISPLAY[step.status];
+            const status = toStatus(step.status, "board");
             const parts = detailParts(step, labelOf);
             const reason =
-              step.status === "attention" || step.status === "owner" ? step.blocked_reason : null;
+              status === "problem" || status === "needs_you" ? step.blocked_reason : null;
             return (
               <Tooltip
                 key={step.key}
@@ -121,7 +121,7 @@ export function BoardStepList({ projectId, board, selectedKey }: BoardStepListPr
                         {reason !== null && (
                           <Text
                             size="xs"
-                            c={step.status === "owner" ? "orange.8" : "red.8"}
+                            c={status === "needs_you" ? "orange" : "red"}
                             lineClamp={1}
                           >
                             {reason}
@@ -133,13 +133,13 @@ export function BoardStepList({ projectId, board, selectedKey }: BoardStepListPr
                   rightSection={
                     <Group gap={4} wrap="nowrap">
                       {step.key === nextKey && (
-                        <Badge size="xs" variant="filled" color="violet">
-                          Next
-                        </Badge>
+                        <Tooltip label="The next step to start" withArrow>
+                          <Text span size="xs" fw={600} c="iris" aria-label="The next step to start">
+                            Next
+                          </Text>
+                        </Tooltip>
                       )}
-                      <Badge size="sm" variant="light" color={status.color}>
-                        {status.label}
-                      </Badge>
+                      <StatusBadge status={status} />
                     </Group>
                   }
                 />

@@ -20,6 +20,7 @@ import { useVoices } from "../../api/voiceLab";
 import { ORIENTATION_LABELS } from "./graphicsLabView";
 import { costText, ORIENTATION_MODE_LABELS } from "./graphicsTrialView";
 import { PaidButton } from "../../ui/PaidButton";
+import { TimeAgo } from "../../ui/TimeAgo";
 
 type GraphicsTrialPanelProps = {
   /** Opens the summary of a trial set. */
@@ -168,7 +169,7 @@ export function GraphicsTrialPanel({ onOpenTrial }: GraphicsTrialPanelProps) {
                 <Text size="sm">
                   Set {item.set_no}{" "}
                   <Text span size="xs" c="dimmed">
-                    · {item.runs} runs · {new Date(item.created_at).toLocaleString()}
+                    · {item.runs} runs · <TimeAgo time={item.created_at} size="xs" c="inherit" />
                   </Text>
                 </Text>
                 <Button size="compact-xs" variant="subtle" onClick={() => onOpenTrial(item.set_no)}>

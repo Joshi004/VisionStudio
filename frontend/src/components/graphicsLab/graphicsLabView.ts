@@ -8,7 +8,9 @@ import type {
   GraphicVoiceStage,
 } from "../../api/graphicsLab";
 import { isJobActive } from "../../api/polling";
-import { formatSeconds } from "../../format";
+import { formatClockTenths, formatSeconds } from "../../format";
+import { toStatus } from "../../ui/status";
+import type { StatusKey } from "../../ui/status";
 
 /** The longest line the lab takes. The server stays the judge; the form only says so early. */
 export const LINE_MAX_CHARS = 3000;
@@ -31,18 +33,24 @@ export const ORIENTATION_LABELS: Record<GraphicOrientation, string> = {
   portrait: "Portrait",
 };
 
-const STATE_TEXT: Record<GraphicRunState, string> = {
-  new: "No brief yet",
+/** What a run is doing, in words: the detail next to its status badge. */
+const RUN_STEP_WORDS: Record<GraphicRunState, string> = {
+  new: "No brief written",
   making_voice: "Making the voice",
   voice_failed: "The voice failed",
   writing_brief: "Writing the brief",
-  brief_ready: "Brief ready",
+  brief_ready: "Brief written",
   brief_failed: "The brief failed",
 };
 
 /** What a run is doing, in words. */
 export function stateText(state: GraphicRunState): string {
-  return STATE_TEXT[state];
+  return RUN_STEP_WORDS[state];
+}
+
+/** A run's status key (§4.11). */
+export function runStatus(state: GraphicRunState): StatusKey {
+  return toStatus(state);
 }
 
 /** Why the form cannot be sent, or null when it can. */
@@ -65,16 +73,17 @@ export function toRequest(form: GraphicsLabFormState): GraphicRunCreate {
   };
 }
 
-const VOICE_STAGE_TEXT: Record<GraphicVoiceStage, string> = {
+/** Where a run's voice stands, in words: the detail next to its status. */
+const VOICE_STEP_WORDS: Record<GraphicVoiceStage, string> = {
   speaking: "The line is being spoken",
   timing: "The words are being timed",
-  ready: "Voice ready",
+  ready: "Spoken and timed",
   failed: "The voice failed",
 };
 
 /** Where a run's voice stands, in words. */
 export function voiceStageText(stage: GraphicVoiceStage): string {
-  return VOICE_STAGE_TEXT[stage];
+  return VOICE_STEP_WORDS[stage];
 }
 
 /** The line on one row of a list, cut at a whole word where it is long. */
@@ -106,9 +115,9 @@ export const OP_LABELS: Record<GraphicBrief["derived"][number]["op"], string> = 
   sum: "sum",
 };
 
-/** A frame as seconds into the graphic, to one decimal ("2.6 s"). */
+/** A frame as a position in the graphic, as m:ss.s ("0:02.6"). */
 export function secondsAt(frame: number, fps: number): string {
-  return formatSeconds(frame / fps);
+  return formatClockTenths(frame / fps);
 }
 
 export const TIMING_SOURCE_LABELS: Record<string, string> = {
@@ -210,7 +219,7 @@ export const CHECK_LABELS: Record<string, string> = {
   pix_fmt: "Pixel format",
 };
 
-/** What Render again found when it compared the frames with the render it repeated (§4.7). */
+/** What Repeat render found when it compared the frames with the render it repeated (§4.7). */
 export type RepeatResult =
   | { kind: "compared"; ofAttempt: number | null; frames: number; differing: number }
   | { kind: "not_compared"; ofAttempt: number | null; reason: string };
@@ -286,35 +295,38 @@ export function repeatText(repeat: RepeatResult): string {
     : `${repeat.differing} of ${repeat.frames} frames differ from ${of}`;
 }
 
-/** Where one render stands: a short label, a colour for it, and whether something is running. */
+/** Where one render stands: its status key, what exactly on hover, and whether something runs. */
 export type RenderState = {
-  label: string;
-  color: "gray" | "blue" | "green" | "red" | "yellow";
+  status: StatusKey;
+  /** More exact words for the same meaning ("No template fits"). */
+  label?: string;
+  /** What is happening, for the tooltip ("Writing the input: attempt 2"). */
+  detail?: string;
   busy: boolean;
 };
 
 export function renderState(render: GraphicRender): RenderState {
   if (isJobActive(render.input_job)) {
     const phase = render.input_job?.phase;
-    return { label: `Writing the input${phase ? `: ${phase}` : ""}`, color: "blue", busy: true };
+    return { status: "running", detail: `Writing the input${phase ? `: ${phase}` : ""}`, busy: true };
   }
   if (isJobActive(render.render_job)) {
     const phase = render.render_job?.phase;
-    return { label: `Rendering${phase ? `: ${phase}` : ""}`, color: "blue", busy: true };
+    return { status: "running", detail: `Rendering${phase ? `: ${phase}` : ""}`, busy: true };
   }
   if (render.url !== null) {
-    return { label: "Done", color: "green", busy: false };
+    return { status: "done", busy: false };
   }
   if (render.last_error !== null) {
-    return { label: "Failed", color: "red", busy: false };
+    return { status: "failed", detail: render.last_error, busy: false };
   }
   if (readTemplateInput(render.input)?.kind === "no_fit") {
-    return { label: "No template fits", color: "yellow", busy: false };
+    return { status: "warning", label: "No template fits", busy: false };
   }
   if (render.input_job?.status === "failed" || render.render_job?.status === "failed") {
-    return { label: "Failed", color: "red", busy: false };
+    return { status: "failed", busy: false };
   }
-  return { label: "No video yet", color: "gray", busy: false };
+  return { status: "not_started", busy: false };
 }
 
 /**
@@ -323,7 +335,7 @@ export function renderState(render: GraphicRender): RenderState {
  */
 export function callText(call: NonNullable<GraphicRender["input_call"]>): string {
   const parts = [
-    `${call.seconds.toFixed(1)} s`,
+    formatSeconds(call.seconds),
     `${call.attempts} ${call.attempts === 1 ? "attempt" : "attempts"}`,
   ];
   const counts: string[] = [];

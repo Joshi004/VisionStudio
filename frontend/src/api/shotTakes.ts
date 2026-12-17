@@ -223,7 +223,7 @@ export function useGenerateOneShot(projectId: number) {
 export function useSelectTake(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not select the take" },
+    meta: { errorTitle: "Could not use this take" },
     mutationFn: async (target: {
       sceneId: string;
       shotId: string;
@@ -312,7 +312,7 @@ export type RescoreDialogue = components["schemas"]["RescoreDialogueOut"];
 export function useRescoreDialogue(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not score the dialogue again" },
+    meta: { errorTitle: "Could not check the dialogue again" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-takes/rescore-dialogue",

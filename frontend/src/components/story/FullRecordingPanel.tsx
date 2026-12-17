@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   Alert,
-  Badge,
   Button,
   FileButton,
   Group,
@@ -33,7 +32,8 @@ import {
 import { BoundaryCutModal } from "./BoundaryCutModal";
 import { FullRecordingModal } from "./FullRecordingModal";
 import { PatchRecordingModal } from "./PatchRecordingModal";
-import { formatClock } from "../../format";
+import { formatClock, formatSeconds } from "../../format";
+import { StatusBadge, toStatus } from "../../ui/status";
 import { RECORDING_ACCEPT } from "./recordingFiles";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
@@ -46,18 +46,37 @@ type FullRecordingPanelProps = {
   projectId: number;
 };
 
-const STAGE: Record<
-  FullRecordingState["stage"],
-  { label: string; color: string }
-> = {
-  transcribing: { label: "Being transcribed", color: "blue" },
-  transcription_failed: { label: "Transcription failed", color: "red" },
-  refused: { label: "Refused", color: "red" },
-  tight: { label: "Tight scene boundaries", color: "yellow" },
-  splitting: { label: "Being split into scenes", color: "blue" },
-  split_failed: { label: "Not split", color: "red" },
-  split: { label: "Split into scenes", color: "green" },
-};
+type RecordingStage = FullRecordingState["stage"] | NonNullable<PatchRegion["patch_stage"]>;
+
+/** What a recording or a part is doing, in words: the detail next to its status. */
+function stageWords(stage: RecordingStage): string {
+  switch (stage) {
+    case "transcribing":
+      return "Being transcribed";
+    case "transcription_failed":
+      return "Transcription failed";
+    case "refused":
+      return "Refused";
+    case "tight":
+      return "Tight scene boundaries";
+    case "splitting":
+      return "Being split into scenes";
+    case "split_failed":
+      return "Not split";
+    case "split":
+      return "Split into scenes";
+    case "accepted":
+      return "Accepted";
+  }
+}
+
+/** A recording's or a part's status, with its stage's words on hover. */
+function StageBadge({ stage }: { stage: RecordingStage }) {
+  const status = toStatus(stage, "recording");
+  // Running and done say what exactly on hover; a failure or a wait names its own cause.
+  const plain = status === "running" || status === "done";
+  return <StatusBadge status={status} label={plain ? undefined : stageWords(stage)} detail={plain ? stageWords(stage) : undefined} />;
+}
 
 /** "Scene 3", from the script's own numbering. */
 function sceneName(script: FullScript, sceneId: string): string {
@@ -69,16 +88,6 @@ function sceneName(script: FullScript, sceneId: string): string {
   }
   return `Scene ${script.scenes[position].index ?? position + 1}`;
 }
-
-const PATCH_STAGE: Record<
-  NonNullable<PatchRegion["patch_stage"]>,
-  { label: string; color: string }
-> = {
-  transcribing: { label: "Being transcribed", color: "blue" },
-  transcription_failed: { label: "Transcription failed", color: "red" },
-  refused: { label: "Refused", color: "red" },
-  accepted: { label: "Accepted", color: "green" },
-};
 
 function regionKey(region: PatchRegion): string {
   return `${region.first_word}-${region.last_word}`;
@@ -146,14 +155,16 @@ function TightBoundaryCard({
     boundary.before_scene_id,
   )}`;
   const badge =
-    boundary.decision === null
-      ? { label: "Not decided", color: "yellow" }
-      : boundary.decision === "keep"
-        ? { label: "Kept as is", color: "green" }
-        : {
-            label: `Cut at ${(boundary.decision_cut_s ?? boundary.final_cut_s).toFixed(3)} s`,
-            color: "green",
-          };
+    boundary.decision === null ? (
+      <StatusBadge status="to_review" />
+    ) : boundary.decision === "keep" ? (
+      <StatusBadge status="accepted" label="Kept as is" />
+    ) : (
+      <StatusBadge
+        status="accepted"
+        label={`Cut at ${formatSeconds(boundary.decision_cut_s ?? boundary.final_cut_s, 3)}`}
+      />
+    );
 
   return (
     <Paper withBorder p="xs" radius="sm">
@@ -162,9 +173,7 @@ function TightBoundaryCard({
           <Text size="xs" fw={600}>
             {title}, pause {Math.round(boundary.pause_s * 1000)} ms
           </Text>
-          <Badge variant="light" size="sm" color={badge.color}>
-            {badge.label}
-          </Badge>
+          {badge}
         </Group>
         <Text size="xs">
           …{boundary.before_words}{" "}
@@ -230,9 +239,9 @@ function TightBoundaryCard({
         {region?.patch_stage != null && region.patch_message != null && (
           <Text
             size="xs"
-            c={region.patch_stage === "accepted" ? "green.8" : "dimmed"}
+            c={region.patch_stage === "accepted" ? "teal" : "dimmed"}
           >
-            {PATCH_STAGE[region.patch_stage].label}: {region.patch_message}
+            {stageWords(region.patch_stage)}: {region.patch_message}
           </Text>
         )}
         {decide.isError && !cutOpen && (
@@ -305,13 +314,7 @@ function PartRow({
             {regionTitle(script, region)}
           </Text>
           {region.patch_stage != null && (
-            <Badge
-              variant="light"
-              size="sm"
-              color={PATCH_STAGE[region.patch_stage].color}
-            >
-              {PATCH_STAGE[region.patch_stage].label}
-            </Badge>
+            <StageBadge stage={region.patch_stage} />
           )}
         </Group>
         <Text size="xs" lineClamp={2}>
@@ -374,7 +377,7 @@ function PartRow({
                 onClick={() => onRetry(region.patch_id as number)}
                 rightSection={<CostIcon cost={TRANSCRIBE_COST} size={12} />}
               >
-                Try again
+                Retry
               </Button>
             )}
         </Group>
@@ -501,10 +504,10 @@ function TightBoundaries({ projectId, script, newest }: TightBoundariesProps) {
               onRetry={(patchId) =>
                 confirmThen(
                   {
-                    title: "Transcribe this part again?",
+                    title: "Retry the transcription of this part?",
                     body: "The remote server transcribes the recording of this part again.",
                     cost: TRANSCRIBE_COST,
-                    confirmLabel: "Try again",
+                    confirmLabel: "Retry",
                   },
                   () => retryPatch.mutate(patchId),
                 )
@@ -651,9 +654,7 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
         {newest !== null && script !== undefined && (
           <Stack gap={4}>
             <Group gap="xs" align="center">
-              <Badge variant="light" color={STAGE[newest.stage].color}>
-                {STAGE[newest.stage].label}
-              </Badge>
+              <StageBadge stage={newest.stage} />
               <Text size="xs" c="dimmed">
                 Version {newest.version}, {formatClock(newest.duration_s)}
               </Text>
@@ -668,10 +669,10 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
                       ? retry.mutate(newest.recording_id)
                       : confirmThen(
                           {
-                            title: "Transcribe the recording again?",
+                            title: "Retry the transcription?",
                             body: "The remote server transcribes the whole recording again, then it is split into its parts.",
                             cost: TRANSCRIBE_COST,
-                            confirmLabel: "Try again",
+                            confirmLabel: "Retry",
                           },
                           () => retry.mutate(newest.recording_id),
                         )
@@ -682,7 +683,7 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
                     )
                   }
                 >
-                  {newest.stage === "split_failed" ? "Split now" : "Try again"}
+                  {newest.stage === "split_failed" ? "Split now" : "Retry"}
                 </Button>
               )}
             </Group>

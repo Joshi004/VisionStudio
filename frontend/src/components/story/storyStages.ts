@@ -125,7 +125,7 @@ export const STORY_STAGES: readonly StoryStage[] = [
   },
   {
     id: "h3-prompts",
-    name: "H3 prompts",
+    name: "Prompts",
     description: "Writes the final prompt for each shot.",
     available: true,
   },

@@ -39,9 +39,9 @@ import {
   showsPhase,
 } from "../components/jobs/jobFormat";
 import { useActivityFilters } from "../components/jobs/useActivityFilters";
-import { formatDateTime } from "../format";
 import { useNow } from "../hooks/useNow";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { TimeAgo } from "../ui/TimeAgo";
 
 function firstLine(text: string | null): string {
   if (!text) {
@@ -224,7 +224,7 @@ export function ActivityPage() {
               <Table.Tr>
                 <Table.Th w={40}>
                   <Checkbox
-                    aria-label="Select every job on this page that can be purged on the GPU server"
+                    aria-label="Select every job on this page that can be purged on the remote server"
                     checked={allSelected}
                     indeterminate={selectedIds.length > 0 && !allSelected}
                     disabled={purgeable.length === 0}
@@ -250,7 +250,7 @@ export function ActivityPage() {
                 >
                   <Table.Td onClick={(event) => event.stopPropagation()}>
                     <Checkbox
-                      aria-label={`Select job ${job.id} for a purge on the GPU server`}
+                      aria-label={`Select job ${job.id} for a purge on the remote server`}
                       checked={selected.has(job.id) && job.can_purge}
                       disabled={!job.can_purge}
                       onChange={(event) => toggleJob(job.id, event.currentTarget.checked)}
@@ -286,7 +286,9 @@ export function ActivityPage() {
                       </Text>
                     )}
                   </Table.Td>
-                  <Table.Td>{formatDateTime(job.created_at)}</Table.Td>
+                  <Table.Td>
+                    <TimeAgo time={job.created_at} c="inherit" />
+                  </Table.Td>
                   <Table.Td>{elapsedText(job, now)}</Table.Td>
                   <Table.Td maw={260}>
                     <Text size="sm" c="red" truncate="end">

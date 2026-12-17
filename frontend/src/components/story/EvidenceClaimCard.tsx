@@ -7,6 +7,7 @@ import {
   type EvidenceClaimEdit,
 } from "../../api/evidenceClaims";
 import { SoundbiteControls } from "./SoundbiteControls";
+import { StatusBadge } from "../../ui/status";
 
 type Props = {
   claim: EvidenceClaim;
@@ -34,21 +35,13 @@ export function EvidenceClaimCard({ claim, active = false, busy, onSelect, onEdi
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Group gap="xs" wrap="nowrap" align="flex-start">
             <Badge color={isOwner ? "teal" : "blue"} variant="light">
-              {isOwner ? "You" : "GLM"}
+              {isOwner ? "You" : "Suggestion"}
             </Badge>
-            {claim.origin === "glm" && claim.kept === null && (
-              <Badge color="gray" variant="outline">
-                To decide
-              </Badge>
-            )}
-            {dropped && (
-              <Badge color="gray" variant="outline">
-                Dropped
-              </Badge>
-            )}
+            {claim.origin === "glm" && claim.kept === null && <StatusBadge status="to_review" />}
+            {dropped && <StatusBadge status="off" label="Dismissed" />}
             {claim.want === "soundbite" && !dropped && (
               <Badge color="grape" variant="light">
-                {claim.want_by === "glm" ? "Sound bite · GLM" : "Sound bite"}
+                {claim.want_by === "glm" ? "Sound bite · suggested" : "Sound bite"}
               </Badge>
             )}
             <Text size="sm" fw={500} style={{ whiteSpace: "pre-wrap" }}>
@@ -68,7 +61,7 @@ export function EvidenceClaimCard({ claim, active = false, busy, onSelect, onEdi
                     onClick={() => onEdit({ kept: true })}
                     disabled={busy || claim.words_changed}
                   >
-                    {dropped ? "Keep again" : "Keep"}
+                    Keep
                   </Button>
                 )}
                 {claim.kept !== false && (
@@ -78,7 +71,7 @@ export function EvidenceClaimCard({ claim, active = false, busy, onSelect, onEdi
                     onClick={() => onEdit({ kept: false })}
                     disabled={busy}
                   >
-                    Drop
+                    Dismiss
                   </Button>
                 )}
               </>
@@ -92,7 +85,7 @@ export function EvidenceClaimCard({ claim, active = false, busy, onSelect, onEdi
         )}
         {claim.want === "soundbite" && claim.kept === null && !dropped && (
           <Text size="xs" c="dimmed">
-            GLM chose this as a sound bite{claim.speaker ? `, said by ${claim.speaker}` : ""}. Keep
+            Suggested as a sound bite{claim.speaker ? `, said by ${claim.speaker}` : ""}. Keep
             the claim to change the speaker or make it ordinary evidence.
           </Text>
         )}
@@ -100,7 +93,7 @@ export function EvidenceClaimCard({ claim, active = false, busy, onSelect, onEdi
           <Alert color="yellow" p="xs">
             {isOwner
               ? "The words of this claim are no longer in the story. Remove it and mark the new words."
-              : "The words of this proposal are no longer in the story. Drop it."}
+              : "The words of this suggestion are no longer in the story. Dismiss it."}
           </Alert>
         )}
         {!dropped && (

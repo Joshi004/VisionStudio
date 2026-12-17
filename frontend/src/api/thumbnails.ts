@@ -317,7 +317,7 @@ export function useSetThumbnailHeadline(projectId: number) {
 export function useChooseThumbnail(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not choose the thumbnail" },
+    meta: { errorTitle: "Could not use this thumbnail" },
     mutationFn: async (input: { thumbnailId: number; chosen: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/thumbnails/{thumbnail_id}/choose",

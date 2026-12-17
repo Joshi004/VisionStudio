@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { useCancelJob } from "../../api/jobs";
@@ -7,6 +7,7 @@ import { pipelineBoardKey, type PipelineBoard } from "../../api/pipelineBoard";
 import { useContinueStoryPipeline } from "../../api/storyPipeline";
 import { askConfirm } from "../common/confirm";
 import { STOP_RUN } from "../story/stopRun";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 type BoardHeaderProps = {
   projectId: number;
@@ -18,17 +19,17 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-/** "3 running, 1 waiting, 2 held" for the counts that are not zero. */
+/** "3 running, 1 queued, 2 paused" for the counts that are not zero. */
 function countsText(board: PipelineBoard): string {
   const parts: string[] = [];
   if (board.running > 0) {
     parts.push(`${board.running} running`);
   }
   if (board.queued > 0) {
-    parts.push(`${board.queued} waiting`);
+    parts.push(`${board.queued} queued`);
   }
   if (board.paused > 0) {
-    parts.push(`${board.paused} held back`);
+    parts.push(`${board.paused} paused`);
   }
   return parts.join(", ");
 }
@@ -43,7 +44,7 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
   const resume = useContinueStoryPipeline(projectId);
 
   const labelOf = (key: string) => board.steps.find((step) => step.key === key)?.label ?? key;
-  const attention = board.steps.filter((step) => step.status === "attention").length;
+  const problems = board.steps.filter((step) => toStatus(step.status, "board") === "problem").length;
   const counts = countsText(board);
   const run = board.run;
 
@@ -105,7 +106,7 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
     }
     case "pipeline_waiting": {
       const waitingKey = run?.waiting_for ?? null;
-      headline = `Waiting for you${waitingKey !== null ? ` (${labelOf(waitingKey)})` : ""}`;
+      headline = `Needs you${waitingKey !== null ? `: ${labelOf(waitingKey)}` : ""}`;
       // The run goes on by itself once the step is done; Continue is for when you want it now.
       detail = run?.phase ?? "The run goes on by itself once the work is done.";
       actions = (
@@ -126,7 +127,7 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
       break;
     }
     case "pipeline_review": {
-      headline = "Waiting for your review";
+      headline = "Needs your review";
       actions = (
         <Group gap="xs">
           <Button onClick={() => onOpenStep("run")}>Open review</Button>
@@ -168,10 +169,8 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
           <Stack gap={2}>
             <Group gap="xs">
               <Text fw={600}>{headline}</Text>
-              {attention > 0 && (
-                <Badge color="red" variant="light">
-                  {plural(attention, "step needs attention", "steps need attention")}
-                </Badge>
+              {problems > 0 && (
+                <StatusBadge status="problem" label={plural(problems, "step with a problem", "steps with a problem")} />
               )}
             </Group>
             {detail !== null && (

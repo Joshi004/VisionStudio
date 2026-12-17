@@ -109,8 +109,8 @@ function AdoptBody({
       <Stack gap="sm">
         <Text size="sm">
           {adopted.length} project{adopted.length === 1 ? "" : "s"} now use v{newestVersion}.
-          Nothing was made again. Open each project and press <b>Regenerate out-of-date</b> to
-          rebuild what depends on this {what}.
+          Nothing was regenerated. Open each project and use <b>Regenerate … out of date</b> on its
+          run step to rebuild what depends on this {what}.
         </Text>
         {adopted.map((project) => (
           <Anchor

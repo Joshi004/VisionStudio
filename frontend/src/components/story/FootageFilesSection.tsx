@@ -4,7 +4,6 @@ import {
   Button,
   FileButton,
   Group,
-  Loader,
   NumberInput,
   Stack,
   Text,
@@ -25,6 +24,8 @@ import {
 import { confirmDeleteOwnFootage } from "./footageDelete";
 import { FootagePreview } from "./FootagePreview";
 import { tokens } from "../../ui/theme";
+import { StatusBadge } from "../../ui/status";
+import { formatClockTenths } from "../../format";
 
 /** The most files of the owner's one mark holds (the server enforces it). */
 const MAX_FILES = 9;
@@ -136,7 +137,7 @@ function VideoRange({ file, disabled, onChange }: RangeProps) {
           onBlur={commit}
         />
         <Text size="xs" c="dimmed" pt={18}>
-          of {duration.toFixed(1)} s
+          of {formatClockTenths(duration)}
         </Text>
       </Group>
       <video
@@ -183,23 +184,10 @@ function FileRow({
               {file.kind === "image" ? "Photo" : "Video"}
             </Badge>
             {file.status === "preparing" && (
-              <Group gap={4}>
-                <Loader size="xs" />
-                <Text size="xs" c="dimmed">
-                  Getting the video ready
-                </Text>
-              </Group>
+              <StatusBadge status="running" detail="Getting the video ready" />
             )}
-            {file.status === "ready" && (
-              <Badge variant="light" color="green">
-                Ready
-              </Badge>
-            )}
-            {file.status === "failed" && (
-              <Badge variant="light" color="red">
-                Not ready
-              </Badge>
-            )}
+            {file.status === "ready" && <StatusBadge status="done" />}
+            {file.status === "failed" && <StatusBadge status="failed" />}
           </Group>
           {file.credit && (
             <Text size="xs" c="dimmed" truncate>

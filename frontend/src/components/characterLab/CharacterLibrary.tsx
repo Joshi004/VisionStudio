@@ -203,7 +203,7 @@ export function CharacterLibrary({ onOpen, onNew }: CharacterLibraryProps) {
             loading={library.isFetchingNextPage}
             onClick={() => void library.fetchNextPage()}
           >
-            Older
+            Load more
           </Button>
         </Group>
       )}

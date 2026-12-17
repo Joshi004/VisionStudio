@@ -71,7 +71,7 @@ function SampleCard({
           loading={choosing}
           onClick={onChoose}
         >
-          Use this voice
+          Use this
         </Button>
       </Stack>
     </Paper>
@@ -213,9 +213,9 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
               size="compact-sm"
               cost={{ paidCalls: 1 }}
               confirm={{
-                title: "Write a sample line?",
+                title: "Generate a sample line?",
                 body: "The language model writes a line from the character's personality. It replaces the line in the box.",
-                confirmLabel: "Write a line",
+                confirmLabel: "Generate",
               }}
               onConfirm={() => {
                 setTypedLine(null);
@@ -223,7 +223,7 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
               }}
               loading={writingLine}
             >
-              Write a line for me
+              Generate a line
             </PaidButton>
             <Text size="xs" c="dimmed">
               One call to the language model, from the character's personality.
@@ -239,17 +239,17 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
             <PaidButton
               cost={{ remoteJobs: 3, remoteUnit: "sample" }}
               confirm={{
-                title: "Make 3 samples of this voice?",
+                title: "Generate 3 samples of this voice?",
                 body: descriptionChanged
                   ? "The voice description is saved first. Then the remote server reads the line three times, one to three minutes each. The samples also appear in the Voice tab."
                   : "The remote server reads the line three times, one to three minutes each. The samples also appear in the Voice tab.",
-                confirmLabel: "Make samples",
+                confirmLabel: "Generate samples",
               }}
               onConfirm={audition}
               loading={auditions.isPending || saveDescription.isPending}
               disabled={problem !== null}
             >
-              Audition: make 3 samples
+              Audition: generate 3 samples
             </PaidButton>
             {problem !== null && description.trim() !== "" && line.trim() !== "" && (
               <Alert color="yellow" p="xs">

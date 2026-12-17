@@ -151,7 +151,7 @@ function AssistantMessage({
               loading={retrying}
               onClick={() => onRetry(message.id)}
             >
-              Try again
+              Retry
             </Button>
           )}
           {tokens && (

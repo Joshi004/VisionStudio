@@ -1,7 +1,7 @@
 import { Accordion, Badge, Group, Loader, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { useCharacterVersions, type CharacterVersion } from "../../api/characterLab";
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import {
   ANGLE_LABELS,
   eraText,
@@ -173,7 +173,7 @@ export function VersionHistory({ characterId }: { characterId: number }) {
                     </Badge>
                   ))}
                   <Text size="xs" c="dimmed">
-                    {formatDateTime(version.created_at)}
+                    <TimeAgo time={version.created_at} size="xs" c="inherit" />
                   </Text>
                 </Group>
               </Accordion.Control>
