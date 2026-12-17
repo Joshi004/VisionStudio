@@ -1037,6 +1037,8 @@ type ReviewAdapter<Item> = {
 };
 ```
 
+**As built (UX-017).** The adapter above became `ReviewAdapter<Item>` in `ui/review/types.ts`, with more members: `title`, `noun`, `stepKey`, `label`, `rowDetail`, `searchText`, `bulk`, `prefetch`, `canCompare`, `useFinish` (**Review done**) and `headerExtra`; `Focus` and `Details` get `{item, context}` (decide, availability, pending, error, compare, the player the keys drive, remembered settings); `useItems` also returns `refetch` and an empty state. Decisions carry `main`, `numbered` (1–9), `cost`, `confirm`, `unavailable`, `inMenu`, `run` or a `Dialog`, `inverse` (undo), `decides` and `advances`. The UX-017 Completion notes describe the contract. Differences from the sketch above: previous and next, with "n of m", sit in the header rather than the decision bar; the details dock at 1600 px and wider and sit under the decision bar below that; X is Select (as in every list, §4.10) unless a kind's decision claims it (evidence's "Reject the rest"); Esc clears a selection first, then leaves; callout graphics stay out of the review until they have a reviewed mark and a pick.
+
 **The kinds, and what undo means for each.**
 
 | Kind | Focus view | Main decisions | Undo |
@@ -1195,7 +1197,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-014 | Overview and "Needs you" | frontend + backend | builder | UX-008, UX-013 | Completed |
 | UX-015 | Step anatomy on every step | frontend | builder | UX-013 | Completed |
 | UX-016 | Run, review points and out of date | frontend + backend | builder | UX-007, UX-008, UX-015 | Completed |
-| UX-017 | The review screen, with graphics | frontend | builder; **owner checkpoint** | UX-007, UX-008, UX-015 | Not Started |
+| UX-017 | The review screen, with graphics | frontend | builder; **owner checkpoint** | UX-007, UX-008, UX-015 | Completed |
 | UX-018 | Evidence and footage review | frontend | builder | UX-017 | Not Started |
 | UX-019 | Shots: storyboard and takes | frontend | builder | UX-017 | Not Started |
 | UX-020 | Shots: one inspector | frontend | builder | UX-012, UX-019 | Not Started |
@@ -2695,7 +2697,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-017 — The review screen, with graphics
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Build the review screen of §4.14 once, with graphics as its first kind. The owner reviews 30 graphics with the keyboard, compares tries side by side, and decides many at once.
 
@@ -2762,15 +2764,59 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] `ui/review/` kit and route
-- [ ] Graphics adapter: focus, decisions, details, compare
-- [ ] Bulk decisions with paid counts
-- [ ] Callouts in the adapter, or their own (notes say which)
-- [ ] Graphics and graphic briefs steps as compact lists
-- [ ] Owner checkpoint
-- [ ] Standard checks
+- [x] `ui/review/` kit and route
+- [x] Graphics adapter: focus, decisions, details, compare
+- [x] Bulk decisions with paid counts
+- [x] Callouts in the adapter, or their own (notes say which)
+- [x] Graphics and graphic briefs steps as compact lists
+- [x] Owner checkpoint
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.** Completed 2026-12-17.
+
+- **What was built.**
+  - `ui/review/` (exported from `ui/review/index.ts`): `ReviewWorkspace` (queue, focus, details, the sticky decision bar, keys, auto-advance, prefetch, undo toasts with an undo stack for **U**/⌘Z, the end summary), `ReviewQueue` (scene groups with sticky headers, `FilterChips`, the spoken-word search on `/`, selection), `ReviewProgress`, `FoldedRow`, `DecisionBar`, `EndSummary`, `useReviewBulk` (confirm, the one-note dialog with its count and cost, `runBulk` with undo), `prefetchMedia`/`addCosts`, and `reviewModel.ts` (`REVIEW_URL`, `REVIEW_FILTERS`, `reviewPath`, `countStates`, `progressParts`, `nextOpenKey`). On `/dev/ui` under "Review screen" (`ui/gallery/ReviewSections.tsx`).
+  - The route `/projects/:id/review/:kind` (`pages/ReviewPage.tsx`: the project bar without the rail, live updates, `RunDrawerProvider` so the bar's Run works there). The address holds `?item=`, `?filter=` (default `to_review`) and `?q=`. Kinds are listed in `components/review/reviewKinds.ts` and mounted by `components/review/ReviewOfKind.tsx`.
+  - The graphics adapter, `components/review/graphics/`: `graphicItems.ts` (`useGraphicItems` joins `useShotGraphics` and `useGraphicBriefs`), `GraphicFocus` (the words with beat phrases lit and clickable above the stage, the video with the voice, `CompareTransport` with Safe area / Caption area / With sounds, a compact tries switch (1–9 use a try), problems on the item), `GraphicDetails` (the words in their sentence, the brief readable through the new `story/BriefDetails.tsx` with "Edit · E", tries, Checks folded unless one failed, Technical: render numbers, the error, the code, motion events), `graphicsAdapter.ts` (decisions and `GRAPHICS_BULK`), `graphicDialogs.tsx` (Regenerate with a note, Edit the brief through `BriefEditing` with its leave guard), and `GraphicList` (the steps' compact list).
+  - The graphics step (`GraphicsPanel.tsx`) is the compact list: poster, name and try, words, status, scene groups, filter chips, search, `?scene=` highlight, selection with the bulk bar, and **Open review · n** as the panel's primary action; a row opens the review at that graphic. The graphic briefs step (`GraphicBriefsPanel.tsx`) is the same list with Edit, Regenerate (asks, paid) and ⋯ Regenerate with a note… per row, and a row unfolds the brief (`BriefDetails`). Both keep pending and errors per item; the shared busy flag is gone.
+  - `api/shotGraphics.ts`: the eight mutation hooks became plain requests (`requestSetGraphicReviewed`, `requestSetGraphicChoice`, `requestAskGraphicAgain`, `requestMakeGraphic`, `refreshGraphics`) so the review and the bulk runner can call them per item; `api/graphicBriefs.ts` gained `requestRunGraphicBrief`. `notify.info` was added for "Not now" answers.
+  - Removed: `story/GraphicReview.tsx`, `story/graphicReviewParams.ts`, `story/BriefHoverCard.tsx`, `REDO_HOVER`, `briefEditOptions`, and the graphics parts of `reviewMarks.ts` (the evidence and footage parts stay until UX-018).
+  - The command palette's "Open review: graphics" opens the review; the `?` dialog has a "Review" group (`keyboardMap.ts`, scope `review`); `tools/ui-screens/shoot.py` shoots `p<id>_review_<kind>` for the kinds in `REVIEW_KINDS`.
+
+- **The adapter contract** (`ui/review/types.ts`; UX-018, UX-019 and UX-022 add a kind by writing one `ReviewAdapter<Item>` and a line in `reviewKinds.ts` and `ReviewOfKind.tsx`; nothing in `ui/review/` should need to change):
+  - `ReviewAdapter<Item>`: `kind`, `title`, `noun` (["graphic", "graphics"]), `stepKey` (Exit and Esc go there); `useItems(projectId)` → `{items, isLoading, error, refetch, empty?}`; `key` (the `?item=` value, stable), `group` (`{id, label}`, the scene), `words`, `searchText?`, `label`, `thumbnail`, `thumbnailRatio?`, `rowDetail?`; `state(item)` → `to_review | changed | decided | failed | working`; `decisions`; `bulk?`; `prefetch?(item)` → URLs; `canCompare?`; `Focus` and `Details?` (both get `{item, context}`); `useFinish?(projectId)` → `{label, unavailable, run}` for **Review done**; `headerExtra?`.
+  - `ReviewDecision<Item>`: `id`, `label`, `labelFor?`, `verb` (`{label, doing, done}` for pending, toasts and the summary), `shortcut?`, `icon`, `main?` (Enter, filled, one per kind), `numbered?` (`{count, label}`: keys 1–9, kept off the bar), `cost?` (paid: the coin, and it asks first), `confirm?`, `unavailable?(item, arg)` (a reason disables it and the key answers "Not now"), `hidden?`, `inMenu?` (behind ⋯), `run?(item, ctx, arg)` or `Dialog` (gets `{item, projectId, onClose, onRun(request)}`), `inverse?(before, ctx, arg)` (makes the toast's Undo and **U**), `decides?` (the item counts as decided at once), `advances?` (moves on without deciding). A decision whose `shortcut` is C, D, X or Shift+X takes that key from the workspace (evidence's X "Reject the rest").
+  - `ReviewItemContext<Item>` (for `Focus`/`Details`): `projectId`, `decide(id, arg?)`, `available(id, arg?)`, `pending`, `error`, `compare`/`setCompare`, `setPlayer(player)` (`{toggle, step(±1), jump(±1), seekFrame?}`: Space, ←/→ and Shift+←/→ drive it), `seekFrame`, and `setting(name, fallback)` (remembered per kind in `localStorage` `visionaistd.review.<kind>`).
+  - `ReviewBulkAction<Item>`: `id`, `label`, `icon`, `verb`, `applies`, `skipReason`, `cost?`, `note?` (one note for all, with the count and cost), `run(item, ctx, note?)`, `inverse?` (the bulk Undo), `confirm?(count)`.
+  - Requests take `ReviewRunContext` (`{projectId, queryClient}`) and refresh what they change themselves; the workspace keeps pending, errors and overrides per item key.
+
+- **Owner delegated: decided …**
+  - Callouts do not join the graphics adapter: callout graphics have no reviewed mark and no pick (no endpoint), and a second record is ruled out (D-17). The callout step stays as it is; a "Callouts" kind needs those endpoints first.
+  - Filters: **To review** = to review + changed + failed (the default on the review); Changed, Failed and Being made show only when they have items; Decided; All (the default on the steps' lists).
+  - Items decided during a visit stay in the queue until the filter or the search changes, so the list never jumps under the reviewer.
+  - Auto-advance (on by default, remembered) goes to the next item that waits, then to the end summary.
+  - The details panel docks beside the focus at 1600 px and wider; narrower, it sits under the decision bar (D toggles it either way). At 1440 a third column left the video too small.
+  - 1–9 use a try everywhere in the review; the tries are a one-line switch above the video (each with its number, a pin on the one in use, and **Use this try** beside it), not a filmstrip.
+  - Enter and Space keep their meaning on a focused button or player control; the decision buttons give the focus back after a click.
+  - Esc clears a selection first, then leaves the review for the step.
+  - The words with the lit beats sit above the video, not under the transport, so they are on the first screen at 1440 × 900.
+  - The focus head shows the review state (To review, Reviewed, Changed since review) and the graphic's own status only when it is not simply made.
+  - Mark reviewed keeps its label on a changed graphic (the Changed badge is beside the name). Previous and next, with "n of m", sit in the review's header, so the decision bar stays on one row at 1440 (`DecisionBar` still takes them as optional props).
+  - **U** pressed while the decision is still being saved queues its undo ("Undoing: it is undone as soon as it is saved").
+  - A reviewed mark is shown from the server's answer at once (the graphics cache is patched) and the reload follows in the background, so a slow server never holds the next decision or its undo.
+  - Keys an adapter claims win over the workspace's C, D, X and Shift+X.
+
+- **Owner checkpoint (delegated).** Judged on project 98 at 1440 × 900 and 1100 × 800, light and dark, keys first. Applied from it: the words with the beats moved above the stage and the beats became a dotted underline (the filled phrase is the current beat), not a row of tinted chips; the review-state badge replaced "Done"; previous/next moved to the header so the bar is one row; the queue's search keeps what is typed and writes the address 150 ms later (fast typing lost letters, because the box was fed from the address); the tries strip under the bar (half hidden at 900 px) became a one-line tries switch above the stage; the Auto-advance switch drops its words under 1280 px so the header stays one line; U works while a decision is still saving and goes back to the item at once; Esc now clears a selection itself (the review's own Esc key kept it from the bulk bar); the steps' list shows "Select all" in words instead of a lone checkbox. Also fixed on the way: the review page now has the `RunDrawerProvider` the project bar needs since UX-016.
+
+- **Done differently.**
+  - Undo of Mark reviewed on a *changed* graphic unmarks it, and it comes back as "To review", not "Changed": unmarking deletes the mark and its old fingerprint (backend), so the lapsed state cannot be restored. Both are "waiting"; a backend change (keep the lapsed mark on unmark) would make it exact. The check marked and undid a graphic that was "to review", which comes back exactly.
+  - Regenerate with a note uses the existing `RegenerateGraphicDialog` (brief and graphic again, or the graphic only) rather than the plain `RegenerateDialog`, because a graphic's note can go to the brief.
+  - The overview's "Needs you" still links the graphics step, whose first screen now has **Open review**; ProjectBar's review point is UX-016's.
+
+- **Checks.**
+  - `npm run lint`, `npm run typecheck` and the build (`tsc -b` and `vite build`, written to a scratch folder) pass.
+  - On project 98 (Playwright on a Vite dev server, every write blocked but one): the queue shows the 3 that wait by default and the 42 graphics in their 13 scenes under All (project 98 has graphics in 13 of its 14 scenes); J/K, Space, ←/→ (one frame), Shift+←/→ (to the next or previous beat), `/` with Esc (clears, then leaves the box), C (two tries play together, 0.0001 s apart), N (the confirmation with "1 paid model call", cancelled), Shift+N and E (dialogs, closed), Enter (marks reviewed and moves on) and U (pressed while saving: undone, back on the item), X with the bulk bar (Mark reviewed, Regenerate with one note…, Use the newest try) and Esc (clears, then leaves for the step), and **Open review** from the step all work. The only requests sent were the one `PUT …/reviewed` and its undo; afterwards all 42 graphics match the snapshot taken before (39 reviewed, 2 to review, 1 changed, with the same picks and videos). No console errors.
+  - Screenshots: before `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-017/before/`, after `…/shots/UX-017/after/` (the two steps, both review screens, the board and `/dev/ui`, in light and dark at 1440 × 900 and 1100 × 800, 0 errors), and the checks `…/shots/UX-017/check/`. The graphics step on project 94 went from 74,394 px to 3,862 px tall.
 
 ---
 
@@ -3926,6 +3972,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-023 | Completed | The newest render plays at full width with scene markers, notes folded and one out-of-date notice, earlier renders in a compact list and scene renders as a strip of tiles; thumbnails are a gallery (Lightbox, Compare, **Use this** with Undo, the owner's own picture as a tile) with a preview at YouTube's sizes and New idea / 4 ideas asking with their cost; YouTube is four steps beside a sticky summary with the checklist of what blocks the upload and a confirming **Upload…**, Regenerate the draft asks and says it also draws four pictures, and uploads have their own tab. |
 | 2026-12-17 | UX-025 | Completed | A character or a place is one card in the inspector (link, definition, pictures, looks, voice, relations; views and states), opened from the new Characters and Environments project items or any step list; the six lists share `EntityRow` with selection and bulk actions; `LinksPanel<kind>` replaces the two link panels; the cast shows pictures; the Story Bible reads as sections with a diff |
 | 2026-12-17 | UX-024 | Completed | The story editor keeps its draft, asks before leaving and, before saving, says which steps go out of date and which graphics and marks lose their words (B-7: a read-only `POST /projects/{id}/story-preview`); the mark-up is the text with focusable marks beside a list (layer and decision filters, selection, bulk Keep and Dismiss with Undo through `kept: null`, Remove… that asks) and a mark inspector; Suggest… is a split button that states its cost; a running suggestion locks only its own layer. |
+| 2026-12-17 | UX-017 | Completed | The review screen (`/projects/:id/review/:kind`, `ui/review/`: queue with scene groups, chips, search and selection; focus; details; one-row decision bar; J/K, Space, ←/→, Enter, 1–9, N, E, C, U, X, `/`, Esc; auto-advance, prefetch, undo, end summary) with graphics as its first adapter (beats lit in the words, Compare tries in sync, the brief readable in the details, bulk Mark reviewed / Regenerate with one note / Use the newest try); the graphics and graphic briefs steps became compact lists with **Open review**; callouts stay out until they have a reviewed mark and a pick. |
 
 ---
 

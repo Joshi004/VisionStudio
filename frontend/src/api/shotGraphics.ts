@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
@@ -16,11 +16,6 @@ export type ShotGraphicOverlay = components["schemas"]["ShotGraphicOverlayOut"];
 export type ShotGraphicEngine = components["schemas"]["ShotGraphicEngineOut"];
 export type ShotGraphicAttempt = components["schemas"]["ShotGraphicAttemptOut"];
 export type ShotGraphicEngineKey = ShotGraphicEngine["key"];
-
-/** The body of a pick: one try (REV-006), or `null` for Automatic. */
-function choiceBody(input: { attemptId: number | null }) {
-  return { attempt_id: input.attemptId };
-}
 
 /**
  * Every graphics query of a project starts with this key. It also starts with the project's own
@@ -75,321 +70,160 @@ export function useShotGraphics(projectId: number) {
   });
 }
 
-/** Makes what is missing for one graphic shot (the same start the pipeline's run uses). */
-export function useMakeShotGraphics(projectId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorTitle: "Could not make the graphics" },
-    mutationFn: async (input: { sceneId: string; shotId: string }) => {
-      const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/run",
-        {
-          params: {
-            path: {
-              project_id: projectId,
-              scene_id: input.sceneId,
-              shot_id: input.shotId,
-            },
-          },
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(error, `Could not make the graphics (HTTP ${response.status}).`),
-          response.status,
-        );
-      }
-      return data;
-    },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
-        invalidateAfterJobAction(queryClient),
-      ]),
-  });
+/**
+ * One graphic of the graphics state: a graphic shot (`itemId` is its shot id) or a graphic
+ * overlay (`overlay`, `itemId` its `{first}-{last}`). The requests below take either.
+ */
+export type GraphicRef = { sceneId: string; itemId: string; overlay: boolean };
+
+/** The path parameters of one graphic's request. */
+function refPath(projectId: number, ref: GraphicRef) {
+  return ref.overlay
+    ? { project_id: projectId, scene_id: ref.sceneId, overlay_id: ref.itemId }
+    : { project_id: projectId, scene_id: ref.sceneId, shot_id: ref.itemId };
+}
+
+function failure(error: unknown, response: Response, what: string): ApiError {
+  return new ApiError(detailMessage(error, `${what} (HTTP ${response.status}).`), response.status);
+}
+
+/** Loads the graphics again, and with `jobs` the jobs and the board; resolves once they are in. */
+export function refreshGraphics(queryClient: QueryClient, projectId: number, what: { jobs?: boolean; board?: boolean } = {}) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
+    what.board ? queryClient.invalidateQueries({ queryKey: pipelineBoardKey(projectId) }) : null,
+    what.jobs ? invalidateAfterJobAction(queryClient) : null,
+  ]);
 }
 
 /**
- * The body of **New try with a note…** (REV-005): the note, and the attempt the owner was looking
- * at. Undefined (no body) for a plain **New try**.
+ * Makes what is missing for one graphic (the same start the pipeline's run uses): one paid call
+ * for each version that has no current video.
  */
-function askBody(input: { note?: string; fromAttempt?: number }) {
-  return input.note === undefined
-    ? undefined
-    : { note: input.note, from_attempt: input.fromAttempt ?? null };
+export async function requestMakeGraphic(queryClient: QueryClient, projectId: number, ref: GraphicRef) {
+  const { data, error, response } = ref.overlay
+    ? await api.POST("/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/run", {
+        params: { path: refPath(projectId, ref) as { project_id: number; scene_id: string; overlay_id: string } },
+      })
+    : await api.POST("/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/run", {
+        params: { path: refPath(projectId, ref) as { project_id: number; scene_id: string; shot_id: string } },
+      });
+  if (!data) throw failure(error, response, "Could not make the graphics");
+  await refreshGraphics(queryClient, projectId, { jobs: true });
+  return data;
 }
 
 /**
- * A paid model call: makes the graphic of one shot again as a new attempt, from the same brief.
- * With `note`, the model is given the owner's note on the attempt `fromAttempt` (REV-005).
+ * The body of **Regenerate with a note…** (REV-005): the note, and the attempt the owner was
+ * looking at. Undefined (no body) for a plain **Regenerate**.
  */
-export function useAskGraphicAgain(projectId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorTitle: "Could not start a new try" },
-    mutationFn: async (input: {
-      sceneId: string;
-      shotId: string;
-      note?: string;
-      fromAttempt?: number;
-    }) => {
-      const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/ask-again",
-        {
-          params: {
-            path: {
-              project_id: projectId,
-              scene_id: input.sceneId,
-              shot_id: input.shotId,
-            },
-          },
-          body: askBody(input),
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(error, `Could not start a new try (HTTP ${response.status}).`),
-          response.status,
-        );
-      }
-      return data;
-    },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
-        invalidateAfterJobAction(queryClient),
-      ]),
-  });
+function askBody(input: { note?: string; fromAttempt?: number | null }) {
+  return input.note === undefined ? undefined : { note: input.note, from_attempt: input.fromAttempt ?? null };
 }
 
 /**
- * What the video uses for one shot: one try of any brief (`attemptId`, **Use this one**,
- * REV-006), which holds across new briefs while it fits, or `null` for Automatic (the newest
- * current video).
+ * A paid model call: writes one graphic again as a new try, from the same brief. With `note`,
+ * the model is given the owner's note on the try `fromAttempt` (REV-005).
  */
-export function useSetGraphicChoice(projectId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorTitle: "Could not change what the video uses" },
-    mutationFn: async (input: {
-      sceneId: string;
-      shotId: string;
-      attemptId: number | null;
-    }) => {
-      const { data, error, response } = await api.PUT(
-        "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/choice",
-        {
-          params: {
-            path: {
-              project_id: projectId,
-              scene_id: input.sceneId,
-              shot_id: input.shotId,
-            },
-          },
-          body: choiceBody(input),
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(error, `Could not choose what the video uses (HTTP ${response.status}).`),
-          response.status,
-        );
-      }
-      return data;
-    },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
-        invalidateAfterJobAction(queryClient),
-      ]),
-  });
-}
-
-/** Makes what is missing for one graphic overlay. `overlayId` is its `{first}-{last}`. */
-export function useMakeOverlayGraphics(projectId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorTitle: "Could not make the graphics" },
-    mutationFn: async (input: { sceneId: string; overlayId: string }) => {
-      const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/run",
-        {
-          params: {
-            path: {
-              project_id: projectId,
-              scene_id: input.sceneId,
-              overlay_id: input.overlayId,
-            },
-          },
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(error, `Could not make the graphics (HTTP ${response.status}).`),
-          response.status,
-        );
-      }
-      return data;
-    },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
-        invalidateAfterJobAction(queryClient),
-      ]),
-  });
+export async function requestAskGraphicAgain(
+  queryClient: QueryClient,
+  projectId: number,
+  ref: GraphicRef,
+  input: { note?: string; fromAttempt?: number | null } = {},
+) {
+  const body = askBody(input);
+  const { data, error, response } = ref.overlay
+    ? await api.POST("/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/ask-again", {
+        params: { path: refPath(projectId, ref) as { project_id: number; scene_id: string; overlay_id: string } },
+        body,
+      })
+    : await api.POST("/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/ask-again", {
+        params: { path: refPath(projectId, ref) as { project_id: number; scene_id: string; shot_id: string } },
+        body,
+      });
+  if (!data) throw failure(error, response, "Could not start a new try");
+  await refreshGraphics(queryClient, projectId, { jobs: true });
+  return data;
 }
 
 /**
- * A paid model call: makes the graphic of one overlay again as a new attempt, with the owner's
- * note when there is one (REV-005).
+ * What the video uses for one graphic: one try of any brief (**Use this**, REV-006), which holds
+ * across new briefs while it fits, or `null` for the newest current try.
  */
-export function useAskOverlayGraphicAgain(projectId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorTitle: "Could not start a new try" },
-    mutationFn: async (input: {
-      sceneId: string;
-      overlayId: string;
-      note?: string;
-      fromAttempt?: number;
-    }) => {
-      const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/ask-again",
-        {
-          params: {
-            path: {
-              project_id: projectId,
-              scene_id: input.sceneId,
-              overlay_id: input.overlayId,
-            },
-          },
-          body: askBody(input),
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(error, `Could not start a new try (HTTP ${response.status}).`),
-          response.status,
-        );
-      }
-      return data;
-    },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
-        invalidateAfterJobAction(queryClient),
-      ]),
-  });
-}
-
-/** `useSetGraphicChoice` for one overlay: one try, or Automatic. */
-export function useSetOverlayGraphicChoice(projectId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorTitle: "Could not change what the video uses" },
-    mutationFn: async (input: {
-      sceneId: string;
-      overlayId: string;
-      attemptId: number | null;
-    }) => {
-      const { data, error, response } = await api.PUT(
-        "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/choice",
-        {
-          params: {
-            path: {
-              project_id: projectId,
-              scene_id: input.sceneId,
-              overlay_id: input.overlayId,
-            },
-          },
-          body: choiceBody(input),
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(error, `Could not choose what the video uses (HTTP ${response.status}).`),
-          response.status,
-        );
-      }
-      return data;
-    },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
-        invalidateAfterJobAction(queryClient),
-      ]),
-  });
+export async function requestSetGraphicChoice(
+  queryClient: QueryClient,
+  projectId: number,
+  ref: GraphicRef,
+  attemptId: number | null,
+) {
+  const body = { attempt_id: attemptId };
+  const { data, error, response } = ref.overlay
+    ? await api.PUT("/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/choice", {
+        params: { path: refPath(projectId, ref) as { project_id: number; scene_id: string; overlay_id: string } },
+        body,
+      })
+    : await api.PUT("/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/choice", {
+        params: { path: refPath(projectId, ref) as { project_id: number; scene_id: string; shot_id: string } },
+        body,
+      });
+  try {
+    if (!data) throw failure(error, response, "Could not choose what the video uses");
+    return data;
+  } finally {
+    await refreshGraphics(queryClient, projectId, { jobs: true });
+  }
 }
 
 /**
- * Marks a graphic shot as reviewed, or removes the mark (REV-003). The server records the video
- * used now; the mark lapses when it changes. The board's "n of m graphics reviewed" is refreshed.
+ * Marks a graphic as reviewed, or removes the mark (REV-003). The server records the video it
+ * uses now; the mark lapses when that changes. The board's "n of m graphics reviewed" follows.
  */
-export function useSetGraphicReviewed(projectId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorTitle: "Could not change the reviewed mark" },
-    mutationFn: async (input: { sceneId: string; shotId: string; reviewed: boolean }) => {
-      const { data, error, response } = await api.PUT(
-        "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/reviewed",
-        {
-          params: {
-            path: {
-              project_id: projectId,
-              scene_id: input.sceneId,
-              shot_id: input.shotId,
-            },
-          },
-          body: { reviewed: input.reviewed },
+export async function requestSetGraphicReviewed(
+  queryClient: QueryClient,
+  projectId: number,
+  ref: GraphicRef,
+  reviewed: boolean,
+) {
+  const body = { reviewed };
+  const { data, error, response } = ref.overlay
+    ? await api.PUT("/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/reviewed", {
+        params: { path: refPath(projectId, ref) as { project_id: number; scene_id: string; overlay_id: string } },
+        body,
+      })
+    : await api.PUT("/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/reviewed", {
+        params: { path: refPath(projectId, ref) as { project_id: number; scene_id: string; shot_id: string } },
+        body,
+      });
+  if (!data) {
+    await refreshGraphics(queryClient, projectId, { board: true });
+    throw failure(error, response, "Could not change the reviewed mark");
+  }
+  // The answer is the new mark: it is shown at once, and the reload (with the board's count)
+  // follows without holding the decision up, so its undo is ready as soon as it is saved.
+  queryClient.setQueryData<ShotGraphicsState>(shotGraphicsKey(projectId), (state) =>
+    state === undefined
+      ? state
+      : {
+          ...state,
+          scenes: state.scenes.map((scene) =>
+            scene.id !== ref.sceneId
+              ? scene
+              : ref.overlay
+                ? {
+                    ...scene,
+                    overlays: scene.overlays.map((one) =>
+                      one.id === ref.itemId ? { ...one, reviewed: data.reviewed, review_lapsed: data.review_lapsed } : one,
+                    ),
+                  }
+                : {
+                    ...scene,
+                    shots: scene.shots.map((one) =>
+                      one.id === ref.itemId ? { ...one, reviewed: data.reviewed, review_lapsed: data.review_lapsed } : one,
+                    ),
+                  },
+          ),
         },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(error, `Could not change the reviewed mark (HTTP ${response.status}).`),
-          response.status,
-        );
-      }
-      return data;
-    },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
-        queryClient.invalidateQueries({ queryKey: pipelineBoardKey(projectId) }),
-      ]),
-  });
-}
-
-/** Marks a graphic overlay as reviewed, or removes the mark. `overlayId` is its `{first}-{last}`. */
-export function useSetOverlayGraphicReviewed(projectId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorTitle: "Could not change the reviewed mark" },
-    mutationFn: async (input: { sceneId: string; overlayId: string; reviewed: boolean }) => {
-      const { data, error, response } = await api.PUT(
-        "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/reviewed",
-        {
-          params: {
-            path: {
-              project_id: projectId,
-              scene_id: input.sceneId,
-              overlay_id: input.overlayId,
-            },
-          },
-          body: { reviewed: input.reviewed },
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(error, `Could not change the reviewed mark (HTTP ${response.status}).`),
-          response.status,
-        );
-      }
-      return data;
-    },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
-        queryClient.invalidateQueries({ queryKey: pipelineBoardKey(projectId) }),
-      ]),
-  });
+  );
+  void refreshGraphics(queryClient, projectId, { board: true });
+  return data;
 }

@@ -1,0 +1,227 @@
+/* The graphics review's focus and details (UX-017). Tokens only. */
+
+.wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.focusHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+}
+
+.focusTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-lg);
+  line-height: 24px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* One video: as wide as the column allows while the bar and the words still fit below it. */
+.stage {
+  width: 100%;
+  margin-inline: auto;
+}
+
+.stageEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  padding: var(--mantine-spacing-lg);
+  border: 1px dashed var(--app-border-strong);
+  border-radius: var(--mantine-radius-md);
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  text-align: center;
+}
+
+.compareGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+.member {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.memberFoot {
+  min-height: 26px;
+}
+
+.memberKey {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-xs);
+  color: var(--app-faint);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* The spoken words, with each beat's phrase lit; the beat on screen now, strongly. */
+.words {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-md);
+  line-height: 24px;
+  word-break: break-word;
+}
+
+.beat {
+  padding: 0 2px;
+  margin: 0 -2px;
+  border: 0;
+  border-radius: var(--mantine-radius-xs);
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted color-mix(in srgb, var(--mantine-primary-color-filled) 70%, transparent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.beat:hover {
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 12%, transparent);
+}
+
+.beat[data-current] {
+  background-color: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+}
+
+.beat:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.trySwitch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs);
+}
+
+.tryLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tryKey {
+  color: var(--app-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* --- Details -------------------------------------------------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.section:first-child {
+  padding-top: 0;
+}
+
+.section:last-child {
+  border-bottom: 0;
+}
+
+/* The Label role of §4.1. */
+.label {
+  color: var(--app-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sentence {
+  margin: 0;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 20px;
+  word-break: break-word;
+}
+
+.sentence strong {
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+.tryRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+  min-height: 28px;
+}
+
+/* --- The steps' compact lists --------------------------------------------------------------- */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.listScene {
+  padding: 14px 2px 4px;
+  color: var(--app-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  scroll-margin-top: calc(var(--app-sticky-top, 0px) + 12px);
+}
+
+.listScene:first-child {
+  padding-top: 4px;
+}
+
+.rowThumb {
+  display: block;
+  flex-shrink: 0;
+  width: 48px;
+  height: 27px;
+  border-radius: var(--mantine-radius-xs);
+  background-color: var(--app-stage);
+  object-fit: contain;
+}
+
+.rowOpen {
+  margin: 0 0 8px 28px;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-left: 2px solid var(--app-border);
+}

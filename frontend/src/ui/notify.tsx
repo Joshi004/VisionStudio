@@ -14,6 +14,7 @@ export { setToastNavigator } from "./toastNavigator";
  * appear at the top right, at most three at a time (`<Notifications>` in `main.tsx`).
  *
  * - `notify.success("12 pieces accepted", { undo })`: closes itself after 4 s.
+ * - `notify.info("Nothing is used in the video yet")`: a neutral note, closes itself.
  * - `notify.started("12 clips")`: "Started 12 clips", with a link to Activity.
  * - `notify.error({ title, message, onRetry })`: stays until it is closed.
  * - `notify.progress({ title })`: one toast that updates, then ends as a success or an error.
@@ -93,6 +94,24 @@ function success(message: ReactNode | undefined, options: SuccessOptions = {}): 
   return put(data);
 }
 
+/**
+ * A neutral note that closes itself: why a key did nothing ("Nothing is used in the video yet").
+ * Not a success and not an error.
+ */
+function info(message: ReactNode, options: { title?: string; id?: string } = {}): string {
+  const id = options.id ?? nextId("info");
+  return put({
+    id,
+    title: options.title,
+    message: <ToastBody message={message} actions={[]} id={id} />,
+    color: "gray",
+    icon: <Icons.info size={ICON_SIZE.nav} />,
+    loading: false,
+    autoClose: SUCCESS_MS,
+    withCloseButton: true,
+  });
+}
+
 function error(options: ErrorOptions): string {
   const id = options.id ?? nextId("error");
   const actions: ToastAction[] = options.onRetry ? [{ label: "Retry", onClick: options.onRetry }] : [];
@@ -157,6 +176,7 @@ function progress(options: ProgressOptions): ProgressToast {
 
 export const notify = {
   success,
+  info,
   started,
   error,
   progress,

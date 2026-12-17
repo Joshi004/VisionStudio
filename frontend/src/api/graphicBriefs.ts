@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
@@ -6,7 +6,7 @@ import { invalidateAfterJobAction } from "./jobs";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
 import { PROJECTS_KEY, isValidProjectId, refreshProject } from "./projects";
 import type { components } from "./schema";
-import { shotGraphicsKey } from "./shotGraphics";
+import { shotGraphicsKey, type GraphicRef } from "./shotGraphics";
 
 export type GraphicBriefsState = components["schemas"]["GraphicBriefsState"];
 export type GraphicBriefScene = components["schemas"]["GraphicBriefSceneOut"];
@@ -73,12 +73,43 @@ function runBody(input: { feedback?: string; thenMake?: boolean }) {
  * After a brief run: the briefs, the graphics (whose cards show the brief being written) and the
  * jobs.
  */
-function afterRun(queryClient: ReturnType<typeof useQueryClient>, projectId: number) {
+function afterRun(queryClient: QueryClient, projectId: number) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: graphicBriefsKey(projectId) }),
     queryClient.invalidateQueries({ queryKey: shotGraphicsKey(projectId) }),
     invalidateAfterJobAction(queryClient),
   ]);
+}
+
+/**
+ * Starts the job that writes the brief of one graphic, shot or overlay (the review screen's
+ * **Regenerate with a note…**, a new brief then the graphic). Resolves once the lists are loaded
+ * again.
+ */
+export async function requestRunGraphicBrief(
+  queryClient: QueryClient,
+  projectId: number,
+  ref: GraphicRef,
+  input: { feedback?: string; thenMake?: boolean },
+) {
+  const body = runBody(input);
+  const { data, error, response } = ref.overlay
+    ? await api.POST("/api/projects/{project_id}/graphic-briefs/{scene_id}/overlays/{overlay_id}/run", {
+        params: { path: { project_id: projectId, scene_id: ref.sceneId, overlay_id: ref.itemId } },
+        body,
+      })
+    : await api.POST("/api/projects/{project_id}/graphic-briefs/{scene_id}/{shot_id}/run", {
+        params: { path: { project_id: projectId, scene_id: ref.sceneId, shot_id: ref.itemId } },
+        body,
+      });
+  if (!data) {
+    throw new ApiError(
+      detailMessage(error, `Could not start the graphic brief (HTTP ${response.status}).`),
+      response.status,
+    );
+  }
+  await afterRun(queryClient, projectId);
+  return data;
 }
 
 /**

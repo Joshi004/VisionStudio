@@ -34,6 +34,7 @@ export const KEY_SCOPES = {
   sound: "sound",
   pictures: "pictures",
   gallery: "gallery",
+  review: "review",
 } as const;
 
 export const KEYBOARD_MAP: KeyboardGroup[] = [
@@ -77,6 +78,29 @@ export const KEYBOARD_MAP: KeyboardGroup[] = [
       { keys: ["mod+a"], does: "Select everything shown" },
       { keys: ["enter"], does: "Open the row" },
       { keys: ["esc"], does: "Clear the selection" },
+    ],
+  },
+  {
+    scope: KEY_SCOPES.review,
+    title: "Review",
+    where: "The review screen (Open review)",
+    entries: [
+      { keys: ["j", "down"], does: "Next item" },
+      { keys: ["k", "up"], does: "Previous item" },
+      { keys: ["space"], does: "Play or pause" },
+      { keys: ["left", "right"], does: "One frame back or on" },
+      { keys: ["shift+left", "shift+right"], does: "One beat (or second) back or on" },
+      { keys: ["enter"], does: "The main decision (Mark reviewed)" },
+      { keys: ["1"], does: "Use try 1 to 9 (keys 1–9)" },
+      { keys: ["n"], does: "Regenerate (asks first: it costs)" },
+      { keys: ["shift+n"], does: "Regenerate with a note" },
+      { keys: ["e"], does: "Edit the brief" },
+      { keys: ["c"], does: "Compare tries" },
+      { keys: ["u", "mod+z"], does: "Undo the last decision" },
+      { keys: ["d"], does: "Show or hide the details" },
+      { keys: ["x"], does: "Select the item" },
+      { keys: ["/"], does: "Search the queue" },
+      { keys: ["esc"], does: "Clear the selection, then leave the review" },
     ],
   },
   {

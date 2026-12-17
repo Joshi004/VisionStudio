@@ -44,6 +44,10 @@ LAB_TABS = (
     "text",
 )
 
+# The review screens (ui/review, UX-017 on): /projects/:id/review/:kind. A kind is added here when
+# its adapter exists (evidence and footage UX-018, clips UX-019, music and sounds UX-022).
+REVIEW_KINDS = ("graphics",)
+
 # The project items that are not pipeline steps (boardSteps.ts WORKSPACE_ITEMS).
 WORKSPACE_ITEMS = ("story_text", "cast", "run", "thumbnail", "youtube", "out_of_date")
 
@@ -148,6 +152,8 @@ def page_list(base: str, projects: list[int]) -> list[tuple[str, str]]:
         for step in board.get("steps", []):
             key = step["key"]
             pages.append((f"{prefix}_{key}", f"/projects/{project_id}/pipeline/{key}"))
+        for kind in REVIEW_KINDS:
+            pages.append((f"{prefix}_review_{kind}", f"/projects/{project_id}/review/{kind}"))
     return pages
 
 

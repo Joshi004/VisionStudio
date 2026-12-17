@@ -1,6 +1,4 @@
-import type { GraphicBriefScene, GraphicShot, GraphicShotBrief } from "../../api/graphicBriefs";
-import { isJobActive } from "../../api/polling";
-import { reviewKey } from "./reviewMarks";
+import type { GraphicShot, GraphicShotBrief } from "../../api/graphicBriefs";
 
 /*
  * A graphic's brief while the owner edits it by hand (REV-007,
@@ -264,33 +262,4 @@ export function briefEditTarget(
     spokenText: shot.spoken_text,
     wordsAfter: shot.words_after,
   };
-}
-
-/** Whether a graphic's brief can be edited now, and why not. */
-export type BriefEditOption = { target: BriefEditTarget | null; blocked: string | null };
-
-/**
- * The brief editor of every graphic of the Graphic briefs step, by `reviewKey`: the Graphics step
- * reads the same state the save is checked against, words around the shot included.
- */
-export function briefEditOptions(
-  scenes: readonly GraphicBriefScene[] | undefined,
-): Map<string, BriefEditOption> {
-  const options = new Map<string, BriefEditOption>();
-  for (const scene of scenes ?? []) {
-    const add = (shot: GraphicShot, overlay: boolean) => {
-      const target = briefEditTarget(scene.id, shot, overlay);
-      const blocked = isJobActive(shot.job)
-        ? "The brief is being written."
-        : !shot.can_run
-          ? (shot.blocked_reason ?? "The brief cannot be edited now.")
-          : target === null
-            ? "There is no brief to edit yet."
-            : null;
-      options.set(reviewKey(scene.id, overlay, shot.id), { target, blocked });
-    };
-    scene.shots.forEach((shot) => add(shot, false));
-    scene.overlays.forEach((overlay) => add(overlay, true));
-  }
-  return options;
 }

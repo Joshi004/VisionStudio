@@ -45,7 +45,7 @@ is git-ignored.
   (story text, cast, run, thumbnail, YouTube, out of date) and every pipeline step. The steps are
   read from the project's board (`GET /api/projects/{id}/pipeline-board`), so a new step is
   captured without editing the script.
-- Review screens are added to `page_list()` when they exist (UX-017 on).
+- Review screens are listed in `REVIEW_KINDS` (shoot.py): `p<id>_review_<kind>` at `/projects/<id>/review/<kind>`. Add a kind when its adapter exists (graphics since UX-017).
 
 Page names are `projects`, `lab_image`, `p98_graphics`, `p94_board` and so on.
 

@@ -2,8 +2,7 @@ import type { GraphicShotBrief } from "../../api/graphicBriefs";
 
 /*
  * The words a graphic's brief is shown with (REV-004, `Review_usability_implementation_phases.md`
- * §4.4), shared by the Graphic briefs step, the Graphics step and the brief's hover card
- * (`BriefHoverCard.tsx`, which holds the components).
+ * §4.4), shared by the Graphic briefs step and the graphics review (`BriefDetails.tsx`).
  */
 
 /** A fact's value as said: "40 million %". */

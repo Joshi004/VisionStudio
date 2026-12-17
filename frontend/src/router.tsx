@@ -48,6 +48,12 @@ export const router = createBrowserRouter([
                     element: <PipelineBoardPage />,
                     handle: handle({ crumb: { kind: "step" }, width: "workspace" }),
                   },
+                  // The review screen of one kind (§4.14): the project bar stays, the rail is hidden.
+                  {
+                    path: "review/:kind",
+                    lazy: async () => ({ Component: (await import("./pages/ReviewPage")).ReviewPage }),
+                    handle: handle({ crumb: { kind: "page", label: "Review" }, width: "workspace" }),
+                  },
                   // The long page with every panel. It is loaded only when it is opened, so its
                   // panels do not weigh on the first load.
                   {

@@ -1,11 +1,7 @@
-import type { ShotGraphic } from "../../api/shotGraphics";
-
 /*
- * The owner's reviewed marks on graphics (REV-003, `Review_usability_implementation_phases.md`
- * §4.3), shared by the Graphics and the Graphic briefs steps. The mark is stored by the server
- * with the video the graphic uses; a reviewed card folds to one line at the end of its scene, and
- * opens again with "Changed since review" when that video changes. Unfolding a line is
- * for this visit only and changes nothing stored. The components are in `GraphicReview.tsx`.
+ * The fold model of the evidence and footage reviews (REV-003), and the key of one graphic. The
+ * graphics moved to the review screen in UX-017 (`ui/review/`, `components/review/graphics/`);
+ * evidence and footage follow in UX-018, which retires the rest of this file.
  */
 
 /** "All" lists every card, the reviewed ones folded; "To review" leaves the reviewed ones out. */
@@ -31,45 +27,6 @@ export function scrollToCard(key: string) {
   document
     .getElementById(reviewCardId(key))
     ?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-/** Each graphic's mark, by `reviewKey`, read from the graphics state. */
-export function reviewStates(
-  scenes: { id: string; shots: ShotGraphic[]; overlays: ShotGraphic[] }[] | undefined,
-): Map<string, ReviewState> {
-  const states = new Map<string, ReviewState>();
-  for (const scene of scenes ?? []) {
-    for (const shot of scene.shots) {
-      states.set(reviewKey(scene.id, false, shot.id), {
-        reviewed: shot.reviewed,
-        lapsed: shot.review_lapsed,
-      });
-    }
-    for (const overlay of scene.overlays) {
-      states.set(reviewKey(scene.id, true, overlay.id), {
-        reviewed: overlay.reviewed,
-        lapsed: overlay.review_lapsed,
-      });
-    }
-  }
-  return states;
-}
-
-/**
- * "Used: Generated component, brief v3 · attempt 2", for a folded graphic. The brief is the used
- * attempt's own, which may be an earlier one (REV-006); "(your pick)" when the owner picked it.
- */
-export function usedLine(shot: ShotGraphic): string {
-  const used = shot.used;
-  if (used === null) return "Nothing is used in the video";
-  const name = shot.engines.find((item) => item.key === used.engine)?.label ?? used.engine;
-  const pick = used.because === "picked" ? " (your pick)" : "";
-  return `Used: ${name}, brief v${used.brief_version} · attempt ${used.attempt}${pick}`;
-}
-
-/** The heading of a card: "Shot 4", or "Graphic over:" for an overlay. */
-export function graphicLabel(itemId: string, isOverlay: boolean): string {
-  return isOverlay ? "Graphic over:" : itemId.replace("shot_", "Shot ");
 }
 
 /** One card of a scene in the plan's order (its shots, then its overlays), with its mark. */
