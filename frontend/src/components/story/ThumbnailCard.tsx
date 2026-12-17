@@ -15,6 +15,7 @@ import { isJobActive } from "../../api/polling";
 import {
   useChooseThumbnail,
   useDrawThumbnail,
+  useSetThumbnailCrop,
   useSetThumbnailHeadline,
   type Thumbnail,
 } from "../../api/thumbnails";
@@ -23,6 +24,7 @@ import { CostIcon } from "../../ui/CostLine";
 import { confirmThen } from "../../ui/confirmAction";
 import { StatusBadge } from "../../ui/status";
 import { ImageThumb, ratioOf } from "../../ui/media";
+import { ThumbnailUploadModal } from "./ThumbnailUploadModal";
 
 type ThumbnailCardProps = {
   projectId: number;
@@ -31,18 +33,30 @@ type ThumbnailCardProps = {
   label?: string;
 };
 
+/** The file name a download is saved under: the stored file's own extension (PNG or JPEG). */
+function downloadName(thumbnail: Thumbnail): string {
+  const ext = thumbnail.url?.match(/\.(\w+)$/)?.[1] ?? "png";
+  return `thumbnail-${thumbnail.id}.${ext}`;
+}
+
 /**
  * One picture with its headline, a way to change the headline, choose it, draw it again from the
- * same prompt and download it. Used in each idea's card and for the chosen thumbnail.
+ * same prompt and download it. Used in each idea's card and for the chosen thumbnail. A picture
+ * the owner uploaded is called "Your picture"; it has no prompt to draw again, and its crop can
+ * be moved instead.
  */
 export function ThumbnailCard({
   projectId,
   thumbnail,
-  label = "Thumbnail",
+  label,
 }: ThumbnailCardProps) {
   const setHeadline = useSetThumbnailHeadline(projectId);
   const choose = useChooseThumbnail(projectId);
   const makeAgain = useDrawThumbnail(projectId);
+  const setCrop = useSetThumbnailCrop(projectId);
+  const [cropping, setCropping] = useState(false);
+  const uploaded = thumbnail.origin === "upload";
+  const title = label ?? (uploaded ? "Your picture" : "Thumbnail");
   const ideaId = thumbnail.idea_id;
   const [headline, setHeadlineText] = useState(thumbnail.headline);
   const active = isJobActive(thumbnail.job);
@@ -53,7 +67,7 @@ export function ThumbnailCard({
       <Stack gap="xs">
         <Group justify="space-between">
           <Text size="sm" fw={500}>
-            {label}
+            {title}
           </Text>
           <Group gap={4}>
             {thumbnail.chosen && <StatusBadge status="in_use" />}
@@ -65,7 +79,7 @@ export function ThumbnailCard({
           <ImageThumb
             src={thumbnail.url}
             alt={thumbnail.headline}
-            title={label}
+            title={title}
             caption={thumbnail.headline}
             ratio={ratioOf(thumbnail.width, thumbnail.height)}
           />
@@ -154,11 +168,16 @@ export function ThumbnailCard({
               Regenerate
             </Button>
           )}
+          {uploaded && thumbnail.source && (
+            <Button variant="default" onClick={() => setCropping(true)}>
+              Adjust crop
+            </Button>
+          )}
           {thumbnail.has_picture && thumbnail.url && (
             <Button
               component="a"
               href={thumbnail.url}
-              download={`thumbnail-${thumbnail.id}.png`}
+              download={downloadName(thumbnail)}
               variant="default"
             >
               Download
@@ -171,6 +190,25 @@ export function ThumbnailCard({
           )}
         </Group>
       </Stack>
+
+      {cropping && thumbnail.source && thumbnail.width && thumbnail.height && (
+        <ThumbnailUploadModal
+          source={thumbnail.source}
+          targetWidth={thumbnail.width}
+          targetHeight={thumbnail.height}
+          initial={{ cropX: thumbnail.crop_x, cropY: thumbnail.crop_y }}
+          title="Adjust the crop"
+          confirmLabel="Save crop"
+          pending={setCrop.isPending}
+          onClose={() => setCropping(false)}
+          onConfirm={(crop) =>
+            setCrop.mutate(
+              { thumbnailId: thumbnail.id, ...crop },
+              { onSuccess: () => setCropping(false) },
+            )
+          }
+        />
+      )}
     </Paper>
   );
 }

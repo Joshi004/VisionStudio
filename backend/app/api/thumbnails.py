@@ -14,6 +14,9 @@ prompt, picture), each of which can be done again on its own.
 4. `POST .../thumbnail-ideas/{idea_id}/pictures` draws one prompt of the idea (GPU work).
 5. `PUT .../thumbnails/{id}/headline` changes a headline and draws the picture again (no GPU).
 6. `POST .../thumbnails/{id}/choose` makes a finished thumbnail the project's chosen one.
+   `POST .../thumbnails/uploads` makes a picture the owner uploaded (to the Image lab's upload
+   endpoint) a thumbnail, cropped where the owner placed the crop, and chooses it;
+   `PUT .../thumbnails/{id}/crop` moves the crop of one (no GPU).
 7. `GET .../thumbnails` answers everything the panels show in one call: the hooks, every idea
    with its prompts and why it is out of date, the newest ideas job, the people and places who
    may appear, and every thumbnail. "Out of date" is worked out on every read.
@@ -34,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.errors import ErrorResponse
 from app.api.jobs import JobStatus
 from app.api.projects import load_project
-from app.db.models import Job, Project, ThumbnailPrompt
+from app.db.models import Job, LabImage, Project, ThumbnailPrompt
 from app.db.session import SessionDep
 from app.jobs import dispatcher
 from app.services import thumbnail_idea_writer as writer
@@ -65,6 +68,9 @@ TextArea = Literal[
     "left", "right", "top", "bottom", "top_left", "top_right", "bottom_left", "bottom_right"
 ]
 Presenter = Literal["with", "without", "auto"]
+Origin = Literal["generated", "upload"]
+# Where a crop sits along one side: 0 keeps the left or top edge, 1 the right or bottom.
+CropShare = Annotated[float, Field(ge=0.0, le=1.0)]
 
 
 # --- What an idea holds ----------------------------------------------------------------------
@@ -213,8 +219,23 @@ class IdeaOut(BaseModel):
 # --- What a thumbnail holds ------------------------------------------------------------------
 
 
+class ThumbnailSourceOut(BaseModel):
+    """The picture an uploaded thumbnail is cropped from, so its crop can be placed again."""
+
+    url: str
+    width: int
+    height: int
+
+
 class ThumbnailOut(BaseModel):
     id: int
+    # `upload` for a picture the owner brought; it has no idea, prompt or job.
+    origin: Origin
+    # Where the crop of an uploaded picture sits (0 to 1); None for the middle.
+    crop_x: float | None
+    crop_y: float | None
+    # The uploaded picture itself; None for a generated thumbnail.
+    source: ThumbnailSourceOut | None
     # The idea and the prompt it was drawn from; None when they are gone.
     idea_id: int | None
     prompt_id: int | None
@@ -257,6 +278,27 @@ class ThumbnailsState(BaseModel):
 
 class ThumbnailRunOut(BaseModel):
     job_id: int
+
+
+class ThumbnailUploadOut(ThumbnailsState):
+    # What the owner should know about fitting the picture (much cropped away, or enlarged).
+    warnings: list[str]
+
+
+class ThumbnailUploadIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The lab image the owner uploaded (`POST /api/lab/images/uploads`).
+    image_id: int = Field(ge=1, le=_MAX_INT)
+    crop_x: CropShare | None = None
+    crop_y: CropShare | None = None
+
+
+class ThumbnailCropIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    crop_x: CropShare | None = None
+    crop_y: CropShare | None = None
 
 
 class IdeasRunIn(BaseModel):
@@ -378,6 +420,18 @@ async def _state(session: AsyncSession, project: Project) -> ThumbnailsState:
         thumbnails=[
             ThumbnailOut(
                 id=entry.row.id,
+                origin=cast(Origin, entry.row.origin),
+                crop_x=entry.row.crop_x,
+                crop_y=entry.row.crop_y,
+                source=(
+                    ThumbnailSourceOut(
+                        url=media_url(entry.source.path),
+                        width=entry.source.width,
+                        height=entry.source.height,
+                    )
+                    if entry.source is not None
+                    else None
+                ),
                 idea_id=entry.row.idea_id,
                 prompt_id=entry.row.prompt_id,
                 prompt_version=entry.prompt_version,
@@ -574,6 +628,48 @@ async def choose_thumbnail(
         await thumbnails_service.set_chosen(
             session, project, thumbnail_id, body.chosen if body is not None else True
         )
+    except thumbnails_service.ThumbnailError as exc:
+        raise _refused(exc) from exc
+    return await _state(session, project)
+
+
+@router.post(
+    "/projects/{project_id}/thumbnails/uploads",
+    response_model=ThumbnailUploadOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={**_NOT_FOUND, **_INVALID},
+)
+async def add_thumbnail_upload(
+    project_id: int, body: ThumbnailUploadIn, session: SessionDep
+) -> ThumbnailUploadOut:
+    """Makes a picture the owner uploaded a thumbnail: cropped to the thumbnail size where the
+    crop was placed (the middle when it was not), with no headline, and chosen. No GPU work.
+    """
+    project = await load_project(session, project_id)
+    try:
+        row = await thumbnails_service.add_upload(
+            session, project, body.image_id, body.crop_x, body.crop_y
+        )
+    except thumbnails_service.ThumbnailError as exc:
+        raise _refused(exc) from exc
+    image = await session.get(LabImage, row.background_image_id)
+    warnings = thumbnails_service.fit_warnings(project, image) if image is not None else []
+    state = await _state(session, project)
+    return ThumbnailUploadOut(**state.model_dump(), warnings=warnings)
+
+
+@router.put(
+    "/projects/{project_id}/thumbnails/{thumbnail_id}/crop",
+    response_model=ThumbnailsState,
+    responses={**_NOT_FOUND, **_INVALID},
+)
+async def change_crop(
+    project_id: int, thumbnail_id: int, body: ThumbnailCropIn, session: SessionDep
+) -> ThumbnailsState:
+    """Moves the crop of an uploaded thumbnail and draws it again. No GPU work."""
+    project = await load_project(session, project_id)
+    try:
+        await thumbnails_service.set_crop(session, project, thumbnail_id, body.crop_x, body.crop_y)
     except thumbnails_service.ThumbnailError as exc:
         raise _refused(exc) from exc
     return await _state(session, project)

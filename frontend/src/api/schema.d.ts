@@ -3272,7 +3272,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Voice
+         * @description Deletes a saved voice for good, with its recording unless a Voice lab run stores the same
+         *     file. Refused while a character or a project's narrator speaks with it.
+         */
+        delete: operations["delete_voice_api_voices__voice_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -3280,6 +3285,26 @@ export interface paths {
          * @description Changes a voice's name and/or transcript. The recording stays.
          */
         patch: operations["update_voice_api_voices__voice_id__patch"];
+        trace?: never;
+    };
+    "/api/voices/{voice_id}/deletion-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Voice Deletion Preview
+         * @description Where a saved voice is still used, and why it cannot be deleted now, if so.
+         */
+        get: operations["get_voice_deletion_preview_api_voices__voice_id__deletion_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/lab/music/models": {
@@ -22867,6 +22892,22 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /**
+         * VoiceDeletionPreviewOut
+         * @description What the delete dialog of a saved voice shows.
+         */
+        VoiceDeletionPreviewOut: {
+            /** Voice Id */
+            voice_id: number;
+            /** Name */
+            name: string;
+            /** Used By */
+            used_by: string[];
+            /** Shares File */
+            shares_file: boolean;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+        };
         /** VoiceDescriptionIn */
         VoiceDescriptionIn: {
             /** Voice Description */
@@ -30897,6 +30938,53 @@ export interface operations {
             };
         };
     };
+    delete_voice_api_voices__voice_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voice_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such run or voice. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A character or a project's narrator speaks with it, or a speech is being made with it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_voice_api_voices__voice_id__patch: {
         parameters: {
             query?: never;
@@ -30937,6 +31025,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_voice_deletion_preview_api_voices__voice_id__deletion_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voice_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceDeletionPreviewOut"];
+                };
+            };
+            /** @description There is no such run or voice. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

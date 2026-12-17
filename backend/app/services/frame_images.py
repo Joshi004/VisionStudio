@@ -151,9 +151,15 @@ def _to_rgb(image: Image.Image) -> Image.Image:
     return image.convert("RGB")
 
 
-def normalise_frame(image: Image.Image, width: int, height: int) -> Image.Image:
-    """The image as the video model gets it: upright, RGB, centre-cropped to the aspect
-    ratio of `width` x `height` and resized to exactly that size (ANALYSIS.md Section 5.3).
+def normalise_frame(
+    image: Image.Image,
+    width: int,
+    height: int,
+    centering: tuple[float, float] = (0.5, 0.5),
+) -> Image.Image:
+    """The image as the video model gets it: upright, RGB, cropped to the aspect ratio of
+    `width` x `height` and resized to exactly that size (ANALYSIS.md Section 5.3). The crop is
+    centred unless `centering` (ImageOps' x, y from 0 to 1) says otherwise.
 
     Pure: no files. `image` must be loaded, and is not changed.
     """
@@ -162,7 +168,7 @@ def normalise_frame(image: Image.Image, width: int, height: int) -> Image.Image:
         _to_rgb(upright),
         (width, height),
         method=Image.Resampling.LANCZOS,
-        centering=(0.5, 0.5),
+        centering=centering,
     )
 
 

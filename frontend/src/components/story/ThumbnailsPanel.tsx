@@ -5,11 +5,12 @@ import {
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { useThumbnails, type ThumbnailHooks } from "../../api/thumbnails";
 import { ThumbnailStudio } from "./ThumbnailStudio";
+import { PanelHeader } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type ThumbnailsPanelProps = {
   projectId: number;
@@ -59,24 +60,14 @@ function HooksSection({ hooks }: { hooks: ThumbnailHooks }) {
  * changes: old ideas and pictures stay and are marked out of date.
  */
 export function ThumbnailsPanel({ projectId }: ThumbnailsPanelProps) {
-  const { data } = useThumbnails(projectId);
+  const { data, dataUpdatedAt } = useThumbnails(projectId);
   const hooks = data?.hooks ?? null;
 
   return (
     <Stack gap="sm">
       <Paper withBorder p="md">
         <Stack gap="sm">
-          <Stack gap={2}>
-            <Title order={4}>Thumbnail</Title>
-            <Text size="sm" c="dimmed">
-              An optional picture to represent the video. Ask for an idea, with
-              a hint if you like and with or without the presenter. Its image
-              prompt is written next, and the picture is drawn from the prompt
-              when you press Generate picture (or straight away with Generate idea and picture).
-              The headline is drawn on top by the app, so the letters are always
-              correct.
-            </Text>
-          </Stack>
+          <PanelHeader title="Thumbnail" help={stepHelp("thumbnail")} updatedAt={dataUpdatedAt} />
           {hooks && <HooksSection hooks={hooks} />}
           <ThumbnailStudio projectId={projectId} />
         </Stack>

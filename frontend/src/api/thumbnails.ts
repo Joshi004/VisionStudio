@@ -23,6 +23,8 @@ export type ThumbnailHook = components["schemas"]["HookOut"];
 export type ThumbnailCastOption = components["schemas"]["CastOptionOut"];
 export type ThumbnailPlaceOption = components["schemas"]["PlaceOptionOut"];
 export type Thumbnail = components["schemas"]["ThumbnailOut"];
+export type ThumbnailSource = components["schemas"]["ThumbnailSourceOut"];
+export type ThumbnailOrigin = Thumbnail["origin"];
 export type ThumbnailTextArea = ThumbnailIdeaContent["text_area"];
 export type ThumbnailPresenter =
   components["schemas"]["IdeasRunIn"]["presenter"];
@@ -336,6 +338,64 @@ export function useChooseThumbnail(projectId: number) {
           ),
           response.status,
         );
+      }
+      return data;
+    },
+    onSuccess: (state) => showState(queryClient, projectId, state),
+  });
+}
+
+/** Where a crop sits along each side, 0 to 1; null for the middle. */
+export type ThumbnailCrop = { cropX: number | null; cropY: number | null };
+
+/**
+ * Makes a picture the owner uploaded (to the Image lab, with `useLabUpload`) a thumbnail, cropped
+ * to the thumbnail size where the crop was placed, and puts it in use. Answers the whole state
+ * and what the owner should know about the fit (`warnings`).
+ */
+export function useAddThumbnailUpload(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorTitle: "Could not use your picture" },
+    mutationFn: async (input: { imageId: number } & ThumbnailCrop) => {
+      const { data, error, response } = await api.POST(
+        "/api/projects/{project_id}/thumbnails/uploads",
+        {
+          params: { path: { project_id: projectId } },
+          body: {
+            image_id: input.imageId,
+            crop_x: input.cropX,
+            crop_y: input.cropY,
+          },
+        },
+      );
+      if (!data) {
+        throw failure(error, response.status, "use your picture");
+      }
+      return data;
+    },
+    // The answer is the whole state with `warnings` added, which the cache can hold as it is.
+    onSuccess: (state) => showState(queryClient, projectId, state),
+  });
+}
+
+/** Moves the crop of an uploaded thumbnail. The picture is drawn again. */
+export function useSetThumbnailCrop(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorTitle: "Could not change the crop" },
+    mutationFn: async (input: { thumbnailId: number } & ThumbnailCrop) => {
+      const { data, error, response } = await api.PUT(
+        "/api/projects/{project_id}/thumbnails/{thumbnail_id}/crop",
+        {
+          params: {
+            path: { project_id: projectId, thumbnail_id: input.thumbnailId },
+          },
+          body: { crop_x: input.cropX, crop_y: input.cropY },
+        },
+      );
+      if (!data) {
+        throw failure(error, response.status, "change the crop");
       }
       return data;
     },

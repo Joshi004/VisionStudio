@@ -34,7 +34,9 @@ SEND_RETRIES: Final = 3
 HTTP_TIMEOUT_S: Final = 120
 
 VIDEO_MIME: Final = "video/mp4"
-THUMBNAIL_MIME: Final = "image/png"
+# A finished thumbnail is a PNG, or a JPEG when the PNG would be over YouTube's 2 MB limit
+# (`services/thumbnail_compose.py`).
+THUMBNAIL_MIMES: Final = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 # YouTube accepts an SRT file as a generic binary upload.
 CAPTIONS_MIME: Final = "application/octet-stream"
 CAPTIONS_LANGUAGE: Final = "en"
@@ -229,7 +231,11 @@ def set_thumbnail(service: Resource, video_id: str, path: Path) -> None:
     """
     service.thumbnails().set(
         videoId=video_id,
-        media_body=MediaFileUpload(str(path), mimetype=THUMBNAIL_MIME, resumable=False),
+        media_body=MediaFileUpload(
+            str(path),
+            mimetype=THUMBNAIL_MIMES.get(path.suffix.lower(), "image/png"),
+            resumable=False,
+        ),
     ).execute(num_retries=SEND_RETRIES)
 
 

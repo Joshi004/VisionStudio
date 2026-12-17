@@ -56,7 +56,8 @@ export function YouTubeThumbnailsSection({
           Each thumbnail is an idea, then an image prompt written from it, then
           a picture drawn from the prompt. Generating the draft for YouTube makes
           four ideas and draws them, and the first picture that is ready is put
-          in use for you, unless you use another.
+          in use for you, unless you use another. A picture of your own that
+          you upload or paste is put in use at once, and no ideas are made.
         </Text>
 
         {thumbnail.status === "out_of_date" && (

@@ -1787,10 +1787,15 @@ class Thumbnail(Base):
     the project's media folder, NULL until the picture exists. `headline` and `text_area` start
     as the idea's and the owner may change the headline later. At most one thumbnail of a
     project is `chosen`.
+
+    `origin` (migration 0121) is `upload` for a picture the owner brought: it has no idea and no
+    run, `background_image_id` is the uploaded lab image, and `crop_x` / `crop_y` (0 to 1, NULL
+    for centred) say where the crop that fits it to the thumbnail size sits.
     """
 
     __tablename__ = "thumbnails"
     __table_args__ = (
+        CheckConstraint("origin IN ('generated', 'upload')", name="origin_valid"),
         Index("idx_thumbnails_project", "project_id"),
         Index("idx_thumbnails_lab_run", "lab_run_id"),
         Index("idx_thumbnails_idea", "idea_id"),
@@ -1819,6 +1824,9 @@ class Thumbnail(Base):
     prompt_id: Mapped[int | None] = mapped_column(
         ForeignKey("thumbnail_prompts.id", ondelete="SET NULL"), default=None
     )
+    origin: Mapped[str] = mapped_column(default="generated", server_default=text("'generated'"))
+    crop_x: Mapped[float | None] = mapped_column(default=None)
+    crop_y: Mapped[float | None] = mapped_column(default=None)
 
 
 class ShotGraphicBrief(Base):

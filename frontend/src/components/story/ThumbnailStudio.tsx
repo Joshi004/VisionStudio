@@ -25,6 +25,7 @@ import {
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ThumbnailCard } from "./ThumbnailCard";
 import { ThumbnailIdeaCard } from "./ThumbnailIdeaCard";
+import { ThumbnailOwnPicture } from "./ThumbnailOwnPicture";
 import { ICON_SIZE, Icons } from "../../ui/icons";
 import { CostIcon } from "../../ui/CostLine";
 import { confirmThen } from "../../ui/confirmAction";
@@ -57,7 +58,8 @@ type ThumbnailStudioProps = {
  * (written by the image-prompt model), and the picture. The owner asks for one new idea from a
  * hint, with or without the presenter, and either stops once its prompt is written (Generate
  * idea) or has it drawn too (Generate idea & draw). Four ideas at once are also possible. Each
- * idea's card has its prompts, a note for a new one, Draw and its pictures.
+ * idea's card has its prompts, a note for a new one, Draw and its pictures. The owner can also
+ * bring a picture of their own (`ThumbnailOwnPicture`), which needs no Story Bible.
  */
 export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
   const { data, isLoading, isError, error } = useThumbnails(projectId);
@@ -136,6 +138,12 @@ export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
 
   return (
     <Stack gap="sm">
+      <ThumbnailOwnPicture
+        projectId={projectId}
+        targetWidth={data.width}
+        targetHeight={data.height}
+      />
+
       {blocked !== null ? (
         <Text size="sm" c="dimmed">
           {blocked}
@@ -240,7 +248,7 @@ export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
 
       {visible.length === 0 && !writing && blocked === null && (
         <Text size="sm" c="dimmed">
-          There are no thumbnail ideas yet. Generate one, or ask for four.
+          There are no thumbnail ideas yet. Generate one, ask for four, or use your own picture.
         </Text>
       )}
       {visible.map((idea) => (

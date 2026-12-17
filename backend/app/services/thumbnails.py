@@ -14,6 +14,10 @@ one idea and:
    draws the headline on it (`services/thumbnail_compose.py`) and stores the finished PNG under
    the project's media folder.
 
+The owner can also bring a picture of their own (`add_upload`): an uploaded lab image becomes a
+thumbnail with no idea and no run, cropped to the thumbnail size where the owner placed the crop
+(`set_crop` moves it later), and is chosen at once.
+
 Changing the headline later draws the same picture again with no GPU work. At most one thumbnail
 of a project is chosen. Whether a thumbnail is out of date is worked out on read from its idea;
 nothing is stored and nothing is deleted.
@@ -23,6 +27,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Final
 
 from sqlalchemy import select, update
@@ -42,6 +47,7 @@ from app.db.session import SessionLocal
 from app.db.state_memo import memoized_state
 from app.jobs.store import ACTIVE_STATUSES
 from app.services import (
+    frame_images,
     graphic_theme,
     image_lab,
     image_models,
@@ -60,6 +66,15 @@ NO_PROMPT_MESSAGE: Final = "This idea has no prompt yet. Write its prompt first.
 NO_SUCH_PROMPT_MESSAGE: Final = "There is no such prompt of this idea."
 NO_THUMBNAIL_MESSAGE: Final = "There is no such thumbnail."
 NOT_READY_MESSAGE: Final = "This thumbnail has no picture yet."
+NO_UPLOAD_MESSAGE: Final = "There is no such uploaded picture. Upload it again."
+NOT_AN_UPLOAD_MESSAGE: Final = "Only a picture you uploaded can be cropped again."
+
+# `thumbnails.origin`: drawn from an idea's prompt, or brought by the owner.
+ORIGIN_GENERATED: Final = "generated"
+ORIGIN_UPLOAD: Final = "upload"
+# The headline area of an uploaded picture. Its headline starts empty (the owner's picture has
+# its own text, if any); the owner may add one later, and it is drawn here.
+_UPLOAD_TEXT_AREA: Final = "left"
 
 # The key on a picture's `lab_image` job input that asks for the picture to be chosen once it is
 # ready (the YouTube draft, YT-003): `{"chosen_before": id or None}`, the thumbnail that was the
@@ -303,20 +318,30 @@ async def _draw(session: AsyncSession, row: Thumbnail, project: Project) -> str 
         raise ThumbnailError(NOT_READY_MESSAGE)
     storage = get_storage()
     width, height = thumbnail_compose.size_for(project.orientation)
-    temp = storage.new_temp_path("png")
+    written: list[Path] = []
+
+    def new_path(ext: str) -> Path:
+        path = storage.new_temp_path(ext)
+        written.append(path)
+        return path
+
     try:
-        await thumbnail_compose.compose(
+        temp = await thumbnail_compose.compose(
             storage.get_path(image.path),
-            temp,
+            new_path,
             width=width,
             height=height,
             headline=row.headline,
             text_area=row.text_area,
             accent=await _accent(session, project.id),
+            centering=thumbnail_compose.clamp_centering(row.crop_x, row.crop_y),
         )
-        stored = await storage.save(await storage.describe_temp(temp), project.id, "png")
+        stored = await storage.save(
+            await storage.describe_temp(temp), project.id, temp.suffix.lstrip(".")
+        )
     except (thumbnail_compose.ThumbnailPictureError, StorageError) as exc:
-        storage.discard(temp)
+        for path in written:
+            storage.discard(path)
         raise ThumbnailError(f"The thumbnail could not be drawn: {exc}") from exc
     replaced = row.path
     row.path = stored.relative_path
@@ -396,6 +421,87 @@ async def _choose_if_asked(session: AsyncSession, row: Thumbnail, run_id: int) -
     row.chosen = True
 
 
+# --- A picture the owner brought -----------------------------------------------------------
+
+
+async def _choose(session: AsyncSession, row: Thumbnail) -> None:
+    """Makes `row` the project's chosen thumbnail, clearing the earlier choice. Does not
+    commit.
+    """
+    await session.execute(
+        update(Thumbnail).where(Thumbnail.project_id == row.project_id).values(chosen=False)
+    )
+    row.chosen = True
+
+
+async def add_upload(
+    session: AsyncSession,
+    project: Project,
+    image_id: int,
+    crop_x: float | None,
+    crop_y: float | None,
+) -> Thumbnail:
+    """Makes the owner's uploaded lab image a thumbnail of the project: cropped to the
+    thumbnail size around (`crop_x`, `crop_y`), each 0 to 1 and the middle when None, with no
+    headline. It becomes the chosen one, and everything is committed. No GPU work. Raises
+    ThumbnailError.
+    """
+    image = await session.get(LabImage, image_id)
+    if image is None or image.origin != "upload":
+        raise ThumbnailError(NO_UPLOAD_MESSAGE)
+    row = Thumbnail(
+        project_id=project.id,
+        origin=ORIGIN_UPLOAD,
+        background_image_id=image.id,
+        headline="",
+        text_area=_UPLOAD_TEXT_AREA,
+        crop_x=crop_x,
+        crop_y=crop_y,
+    )
+    session.add(row)
+    await session.flush()
+    try:
+        await _draw(session, row, project)
+    except ThumbnailError:
+        await session.rollback()
+        raise
+    await _choose(session, row)
+    await session.commit()
+    _logger.info(
+        "project %d: thumbnail %d uploaded from lab image %d", project.id, row.id, image.id
+    )
+    return row
+
+
+async def set_crop(
+    session: AsyncSession,
+    project: Project,
+    thumbnail_id: int,
+    crop_x: float | None,
+    crop_y: float | None,
+) -> Thumbnail:
+    """Moves the crop of an uploaded thumbnail and draws it again (no GPU work), and commits.
+    Raises ThumbnailError.
+    """
+    row = await _get(session, project, thumbnail_id)
+    if row.origin != ORIGIN_UPLOAD:
+        raise ThumbnailError(NOT_AN_UPLOAD_MESSAGE)
+    row.crop_x = crop_x
+    row.crop_y = crop_y
+    replaced = await _draw(session, row, project)
+    await session.commit()
+    await _delete_file(replaced)
+    return row
+
+
+def fit_warnings(project: Project, image: LabImage) -> list[str]:
+    """What the owner should know about fitting an uploaded picture to the thumbnail size (a
+    large part cropped away, or a small picture enlarged). Warnings only.
+    """
+    width, height = thumbnail_compose.size_for(project.orientation)
+    return frame_images.frame_warnings(image.width, image.height, width, height)
+
+
 # --- Editing and choosing ------------------------------------------------------------------
 
 
@@ -433,9 +539,7 @@ async def set_chosen(
     row = await _get(session, project, thumbnail_id)
     if chosen and row.path is None:
         raise ThumbnailError(NOT_READY_MESSAGE)
-    await session.execute(
-        update(Thumbnail).where(Thumbnail.project_id == project.id).values(chosen=False)
-    )
+    await _choose(session, row)
     row.chosen = chosen
     await session.commit()
     return row
@@ -457,6 +561,9 @@ class ThumbnailEntry:
     reasons: list[str]
     # The version of the idea's prompt it was drawn from, or None when it is gone.
     prompt_version: int | None
+    # The uploaded picture an uploaded thumbnail is cropped from, or None (a generated
+    # thumbnail, or an upload whose picture is gone).
+    source: LabImage | None = None
 
 
 @dataclass(frozen=True)
@@ -492,6 +599,19 @@ async def state(session: AsyncSession, project: Project) -> ThumbnailsState:
         runs = list((await session.execute(select(LabRun).where(LabRun.id.in_(run_ids)))).scalars())
     jobs = await image_lab.jobs_for_runs(session, runs)
     run_by_id = {run.id: run for run in runs}
+    upload_image_ids = [
+        row.background_image_id
+        for row in rows
+        if row.origin == ORIGIN_UPLOAD and row.background_image_id is not None
+    ]
+    sources: dict[int, LabImage] = {}
+    if upload_image_ids:
+        sources = {
+            image.id: image
+            for image in (
+                await session.execute(select(LabImage).where(LabImage.id.in_(upload_image_ids)))
+            ).scalars()
+        }
     reasons_of = {entry.row.id: entry.reasons for entry in ideas.ideas}
     version_of = {prompt.id: prompt.version for entry in ideas.ideas for prompt in entry.prompts}
 
@@ -505,6 +625,11 @@ async def state(session: AsyncSession, project: Project) -> ThumbnailsState:
                 error=run.error if run is not None else None,
                 reasons=reasons_of.get(row.idea_id, []) if row.idea_id is not None else [],
                 prompt_version=version_of.get(row.prompt_id) if row.prompt_id is not None else None,
+                source=(
+                    sources.get(row.background_image_id)
+                    if row.origin == ORIGIN_UPLOAD and row.background_image_id is not None
+                    else None
+                ),
             )
         )
     width, height = thumbnail_compose.size_for(project.orientation)

@@ -4,10 +4,11 @@ Two jobs:
 
 - `frame_jpeg` makes a small JPEG of a frame of the video, to send to the vision model with the
   request that writes the concepts.
-- `compose` makes the finished thumbnail: the picture the image model made, fitted to the
-  thumbnail size, with the headline drawn in the area the concept left empty for it. The
-  headline is drawn by code, not by the image model, so its spelling is always right and the
-  owner can change it later without a GPU run.
+- `compose` makes the finished thumbnail: the picture the image model made (or the one the
+  owner uploaded), fitted to the thumbnail size, with the headline drawn in the area the concept
+  left empty for it. The headline is drawn by code, not by the image model, so its spelling is
+  always right and the owner can change it later without a GPU run. The file is a PNG, or a
+  JPEG when the PNG would be over YouTube's 2 MB limit for a thumbnail.
 
 The text is only ever drawn as pixels from the bundled font; it is never put into a command or
 a filter. Blocking work is run through `frame_images.run_pillow`.
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import io
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
@@ -27,6 +29,14 @@ from app.services import font_metrics, frame_images
 # The size of the finished thumbnail for each orientation of a project (width, height).
 LANDSCAPE_SIZE: Final = (1280, 720)
 PORTRAIT_SIZE: Final = (720, 1280)
+
+# YouTube refuses a thumbnail file over 2 MB. A finished thumbnail is a PNG when it fits, and
+# otherwise a JPEG at the first of these qualities that fits.
+MAX_FILE_BYTES: Final = 2 * 1024 * 1024
+_JPEG_QUALITIES: Final = (92, 88, 84, 80, 75, 70, 60)
+
+# Where the crop sits when nothing else is asked: the middle.
+CENTRED: Final = (0.5, 0.5)
 
 # A frame sent to the vision model: its longest side and the most bytes of JPEG. Four frames go
 # in one request, and the paid endpoint is known to refuse an image request over about 1 MB
@@ -65,6 +75,16 @@ class ThumbnailPictureError(ValueError):
 def size_for(orientation: str) -> tuple[int, int]:
     """The thumbnail's size for a project's orientation (`portrait` or `landscape`)."""
     return PORTRAIT_SIZE if orientation == "portrait" else LANDSCAPE_SIZE
+
+
+def clamp_centering(x: float | None, y: float | None) -> tuple[float, float]:
+    """ImageOps' `centering` for a stored crop: each of `x`, `y` within 0 to 1, and 0.5 (the
+    middle) when it is None.
+    """
+    return (
+        CENTRED[0] if x is None else min(1.0, max(0.0, float(x))),
+        CENTRED[1] if y is None else min(1.0, max(0.0, float(y))),
+    )
 
 
 def valid_accent(accent: str | None) -> str | None:
@@ -143,19 +163,37 @@ def _layout(
         size -= 2
 
 
+def _encode(picture: Image.Image) -> tuple[bytes, str]:
+    """The finished picture as file bytes and their extension: a PNG when it is within
+    `MAX_FILE_BYTES`, otherwise the best JPEG within it. Raises ThumbnailPictureError when even
+    the lowest quality is too large.
+    """
+    buffer = io.BytesIO()
+    picture.save(buffer, format="PNG")
+    if buffer.tell() <= MAX_FILE_BYTES:
+        return buffer.getvalue(), "png"
+    for quality in _JPEG_QUALITIES:
+        buffer = io.BytesIO()
+        picture.save(buffer, format="JPEG", quality=quality)
+        if buffer.tell() <= MAX_FILE_BYTES:
+            return buffer.getvalue(), "jpg"
+    raise ThumbnailPictureError("The picture is too detailed to stay under 2 MB.")
+
+
 def _compose(
     source: Path,
-    dest: Path,
+    new_path: Callable[[str], Path],
     width: int,
     height: int,
     headline: str,
     text_area: str,
     accent: str | None,
-) -> None:
+    centering: tuple[float, float],
+) -> Path:
     try:
         with Image.open(source) as opened:
             opened.load()
-            picture = frame_images.normalise_frame(opened, width, height)
+            picture = frame_images.normalise_frame(opened, width, height, centering)
     except (OSError, ValueError) as exc:
         raise ThumbnailPictureError(f"The picture could not be read: {exc}") from None
 
@@ -198,25 +236,40 @@ def _compose(
             )
             y += line_height
 
+    data, ext = _encode(picture)
+    dest = new_path(ext)
     with dest.open("xb") as file:
-        picture.save(file, format="PNG")
+        file.write(data)
+    return dest
 
 
 async def compose(
     source: Path,
-    dest: Path,
+    new_path: Callable[[str], Path],
     *,
     width: int,
     height: int,
     headline: str,
     text_area: str,
     accent: str | None = None,
-) -> None:
-    """Writes the finished thumbnail as a new PNG file at `dest` (created with "xb", never over
-    an existing file): the picture at `source`, centre-cropped to `width` x `height`, with the
-    headline drawn in `text_area` (an empty headline draws nothing). `accent` is the fill of
-    the text as `#RRGGBB`, white when it is None. Raises ThumbnailPictureError.
+    centering: tuple[float, float] = CENTRED,
+) -> Path:
+    """Writes the finished thumbnail as a new file at `new_path(ext)` (`ext` is `png` or `jpg`;
+    created with "xb", never over an existing file) and returns its path: the picture at
+    `source`, cropped to `width` x `height` around `centering` (ImageOps' x, y from 0 to 1; the
+    middle by default), with the headline drawn in `text_area` (an empty headline draws
+    nothing). `accent` is the fill of the text as `#RRGGBB`, white when it is None. The file is a
+    PNG, or a JPEG when the PNG would be over `MAX_FILE_BYTES`; its suffix says which. Raises
+    ThumbnailPictureError.
     """
-    await frame_images.run_pillow(
-        _compose, source, dest, width, height, headline, text_area, valid_accent(accent)
+    return await frame_images.run_pillow(
+        _compose,
+        source,
+        new_path,
+        width,
+        height,
+        headline,
+        text_area,
+        valid_accent(accent),
+        clamp_centering(*centering),
     )
