@@ -17138,6 +17138,8 @@ export interface components {
             step: string;
             /** Target */
             target: string;
+            /** Note */
+            note?: string | null;
         };
         /** RelationCharacterOut */
         RelationCharacterOut: {
@@ -17702,6 +17704,16 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+            /** Scene Id */
+            scene_id?: string | null;
+            /** Picture Url */
+            picture_url?: string | null;
+            /** Video Url */
+            video_url?: string | null;
+            /** Poster Url */
+            poster_url?: string | null;
+            /** Note */
+            note?: string | null;
         };
         /**
          * RewriteJobOut

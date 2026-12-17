@@ -34,6 +34,7 @@ SCHEMES = ("light", "dark")
 LAB_TABS = (
     "characters",
     "environments",
+    "voices",
     "image",
     "video",
     "voice",

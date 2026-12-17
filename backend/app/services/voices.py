@@ -7,10 +7,10 @@ A voice comes from one of two places:
   M4A or FLAC, audio only) and stored under `media/lab/`;
 - a Voice lab run: the run's WAV is not copied, the voice points at the same stored file.
 
-A voice is never deleted, like every stored file, and its recording never changes. Its name
-and transcript can be edited. A job copies the recording's path and the transcript into its own
-input when it starts, so editing a voice later never changes a speech that is already under
-way.
+A voice's recording never changes. Its name and transcript can be edited, and it can be
+deleted on purpose while nothing speaks with it (`services/voice_deletion.py`). A job copies the
+recording's path and the transcript into its own input when it starts, so editing a voice later
+never changes a speech that is already under way.
 
 This module never calls the GPU server.
 """

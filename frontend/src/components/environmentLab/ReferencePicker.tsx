@@ -2,11 +2,9 @@ import {
   Accordion,
   Alert,
   Badge,
-  Button,
   Group,
   Loader,
   Paper,
-  SimpleGrid,
   Stack,
   Text,
 } from "@mantine/core";
@@ -21,83 +19,29 @@ import {
 } from "../../api/environmentLab";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { tokens } from "../../ui/theme";
 import { ErrorState } from "../../ui/ErrorState";
 import { PaidButton } from "../../ui/PaidButton";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { CandidatePicker, type Candidate } from "../lab/library";
 
-const PICTURE_STYLE = {
-  width: "100%",
-  aspectRatio: "16 / 9",
-  objectFit: "cover",
-  background: tokens.stage,
-  borderRadius: 4,
-  display: "block",
-} as const;
-
-const PLACEHOLDER_STYLE = {
-  ...PICTURE_STYLE,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexDirection: "column",
-  gap: 6,
-} as const;
-
-function CandidateTile({
-  candidate,
-  position,
-  frozen,
-  onChoose,
-  choosing,
-}: {
-  candidate: ReferenceCandidate;
-  position: number;
-  /** The attempt was made for an older version: it is shown, but cannot be chosen from. */
-  frozen: boolean;
-  onChoose: () => void;
-  choosing: boolean;
-}) {
+/** A candidate picture of an attempt, for the picker: its picture, or its job while it is made. */
+function candidateOf(candidate: ReferenceCandidate, index: number): Candidate {
   const job = candidate.job;
   const failed = job !== null && (job.status === "failed" || job.status === "cancelled");
-  return (
-    <Stack gap={6}>
-      {candidate.url !== null ? (
-        <img
-          src={candidate.url}
-          alt={`Candidate ${position}`}
-          loading="lazy"
-          style={{
-            ...PICTURE_STYLE,
-            outline: candidate.chosen ? `3px solid ${tokens.brand}` : "none",
-          }}
-        />
-      ) : (
-        <div style={PLACEHOLDER_STYLE}>
-          {job !== null && !failed ? <Loader size="sm" /> : null}
-          {job !== null && <JobStatusBadge job={job} />}
-        </div>
-      )}
-      {failed && job?.error && (
-        <Text size="xs" c="red" lineClamp={3} title={job.error}>
-          {job.error}
-        </Text>
-      )}
-      {candidate.chosen ? (
-        <StatusBadge status="in_use" detail="The picture of this version" />
-      ) : (
-        <Button
-          size="compact-sm"
-          variant={frozen ? "default" : "filled"}
-          disabled={candidate.url === null || frozen}
-          loading={choosing}
-          onClick={onChoose}
-        >
-          Use this
-        </Button>
-      )}
-    </Stack>
-  );
+  return {
+    key: candidate.id,
+    label: `Candidate ${index + 1}`,
+    src: candidate.url,
+    chosen: candidate.chosen,
+    error: failed ? (job?.error ?? "This picture could not be made.") : null,
+    pending:
+      candidate.url === null && job !== null ? (
+        <>
+          {!failed && <Loader size="sm" />}
+          <JobStatusBadge job={job} />
+        </>
+      ) : undefined,
+  };
 }
 
 function AttemptView({
@@ -140,18 +84,18 @@ function AttemptView({
               Use the one you like. It becomes the picture of version {attempt.version}.
             </Text>
           )}
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-            {attempt.candidates.map((candidate, index) => (
-              <CandidateTile
-                key={candidate.id}
-                candidate={candidate}
-                position={index + 1}
-                frozen={attempt.frozen}
-                choosing={choosingCandidateId === candidate.id}
-                onChoose={() => chooseFor(candidate.id)}
-              />
-            ))}
-          </SimpleGrid>
+          <CandidatePicker
+            kind="image"
+            ratio="16:9"
+            noun="candidates"
+            minWidth={220}
+            useDisabledReason={
+              attempt.frozen ? `Version ${attempt.version} is frozen: its picture cannot be changed.` : null
+            }
+            usingKey={choosingCandidateId}
+            onUse={chooseFor}
+            candidates={attempt.candidates.map((candidate, index) => candidateOf(candidate, index))}
+          />
           {!attempt.frozen && (
             <Text size="xs" c="dimmed">
               The pictures take a few minutes. This page updates by itself.

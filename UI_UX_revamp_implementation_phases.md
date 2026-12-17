@@ -1208,7 +1208,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-027 | Activity and System | frontend | builder | UX-007, UX-009 | Completed |
 | UX-028 | Settings | frontend | builder | UX-009, UX-012 | Completed |
 | UX-029 | Lab frame and playgrounds | frontend | builder | UX-007, UX-008, UX-009 | Completed |
-| UX-030 | Lab libraries | frontend + backend | builder | UX-012, UX-029 | Not Started |
+| UX-030 | Lab libraries | frontend + backend | builder | UX-012, UX-029 | Completed |
 | UX-031 | Performance | frontend (+ optional backend) | builder; **owner agrees to any new package** | UX-016 to UX-030 | Not Started |
 | UX-032 | Accessibility and keyboard | frontend | builder | UX-016 to UX-030 | Not Started |
 | UX-033 | Classic view and final sweep | frontend | builder; **owner decides the classic view** | UX-031, UX-032 | Not Started |
@@ -3497,7 +3497,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-030 — Lab libraries
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Characters, environments, voices and the sound kit become libraries with one grid, one item page and one candidate picker. Nothing in them is deleted by accident, and anything in them can be deleted on purpose.
 
@@ -3537,14 +3537,50 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass, backend and frontend, and `gen:api` was run.
 
 **Completion checklist.**
-- [ ] `LibraryGrid`, `LibraryItemPage`, `CandidatePicker`
-- [ ] Characters and Environments on one template
-- [ ] Voices tab; B-8; `gen:api`
-- [ ] Sound kit gallery and bulk
-- [ ] Drawer and audio–video test guards
-- [ ] Standard checks
+- [x] `LibraryGrid`, `LibraryItemPage`, `CandidatePicker`
+- [x] Characters and Environments on one template
+- [x] Voices tab; B-8; `gen:api`
+- [x] Sound kit gallery and bulk
+- [x] Drawer and audio–video test guards
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built.*
+- **Backend B-8** (no migration, no new package): `services/voice_deletion.py` (`preview`, `delete`); `GET /api/voices/{voice_id}/deletion-preview` (`VoiceDeletionPreviewOut`: `used_by`, `shares_file`, `blocked_reason`) and `DELETE /api/voices/{voice_id}` (204; 404; 409 with the reason). Refused while the voice is a character's current voice, any version of another character, a project's narrator, or while speech is being made with it. The recording is deleted unless a Voice playground run made it (the run keeps its file). `tests/test_voice_deletion.py` (5 tests). `DATABASE_STRUCTURE.md` updated (§4.11 and an update entry). `gen:api` run.
+- **The library kit** (`components/lab/library/`, reusing UX-029's `MediaCard`, `RunDrawer`, `RunCompare`):
+  - `LibraryGrid`: search (`?q=`), the archived filter (`?archived=include|only`, a `FilterMenu`), filter chips, Select all, empty / no-match / loading / error states, Load more, and the `BulkActionBar` (Archive / Unarchive with Undo through `runBulk`, Delete… through `DeleteDialog`).
+  - `LibraryItemPage`: back link, picture, title, badges, header actions and a ⋯ menu, a banner, and tabs in `?tab=`.
+  - `CandidatePicker`: pictures or sounds side by side, **Use this** (disabled with its reason), "In use", Lightbox, and **Compare** (`RunCompare`, which gained `title`).
+  - `useOpenLibraryItem` (push history, clears `?tab=`), `archived.ts`, `archiveActions.ts`.
+- **Characters** (`CharacterLibrary`, `CharacterPage`): tabs Overview / Looks and outfits / Takes / Audio–video tests / Usage and versions; header Edit profile, Voice…, ⋯ Archive (with Undo) and Delete…. `LookPicker` and `VoiceAudition` use `CandidatePicker`.
+- **Environments** (`EnvironmentLibrary`, `EnvironmentPage`): the same template, tabs Overview / Picture / States and views / Usage and versions; `ReferencePicker` uses `CandidatePicker`.
+- **Voices** (new Libraries tab `/lab/voices`, `voiceLab/VoicesLibrary.tsx`, `useVoicesDeletion.tsx`): voice cards with the player and the words, "Made by" filter, Add a voice, Rename…, a drawer at `?voice=` (player, words, Used by, details, up to five speech samples from the Voice playground's loaded runs), single and bulk Delete… naming each voice and, when refused, where it is used. The Voice playground's "Saved voices" sub-tab is gone; `/lab/voice?view=voices` redirects to `/lab/voices`. `VoiceLibrary.tsx` deleted.
+- **Sound kit** (`SoundKitRolePage`): takes in a `LibraryGrid` (search, Choice and Checks filters), cards with player and badges, ⋯ Keep / Put back to listen to / Drop…, bulk Keep and Put back with Undo, bulk Drop… through `DeleteDialog`, a take drawer at `?take=` (`RunDrawer` gained `noun` and `deleteLabel`).
+- **Keeping work:** `CharacterDrawer` and `EnvironmentDrawer` are `GuardedDrawer`s: unsaved profile or description changes ask before closing or changing step; audition samples are kept per character in `sessionStorage` (`visionaistd.lab.auditions.<id>`) until dismissed. `AvTestForm`: the text is locked while parts are marked; "Change the text…" asks, then clears them.
+- **Gallery:** "Lab libraries" on `/dev/ui` (`ui/gallery/LibrarySections.tsx`). Icons `archive`, `unarchive` added to `ui/icons.ts`. `tools/ui-screens/shoot.py` shoots `lab_voices`.
+- Deleted: `useOpenCharacter.ts`, `useOpenEnvironment.ts`, `library/DeleteLibraryItemModal.tsx`, `library/LibraryBulkActions.tsx` (single deletes use `DeleteDialog` too).
+
+*Planning decides, settled.*
+- Owner delegated: decided the library kit lives in `components/lab/library/` and reuses the playground's card, drawer and Compare.
+- Owner delegated: decided the archived filter is a `FilterMenu` chip (hidden by default, "Show archived too", "Only archived") kept in the address.
+- Owner delegated: decided the item tabs: characters Overview / Looks and outfits / Takes / Audio–video tests / Usage and versions; environments Overview / Picture / States and views / Usage and versions.
+- Owner delegated: decided the drawers ask before dropping unsaved profile or description edits, and keep audition samples in the browser tab per character until dismissed.
+- Owner delegated: decided the audio–video test text is locked while parts are marked, with "Change the text…" that asks first.
+- Owner delegated: decided Sound kit Drop stays a confirmed delete (the backend deletes the row and file, nothing to undo); Keep and Put back have Undo (Q-U13).
+- Owner delegated: decided a voice is refused while a character (current or any version), a project's narrator or a running speech uses it.
+- Owner delegated: decided a voice's "samples" are its recording plus speech made with it among the Voice playground's loaded runs (no new endpoint).
+
+*Done differently.*
+- Character takes keep their existing cards: they have no verdict or delete endpoint, so they are not in the library gallery.
+- §4.3, §4.16 and §4.18 were not edited (parallel round). For the orchestrator: §4.3 gains `archive` / `unarchive`; §4.16 "Built (UX-030)": the kit above and the Voices tab; §4.18 B-8 is built as above.
+
+*How it was checked.*
+- Backend: `ruff check`, `ruff format --check`, full `pytest` (392 passed). Backend container rebuilt under the lock.
+- Interaction (`/private/tmp/claude-501/s/529532476948/scratchpad/ux030/interact.py`, `bulk.py`, `guard.py`; only the throwaway voice's DELETE was let through): a voice uploaded for the check ("UX030 throwaway voice", a made-up tone) was deleted from its drawer (204, gone from the API); Delete… on Mike's voice is refused, naming "Character 'Mike'"; bulk select on Characters and Environments opens a `DeleteDialog` naming every item and the projects flagged (cancelled); the archived filter; Escape on an edited profile asks "Discard the profile changes?". No console errors. No generation or paid call.
+- Frontend: `npm run build` passes; `npm run lint` and `npm run typecheck` pass for every UX-030 file (the only errors were in `story/SoundbiteClipPanel.tsx`, being edited outside this phase). Checked on a Vite dev server (port 5530).
+
+*Screenshots.* Before: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-030/before/`. While building: `.../shots/UX-030/iter1/`. After (light and dark, the checks and `/dev/ui#library`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-030/after/`.
 
 ---
 
@@ -3767,6 +3803,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-029 | Completed | The Lab groups its tabs into Libraries and Playgrounds, mounts only the visible tab, keeps each tab's run, sub-tab and filters in the address across tab switches, and remembers each form in the browser; the six playgrounds share one skeleton (`LabShell`, `RunForm` with Advanced, presets and the paid button, a `RunGallery` of `MediaCard`s with search, filters and bulk Compare/verdict/Download/Delete, the `RunDrawer` at `?run=`, `VerdictControl`, synced Compare), with Music's Generate/Edit/Trials and run picker, Graphics' Runs/Trials/Test card, and the Text lab's chat in the address, full height, search and copy. |
 | 2026-12-17 | UX-014 | Completed | A project opens on its Overview: progress by stage (each opening its first unfinished step) with the run that brings it up to date, "Needs you" gathering review points, scenes waiting for review, problems, the owner's steps, consent and suggestions to decide, the newest video with why it is out of date, recent activity, and a scenes matrix (B-4: per-scene step states from the board's targets) served with the rest by a new read-only `GET /api/projects/{id}/overview` cached by revision. |
 | 2026-12-17 | UX-015 | Completed | Every step opens with one `StepHeader` (name, status, progress, "updated n s ago", one primary action, ⋯, a summary with "About this step", notes and warnings folded, the blocking reason never folded); every panel hands its actions up through `PanelHeader` instead of repeating its title and paragraph, help lives in `help/steps.ts` and `help/panels.ts`, shared panels open on the step's part, and `OutOfDateNotice` / `OffNotice` replace the copies. |
+| 2026-12-17 | UX-030 | Completed | The lab libraries share `LibraryGrid` (search, archived filter, selection, bulk Archive with Undo and Delete through `DeleteDialog`), `LibraryItemPage` (header actions and tabs in the address, Usage and versions) and `CandidatePicker` (Use this, Lightbox, Compare); Characters and Environments are one template; a new Voices tab with samples, rename and delete (B-8: `GET /voices/{id}/deletion-preview`, `DELETE /voices/{id}`, refused while a character, a narrator or a speech uses it); Sound kit takes in the gallery with bulk Keep and confirmed Drop; drawers ask before dropping edits and keep audition samples; the audio–video text asks before clearing marked parts. |
 
 ---
 

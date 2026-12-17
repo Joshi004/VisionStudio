@@ -6,6 +6,8 @@ import {
   IconArrowLeft,
   IconArrowRight,
   IconArrowUp,
+  IconArchive,
+  IconArchiveOff,
   IconArrowUpRight,
   IconArrowsSort,
   IconBan,
@@ -157,6 +159,9 @@ export const Icons = {
   lock: IconLock,
   unlock: IconLockOpen,
   delete: IconTrash,
+  /** Hide from a library without deleting (UX-030); `unarchive` brings it back. */
+  archive: IconArchive,
+  unarchive: IconArchiveOff,
   run: IconPlayerPlay,
   stop: IconPlayerStop,
   continue: IconPlayerTrackNext,

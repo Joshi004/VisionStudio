@@ -1,20 +1,22 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Button,
   Group,
   NumberInput,
   Paper,
   Select,
-  SimpleGrid,
   Stack,
   Text,
   Textarea,
   Title,
 } from "@mantine/core";
+import { useQueryClient } from "@tanstack/react-query";
 
-import { describeError } from "../../api/errors";
+import { ApiError, describeError } from "../../api/errors";
 import {
-  useDeleteKitTake,
+  requestDeleteKitTake,
+  requestSetKitTakeState,
+  SOUND_KIT_KEY,
   useSetKitTakeState,
   useStartKitBatch,
   type KitRole,
@@ -23,7 +25,6 @@ import {
   type KitTake,
   type SoundKit,
 } from "../../api/soundKit";
-import { askConfirm } from "../common/confirm";
 import { notify } from "../../ui/notify";
 import { PaidButton } from "../../ui/PaidButton";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
@@ -45,6 +46,20 @@ import {
 import { BackLink } from "../../ui/BackLink";
 import { StatusBadge, toStatus } from "../../ui/status";
 import { AudioPlayer } from "../../ui/media";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { KeyValueList } from "../../ui/KeyValueList";
+import { DeleteDialog, runBulk, type BulkAction } from "../../ui/selection";
+import { urlParam, useUrlParam } from "../../ui/useUrlState";
+import { LibraryGrid } from "../lab/library";
+import {
+  AudioPreview,
+  MediaCard,
+  RunDrawer,
+  neighbours,
+  type CardAction,
+  type GalleryFilter,
+  type GalleryQuery,
+} from "../lab/playground";
 
 const ENERGY_OPTIONS = [
   { value: "", label: "Not set" },
@@ -53,7 +68,83 @@ const ENERGY_OPTIONS = [
   { value: "bold", label: "Bold" },
 ];
 
-/** One role of the kit: the generate form, what is being made, and the takes to curate. */
+const NOUN = ["take", "takes"] as const;
+
+const keyOf = (take: KitTake) => take.id;
+const labelOf = (take: KitTake) => `Take ${take.id}, hit ${take.hit_index + 1}`;
+const searchText = (take: KitTake) => `${take.id} ${take.prompt ?? ""} ${take.seed ?? ""} ${take.energy ?? ""} ${originText(take)}`;
+
+const FILTERS: GalleryFilter<KitTake>[] = [
+  {
+    param: "state",
+    name: "Choice",
+    options: [
+      { value: "kept", label: "Kept" },
+      { value: "candidate", label: "To listen to" },
+      { value: "dropped", label: "Dismissed earlier" },
+    ],
+    test: (take, value) => take.state === value,
+  },
+  {
+    param: "checks",
+    name: "Checks",
+    options: [
+      { value: "passed", label: "Passed" },
+      { value: "failed", label: "Did not pass" },
+    ],
+    test: (take, value) => (value === "passed" ? take.passed : !take.passed),
+  },
+];
+
+const OPEN_TAKE = urlParam.id();
+
+/** The bulk bar's Keep and "Put back to listen", take by take, with an Undo to each take's own choice. */
+function choiceActions(selected: KitTake[], onSettled: () => void): BulkAction[] {
+  const before = new Map(selected.map((take) => [take.id, take.state]));
+  const back = (take: KitTake): KitSettableState => (before.get(take.id) === "kept" ? "kept" : "candidate");
+  function run(targets: KitTake[], to: KitSettableState) {
+    void runBulk({
+      verb: to === "kept" ? { label: "Keep", doing: "Keeping", done: "kept" } : { label: "Put back", doing: "Putting back", done: "put back to listen to" },
+      noun: NOUN,
+      items: targets,
+      keyOf,
+      labelOf,
+      run: (take) => requestSetKitTakeState(take.id, to),
+      undo: { verb: { label: "Undo", doing: "Undoing", done: "undone" }, run: (take) => requestSetKitTakeState(take.id, back(take)) },
+      onSettled,
+    });
+  }
+  const toKeep = selected.filter((take) => take.state !== "kept");
+  const toPutBack = selected.filter((take) => take.state !== "candidate");
+  return [
+    {
+      id: "keep",
+      label: "Keep",
+      icon: Icons.accept,
+      applies: toKeep.length,
+      skipReason: "are kept already",
+      noneReason: "The selected takes are kept already.",
+      onRun: () => run(toKeep, "kept"),
+    },
+    {
+      id: "candidate",
+      label: "Put back to listen to",
+      icon: Icons.toReview,
+      inMenu: true,
+      applies: toPutBack.length,
+      skipReason: "are still to listen to",
+      noneReason: "The selected takes are still to listen to.",
+      onRun: () => run(toPutBack, "candidate"),
+    },
+  ];
+}
+
+/**
+ * One role of the kit (§4.16, UX-030): the generate form, what is being made, and the takes in the
+ * library grid, with search, filters (choice, checks), selection and bulk **Keep**, **Put back to
+ * listen to** (both with Undo) and **Drop…**. A take opens in a drawer (`?take=`). Dropping a take
+ * deletes its row and file for good, so it always asks first, naming the takes.
+ */
 export function SoundKitRolePage({
   kit,
   role,
@@ -63,29 +154,54 @@ export function SoundKitRolePage({
   role: KitRole;
   onBack: () => void;
 }) {
-  const { shown, dropped } = takesOf(kit, role);
+  const queryClient = useQueryClient();
+  // Kept first, then those to listen to, newest first, then those dismissed earlier.
+  const takes = useMemo(() => {
+    const { shown, dropped } = takesOf(kit, role);
+    return [...shown, ...dropped];
+  }, [kit, role]);
   const sources = sourcesToShow(kit, role);
+  const [openId, setOpenId] = useUrlParam("take", OPEN_TAKE, { history: "push" });
+  const [dropping, setDropping] = useState<KitTake[] | null>(null);
+  const opened = openId !== null ? (takes.find((take) => take.id === openId) ?? null) : null;
+  const around = neighbours(takes.map(keyOf), openId);
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: SOUND_KIT_KEY });
+  const setState = (take: KitTake, state: KitSettableState) =>
+    void requestSetKitTakeState(take.id, state).then(refresh, (error: unknown) =>
+      notify.error({ title: "The take was not changed", message: describeError(error) }),
+    );
+
+  const query: GalleryQuery = {
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: () => undefined,
+    isRefetching: false,
+    hasNextPage: false,
+    fetchNextPage: () => undefined,
+    isFetchingNextPage: false,
+  };
 
   return (
-    <Stack gap="md" maw={1100}>
+    <Stack gap="md">
       <BackLink onClick={onBack}>All roles</BackLink>
       <Group justify="space-between" align="flex-start">
         <Stack gap={2}>
           <Title order={3}>{role.label}</Title>
           <Text size="sm" c="dimmed">
-            {kindText(role)} Keep {role.target_min} to {role.target_max} takes that sound like
-            the same sound. Deleting a take deletes its file for good.
+            {kindText(role)} Keep {role.target_min} to {role.target_max} takes that sound like the
+            same sound.
           </Text>
         </Stack>
         <StatusBadge size="lg" status={targetStatus(role)} label={targetText(role)} />
       </Group>
 
-      <Paper withBorder p="md">
+      <Paper withBorder p="md" maw={1100}>
         <GenerateForm kit={kit} role={role} />
       </Paper>
 
       {sources.length > 0 && (
-        <Paper withBorder p="md">
+        <Paper withBorder p="md" maw={1100}>
           <Stack gap="xs">
             <Text fw={600}>Being made</Text>
             {sources.map((source) => (
@@ -95,33 +211,184 @@ export function SoundKitRolePage({
         </Paper>
       )}
 
-      {shown.length === 0 ? (
-        <Text size="sm" c="dimmed">
-          No takes yet. Generate some above.
+      <LibraryGrid
+        items={takes}
+        keyOf={keyOf}
+        searchText={searchText}
+        noun={NOUN}
+        query={query}
+        onOpen={(id) => setOpenId(id)}
+        filters={FILTERS}
+        minCardWidth={260}
+        skeletonRatio={4}
+        emptyTitle="No takes yet."
+        emptyDescription="Generate some above: each file is cut into one take per hit."
+        renderCard={(take, context) => (
+          <MediaCard
+            itemKey={take.id}
+            selection={context.selection}
+            focused={context.focused}
+            open={openId === take.id}
+            onOpen={() => setOpenId(take.id)}
+            label={labelOf(take)}
+            preview={<AudioPreview src={take.url} label={labelOf(take)} durationS={take.duration_s} />}
+            title={labelOf(take)}
+            subtitle={factsText(take)}
+            status={<TakeBadges take={take} />}
+            actions={takeActions(take, () => setDropping([take]), setState)}
+          />
+        )}
+        bulkActions={(selected) => [
+          ...choiceActions(selected, refresh),
+          {
+            id: "drop",
+            label: "Drop…",
+            icon: Icons.delete,
+            destructive: true,
+            onRun: () => setDropping(selected),
+          },
+        ]}
+      >
+        <RunDrawer
+          runId={openId}
+          noun="take"
+          deleteLabel="Drop…"
+          onClose={() => setOpenId(null)}
+          title={opened ? labelOf(opened) : undefined}
+          status={opened ? <TakeBadges take={opened} /> : undefined}
+          error={openId !== null && opened === null ? new ApiError("This take is gone.", 404) : null}
+          onDelete={opened ? () => setDropping([opened]) : undefined}
+          onPrevious={around.previous !== null ? () => setOpenId(around.previous) : null}
+          onNext={around.next !== null ? () => setOpenId(around.next) : null}
+          ratio={4}
+        >
+          {opened && <TakeDetail take={opened} />}
+        </RunDrawer>
+        <DropTakesDialog
+          takes={dropping}
+          onClose={() => setDropping(null)}
+          onFinished={(dropped) => openId !== null && dropped.includes(openId) && setOpenId(null)}
+        />
+      </LibraryGrid>
+    </Stack>
+  );
+}
+
+/** The ⋯ menu of a take: Keep or put back, and Drop… (which asks). */
+function takeActions(
+  take: KitTake,
+  askDrop: () => void,
+  setState: (take: KitTake, state: KitSettableState) => void,
+): CardAction[] {
+  const actions: CardAction[] = [];
+  const set = (state: KitSettableState) => () => setState(take, state);
+  if (take.state !== "kept") {
+    actions.push({ label: "Keep", icon: Icons.accept, onClick: set("kept") });
+  }
+  if (take.state !== "candidate") {
+    actions.push({ label: "Put back to listen to", icon: Icons.toReview, onClick: set("candidate") });
+  }
+  actions.push({ label: "Drop…", icon: Icons.delete, destructive: true, onClick: askDrop });
+  return actions;
+}
+
+/** The choice and the checks of a take, as badges. */
+function TakeBadges({ take }: { take: KitTake }) {
+  const decision = takeStatus(take);
+  return (
+    <Group gap={4} wrap="nowrap">
+      <StatusBadge status={decision.status} label={decision.label} />
+      <StatusBadge
+        status={take.passed ? "done" : "warning"}
+        label={take.passed ? "Passed" : "Did not pass"}
+        withIcon={false}
+      />
+    </Group>
+  );
+}
+
+/** A take in the drawer: the player, the choice, the measurements and where it came from. */
+function TakeDetail({ take }: { take: KitTake }) {
+  const change = useSetKitTakeState();
+  return (
+    <Stack gap="md">
+      <AudioPlayer key={take.id} src={take.url} label={labelOf(take)} duration={take.duration_s} preload="metadata" />
+      <Group gap="xs">
+        {take.state !== "kept" && (
+          <Button
+            size="xs"
+            leftSection={<Icons.accept size={ICON_SIZE.button} />}
+            loading={change.isPending && change.variables?.state === "kept"}
+            onClick={() => change.mutate({ takeId: take.id, state: "kept" })}
+          >
+            Keep
+          </Button>
+        )}
+        {take.state !== "candidate" && (
+          <Button
+            size="xs"
+            variant="default"
+            loading={change.isPending && change.variables?.state === "candidate"}
+            onClick={() => change.mutate({ takeId: take.id, state: "candidate" })}
+          >
+            Put back to listen to
+          </Button>
+        )}
+      </Group>
+      {change.isError && (
+        <Text size="xs" c="red">
+          {describeError(change.error)}
+        </Text>
+      )}
+      {take.passed ? (
+        <Text size="sm" c="green">
+          Passed the checks.
         </Text>
       ) : (
-        <SimpleGrid cols={{ base: 1, md: 2 }}>
-          {shown.map((take) => (
-            <TakeCard key={take.id} take={take} />
-          ))}
-        </SimpleGrid>
+        <Text size="sm" c="orange">
+          {take.problems.join(" ")}
+          {take.state === "kept" ? " Kept although it failed a check." : ""}
+        </Text>
       )}
-
-      {dropped.length > 0 && (
-        <details>
-          <summary>
-            <Text span size="sm">
-              Dismissed earlier, not deleted yet ({dropped.length})
-            </Text>
-          </summary>
-          <SimpleGrid cols={{ base: 1, md: 2 }} mt="sm">
-            {dropped.map((take) => (
-              <TakeCard key={take.id} take={take} />
-            ))}
-          </SimpleGrid>
-        </details>
-      )}
+      <KeyValueList
+        labelWidth={130}
+        items={[
+          { label: "Measured", value: factsText(take) },
+          { label: "From", value: `${originText(take)}${take.energy ? `, ${take.energy}` : ""}` },
+          { label: "Prompt", value: take.prompt },
+          { label: "Hit", value: `${take.hit_index + 1} of its recording (source ${take.source_id})` },
+        ]}
+      />
     </Stack>
+  );
+}
+
+/** The one dialog that drops takes: it names them, asks once in red, and drops them one by one. */
+function DropTakesDialog({
+  takes,
+  onClose,
+  onFinished,
+}: {
+  takes: KitTake[] | null;
+  onClose: () => void;
+  onFinished: (dropped: number[]) => void;
+}) {
+  const queryClient = useQueryClient();
+  return (
+    <DeleteDialog
+      opened={takes !== null}
+      onClose={onClose}
+      noun={NOUN}
+      verb={{ label: "Drop", doing: "Dropping", done: "dropped" }}
+      title={takes?.length === 1 ? `Drop ${labelOf(takes[0])}?` : `Drop ${takes?.length ?? 0} takes?`}
+      items={(takes ?? []).map((take) => ({ key: String(take.id), label: labelOf(take) }))}
+      description={(count) =>
+        `${count === 1 ? "The take and its sound file are" : `These ${count} takes and their sound files are`} deleted for good. It cannot be undone.`
+      }
+      deleteItem={(key) => requestDeleteKitTake(Number(key))}
+      onSettled={() => void queryClient.invalidateQueries({ queryKey: SOUND_KIT_KEY })}
+      onFinished={(keys) => onFinished(keys.map(Number))}
+    />
   );
 }
 
@@ -244,99 +511,5 @@ function SourceRow({ source }: { source: KitSource }) {
         )}
       </Stack>
     </Group>
-  );
-}
-
-function TakeCard({ take }: { take: KitTake }) {
-  const change = useSetKitTakeState();
-  const drop = useDeleteKitTake();
-  const decision = takeStatus(take);
-  const busy = change.isPending || drop.isPending;
-
-  function set(state: KitSettableState) {
-    change.mutate({ takeId: take.id, state });
-  }
-
-  return (
-    <Paper
-      withBorder
-      p="sm"
-      style={
-        take.state === "kept" ? { borderColor: "var(--mantine-color-teal-filled)" } : undefined
-      }
-    >
-      <Stack gap={6}>
-        <Group justify="space-between" wrap="nowrap">
-          <Group gap="xs">
-            <StatusBadge status={decision.status} label={decision.label} />
-            <StatusBadge
-              status={take.passed ? "done" : "warning"}
-              label={take.passed ? "Passed" : "Did not pass"}
-              withIcon={false}
-            />
-          </Group>
-          <Text size="xs" c="dimmed">
-            Take {take.id}, hit {take.hit_index + 1}
-          </Text>
-        </Group>
-        <AudioPlayer src={take.url} label={`Take ${take.id}`} variant="compact" />
-        <Text size="xs" c="dimmed">
-          {factsText(take)}
-        </Text>
-        {take.passed ? (
-          <Text size="xs" c="green">
-            Passed the checks.
-          </Text>
-        ) : (
-          <Text size="xs" c="orange">
-            {take.problems.join(" ")}
-          </Text>
-        )}
-        {take.state === "kept" && !take.passed && (
-          <Text size="xs" c="orange" fw={600}>
-            Kept although it failed a check.
-          </Text>
-        )}
-        <Text size="xs" c="dimmed" lineClamp={2} title={take.prompt ?? undefined}>
-          {originText(take)}
-          {take.energy ? `, ${take.energy}` : ""}
-          {take.prompt ? `: ${take.prompt}` : ""}
-        </Text>
-        <Group gap="xs">
-          {take.state !== "kept" && (
-            <Button size="xs" color="green" onClick={() => set("kept")} loading={busy}>
-              Keep
-            </Button>
-          )}
-          <Button
-            size="xs"
-            variant="default"
-            color="red"
-            title="Deletes the take and its file for good."
-            onClick={() =>
-              void askConfirm({
-                title: `Delete take ${take.id} and its file?`,
-                body: `Take ${take.id}, hit ${take.hit_index + 1}, and its sound file are deleted. This cannot be undone.`,
-                confirmLabel: "Delete take",
-                destructive: true,
-              }).then((confirmed) => confirmed && drop.mutate(take.id))
-            }
-            loading={busy}
-          >
-            Delete…
-          </Button>
-          {take.state !== "candidate" && (
-            <Button size="xs" variant="subtle" onClick={() => set("candidate")} loading={busy}>
-              Undo
-            </Button>
-          )}
-        </Group>
-        {(change.isError || drop.isError) && (
-          <Text size="xs" c="red">
-            {describeError(change.error ?? drop.error)}
-          </Text>
-        )}
-      </Stack>
-    </Paper>
   );
 }

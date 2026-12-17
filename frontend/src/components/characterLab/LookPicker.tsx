@@ -36,6 +36,7 @@ import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { PaidButton } from "../../ui/PaidButton";
+import { CandidatePicker, type Candidate } from "../lab/library";
 
 const PICTURE_STYLE = {
   width: "100%",
@@ -55,39 +56,23 @@ const PLACEHOLDER_STYLE = {
   gap: 6,
 } as const;
 
-function CandidateTile({
-  candidate,
-  position,
-  onChoose,
-  choosing,
-}: {
-  candidate: LookCandidate;
-  position: number;
-  onChoose: () => void;
-  choosing: boolean;
-}) {
+/** A master candidate of a new look, for the picker: its picture, or its job while it is made. */
+function candidateOf(candidate: LookCandidate, index: number): Candidate {
   const job = candidate.job;
   const failed = job !== null && (job.status === "failed" || job.status === "cancelled");
-  return (
-    <Stack gap={6}>
-      {candidate.url !== null ? (
-        <img src={candidate.url} alt={`Candidate ${position}`} loading="lazy" style={PICTURE_STYLE} />
-      ) : (
-        <div style={PLACEHOLDER_STYLE}>
-          {job !== null && !failed ? <Loader size="sm" /> : null}
-          {job !== null && <JobStatusBadge job={job} />}
-        </div>
-      )}
-      {failed && job?.error && (
-        <Text size="xs" c="red" lineClamp={3} title={job.error}>
-          {job.error}
-        </Text>
-      )}
-      <Button size="compact-sm" disabled={candidate.url === null} loading={choosing} onClick={onChoose}>
-        Use this
-      </Button>
-    </Stack>
-  );
+  return {
+    key: candidate.id,
+    label: `Candidate ${index + 1}`,
+    src: candidate.url,
+    error: failed ? (job?.error ?? "This picture could not be made.") : null,
+    pending:
+      candidate.url === null && job !== null ? (
+        <>
+          {!failed && <Loader size="sm" />}
+          <JobStatusBadge job={job} />
+        </>
+      ) : undefined,
+  };
 }
 
 /**
@@ -166,36 +151,6 @@ export function ReferenceStrip({
         );
       })}
     </SimpleGrid>
-  );
-}
-
-function EarlierLookTile({
-  look,
-  onUse,
-  using,
-  disabled,
-}: {
-  look: CharacterLook;
-  onUse: () => void;
-  using: boolean;
-  disabled: boolean;
-}) {
-  const front = look.references.find((reference) => reference.angle === "front");
-  const picture = front ? referencePicture(front) : null;
-  return (
-    <Stack gap={6}>
-      {picture !== null ? (
-        <img src={picture} alt={`Look ${look.version}`} loading="lazy" style={PICTURE_STYLE} />
-      ) : (
-        <div style={PLACEHOLDER_STYLE} />
-      )}
-      <Text size="sm" fw={500}>
-        Look {look.version}
-      </Text>
-      <Button size="compact-sm" variant="default" loading={using} disabled={disabled} onClick={onUse}>
-        Use this
-      </Button>
-    </Stack>
   );
 }
 
@@ -317,17 +272,15 @@ export function LookPicker({
           <Text size="sm" fw={500}>
             Use the one you like. It becomes the master.
           </Text>
-          <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
-            {latest.candidates.map((candidate, index) => (
-              <CandidateTile
-                key={candidate.id}
-                candidate={candidate}
-                position={index + 1}
-                choosing={choose.isPending && choose.variables?.candidateId === candidate.id}
-                onChoose={() => choose.mutate({ lookId: latest.id, candidateId: candidate.id })}
-              />
-            ))}
-          </SimpleGrid>
+          <CandidatePicker
+            kind="image"
+            ratio="2:3"
+            noun="candidates"
+            minWidth={150}
+            usingKey={choose.isPending ? (choose.variables?.candidateId ?? null) : null}
+            onUse={(candidateId) => choose.mutate({ lookId: latest.id, candidateId })}
+            candidates={latest.candidates.map((candidate, index) => candidateOf(candidate, index))}
+          />
           <Text size="xs" c="dimmed">
             The pictures take a few minutes. This page updates by itself. If none is right, make
             new looks.
@@ -378,17 +331,19 @@ export function LookPicker({
             Use an earlier look to make new pictures and clips from it. This adds a new version of
             the character; nothing is lost.
           </Text>
-          <SimpleGrid cols={{ base: 3, sm: 5 }} spacing="sm">
-            {earlierLooks.map((look) => (
-              <EarlierLookTile
-                key={look.id}
-                look={look}
-                using={setCurrent.isPending && setCurrent.variables?.lookId === look.id}
-                disabled={setCurrent.isPending}
-                onUse={() => setCurrent.mutate({ characterId: character.id, lookId: look.id })}
-              />
-            ))}
-          </SimpleGrid>
+          <CandidatePicker
+            kind="image"
+            ratio="2:3"
+            noun="looks"
+            minWidth={130}
+            useDisabledReason={setCurrent.isPending ? "A look is being put in use." : null}
+            usingKey={setCurrent.isPending ? (setCurrent.variables?.lookId ?? null) : null}
+            onUse={(lookId) => setCurrent.mutate({ characterId: character.id, lookId })}
+            candidates={earlierLooks.map((look) => {
+              const front = look.references.find((reference) => reference.angle === "front");
+              return { key: look.id, label: `Look ${look.version}`, src: front ? referencePicture(front) : null };
+            })}
+          />
         </Stack>
       )}
 

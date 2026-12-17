@@ -1,11 +1,13 @@
 /**
- * The Lab's tabs, in order, in their two groups (§4.16): the libraries (what is kept and reused)
+ * The Lab's tabs, in order, in their two groups (§4.16): the libraries (what is kept and reused:
+ * Characters, Environments, Voices since UX-030, Sound kit)
  * and the playgrounds (where a model is tried by hand). The tab is in the address
  * (`/lab/characters`).
  */
 export const LAB_TABS = [
   { value: "characters", label: "Characters", group: "libraries" },
   { value: "environments", label: "Environments", group: "libraries" },
+  { value: "voices", label: "Voices", group: "libraries" },
   { value: "sounds", label: "Sound kit", group: "libraries" },
   { value: "image", label: "Image", group: "playgrounds" },
   { value: "video", label: "Video", group: "playgrounds" },

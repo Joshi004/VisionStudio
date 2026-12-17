@@ -7,7 +7,9 @@ one the Activity page shows).
 A saved voice is a clean recording and its exact transcript. It comes from an upload
 (`POST /api/voices`, the recording as the raw request body, with the name and the transcript in
 the query) or from a run (`POST /api/lab/voices/runs/{id}/save-voice`). The lab's clone and
-direction modes use it.
+direction modes use it. `GET /api/voices/{id}/deletion-preview` and `DELETE /api/voices/{id}`
+delete one for good, refused (409) while a character or a project's narrator speaks with it
+(`services/voice_deletion.py`).
 
 Breeze TTS 2's weights and outputs are licensed for research and non-commercial use only.
 """
@@ -17,7 +19,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Final, Literal
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from app.api.errors import ErrorResponse
@@ -27,8 +29,8 @@ from app.db.models import Voice
 from app.db.session import SessionDep
 from app.jobs import dispatcher, store
 from app.jobs.store import JobRow
-from app.services import voice_lab, voices
-from app.services.storage import media_url
+from app.services import voice_deletion, voice_lab, voices
+from app.services.storage import Storage, get_storage, media_url
 
 router = APIRouter()
 
@@ -278,3 +280,70 @@ async def update_voice(voice_id: VoiceId, body: VoiceUpdate, session: SessionDep
     except voices.VoiceInputError as exc:
         raise _voice_error(exc) from exc
     return voice_out(voice)
+
+
+class VoiceDeletionPreviewOut(BaseModel):
+    """What the delete dialog of a saved voice shows."""
+
+    voice_id: int
+    name: str
+    # Where the voice is still used, by name. Not empty means the delete is refused.
+    used_by: list[str]
+    # True when a Voice lab run stores the same recording: the file stays with the run.
+    shares_file: bool
+    blocked_reason: str | None
+
+
+def _deletion_refused(exc: voice_deletion.VoiceDeletionError) -> HTTPException:
+    if isinstance(exc, voice_deletion.VoiceNotFoundError):
+        return HTTPException(status.HTTP_404_NOT_FOUND, str(exc))
+    return HTTPException(status.HTTP_409_CONFLICT, str(exc))
+
+
+@router.get(
+    "/voices/{voice_id}/deletion-preview",
+    response_model=VoiceDeletionPreviewOut,
+    responses=_NOT_FOUND,
+)
+async def get_voice_deletion_preview(
+    voice_id: VoiceId, session: SessionDep
+) -> VoiceDeletionPreviewOut:
+    """Where a saved voice is still used, and why it cannot be deleted now, if so."""
+    try:
+        found = await voice_deletion.preview(session, voice_id)
+    except voice_deletion.VoiceDeletionError as exc:
+        raise _deletion_refused(exc) from exc
+    return VoiceDeletionPreviewOut(
+        voice_id=found.voice_id,
+        name=found.name,
+        used_by=found.used_by,
+        shares_file=found.shares_file,
+        blocked_reason=found.blocked_reason,
+    )
+
+
+@router.delete(
+    "/voices/{voice_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **_NOT_FOUND,
+        409: {
+            "model": ErrorResponse,
+            "description": "A character or a project's narrator speaks with it, or a speech is "
+            "being made with it.",
+        },
+    },
+)
+async def delete_voice(
+    voice_id: VoiceId,
+    session: SessionDep,
+    storage: Annotated[Storage, Depends(get_storage)],
+) -> Response:
+    """Deletes a saved voice for good, with its recording unless a Voice lab run stores the same
+    file. Refused while a character or a project's narrator speaks with it.
+    """
+    try:
+        await voice_deletion.delete(session, storage, voice_id)
+    except voice_deletion.VoiceDeletionError as exc:
+        raise _deletion_refused(exc) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

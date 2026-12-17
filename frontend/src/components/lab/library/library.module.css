@@ -1,0 +1,73 @@
+/*
+ * The library skeleton of the Lab (UI/UX revamp §4.16, UX-030): the item page's header and the
+ * candidate picker. Colours come from the --app-* tokens and Mantine's colour variables only.
+ */
+
+.itemHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  min-width: 0;
+}
+
+.itemPicture {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+  background: var(--app-stage);
+  border: 1px solid var(--app-border);
+}
+
+.itemPicture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  display: block;
+}
+
+/* --- CandidatePicker ------------------------------------------------------------------------ */
+
+.candidates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--candidate-min, 160px), 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+.candidate {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--app-surface);
+  min-width: 0;
+}
+
+.candidateChosen {
+  border-color: var(--mantine-primary-color-filled);
+  box-shadow: 0 0 0 1px var(--mantine-primary-color-filled);
+}
+
+.candidatePending {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  aspect-ratio: var(--candidate-ratio, 1);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--app-stage);
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  text-align: center;
+  padding: var(--mantine-spacing-xs);
+}
+
+.candidatePendingAudio {
+  aspect-ratio: auto;
+  min-height: 48px;
+}

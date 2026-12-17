@@ -1,5 +1,5 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { Box } from "@mantine/core";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
 
 import {
   useCreateVoiceLabRun,
@@ -13,10 +13,10 @@ import { Icons } from "../../ui/icons";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { SaveVoiceModal } from "../voiceLab/SaveVoiceModal";
 import { VoiceLabForm } from "../voiceLab/VoiceLabForm";
-import { VoiceLibrary } from "../voiceLab/VoiceLibrary";
 import { VoiceRunView } from "../voiceLab/VoiceRunView";
 import { MODES, stateFromRun, toRequest, type VoiceLabFormState } from "../voiceLab/voiceLabView";
 import { DeleteLabSampleModal } from "./DeleteLabSampleModal";
+import { labTabAddress } from "./labTabMemory";
 import {
   AudioPreview,
   LabShell,
@@ -28,10 +28,8 @@ import {
   RunStatus,
   compareAction,
   downloadAction,
-  labViews,
   neighbours,
   useCompareRuns,
-  useLabView,
   useOpenRun,
   type CardAction,
   type GalleryFilter,
@@ -49,15 +47,9 @@ const INFO = `Try **Breeze TTS 2**, the speech model on the remote server, in En
 - **Clone:** a saved voice (a clean recording and its exact words) reads your text.
 - **Direction:** a saved voice reads your text, steered by an instruction.
 
-Each run is a remote server job of one to three minutes, and it belongs to no project. A speech can be saved as a voice, under **Saved voices**.
+Each run is a remote server job of one to three minutes, and it belongs to no project. A speech can be saved as a voice, kept in the **Voices** library.
 
 Breeze TTS 2 is licensed for research and non-commercial use only. Only clone a voice you have the right and the consent to use.`;
-
-const VIEWS = labViews(["runs", "voices"]);
-const VIEW_TABS = [
-  { value: "runs", label: "Runs" },
-  { value: "voices", label: "Saved voices" },
-] as const;
 
 const STATUS_OF = (run: VoiceLabRun) => run.job?.status ?? "succeeded";
 const modeLabel = (run: VoiceLabRun) => MODES.find((entry) => entry.value === run.mode)?.label ?? run.mode;
@@ -98,12 +90,13 @@ function pendingText(run: VoiceLabRun): string {
 
 /**
  * The Voice lab (§4.16): the form beside the gallery of speeches, a run's drawer at `?run=` and
- * Compare at `?compare=` (heard in turn at the same place). The saved voices are its second
- * sub-tab (`?view=voices`) until they become a library of their own (UX-030). Each run is a
+ * Compare at `?compare=` (heard in turn at the same place). The saved voices are a library of
+ * their own, the Voices tab (UX-030); an old `?view=voices` address goes there. Each run is a
  * remote server job of one to three minutes. It belongs to no project and changes none.
  */
 export function VoiceLabPanel({ form, onFormChange }: VoiceLabPanelProps) {
-  const [view, setView] = useLabView(VIEWS);
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [openId, openRun] = useOpenRun();
   const [compareIds, setCompare] = useCompareRuns();
   const [shownKeys, setShownKeys] = useState<number[]>([]);
@@ -164,19 +157,11 @@ export function VoiceLabPanel({ form, onFormChange }: VoiceLabPanelProps) {
   const shell = {
     description: "Try Breeze TTS 2 by hand: design a voice, clone a saved one, or direct it.",
     info: INFO,
-    views: VIEW_TABS,
-    view,
-    onView: setView,
   };
 
-  if (view === "voices") {
-    return (
-      <LabShell {...shell}>
-        <Box maw={960}>
-          <VoiceLibrary />
-        </Box>
-      </LabShell>
-    );
+  // The saved voices were this playground's second sub-tab until UX-030: they are a library now.
+  if (params.get("view") === "voices") {
+    return <Navigate to="/lab/voices" replace />;
   }
 
   return (
@@ -189,7 +174,7 @@ export function VoiceLabPanel({ form, onFormChange }: VoiceLabPanelProps) {
           onRun={start}
           running={create.isPending}
           voices={voices.data ?? []}
-          onShowVoices={() => setView("voices")}
+          onShowVoices={() => void navigate(labTabAddress("voices"))}
         />
       }
     >

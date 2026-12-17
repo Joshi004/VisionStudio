@@ -12,6 +12,7 @@ import { VideoLabPanel } from "../components/lab/VideoLabPanel";
 import { MusicLabPanel } from "../components/lab/MusicLabPanel";
 import { VoiceLabPanel } from "../components/lab/VoiceLabPanel";
 import { SoundKitPanel } from "../components/soundKit/SoundKitPanel";
+import { VoicesLibrary } from "../components/voiceLab/VoicesLibrary";
 import { DEFAULT_FORM as DEFAULT_GRAPHICS_FORM } from "../components/graphicsLab/graphicsLabView";
 import { DEFAULT_EDIT_FORM } from "../components/musicLab/musicEditView";
 import { DEFAULT_FORM as DEFAULT_MUSIC_FORM } from "../components/musicLab/musicLabView";
@@ -27,14 +28,14 @@ import classes from "../components/lab/playground/playground.module.css";
 
 const LAB_INFO = `Everything here is tried by hand and belongs to no project.
 
-- **Libraries** keep what is reused: characters with their looks and voices, environments, and the sound kit of the graphics.
+- **Libraries** keep what is reused: characters with their looks, environments, the saved voices, and the sound kit of the graphics.
 - **Playgrounds** try one kind of model at a time: pictures, clips, speech, music and sound, graphics drawn by code, and a chat with a language model.
 
 The **Media library** holds every picture, voice, speech and clip, and can send one to a playground's form. Each playground remembers its form in this browser, and the open run, sub-tab and filters stay in the address.`;
 
 /**
  * One place for everything that is tried by hand and belongs to no project (§4.16). The tabs are
- * in two groups: Libraries (Characters, Environments, Sound kit) and Playgrounds (Image, Video,
+ * in two groups: Libraries (Characters, Environments, Voices, Sound kit) and Playgrounds (Image, Video,
  * Voice, Music, Graphics, Text).
  *
  * The tab is in the address (`/lab/image`), and so is each tab's state (the open run, the
@@ -138,6 +139,9 @@ export function LabPage() {
         </Tabs.Panel>
         <Tabs.Panel value="environments" pt="md">
           <EnvironmentLabPanel />
+        </Tabs.Panel>
+        <Tabs.Panel value="voices" pt="md">
+          <VoicesLibrary />
         </Tabs.Panel>
         <Tabs.Panel value="sounds" pt="md">
           <SoundKitPanel />

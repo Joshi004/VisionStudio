@@ -222,6 +222,26 @@ export function useEditCharacter(feedback?: MutationFeedbackMeta) {
   });
 }
 
+/**
+ * Archives or brings back one character, with no cache handling: the library's bulk Archive runs it
+ * item by item (`runBulk`) and refreshes once with `refreshCharacterLibrary`.
+ */
+export async function requestArchiveCharacter(characterId: number, archived: boolean) {
+  const { data, error, response } = await api.PATCH("/api/lab/characters/{character_id}", {
+    params: { path: { character_id: characterId } },
+    body: { archived },
+  });
+  if (!data) {
+    throw failure(error, response.status, "The character was not saved");
+  }
+  return data;
+}
+
+/** Marks every character list and page old, after a bulk change. */
+export function refreshCharacterLibrary(queryClient: QueryClient) {
+  return refreshAfterChange(queryClient);
+}
+
 // --- Looks -------------------------------------------------------------------------------------
 
 async function fetchLooks(characterId: number) {

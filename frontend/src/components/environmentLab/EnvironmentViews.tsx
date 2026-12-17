@@ -1,4 +1,4 @@
-import { Loader, Stack, Text } from "@mantine/core";
+import { Loader, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { useLabEnvironmentViews, useRemakeLabView } from "../../api/environmentViews";
 import { EnvironmentViewCard } from "./EnvironmentViewCard";
@@ -14,9 +14,6 @@ export function EnvironmentViews({ environmentId }: { environmentId: number }) {
   const views = useLabEnvironmentViews(environmentId);
   const remake = useRemakeLabView(environmentId);
 
-  if (views.data?.length === 0) {
-    return null;
-  }
   return (
     <Stack gap="xs">
       <Text size="sm" fw={600}>
@@ -32,6 +29,12 @@ export function EnvironmentViews({ environmentId }: { environmentId: number }) {
           retrying={views.isRefetching}
         />
       )}
+      {views.data?.length === 0 && (
+        <Text size="sm" c="dimmed">
+          No views yet. A story project&apos;s view plan makes them, from the picture in use.
+        </Text>
+      )}
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
       {views.data?.map((view) => (
         <EnvironmentViewCard
           key={view.id}
@@ -53,6 +56,7 @@ export function EnvironmentViews({ environmentId }: { environmentId: number }) {
           remaking={remake.isPending && remake.variables === view.id}
         />
       ))}
+      </SimpleGrid>
     </Stack>
   );
 }

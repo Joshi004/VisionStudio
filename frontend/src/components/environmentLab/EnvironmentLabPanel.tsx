@@ -1,9 +1,9 @@
 import { useState } from "react";
 
+import { useOpenLibraryItem } from "../lab/library";
 import { EnvironmentDrawer } from "./EnvironmentDrawer";
 import { EnvironmentLibrary } from "./EnvironmentLibrary";
 import { EnvironmentPage } from "./EnvironmentPage";
-import { useOpenEnvironment } from "./useOpenEnvironment";
 
 type DrawerConfig = {
   opened: boolean;
@@ -12,13 +12,13 @@ type DrawerConfig = {
 };
 
 /**
- * The Environments tab: the library, or one environment's page when the address says which
- * (`?environment=`). Making or changing an environment happens in a drawer over either of them.
- * Nothing here is kept in the Lab page: an environment, its versions and its pictures live on
- * the server.
+ * The Environments tab: the library grid, or one environment's page when the address says which
+ * (`?environment=`, with its tab in `?tab=`). Making or changing an environment's profile happens
+ * in a drawer over either of them. Nothing here is kept in the Lab page: an environment, its
+ * versions and its pictures live on the server.
  */
 export function EnvironmentLabPanel() {
-  const [openId, openEnvironment] = useOpenEnvironment();
+  const [openId, openEnvironment] = useOpenLibraryItem("environment");
   // `opened` is kept apart from the rest, so the drawer does not change its title while it
   // slides out.
   const [drawer, setDrawer] = useState<DrawerConfig>({ opened: false, environmentId: null });

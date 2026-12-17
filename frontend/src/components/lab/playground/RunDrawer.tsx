@@ -39,6 +39,10 @@ export type RunDrawerProps = {
   children?: ReactNode;
   /** The preview's shape while loading. */
   ratio?: number;
+  /** What is open, for the arrows and the error: "run" (a saved voice, a take). */
+  noun?: string;
+  /** The delete button's words: "Delete…" by default, "Drop…" for a sound kit take. */
+  deleteLabel?: string;
 };
 
 /**
@@ -62,6 +66,8 @@ export function RunDrawer({
   onNext,
   children,
   ratio = 1,
+  noun = "run",
+  deleteLabel = "Delete…",
 }: RunDrawerProps) {
   return (
     <Drawer
@@ -72,7 +78,7 @@ export function RunDrawer({
       title={
         <Group gap="sm" wrap="nowrap" miw={0}>
           <Title order={4} component="span" lineClamp={1}>
-            {title ?? (runId !== null ? `Run ${runId}` : "")}
+            {title ?? (runId !== null ? `${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${runId}` : "")}
           </Title>
           {status}
         </Group>
@@ -125,7 +131,7 @@ export function RunDrawer({
                 leftSection={<Icons.delete size={ICON_SIZE.button} />}
                 onClick={onDelete}
               >
-                Delete…
+                {deleteLabel}
               </Button>
             )}
           </Group>
@@ -133,18 +139,18 @@ export function RunDrawer({
             <Group gap={4} wrap="nowrap">
               <IconAction
                 icon={Icons.previous}
-                label="Previous run"
+                label={`Previous ${noun}`}
                 disabled={!onPrevious}
                 onClick={() => onPrevious?.()}
               />
-              <IconAction icon={Icons.next} label="Next run" disabled={!onNext} onClick={() => onNext?.()} />
+              <IconAction icon={Icons.next} label={`Next ${noun}`} disabled={!onNext} onClick={() => onNext?.()} />
             </Group>
           )}
         </Group>
 
         {loading && <SkeletonMedia ratio={ratio} />}
         {error !== undefined && error !== null && (
-          <ErrorState title="Could not load the run" error={error} onRetry={onRetry} />
+          <ErrorState title={`Could not load the ${noun}`} error={error} onRetry={onRetry} />
         )}
         {children}
       </Stack>

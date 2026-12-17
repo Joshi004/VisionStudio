@@ -1,22 +1,19 @@
 import { useState } from "react";
-import {
-  Alert,
-  Badge,
-  Button,
-  Collapse,
-  Grid,
-  Group,
-  Loader,
-  Paper,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Button, Grid, Group, Paper, Spoiler, Stack, Text, Title } from "@mantine/core";
 
 import type { EnvironmentDefinition } from "../../api/environmentDefinitions";
-import { useEditEnvironment, useLibraryEnvironment } from "../../api/environmentLab";
-import { describeError } from "../../api/errors";
-import { DeleteLibraryItemModal } from "../library/DeleteLibraryItemModal";
+import { useEditEnvironment, useLibraryEnvironment, type LibraryEnvironment } from "../../api/environmentLab";
+import { Disclosure } from "../../ui/Disclosure";
+import { EmptyState } from "../../ui/EmptyState";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { KeyValueList } from "../../ui/KeyValueList";
+import { ImageThumb } from "../../ui/media";
+import { notify } from "../../ui/notify";
+import { DeleteDialog } from "../../ui/selection";
+import { urlParam, useUrlParam } from "../../ui/useUrlState";
+import { LibraryItemPage, type LibraryItemTab } from "../lab/library";
+import { useLibraryItemsDeletion } from "../library/useLibraryItemsDeletion";
+import { EnvironmentBadges } from "./EnvironmentLibrary";
 import { EnvironmentDefinitionView } from "./EnvironmentDefinitionView";
 import { EnvironmentStates } from "./EnvironmentStates";
 import { EnvironmentViews } from "./EnvironmentViews";
@@ -32,209 +29,236 @@ type EnvironmentPageProps = {
   onEdit: () => void;
 };
 
-function Detail({ label, value }: { label: string; value: string | null }) {
-  if (value === null || value.trim() === "") {
-    return null;
-  }
-  return (
-    <Text size="sm">
-      <Text span fw={500}>
-        {label}:{" "}
-      </Text>
-      {value}
-    </Text>
-  );
-}
+/** The tabs of an environment (§4.16, the characters' template), in the address as `?tab=`. */
+const TABS = ["overview", "picture", "views", "usage"] as const;
+type EnvironmentTab = (typeof TABS)[number];
+const TAB_CODEC = urlParam.oneOf(TABS, "overview");
 
 /**
  * The structured definition (architecture, layout, look, landmarks, mood, continuity rules),
- * read only. It is written by a project's Environment definitions stage, never edited here; the
- * profile above is what a person edits.
+ * read only. It is written by a project's Environment definitions step, never edited here; the
+ * profile is what a person edits.
  */
 function DefinitionSection({ definition }: { definition: EnvironmentDefinition | null }) {
-  const [open, setOpen] = useState(false);
   if (definition === null) {
     return (
       <Text size="xs" c="dimmed">
-        No definition yet. A project&apos;s Environment definitions stage writes one.
+        No definition yet. A project&apos;s Environment definitions step writes one.
       </Text>
     );
   }
   return (
-    <Stack gap="xs">
-      <Group justify="space-between">
-        <Text size="sm" fw={600}>
-          Definition
-        </Text>
-        <Button size="compact-xs" variant="subtle" onClick={() => setOpen((value) => !value)}>
-          {open ? "Hide" : "Show"}
-        </Button>
-      </Group>
-      <Collapse expanded={open}>
-        <EnvironmentDefinitionView definition={definition} />
-      </Collapse>
-    </Stack>
+    <Disclosure label="Definition, written by a project">
+      <EnvironmentDefinitionView definition={definition} />
+    </Disclosure>
+  );
+}
+
+function Overview({
+  environment,
+  onEdit,
+  onOpenPicture,
+}: {
+  environment: LibraryEnvironment;
+  onEdit: () => void;
+  onOpenPicture: () => void;
+}) {
+  return (
+    <Grid gap="lg">
+      <Grid.Col span={{ base: 12, lg: 7 }}>
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            <Group justify="space-between">
+              <Title order={4}>
+                Picture in use{environment.version !== null ? ` (version ${environment.version})` : ""}
+              </Title>
+              <Button size="compact-sm" variant="subtle" onClick={onOpenPicture}>
+                All pictures
+              </Button>
+            </Group>
+            {environment.image !== null ? (
+              <ImageThumb src={environment.image.url} alt={`${environment.name}, reference picture`} ratio="16:9" />
+            ) : (
+              <EmptyState
+                size="sm"
+                framed
+                title="No picture for this version yet."
+                description="The reference picture is what every shot of this place starts from."
+                action={
+                  <Button size="xs" variant="default" onClick={onOpenPicture}>
+                    Open Picture
+                  </Button>
+                }
+              />
+            )}
+          </Stack>
+        </Paper>
+      </Grid.Col>
+      <Grid.Col span={{ base: 12, lg: 5 }}>
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            <Group justify="space-between">
+              <Title order={4}>Profile</Title>
+              <Button size="compact-sm" variant="subtle" onClick={onEdit}>
+                Edit
+              </Button>
+            </Group>
+            <KeyValueList
+              labelWidth={110}
+              items={[
+                { label: "Era", value: eraText(environment) },
+                {
+                  label: "Description",
+                  value: environment.description ? (
+                    <Spoiler maxHeight={120} showLabel="Show all" hideLabel="Show less">
+                      {environment.description}
+                    </Spoiler>
+                  ) : null,
+                },
+                { label: "Atmosphere", value: environment.atmosphere },
+                { label: "Notes", value: environment.notes },
+              ]}
+            />
+            <DefinitionSection definition={environment.definition} />
+          </Stack>
+        </Paper>
+      </Grid.Col>
+    </Grid>
   );
 }
 
 /**
- * One environment: its profile, definition, the projects that use it and the version history on
- * the left; on the right, its canonical picture and the pictures being made for it. The profile
- * is changed in the drawer.
+ * One environment (§4.16, UX-030), on the library item template the characters use: the header
+ * with Edit and the ⋯ menu (Archive, Delete…), then the tabs Overview, Picture, States and views,
+ * and Usage and versions, kept in the address. The profile is changed in the drawer.
  */
 export function EnvironmentPage({ environmentId, onBack, onEdit }: EnvironmentPageProps) {
   const environment = useLibraryEnvironment(environmentId);
   const edit = useEditEnvironment();
-  const [deleteOpened, setDeleteOpened] = useState(false);
-
-  const back = (
-    <Group>
-      <Button variant="subtle" size="compact-sm" onClick={onBack}>
-        Back to the environments
-      </Button>
-    </Group>
-  );
-
-  if (environment.isLoading) {
-    return (
-      <Stack gap="md">
-        {back}
-        <Loader size="sm" />
-      </Stack>
-    );
-  }
-  if (environment.isError || !environment.data) {
-    return (
-      <Stack gap="md">
-        {back}
-        <Alert color="red" title="Could not open the environment">
-          {describeError(environment.error)}
-        </Alert>
-      </Stack>
-    );
-  }
-
+  const [deleting, setDeleting] = useState<{ id: number; name: string }[] | null>(null);
+  const deletion = useLibraryItemsDeletion({
+    kind: "environment",
+    items: deleting,
+    onClose: () => setDeleting(null),
+    onFinished: (deleted) => deleted.includes(environmentId) && onBack(),
+  });
+  const [, setTab] = useUrlParam("tab", TAB_CODEC);
   const data = environment.data;
 
-  return (
-    <Stack gap="md">
-      {back}
-      <DeleteLibraryItemModal
-        kind="environment"
-        libraryId={data.id}
-        name={data.name}
-        opened={deleteOpened}
-        onClose={() => setDeleteOpened(false)}
-        onDeleted={onBack}
-      />
-      <Grid gap="lg">
-        <Grid.Col span={{ base: 12, lg: 5 }}>
-          <Paper withBorder p="md">
-            <Stack gap="md">
-              <Stack gap={4}>
-                <Group gap="xs" align="center">
-                  <Title order={3}>{data.name}</Title>
-                  {data.version !== null && (
-                    <Badge variant="light" color="blue" title="The newest version of this environment">
-                      v{data.version}
-                    </Badge>
-                  )}
-                  {data.archived && (
-                    <Badge variant="light" color="orange">
-                      archived
-                    </Badge>
-                  )}
-                  {data.origin !== null && (
-                    <Badge
-                      variant="light"
-                      color="teal"
-                      title={`Made from the environment "${data.origin.discovery_id}" of the project ${data.origin.project_name}`}
-                    >
-                      from project: {data.origin.project_name}
-                    </Badge>
-                  )}
-                </Group>
-                <Text size="sm" c="dimmed">
-                  {eraText(data)}
-                </Text>
-              </Stack>
-
-              <Group gap="xs">
-                <Button size="compact-sm" variant="default" onClick={onEdit}>
-                  Edit
-                </Button>
-                <Button
-                  size="compact-sm"
-                  variant="subtle"
-                  color="orange"
-                  loading={edit.isPending}
-                  onClick={() =>
-                    edit.mutate({ environmentId: data.id, body: { archived: !data.archived } })
-                  }
-                >
-                  {data.archived ? "Unarchive" : "Archive"}
-                </Button>
-                <Button
-                  size="compact-sm"
-                  variant="subtle"
-                  color="red"
-                  onClick={() => setDeleteOpened(true)}
-                >
-                  Delete
-                </Button>
-              </Group>
-
-              <Stack gap={4}>
-                <Detail label="Description" value={data.description} />
-                <Detail label="Atmosphere" value={data.atmosphere} />
-                <Detail label="Notes" value={data.notes} />
-              </Stack>
-
-              <DefinitionSection definition={data.definition} />
-
-              <EnvironmentStates environmentId={data.id} />
-
-              <EnvironmentViews environmentId={data.id} />
-
-              <EnvironmentUsedByProjects environmentId={data.id} name={data.name} />
-
-              <EnvironmentVersionHistory environmentId={data.id} />
-            </Stack>
-          </Paper>
-        </Grid.Col>
-
-        <Grid.Col span={{ base: 12, lg: 7 }}>
-          <Stack gap="lg">
-            <Paper withBorder p="md">
-              <Stack gap="xs">
-                <Text size="sm" fw={600}>
-                  Picture in use{data.version !== null ? ` (version ${data.version})` : ""}
-                </Text>
-                {data.image !== null ? (
-                  <img
-                    src={data.image.url}
-                    alt={`${data.name}, reference picture`}
-                    style={{
-                      width: "100%",
-                      aspectRatio: "16 / 9",
-                      objectFit: "cover",
-                      borderRadius: 4,
-                      display: "block",
-                    }}
-                  />
-                ) : (
-                  <Text size="sm" c="dimmed">
-                    No picture for this version yet. Press Generate the picture.
-                  </Text>
-                )}
-              </Stack>
-            </Paper>
+  const tabs: LibraryItemTab<EnvironmentTab>[] = data
+    ? [
+        {
+          value: "overview",
+          label: "Overview",
+          content: () => <Overview environment={data} onEdit={onEdit} onOpenPicture={() => setTab("picture")} />,
+        },
+        {
+          value: "picture",
+          label: "Picture",
+          content: () => (
             <Paper withBorder p="md">
               <ReferencePicker environment={data} />
             </Paper>
-          </Stack>
-        </Grid.Col>
-      </Grid>
-    </Stack>
+          ),
+        },
+        {
+          value: "views",
+          label: "States and views",
+          content: () => (
+            <Stack gap="lg">
+              <Paper withBorder p="md">
+                <EnvironmentViews environmentId={data.id} />
+              </Paper>
+              <EnvironmentStatesPanel environmentId={data.id} />
+            </Stack>
+          ),
+        },
+        {
+          value: "usage",
+          label: "Usage and versions",
+          content: () => (
+            <Grid gap="lg">
+              <Grid.Col span={{ base: 12, lg: 6 }}>
+                <Paper withBorder p="md">
+                  <EnvironmentUsedByProjects environmentId={data.id} name={data.name} />
+                </Paper>
+              </Grid.Col>
+              <Grid.Col span={{ base: 12, lg: 6 }}>
+                <Paper withBorder p="md">
+                  <EnvironmentVersionHistory environmentId={data.id} />
+                </Paper>
+              </Grid.Col>
+            </Grid>
+          ),
+        },
+      ]
+    : [];
+
+  return (
+    <>
+      <LibraryItemPage
+        backLabel="All environments"
+        onBack={onBack}
+        loading={environment.isLoading}
+        error={environment.isError ? environment.error : null}
+        onRetry={() => void environment.refetch()}
+        errorTitle="Could not open the environment"
+        picture={data?.image ? <img src={data.image.url} alt="" /> : undefined}
+        title={data?.name}
+        badges={data && <EnvironmentBadges environment={data} full />}
+        subtitle={data ? eraText(data) : undefined}
+        actions={
+          data && (
+            <Button variant="default" leftSection={<Icons.edit size={ICON_SIZE.button} />} onClick={onEdit}>
+              Edit profile
+            </Button>
+          )
+        }
+        menu={
+          data
+            ? [
+                {
+                  label: data.archived ? "Unarchive" : "Archive",
+                  icon: data.archived ? Icons.unarchive : Icons.archive,
+                  disabled: edit.isPending,
+                  onClick: () =>
+                    edit.mutate(
+                      { environmentId: data.id, body: { archived: !data.archived } },
+                      {
+                        onSuccess: () =>
+                          notify.success(data.archived ? `${data.name} brought back.` : `${data.name} archived.`, {
+                            undo: () => edit.mutate({ environmentId: data.id, body: { archived: data.archived } }),
+                          }),
+                      },
+                    ),
+                },
+                {
+                  label: "Delete…",
+                  icon: Icons.delete,
+                  destructive: true,
+                  onClick: () => setDeleting([{ id: data.id, name: data.name }]),
+                },
+              ]
+            : []
+        }
+        tabs={tabs}
+        tabCodec={TAB_CODEC}
+      />
+      <DeleteDialog {...deletion} />
+    </>
+  );
+}
+
+/** The states, framed only when there are some: most places have none. */
+function EnvironmentStatesPanel({ environmentId }: { environmentId: number }) {
+  return (
+    <Paper withBorder p="md">
+      <Stack gap="xs">
+        <EnvironmentStates environmentId={environmentId} />
+        <Text size="xs" c="dimmed">
+          States (a lit or an empty room) come from a story project&apos;s environment definitions.
+        </Text>
+      </Stack>
+    </Paper>
   );
 }

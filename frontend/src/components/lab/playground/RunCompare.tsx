@@ -32,6 +32,8 @@ export type RunCompareProps = {
   onClose: () => void;
   /** For videos: frames per second, for the frame step. */
   fps?: number;
+  /** The dialog's title: "Compare 3 runs" when left out. */
+  title?: string;
 };
 
 function mediaRatio(run: CompareRun | undefined, fallback: MediaRatio): MediaRatio {
@@ -106,7 +108,7 @@ function AudioCompare({ runs }: { runs: CompareRun[] }) {
  * them together; pictures in a row that open in one Lightbox; sounds heard in turn at the same
  * place. It is opened from the gallery's bulk bar and kept in the address (`?compare=12,15`).
  */
-export function RunCompare({ kind, runs, onClose, fps = 25 }: RunCompareProps) {
+export function RunCompare({ kind, runs, onClose, fps = 25, title }: RunCompareProps) {
   const opened = runs.length > 0;
   const gallery: LightboxItem[] = runs.flatMap((run) =>
     run.src !== null
@@ -119,7 +121,7 @@ export function RunCompare({ kind, runs, onClose, fps = 25 }: RunCompareProps) {
       opened={opened}
       onClose={onClose}
       size={kind === "audio" ? "lg" : "90%"}
-      title={`Compare ${runs.length} runs`}
+      title={title ?? `Compare ${runs.length} runs`}
     >
       {kind === "video" && (
         <ComparePlayer

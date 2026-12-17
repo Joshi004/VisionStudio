@@ -24,6 +24,7 @@ import {
 import { AvMarkedText } from "./AvMarkedText";
 import type { AvMarker } from "../../api/avLab";
 import { PaidButton } from "../../ui/PaidButton";
+import { confirmAction } from "../../ui/confirmAction";
 
 type AvTestFormProps = {
   character: LibraryCharacter;
@@ -38,7 +39,8 @@ const ORIENTATIONS: AvOrientation[] = ["portrait", "landscape"];
  * way a clip uses its part of the speech, and the picture every clip starts from.
  *
  * The parts are marked by selecting words in the text box and pressing "Mark as video". They
- * count words, so changing the text clears them.
+ * count words, so changing the text clears them: while parts are marked the text is locked, and
+ * **Change the text…** asks before it clears them (UX-030).
  */
 export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
   const create = useCreateAvTest();
@@ -56,6 +58,24 @@ export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
     // A part is a range of word numbers, so another text means other words.
     update({ text, parts: [] });
   }
+
+  /** Unlocks the text: the marked parts are cleared, once the owner agrees. */
+  function unlockText() {
+    const count = form.parts.length;
+    void confirmAction({
+      title: `Clear the ${count === 1 ? "marked part" : `${count} marked parts`}?`,
+      body: "The parts count words of the text, so changing it clears them. You mark them again afterwards.",
+      confirmLabel: count === 1 ? "Clear the part" : "Clear the parts",
+      cancelLabel: "Keep them",
+    }).then((confirmed) => {
+      if (confirmed) {
+        changeText(form.text);
+        textBox.current?.focus();
+      }
+    });
+  }
+
+  const textLocked = form.parts.length > 0;
 
   function markSelection() {
     const box = textBox.current;
@@ -95,13 +115,26 @@ export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
           <Textarea
             ref={textBox}
             label="Text"
-            description={`${form.text.length} of ${AV_TEXT_MAX_CHARS} characters, ${wordCount} words.`}
+            description={
+              textLocked
+                ? `${form.text.length} of ${AV_TEXT_MAX_CHARS} characters, ${wordCount} words. Locked while parts are marked: words can still be selected.`
+                : `${form.text.length} of ${AV_TEXT_MAX_CHARS} characters, ${wordCount} words.`
+            }
             value={form.text}
+            readOnly={textLocked}
             onChange={(event) => changeText(event.currentTarget.value)}
             autosize
             minRows={4}
             maxRows={14}
           />
+
+          {textLocked && (
+            <Group gap="xs" mt={-8}>
+              <Button size="compact-xs" variant="subtle" onClick={unlockText}>
+                Change the text…
+              </Button>
+            </Group>
+          )}
 
           <Textarea
             label="How it is spoken"

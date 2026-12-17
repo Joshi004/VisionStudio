@@ -30,6 +30,16 @@ import {
 } from "./characterLabView";
 import { FillFromPhoto } from "./FillFromPhoto";
 import { notify } from "../../ui/notify";
+import { useUnsavedChanges } from "../../ui/forms";
+
+/** What closing the drawer or leaving the page asks while the profile has unsaved changes. */
+const PROFILE_DISCARD = {
+  title: "Discard the profile changes?",
+  body: "The changes to this profile are not saved. They are lost if you go on.",
+  confirmLabel: "Discard changes",
+  cancelLabel: "Keep editing",
+  destructive: true,
+} as const;
 
 type ProfileFormProps = {
   /** The character to edit, or null to make a new one. */
@@ -53,6 +63,10 @@ export function ProfileForm({ character, onSaved, onPhoto }: ProfileFormProps) {
   const [form, setForm] = useState<ProfileFormState>(() =>
     character === null ? DEFAULT_PROFILE : profileFromCharacter(character),
   );
+  // What the form was last saved as (or started from): the changes since then are unsaved, and
+  // closing the drawer or leaving the page asks before they are lost (UX-030).
+  const [savedForm, setSavedForm] = useState(() => JSON.stringify(form));
+  useUnsavedChanges(JSON.stringify(form) !== savedForm, PROFILE_DISCARD);
   const options = useCharacterOptions();
   const create = useCreateCharacter();
   const edit = useEditCharacter({ errorShownInline: true });
@@ -77,13 +91,20 @@ export function ProfileForm({ character, onSaved, onPhoto }: ProfileFormProps) {
 
   function save() {
     const body = toCharacterIn(form);
+    const sent = JSON.stringify(form);
     if (character === null) {
-      create.mutate(body, { onSuccess: (made) => onSaved(made, true) });
+      create.mutate(body, {
+        onSuccess: (made) => {
+          setSavedForm(sent);
+          onSaved(made, true);
+        },
+      });
     } else {
       edit.mutate(
         { characterId: character.id, body },
         {
           onSuccess: (changed) => {
+            setSavedForm(sent);
             notify.success("Character saved.");
             onSaved(changed, false);
           },

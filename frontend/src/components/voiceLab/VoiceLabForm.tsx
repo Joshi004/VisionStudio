@@ -23,7 +23,7 @@ type VoiceLabFormProps = {
   onRun: () => void;
   running: boolean;
   voices: Voice[];
-  /** Shows the Saved voices sub-tab, to add one. */
+  /** Opens the Voices library, to add one. */
   onShowVoices: () => void;
 };
 
@@ -115,9 +115,9 @@ export function VoiceLabForm({ state, onChange, onRun, running, voices, onShowVo
           />
           {voices.length === 0 && (
             <Text size="xs" c="dimmed">
-              Add one under{" "}
+              Add one in the{" "}
               <Anchor component="button" type="button" size="xs" onClick={onShowVoices}>
-                Saved voices
+                Voices library
               </Anchor>
               : a clean recording and what it says, word for word.
             </Text>

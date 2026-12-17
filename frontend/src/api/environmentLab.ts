@@ -136,6 +136,26 @@ export function useEditEnvironment(feedback?: MutationFeedbackMeta) {
   });
 }
 
+/**
+ * Archives or brings back one environment, with no cache handling: the library's bulk Archive runs it
+ * item by item (`runBulk`) and refreshes once with `refreshEnvironmentLibrary`.
+ */
+export async function requestArchiveEnvironment(environmentId: number, archived: boolean) {
+  const { data, error, response } = await api.PATCH("/api/lab/environments/{environment_id}", {
+    params: { path: { environment_id: environmentId } },
+    body: { archived },
+  });
+  if (!data) {
+    throw failure(error, response.status, "The environment was not saved");
+  }
+  return data;
+}
+
+/** Marks every environment list and page old, after a bulk change. */
+export function refreshEnvironmentLibrary(queryClient: QueryClient) {
+  return refreshAfterChange(queryClient);
+}
+
 // --- Versions ----------------------------------------------------------------------------------
 
 async function fetchVersions(environmentId: number) {
