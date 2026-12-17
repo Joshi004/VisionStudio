@@ -116,8 +116,8 @@ function AudioLine({ unitId, audio, busy, onMake }: AudioLineProps) {
           <AudioPlayer src={audio.audio.url} duration={audio.audio.measured_seconds} variant="compact" label="The speech" />
         </div>
       )}
-      {audio.reasons.map((reason) => (
-        <Text key={reason} size="xs" c="yellow">
+      {audio.reasons.map((reason, index) => (
+        <Text key={`${index}:${reason}`} size="xs" c="yellow">
           {reason}
         </Text>
       ))}

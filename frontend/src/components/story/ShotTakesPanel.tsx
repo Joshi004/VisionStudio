@@ -4,15 +4,12 @@ import {
   Badge,
   Button,
   Collapse,
-  Divider,
   Group,
-  Loader,
   Menu,
   Paper,
   SegmentedControl,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -59,6 +56,10 @@ import { confirmThen } from "../../ui/confirmAction";
 import { formatSeconds } from "../../format";
 import { StatusBadge, toStatus } from "../../ui/status";
 import { VideoPlayer, ratioOf } from "../../ui/media";
+import { Icons } from "../../ui/icons";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type ShotTakesPanelProps = {
   projectId: number;
@@ -422,8 +423,8 @@ function TakeRow({ take, busy, onSelect }: TakeRowProps) {
           {take.anchor.use === "reference" ? " (as a reference picture)" : ""}.
         </Text>
       )}
-      {take.reasons.map((text) => (
-        <Text key={text} size="xs" c="yellow">
+      {take.reasons.map((text, index) => (
+        <Text key={`${index}:${text}`} size="xs" c="yellow">
           {text}
         </Text>
       ))}
@@ -665,8 +666,8 @@ function ShotRow({
               {entry.blocked_reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -1093,7 +1094,7 @@ function SceneRow({
 export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
-  const { data, isLoading, isError, error, refetch, isRefetching } = useShotTakes(
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useShotTakes(
     projectId,
     openSceneId,
   );
@@ -1211,27 +1212,74 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
         }),
     });
 
+  // What the last presses reported, folded on the header's notes line instead of a stack of alerts.
+  const notes: StepNote[] = [
+    ...(maxRetries > 0
+      ? [
+          {
+            key: "retries",
+            text: `A clip that fails a check is made again by itself, up to ${maxRetries} ${maxRetries === 1 ? "time" : "times"}.`,
+          },
+        ]
+      : []),
+    ...(rescored !== undefined
+      ? [
+          {
+            key: "rescored",
+            text: `Dialogue scored again: ${rescored.rescored} failed ${rescored.rescored === 1 ? "check was" : "checks were"} judged again from the words already heard, and ${rescored.still_failing} still ${rescored.still_failing === 1 ? "fails" : "fail"}.`,
+          },
+          ...Object.entries(rescored.now_passing_by_rule).map(([rule, count]) => ({
+            key: `rescored/${rule}`,
+            text: `${count} now pass${count === 1 ? "es" : ""} (${RULE_LABEL[rule] ?? rule}).`,
+          })),
+          ...rescored.selected.map((item) => ({
+            key: `rescored/${item.scene_id}/${item.shot_id}`,
+            text: `Now using take ${item.take_number} of ${item.shot_id} in ${item.scene_id}.`,
+          })),
+        ]
+      : []),
+    ...(pushReport !== undefined
+      ? [
+          {
+            key: "push",
+            text: `${stopPush.isSuccess ? "Push ended" : "Scene pushed to the front"}: ${pushReport.changed} ${pushReport.changed === 1 ? "clip" : "clips"} waiting on the server ${pushReport.changed === 1 ? "was" : "were"} moved${pushReport.already_running > 0 ? `, ${pushReport.already_running} had already started` : ""}${pushReport.not_reached > 0 ? `, ${pushReport.not_reached} could not be reached and keep their old place` : ""}. Clips not sent yet are sent in their new place.`,
+          },
+        ]
+      : []),
+    ...skipped.map((item) => ({
+      tone: "warning" as const,
+      key: `skipped/${item.scene_id}/${item.shot_id}`,
+      text: `Not started: ${item.title}, ${item.shot_id}: ${item.reason}`,
+    })),
+  ];
+
+  const checkSilentLabel = `Check silent takes for speech (${silentUnchecked})`;
+
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Shot generation</Title>
-            <Text size="sm" c="dimmed">
-              Sends each shot&apos;s prompt, pictures and dialogue speech to the
-              video model and keeps the clip as a take of the shot. Shots run
-              side by side when the remote server has room. Each press adds a
-              take, and the take that finished or was selected last is the one
-              used. Each clip gets a technical check (it decodes, has sound, and
-              has the size and number of frames asked for), and for a shot with
-              dialogue the speech in the clip is transcribed and must match the
-              lines. A clip that fails either check is generated again by itself
-              with another seed, up to the limit in Settings. You can still use
-              a clip that failed with Use anyway; selecting a take stops the
-              shot&apos;s automatic retries. Nothing else starts by itself.
-            </Text>
-          </Stack>
-          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Shot generation"
+        help={stepHelp("shot_generation")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={notes}
+        primary={
+          <PaidButton
+            cost={{ remoteJobs: allCount, remoteUnit: "clip" }}
+            confirm={{
+              title: `Generate ${allCount} ${allCount === 1 ? "clip" : "clips"}?`,
+              body: `The video model makes a clip of each shot that has no good clip yet, on the remote server. Each clip takes minutes. Earlier takes stay.${retriesNote}`,
+              confirmLabel: "Generate",
+            }}
+            onConfirm={() => generateAll.mutate()}
+            loading={generateAll.isPending}
+            disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
+          >
+            {noneMade ? "Generate all" : `Generate missing (${allCount})`}
+          </PaidButton>
+        }
+        secondary={
+          <>
             {unchecked > 0 && (
               <Button
                 variant="default"
@@ -1240,7 +1288,7 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
                 disabled={isLoading || isError || busy}
                 title="Checks the clips that have not been fully checked (technical check, and for dialogue the speech). It starts no clip generation."
               >
-                Check takes ({unchecked} not checked)
+                Check takes ({unchecked})
               </Button>
             )}
             {rescorable > 0 && (
@@ -1254,196 +1302,133 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
                 Score dialogue again ({rescorable})
               </Button>
             )}
-            {silentUnchecked > 0 && (
-              <PaidButton
-                variant="default"
-                cost={{ remoteJobs: silentUnchecked, remoteUnit: "transcription" }}
-                confirm={{
-                  title: "Check silent takes for speech?",
-                  body: "Listens for speech in the selected silent clips made before the check existed. It is a report: no clip is changed, unselected or made again.",
-                  confirmLabel: "Check",
-                }}
-                tooltip="Listens for speech in the selected silent clips made before the check existed. Each is a short transcription. It is a report: no clip is changed, unselected or made again."
-                onConfirm={() => checkSilentSpeech.mutate(null)}
-                loading={checkSilentSpeech.isPending}
-                disabled={isLoading || isError || busy}
-              >
-                Check silent takes for speech ({silentUnchecked})
-              </PaidButton>
-            )}
-            <PaidButton
-              cost={{ remoteJobs: allCount, remoteUnit: "clip" }}
-              confirm={{
-                title: `Generate ${allCount} ${allCount === 1 ? "clip" : "clips"}?`,
-                body: `The video model makes a clip of each shot that has no good clip yet, on the remote server. Each clip takes minutes. Earlier takes stay.${retriesNote}`,
-                confirmLabel: "Generate",
-              }}
-              onConfirm={() => generateAll.mutate()}
-              loading={generateAll.isPending}
-              disabled={
-                isLoading || isError || busy || projectBlocked || allCount === 0
-              }
-            >
-              {noneMade ? "Generate all" : `Generate missing (${allCount})`}
-            </PaidButton>
-          </Group>
-        </Group>
-        {checkJob?.status === "failed" && (
-          <Alert color="red" title="The check of the clips failed">
-            {checkJob.error ?? "The job failed."}
-          </Alert>
-        )}
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the shot clips"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {rescored !== undefined && (
-          <Alert
-            color="blue"
-            title="Dialogue scored again"
-            withCloseButton
-            onClose={() => rescoreDialogue.reset()}
-          >
-            <Stack gap={2}>
-              <Text size="sm">
-                {rescored.rescored} failed{" "}
-                {rescored.rescored === 1 ? "check was" : "checks were"} judged
-                again from the words already heard: {rescored.still_failing}{" "}
-                still {rescored.still_failing === 1 ? "fails" : "fail"}.
-              </Text>
-              {Object.entries(rescored.now_passing_by_rule).map(
-                ([rule, count]) => (
-                  <Text key={rule} size="sm">
-                    {count} now pass{count === 1 ? "es" : ""} (
-                    {RULE_LABEL[rule] ?? rule}).
-                  </Text>
-                ),
+          </>
+        }
+        more={
+          silentUnchecked > 0 || rescored !== undefined || pushReport !== undefined ? (
+            <>
+              {silentUnchecked > 0 && (
+                <Menu.Item
+                  leftSection={<CostIcon cost={{ remoteJobs: silentUnchecked, remoteUnit: "transcription" }} size={14} />}
+                  disabled={isLoading || isError || busy}
+                  onClick={() =>
+                    confirmThen(
+                      {
+                        title: "Check silent takes for speech?",
+                        body: "Listens for speech in the selected silent clips made before the check existed. Each is a short transcription. It is a report: no clip is changed, unselected or made again.",
+                        cost: { remoteJobs: silentUnchecked, remoteUnit: "transcription" },
+                        confirmLabel: "Check",
+                      },
+                      () => checkSilentSpeech.mutate(null),
+                    )
+                  }
+                >
+                  {checkSilentLabel}
+                </Menu.Item>
               )}
-              {rescored.selected.map((item) => (
-                <Text key={`${item.scene_id}/${item.shot_id}`} size="sm">
-                  Now using take {item.take_number} of {item.shot_id} in{" "}
-                  {item.scene_id}.
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {pushReport !== undefined && (
-          <Alert
-            color="blue"
-            title={
-              stopPush.isSuccess ? "Push ended" : "Scene pushed to the front"
-            }
-            withCloseButton
-            onClose={() => {
-              pushScene.reset();
-              stopPush.reset();
-            }}
-          >
-            <Text size="sm">
-              {pushReport.changed} {pushReport.changed === 1 ? "clip" : "clips"}{" "}
-              waiting on the server {pushReport.changed === 1 ? "was" : "were"}{" "}
-              moved
-              {pushReport.already_running > 0 &&
-                `, ${pushReport.already_running} had already started`}
-              {pushReport.not_reached > 0 &&
-                `, ${pushReport.not_reached} could not be reached and keep their old place`}
-              . Clips not sent yet are sent in their new place.
-            </Text>
-          </Alert>
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={`${item.scene_id}/${item.shot_id}`} size="sm">
-                  {item.title}, {item.shot_id}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((scene) => (
-          <SceneRow
-            key={scene.id}
-            projectId={projectId}
-            scene={scene}
-            opened={scene.id === openSceneId}
-            onToggle={() =>
-              setOpenSceneId((current) =>
-                current === scene.id ? null : scene.id,
-              )
-            }
-            maxRetries={maxRetries}
-            busy={busy}
-            onGenerateScene={() =>
-              confirmThen(
-                {
-                  title: `Generate the clips of ${scene.title}?`,
-                  body: `The video model makes a clip of each shot of this scene that has no good clip yet, on the remote server, and the scene moves to the front of the queue. Earlier takes stay.${retriesNote}`,
-                  cost: { remoteJobs: scene.summary.todo, remoteUnit: "clip" },
-                  confirmLabel: "Generate",
-                },
-                () => generateScene.mutate(scene.id),
-              )
-            }
-            onCheckSilentSpeech={() =>
-              confirmThen(
-                {
-                  title: `Check the silent takes of ${scene.title} for speech?`,
-                  body: "Listens for speech in this scene's silent clips made before the check existed. It is a report: no clip is changed or made again.",
-                  cost: {
-                    remoteJobs: scene.shots.reduce(
-                      (sum, entry) =>
-                        sum + entry.takes.filter((take) => take.can_audit_speech).length,
-                      0,
-                    ),
-                    remoteUnit: "transcription",
-                  },
-                  confirmLabel: "Check",
-                },
-                () => checkSilentSpeech.mutate(scene.id),
-              )
-            }
-            pushed={scene.id === pushedSceneId}
-            onPush={() => {
-              stopPush.reset();
-              pushScene.mutate(scene.id);
-            }}
-            onStopPush={() => {
-              pushScene.reset();
-              stopPush.mutate();
-            }}
-            sceneRender={sceneRenderOf.get(scene.id)}
-            onRenderScene={() => renderScene.mutate(scene.id)}
-            renderStarting={
-              renderScene.isPending && renderScene.variables === scene.id
-            }
-            onGenerateShot={(shotId) => confirmGenerateShot(scene.id, shotId)}
-            promptsOf={promptsOf(scene.id)}
-            onSelect={(shotId, takeId) =>
-              selectTake.mutate({ sceneId: scene.id, shotId, takeId })
-            }
-            onVoiceSource={(shotId, source) =>
-              setVoiceSource.mutate({ sceneId: scene.id, shotId, source })
-            }
-          />
-        ))}
-      </Stack>
-    </Paper>
+              {(rescored !== undefined || pushReport !== undefined) && (
+                <Menu.Item
+                  leftSection={<Icons.close size={14} />}
+                  onClick={() => {
+                    rescoreDialogue.reset();
+                    pushScene.reset();
+                    stopPush.reset();
+                  }}
+                >
+                  Clear the reports in the notes
+                </Menu.Item>
+              )}
+            </>
+          ) : undefined
+        }
+      />
+      {checkJob?.status === "failed" && (
+        <Alert color="red" title="The check of the clips failed">
+          {checkJob.error ?? "The job failed."}
+        </Alert>
+      )}
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the shot clips"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((scene) => (
+              <SceneRow
+                key={scene.id}
+                projectId={projectId}
+                scene={scene}
+                opened={scene.id === openSceneId}
+                onToggle={() =>
+                  setOpenSceneId((current) =>
+                    current === scene.id ? null : scene.id,
+                  )
+                }
+                maxRetries={maxRetries}
+                busy={busy}
+                onGenerateScene={() =>
+                  confirmThen(
+                    {
+                      title: `Generate the clips of ${scene.title}?`,
+                      body: `The video model makes a clip of each shot of this scene that has no good clip yet, on the remote server, and the scene moves to the front of the queue. Earlier takes stay.${retriesNote}`,
+                      cost: { remoteJobs: scene.summary.todo, remoteUnit: "clip" },
+                      confirmLabel: "Generate",
+                    },
+                    () => generateScene.mutate(scene.id),
+                  )
+                }
+                onCheckSilentSpeech={() =>
+                  confirmThen(
+                    {
+                      title: `Check the silent takes of ${scene.title} for speech?`,
+                      body: "Listens for speech in this scene's silent clips made before the check existed. It is a report: no clip is changed or made again.",
+                      cost: {
+                        remoteJobs: scene.shots.reduce(
+                          (sum, entry) =>
+                            sum + entry.takes.filter((take) => take.can_audit_speech).length,
+                          0,
+                        ),
+                        remoteUnit: "transcription",
+                      },
+                      confirmLabel: "Check",
+                    },
+                    () => checkSilentSpeech.mutate(scene.id),
+                  )
+                }
+                pushed={scene.id === pushedSceneId}
+                onPush={() => {
+                  stopPush.reset();
+                  pushScene.mutate(scene.id);
+                }}
+                onStopPush={() => {
+                  pushScene.reset();
+                  stopPush.mutate();
+                }}
+                sceneRender={sceneRenderOf.get(scene.id)}
+                onRenderScene={() => renderScene.mutate(scene.id)}
+                renderStarting={
+                  renderScene.isPending && renderScene.variables === scene.id
+                }
+                onGenerateShot={(shotId) => confirmGenerateShot(scene.id, shotId)}
+                promptsOf={promptsOf(scene.id)}
+                onSelect={(shotId, takeId) =>
+                  selectTake.mutate({ sceneId: scene.id, shotId, takeId })
+                }
+                onVoiceSource={(shotId, source) =>
+                  setVoiceSource.mutate({ sceneId: scene.id, shotId, source })
+                }
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
+    </Stack>
   );
 }

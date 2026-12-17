@@ -5,11 +5,8 @@ import {
   Code,
   CopyButton,
   Group,
-  Loader,
-  Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -26,6 +23,10 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { StatusBadge, researchOutcome, statusLabel, toStatus } from "../../ui/status";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { EvidenceReview } from "./EvidenceReview";
+import { Disclosure } from "../../ui/Disclosure";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OffNotice, PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type EvidencePanelProps = {
   project: ProjectDetail;
@@ -160,7 +161,9 @@ function CopyLine({ label, value }: { label: string; value: string }) {
  * imported and checked here, and reviewed claim by claim; the pipeline waits until "Review done".
  */
 export function EvidencePanel({ project }: EvidencePanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useEvidence(project.id);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useEvidence(
+    project.id,
+  );
   const write = useWriteEvidenceBrief(project.id);
   const importResults = useImportEvidence(project.id);
 
@@ -170,77 +173,119 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
   const importJob = data?.import_job ?? null;
   const importFailed = importJob?.status === "failed";
   const latestImport = data?.latest_import ?? null;
+  const off = data?.wanted === false;
+
+  const writeButton = (
+    <Button
+      key="write"
+      variant={round !== null && data?.can_import === true ? "default" : "filled"}
+      onClick={() => write.mutate()}
+      loading={write.isPending}
+      disabled={isLoading || isError || data?.can_write_brief !== true}
+    >
+      {round === null ? "Write the brief" : "Write a new round"}
+    </Button>
+  );
+  const importButton =
+    round !== null ? (
+      <Button
+        key="import"
+        variant={data?.can_import === true ? "filled" : "default"}
+        onClick={() => importResults.mutate()}
+        loading={importResults.isPending}
+        disabled={data?.can_import !== true}
+      >
+        {latestImport === null ? "Import evidence" : "Import"}
+      </Button>
+    ) : null;
+  // The next thing to do leads: importing once a round's research can come in, else writing.
+  const importFirst = importButton !== null && data?.can_import === true;
+
+  const notes: StepNote[] = [];
+  if (failed) {
+    notes.push({ tone: "warning", key: "brief", text: `The brief was not written: ${job.error ?? "the job failed."}` });
+  }
+  if (importFailed) {
+    notes.push({
+      tone: "warning",
+      key: "import",
+      text: `The evidence was not imported: ${importJob.error ?? "the job failed."}`,
+    });
+  }
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="center">
-          <Title order={4}>Evidence: research, import and review</Title>
-          <Button
-            onClick={() => write.mutate()}
-            loading={write.isPending}
-            disabled={isLoading || isError || data?.can_write_brief !== true}
-          >
-            {round === null ? "Write the brief" : "Write a new round"}
-          </Button>
-        </Group>
-        <Text size="xs" c="dimmed">
-          A new round lists only the claims that are new or changed, with the sentences around
-          them; claims already reviewed stay on video. Research happens outside the app: paste the
-          prompt below into Cursor or Claude, in the round's folder.
-        </Text>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Evidence"
+        help={stepHelp("evidence")}
+        updatedAt={dataUpdatedAt}
+        primary={off ? undefined : importFirst ? importButton : writeButton}
+        secondary={off ? undefined : importFirst ? writeButton : (importButton ?? undefined)}
+        notes={notes}
+        blocked={data?.wanted === true && data.awaiting === null ? data.blocked_reason : null}
+      />
 
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the evidence"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {data?.wanted === false && (
-          <Alert color="gray" title="No evidence for this project">
-            Evidence is for a continuous explainer with evidence switched on.
-          </Alert>
-        )}
+      {isLoading && <SkeletonRows count={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the evidence"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {off && (
+        <OffNotice
+          what="Evidence"
+          description="Evidence is for a continuous explainer with evidence switched on, so this step is skipped."
+          settingsTo={`/projects/${project.id}/settings`}
+        />
+      )}
 
-        {data?.wanted === true && (
-          <>
-            <Group gap="xs">
-              <Badge variant="light">
-                {data.claims_count} {data.claims_count === 1 ? "claim counts" : "claims count"}
-              </Badge>
-              {data.reviewed_claims > 0 && (
-                <StatusBadge status="reviewed" label={`${data.reviewed_claims} reviewed`} />
-              )}
-              {data.waiting_claims > 0 && (
-                <StatusBadge status="waiting" label={`${data.waiting_claims} waiting for research`} />
-              )}
-              {round !== null && <RoundBadge round={round} />}
-              {round?.out_of_date === true && (
-                <StatusBadge status="out_of_date" label="New claims since this brief" />
-              )}
-            </Group>
-
-            {data.awaiting !== null && (
-              <Alert color="orange" title="Needs you">
-                {data.awaiting}
-              </Alert>
+      {data?.wanted === true && (
+        <>
+          <Group gap="xs">
+            <Badge variant="light">
+              {data.claims_count} {data.claims_count === 1 ? "claim counts" : "claims count"}
+            </Badge>
+            {data.reviewed_claims > 0 && (
+              <StatusBadge status="reviewed" label={`${data.reviewed_claims} reviewed`} />
             )}
-            {data.blocked_reason !== null && data.awaiting === null && (
-              <Text size="sm" c="dimmed">
-                {data.blocked_reason}
-              </Text>
+            {data.waiting_claims > 0 && (
+              <StatusBadge status="waiting" label={`${data.waiting_claims} waiting for research`} />
             )}
+            {round !== null && <RoundBadge round={round} />}
+            {round?.out_of_date === true && (
+              <StatusBadge status="out_of_date" label="New claims since this brief" />
+            )}
+            {importJob !== null && importJob.status !== "succeeded" && importJob.status !== "failed" && (
+              <JobStatusBadge job={importJob} />
+            )}
+            {job !== null && job.status !== "succeeded" && job.status !== "failed" && (
+              <JobStatusBadge job={job} />
+            )}
+          </Group>
 
-            {round !== null && (
+          {data.awaiting !== null && (
+            <Alert color="orange" title="Needs you">
+              {data.awaiting}
+            </Alert>
+          )}
+
+          {round !== null && (
+            // The research round folds away once its results are in, so the review leads.
+            <Disclosure
+              key={latestImport === null ? "open" : "folded"}
+              label={`Research round ${round.round_no}`}
+              defaultOpened={latestImport === null}
+            >
               <Stack gap="xs">
                 <Text size="sm">
                   Round {round.round_no} carries {round.claims}{" "}
                   {round.claims === 1 ? "claim" : "claims"} and was written{" "}
-                  <TimeAgo time={round.created_at} c="inherit" size="sm" />.
+                  <TimeAgo time={round.created_at} c="inherit" size="sm" />. Research happens
+                  outside the app: paste the prompt into Cursor or Claude, in the round's folder.
                 </Text>
                 {round.host_folder !== null ? (
                   <CopyLine label="Folder (on your Mac)" value={round.host_folder} />
@@ -252,47 +297,22 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
                   </Text>
                 )}
                 <CopyLine label={`Prompt (skill: ${data.skill})`} value={data.prompt} />
-                <Group justify="space-between" align="center">
-                  <Text size="xs" c="dimmed">
-                    When the agent has finished, import its results: every piece of evidence is
-                    checked, and the files that pass are copied into the app.
-                  </Text>
-                  <Button
-                    variant="light"
-                    onClick={() => importResults.mutate()}
-                    loading={importResults.isPending}
-                    disabled={data.can_import !== true}
-                  >
-                    {latestImport === null ? "Import evidence" : "Import"}
-                  </Button>
-                </Group>
-                {data.can_import !== true && data.import_blocked_reason !== null && (
-                  <Text size="xs" c="dimmed">
-                    {data.import_blocked_reason}
-                  </Text>
-                )}
+                <Text size="xs" c="dimmed">
+                  {data.can_import !== true && data.import_blocked_reason !== null
+                    ? data.import_blocked_reason
+                    : "When the agent has finished, import its results: every piece of evidence is checked, and the files that pass are copied into the app."}
+                </Text>
               </Stack>
-            )}
-            {latestImport !== null && <ImportReport report={latestImport} />}
-            {latestImport !== null && <EvidenceReview projectId={project.id} />}
-          </>
-        )}
-
-        {importJob !== null && importJob.status !== "succeeded" && (
-          <JobStatusBadge job={importJob} />
-        )}
-        {importFailed && (
-          <Alert color="red" title="The evidence was not imported">
-            {importJob.error ?? "The job failed."}
-          </Alert>
-        )}
-        {job !== null && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-        {failed && (
-          <Alert color="red" title="The brief was not written">
-            {job.error ?? "The job failed."}
-          </Alert>
-        )}
-      </Stack>
-    </Paper>
+            </Disclosure>
+          )}
+          {latestImport !== null && <EvidenceReview projectId={project.id} />}
+          {latestImport !== null && (
+            <Disclosure label={`Import ${latestImport.version} report`}>
+              <ImportReport report={latestImport} />
+            </Disclosure>
+          )}
+        </>
+      )}
+    </Stack>
   );
 }

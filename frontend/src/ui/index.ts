@@ -67,3 +67,5 @@ export * from "./media";
 export * from "./keyboard";
 // Forms, the save bar and the leave guard (UX-012, §4.15).
 export * from "./forms";
+// Step anatomy: the step header, notes, toolbar and notices (UX-015, §4.9).
+export * from "./step";

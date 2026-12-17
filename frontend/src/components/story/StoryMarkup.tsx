@@ -1,11 +1,10 @@
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Alert,
   Badge,
   Box,
   Button,
   Group,
-  Loader,
   Paper,
   SegmentedControl,
   Stack,
@@ -13,7 +12,6 @@ import {
   TextInput,
 } from "@mantine/core";
 
-import { ErrorState } from "../../ui/ErrorState";
 import {
   useEditEvidenceClaim,
   useEvidenceClaims,
@@ -65,6 +63,8 @@ import {
   type LayeredSegment,
 } from "./storyMarks";
 import { PaidButton } from "../../ui/PaidButton";
+import { AboutThisStep, PanelHeader, StepNotes, type StepNote } from "../../ui/step";
+import { panelHelp } from "../../help";
 import { StatusBadge } from "../../ui/status";
 import type { Cost } from "../../ui/cost";
 
@@ -603,7 +603,28 @@ type Props = {
   hasUnsavedStory: boolean;
   /** Takes the reader back to the page where the story is written, when there is one. */
   onGoToWrite?: () => void;
+  /**
+   * The step's layer on the board (evidence_claims, graphic_suggestions, footage_marks): the list
+   * opens filtered to it, its "Suggest…" is the step's primary action, and the panel hands its
+   * actions and notes to the step header. Without it (Story text's Mark up tab, the classic view)
+   * the panel shows every layer and keeps its actions beside the legend.
+   */
+  layer?: MarkupLayer;
 };
+
+/** The three layers of the mark-up. */
+export type MarkupLayer = "evidence" | "graphic" | "footage";
+
+const LAYER_FILTER: Record<MarkupLayer, Filter> = {
+  evidence: "evidence",
+  graphic: "graphics",
+  footage: "footage",
+};
+
+/** What a failed request says, for one line of the step's warnings. */
+function errorText(error: unknown): string {
+  return error instanceof Error && error.message !== "" ? error.message : "The request failed.";
+}
 
 /**
  * The saved story with every mark on it. Select words and choose Evidence (words that need
@@ -614,7 +635,7 @@ type Props = {
  * graphics (a dashed yellow line), which you keep or drop. Keeping a graphic proposal makes it
  * one of the graphics.
  */
-export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
+export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite, layer }: Props) {
   const story = project.script_text;
   const canEvidence = project.voice_track === "continuous" && project.evidence;
   const canGraphic = project.voice_track === "continuous" && project.graphics;
@@ -641,7 +662,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
 
   const rootRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<Active>(null);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(layer ? LAYER_FILTER[layer] : "all");
   // Set when "Both" saved the evidence but not the graphic.
   const [partial, setPartial] = useState(false);
   const [marking, setMarking] = useState(false);
@@ -986,30 +1007,191 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
     );
   }
 
-  const intro =
-    canEvidence && canGraphic
-      ? "Select words, then choose Evidence (proof on screen), Graphic (a chart, a diagram or a text card) or Both in the bar that appears."
-      : canEvidence
-        ? "Select words that need proof on screen (a price, a figure, something a person said), then choose Evidence in the bar that appears."
-        : canGraphic
-          ? "Select words that would work well as a graphic (a chart, a diagram or a text card), then choose Graphic in the bar that appears."
-          : "Select words that real footage can be shown over (an event, a place, a person, a product), then choose Footage in the bar that appears.";
+  // The "Suggest…" buttons, the open layer's first.
+  const suggestButtons: { layer: MarkupLayer; button: ReactNode }[] = [];
+  if (askGlm && canEvidence) {
+    suggestButtons.push({
+      layer: "evidence",
+      button: (
+        <PaidButton
+          key="evidence"
+          size={layer ? "sm" : "compact-sm"}
+          variant={layer === "evidence" ? "filled" : "default"}
+          cost={SUGGEST_COST}
+          confirm={{
+            title: "Suggest evidence claims?",
+            body: "GLM reads the story and suggests claims to back with evidence. It replaces only the suggestions you have not decided on.",
+            confirmLabel: "Suggest",
+          }}
+          onConfirm={() => suggest.mutate()}
+          loading={suggest.isPending || asking}
+          disabled={
+            claimsQuery.isLoading || claimsQuery.isError || claimsQuery.data?.wanted === false
+          }
+          tooltip="GLM reads the story and suggests claims to back with evidence. It replaces only the suggestions you have not decided on."
+        >
+          Suggest claims…
+        </PaidButton>
+      ),
+    });
+  }
+  if (askGlm && canGraphic) {
+    suggestButtons.push({
+      layer: "graphic",
+      button: (
+        <PaidButton
+          key="graphic"
+          size={layer ? "sm" : "compact-sm"}
+          variant={layer === "graphic" ? "filled" : "default"}
+          cost={SUGGEST_COST}
+          confirm={{
+            title: "Suggest graphics?",
+            body: "GLM reads the story and suggests graphics. It replaces only the suggestions you have not decided on.",
+            confirmLabel: "Suggest",
+          }}
+          onConfirm={() => suggestGraphics.mutate()}
+          loading={suggestGraphics.isPending || askingGraphics}
+          disabled={
+            proposalsQuery.isLoading ||
+            proposalsQuery.isError ||
+            proposalsQuery.data?.wanted === false
+          }
+          tooltip="GLM reads the story and suggests graphics. It replaces only the suggestions you have not decided on."
+        >
+          Suggest graphics…
+        </PaidButton>
+      ),
+    });
+  }
+  if (askGlm && canFootage) {
+    suggestButtons.push({
+      layer: "footage",
+      button: (
+        <PaidButton
+          key="footage"
+          size={layer ? "sm" : "compact-sm"}
+          variant={layer === "footage" ? "filled" : "default"}
+          cost={SUGGEST_COST}
+          confirm={{
+            title: "Suggest footage?",
+            body: "GLM reads the story and suggests footage to show. It replaces only the suggestions you have not decided on.",
+            confirmLabel: "Suggest",
+          }}
+          onConfirm={() => suggestFootage.mutate()}
+          loading={suggestFootage.isPending || askingFootage}
+          disabled={
+            footageQuery.isLoading || footageQuery.isError || footageQuery.data?.wanted === false
+          }
+          tooltip="GLM reads the story and suggests footage to show. It replaces only the suggestions you have not decided on."
+        >
+          Suggest footage…
+        </PaidButton>
+      ),
+    });
+  }
+  const ownSuggest = suggestButtons.find((entry) => entry.layer === layer)?.button;
+  const otherSuggest = suggestButtons
+    .filter((entry) => entry.layer !== layer)
+    .map((entry) => entry.button);
+
+  // A running request shows beside the legend; with AI suggestions off, an old GLM failure is
+  // not shown, a running job still is.
+  const runningJobs = [
+    job && job.status !== "succeeded" && job.status !== "failed" && (askGlm || asking) ? job : null,
+    graphicsJob &&
+    graphicsJob.status !== "succeeded" &&
+    graphicsJob.status !== "failed" &&
+    (askGlm || askingGraphics)
+      ? graphicsJob
+      : null,
+    footageJob &&
+    footageJob.status !== "succeeded" &&
+    footageJob.status !== "failed" &&
+    (askGlm || askingFootage)
+      ? footageJob
+      : null,
+  ].filter((item) => item !== null);
+
+  // Failed requests and loads fold into the step's warnings, one line each (§4.9).
+  const notes: StepNote[] = [];
+  if (askGlm && job?.status === "failed") {
+    notes.push({
+      tone: "warning",
+      key: "claims-job",
+      text: `The last request for claim suggestions failed: ${job.error ?? "the job failed."}`,
+    });
+  }
+  if (askGlm && graphicsJob?.status === "failed") {
+    notes.push({
+      tone: "warning",
+      key: "graphics-job",
+      text: `The last request for graphic suggestions failed: ${graphicsJob.error ?? "the job failed."}`,
+    });
+  }
+  if (askGlm && footageJob?.status === "failed") {
+    notes.push({
+      tone: "warning",
+      key: "footage-job",
+      text: `The last request for footage suggestions failed: ${footageJob.error ?? "the job failed."}`,
+    });
+  }
+  const loadFailures = [
+    { key: "claims", query: claimsQuery, what: "the claims" },
+    { key: "proposals", query: proposalsQuery, what: "the graphic suggestions" },
+    { key: "footage", query: footageQuery, what: "the footage marks" },
+    { key: "files", query: filesQuery, what: "your footage files" },
+  ];
+  for (const { key, query, what } of loadFailures) {
+    if (query.isError) {
+      notes.push({
+        tone: "warning",
+        key: `load-${key}`,
+        text: `Could not load ${what}: ${errorText(query.error)}`,
+        action: { label: "Retry", onClick: () => void query.refetch() },
+      });
+    }
+  }
+
+  const mainQuery =
+    layer === "graphic" ? proposalsQuery : layer === "footage" ? footageQuery : claimsQuery;
+  const helpKey =
+    layer === "evidence"
+      ? "evidence_claims"
+      : layer === "graphic"
+        ? "graphic_suggestions"
+        : layer === "footage"
+          ? "footage_marks"
+          : "story_markup";
+  const help = panelHelp(helpKey);
+
+  const header = (
+    <PanelHeader
+      title="Mark up"
+      help={help}
+      primary={ownSuggest}
+      secondary={otherSuggest.length > 0 ? <>{otherSuggest}</> : undefined}
+      notes={notes}
+      updatedAt={mainQuery.dataUpdatedAt}
+    />
+  );
 
   return (
     <Stack gap="sm">
-      <Text size="sm" c="dimmed">
-        {intro}
-        {(canEvidence || canGraphic) &&
-          " Graphics are drawn over the shots under the words, which are not planned again."}
-        {canGraphic &&
-          " Graphic (key G) takes an optional note on what the graphic should show; press Enter to mark."}
-        {canEvidence &&
-          " A quote written as whole sentences in quotation marks can be made a sound bite: a clip of the person saying it."}
-        {canFootage &&
-          (canEvidence || canGraphic
-            ? " Choose Footage (key F) to show real footage over words, with a note on what the viewer should see."
-            : " Footage is shown over the shots under the words while the narrator keeps talking, with a note on what the viewer should see.")}
-      </Text>
+      {layer ? (
+        header
+      ) : (
+        <>
+          {help && (
+            <Group gap={8} wrap="wrap">
+              <Text size="sm" c="dimmed">
+                {help.summary}
+              </Text>
+              {help.about && <AboutThisStep title="Mark up" about={help.about} label="How to mark" />}
+            </Group>
+          )}
+          <StepNotes notes={notes} />
+        </>
+      )}
       {story === null ? (
         <Alert color="gray">
           Save the story first, then mark it up here.
@@ -1051,81 +1233,10 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
               showFootage={canFootage}
             />
             <Group gap="xs">
-              {askGlm && canEvidence && (
-                <>
-                  {claimsQuery.isLoading && <Loader size="xs" />}
-                  <PaidButton
-                    size="compact-sm"
-                    variant="default"
-                    cost={SUGGEST_COST}
-                    confirm={{
-                      title: "Suggest evidence claims?",
-                      body: "GLM reads the story and suggests claims to back with evidence. It replaces only the suggestions you have not decided on.",
-                      confirmLabel: "Suggest",
-                    }}
-                    onConfirm={() => suggest.mutate()}
-                    loading={suggest.isPending || asking}
-                    disabled={
-                      claimsQuery.isLoading ||
-                      claimsQuery.isError ||
-                      claimsQuery.data?.wanted === false
-                    }
-                    tooltip="GLM reads the story and suggests claims to back with evidence. It replaces only the suggestions you have not decided on."
-                  >
-                    Suggest claims…
-                  </PaidButton>
-                </>
-              )}
-              {askGlm && canGraphic && (
-                <>
-                  {proposalsQuery.isLoading && <Loader size="xs" />}
-                  <PaidButton
-                    size="compact-sm"
-                    variant="default"
-                    cost={SUGGEST_COST}
-                    confirm={{
-                      title: "Suggest graphics?",
-                      body: "GLM reads the story and suggests graphics. It replaces only the suggestions you have not decided on.",
-                      confirmLabel: "Suggest",
-                    }}
-                    onConfirm={() => suggestGraphics.mutate()}
-                    loading={suggestGraphics.isPending || askingGraphics}
-                    disabled={
-                      proposalsQuery.isLoading ||
-                      proposalsQuery.isError ||
-                      proposalsQuery.data?.wanted === false
-                    }
-                    tooltip="GLM reads the story and suggests graphics. It replaces only the suggestions you have not decided on."
-                  >
-                    Suggest graphics…
-                  </PaidButton>
-                </>
-              )}
-              {askGlm && canFootage && (
-                <>
-                  {footageQuery.isLoading && <Loader size="xs" />}
-                  <PaidButton
-                    size="compact-sm"
-                    variant="default"
-                    cost={SUGGEST_COST}
-                    confirm={{
-                      title: "Suggest footage?",
-                      body: "GLM reads the story and suggests footage to show. It replaces only the suggestions you have not decided on.",
-                      confirmLabel: "Suggest",
-                    }}
-                    onConfirm={() => suggestFootage.mutate()}
-                    loading={suggestFootage.isPending || askingFootage}
-                    disabled={
-                      footageQuery.isLoading ||
-                      footageQuery.isError ||
-                      footageQuery.data?.wanted === false
-                    }
-                    tooltip="GLM reads the story and suggests footage to show. It replaces only the suggestions you have not decided on."
-                  >
-                    Suggest footage…
-                  </PaidButton>
-                </>
-              )}
+              {runningJobs.map((running) => (
+                <JobStatusBadge key={running.id} job={running} />
+              ))}
+              {!layer && suggestButtons.map((entry) => entry.button)}
             </Group>
           </Group>
           <Group align="flex-start" gap="md" wrap="wrap">
@@ -1369,65 +1480,6 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
         </>
       )}
 
-      {/* With AI suggestions off, an old GLM failure is not shown; a running job still is. */}
-      {job && job.status !== "succeeded" && (askGlm || asking) && <JobStatusBadge job={job} />}
-      {askGlm && job?.status === "failed" && (
-        <Alert color="red" title="The last suggestion request failed">
-          {job.error ?? "The job failed."}
-        </Alert>
-      )}
-      {graphicsJob && graphicsJob.status !== "succeeded" && (askGlm || askingGraphics) && (
-        <JobStatusBadge job={graphicsJob} />
-      )}
-      {askGlm && graphicsJob?.status === "failed" && (
-        <Alert color="red" title="The last request for graphic suggestions failed">
-          {graphicsJob.error ?? "The job failed."}
-        </Alert>
-      )}
-      {proposalsQuery.isError && (
-        <ErrorState
-          size="sm"
-          title="Could not load the graphic suggestions"
-          error={proposalsQuery.error}
-          onRetry={proposalsQuery.refetch}
-          retrying={proposalsQuery.isRefetching}
-        />
-      )}
-      {footageJob && footageJob.status !== "succeeded" && (askGlm || askingFootage) && (
-        <JobStatusBadge job={footageJob} />
-      )}
-      {askGlm && footageJob?.status === "failed" && (
-        <Alert color="red" title="The last request for footage suggestions failed">
-          {footageJob.error ?? "The job failed."}
-        </Alert>
-      )}
-      {footageQuery.isError && (
-        <ErrorState
-          size="sm"
-          title="Could not load the footage marks"
-          error={footageQuery.error}
-          onRetry={footageQuery.refetch}
-          retrying={footageQuery.isRefetching}
-        />
-      )}
-      {filesQuery.isError && (
-        <ErrorState
-          size="sm"
-          title="Could not load your footage files"
-          error={filesQuery.error}
-          onRetry={filesQuery.refetch}
-          retrying={filesQuery.isRefetching}
-        />
-      )}
-      {claimsQuery.isError && (
-        <ErrorState
-          size="sm"
-          title="Could not load the claims"
-          error={claimsQuery.error}
-          onRetry={claimsQuery.refetch}
-          retrying={claimsQuery.isRefetching}
-        />
-      )}
       {partial && (
         <Alert color="yellow" title="Only the evidence was marked">
           The words are marked as evidence, but the graphic was not saved. Open the mark and use

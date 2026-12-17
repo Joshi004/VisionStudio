@@ -1,16 +1,12 @@
 import { useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Collapse,
-  Divider,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -35,6 +31,9 @@ import { ShotReferencesEditor } from "./ShotReferencesEditor";
 import { CostIcon } from "../../ui/CostLine";
 import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 import { StatusBadge, toStatus } from "../../ui/status";
 
 type ShotReferencesPanelProps = {
@@ -180,13 +179,13 @@ function ShotRow({
               The model was not used: {manifest.fallback_reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
-          {manifest?.notes.map((text) => (
-            <Text key={text} size="xs" c="dimmed">
+          {manifest?.notes.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="dimmed">
               {text}
             </Text>
           ))}
@@ -349,7 +348,7 @@ function SceneRow({
 export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
-  const { data, isLoading, isError, error, refetch, isRefetching } = useShotReferences(
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useShotReferences(
     projectId,
     openSceneId,
   );
@@ -389,23 +388,37 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
     0,
   );
 
+  const notes: StepNote[] = [
+    ...(queuedCount > 0 || choosingCount > 0
+      ? [
+          {
+            key: "choosing",
+            text: `${
+              choosingCount > 0
+                ? `${choosingCount} ${choosingCount === 1 ? "shot is" : "shots are"} being chosen with the language model. `
+                : ""
+            }Each shot's pictures appear when its model call ends.`,
+          },
+        ]
+      : []),
+    ...skipped
+      .filter((item) => !isRoutineSkip(item.reason))
+      .map((item) => ({
+        tone: "warning" as const,
+        key: `${item.scene_id}/${item.shot_id}`,
+        text: `Not started: ${item.title}, ${item.shot_id}: ${item.reason}`,
+      })),
+  ];
+
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Shot references</Title>
-            <Text size="sm" c="dimmed">
-              Chooses the pictures each shot is generated from: the visible
-              characters, shown from the angles that suit the shot, in the look
-              the scene uses, and the place. The fewest that are enough, never
-              more than nine, and never the narration. The language model
-              chooses and says why; when its answer cannot be used, the fixed
-              rule for the shot&apos;s framing chooses instead (the setting
-              &quot;How shot references are chosen&quot; can turn the model
-              off). Done by itself when a shot is defined.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Shot references"
+        help={stepHelp("references")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={notes}
+        primary={
           <PaidButton
             cost={{ paidCalls: allCount, upTo: true }}
             confirm={{
@@ -415,106 +428,80 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
             }}
             onConfirm={() => selectAll.mutate()}
             loading={selectAll.isPending}
-            disabled={
-              isLoading || isError || busy || projectBlocked || allCount === 0
-            }
-            style={{ flexShrink: 0 }}
+            disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
             {allLabel}
           </PaidButton>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the shot references"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {(queuedCount > 0 || choosingCount > 0) && (
-          <Alert color="blue" title="Choosing with the language model">
-            {choosingCount > 0
-              ? `${choosingCount} ${choosingCount === 1 ? "shot is" : "shots are"} being chosen. `
-              : ""}
-            Each shot&apos;s pictures appear when its model call ends.
-          </Alert>
-        )}
-        {skipped.some((item) => !isRoutineSkip(item.reason)) && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped
-                .filter((item) => !isRoutineSkip(item.reason))
-                .map((item) => (
-                  <Text key={`${item.scene_id}/${item.shot_id}`} size="sm">
-                    {item.title}, {item.shot_id}: {item.reason}
-                  </Text>
-                ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((scene) => (
-          <SceneRow
-            key={scene.id}
-            projectId={projectId}
-            scene={scene}
-            opened={scene.id === openSceneId}
-            onToggle={() =>
-              setOpenSceneId((current) =>
-                current === scene.id ? null : scene.id,
-              )
-            }
-            busy={busy}
-            onSelectScene={() =>
-              confirmThen(
-                {
-                  title: `Generate the pictures for the shots of ${scene.title}?`,
-                  body: "The language model chooses the pictures of each shot of this scene that has none or is out of date. Choices you made are left alone. With the model turned off in the settings, the fixed rule chooses at no cost.",
-                  cost: { paidCalls: scene.summary.todo, upTo: true },
-                  confirmLabel: "Generate",
-                },
-                () => selectScene.mutate(scene.id),
-              )
-            }
-            onSelectShot={(shot) =>
-              shot.needs_confirmation
-                ? setConfirming({ sceneId: scene.id, shotId: shot.shot.id })
-                : confirmThen(
-                    {
-                      title: `${shot.status === "not_selected" ? "Generate" : "Regenerate"} the pictures for ${shot.shot.id}?`,
-                      body: "The language model chooses this shot's pictures. An earlier choice stays in its versions. With the model turned off in the settings, the fixed rule chooses at no cost.",
-                      cost: { paidCalls: 1, upTo: true },
-                      confirmLabel: shot.status === "not_selected" ? "Generate" : "Regenerate",
-                    },
-                    () =>
-                      selectOne.mutate({
-                        sceneId: scene.id,
-                        shotId: shot.shot.id,
-                        confirmReplaceManual: false,
-                      }),
+        }
+      />
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the shot references"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((scene) => (
+              <SceneRow
+                key={scene.id}
+                projectId={projectId}
+                scene={scene}
+                opened={scene.id === openSceneId}
+                onToggle={() =>
+                  setOpenSceneId((current) =>
+                    current === scene.id ? null : scene.id,
                   )
-            }
-            saving={save.isPending}
-            saveError={save.error}
-            onStartEdit={() => save.reset()}
-            onSave={(shotId, labImageIds, done) =>
-              save.mutate(
-                { sceneId: scene.id, shotId, labImageIds },
-                { onSuccess: done },
-              )
-            }
-          />
-        ))}
-      </Stack>
+                }
+                busy={busy}
+                onSelectScene={() =>
+                  confirmThen(
+                    {
+                      title: `Generate the pictures for the shots of ${scene.title}?`,
+                      body: "The language model chooses the pictures of each shot of this scene that has none or is out of date. Choices you made are left alone. With the model turned off in the settings, the fixed rule chooses at no cost.",
+                      cost: { paidCalls: scene.summary.todo, upTo: true },
+                      confirmLabel: "Generate",
+                    },
+                    () => selectScene.mutate(scene.id),
+                  )
+                }
+                onSelectShot={(shot) =>
+                  shot.needs_confirmation
+                    ? setConfirming({ sceneId: scene.id, shotId: shot.shot.id })
+                    : confirmThen(
+                        {
+                          title: `${shot.status === "not_selected" ? "Generate" : "Regenerate"} the pictures for ${shot.shot.id}?`,
+                          body: "The language model chooses this shot's pictures. An earlier choice stays in its versions. With the model turned off in the settings, the fixed rule chooses at no cost.",
+                          cost: { paidCalls: 1, upTo: true },
+                          confirmLabel: shot.status === "not_selected" ? "Generate" : "Regenerate",
+                        },
+                        () =>
+                          selectOne.mutate({
+                            sceneId: scene.id,
+                            shotId: shot.shot.id,
+                            confirmReplaceManual: false,
+                          }),
+                      )
+                }
+                saving={save.isPending}
+                saveError={save.error}
+                onStartEdit={() => save.reset()}
+                onSave={(shotId, labImageIds, done) =>
+                  save.mutate(
+                    { sceneId: scene.id, shotId, labImageIds },
+                    { onSuccess: done },
+                  )
+                }
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
       <ReplaceManualModal
         opened={confirming !== null}
         title="Regenerate the pictures?"
@@ -529,6 +516,6 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
           setConfirming(null);
         }}
       />
-    </Paper>
+    </Stack>
   );
 }

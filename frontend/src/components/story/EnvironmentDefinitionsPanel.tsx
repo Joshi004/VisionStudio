@@ -5,14 +5,12 @@ import {
   Badge,
   Button,
   Collapse,
-  Divider,
   Group,
   Loader,
   Modal,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 import { Link } from "react-router";
 
@@ -36,6 +34,9 @@ import { CostIcon, CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { StatusBadge, toStatus } from "../../ui/status";
 import { ImageThumb } from "../../ui/media";
+import { stepHelp } from "../../help";
+import { SkeletonCards } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
 
 type EnvironmentDefinitionsPanelProps = {
   projectId: number;
@@ -219,8 +220,8 @@ function EntryRow({
               {reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -282,7 +283,8 @@ function EntryRow({
  * profile will be overwritten.
  */
 export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinitionsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useEnvironmentDefinitions(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useEnvironmentDefinitions(projectId);
   const defineAll = useDefineAllEnvironments(projectId);
   const defineOne = useDefineOneEnvironment(projectId);
   const retryPicture = useRetryEnvironmentPicture(projectId);
@@ -328,17 +330,23 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
   };
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Environment definitions</Title>
-            <Text size="sm" c="dimmed">
-              Writes each environment&apos;s architecture, layout, look, landmarks and mood, saves
-              them to its Environment library environment as a new version that this project pins, and
-              makes its reference picture.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Environment definitions"
+        help={stepHelp("environment_definitions")}
+        updatedAt={dataUpdatedAt}
+        blocked={
+          data?.blocked_reason ??
+          (data && data.discovery_version === null
+            ? "Find the environments, link them to the Environment library and find the scenes first."
+            : null)
+        }
+        notes={skipped.map((item) => ({
+          key: item.discovery_id,
+          tone: "warning" as const,
+          text: `Not started: ${item.name}. ${item.reason}`,
+        }))}
+        primary={
           <PaidButton
             cost={defineCost(allCount)}
             confirm={{
@@ -354,64 +362,45 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
           >
             {anyDefined ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </PaidButton>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the definitions"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.discovery_id} size="sm">
-                  {item.name}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {data && data.discovery_version === null && (
-          <Text size="sm" c="dimmed">
-            Find the environments first (above), link them to the Environment library, find the
-            scenes, then generate their definitions here.
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            projectBlocked={projectBlocked}
-            busy={busy}
-            onDefine={() => define(entry)}
-            onRetryPicture={() =>
-              confirmThen(
-                {
-                  title: entry.picture.status === "failed" ? `Retry the picture of ${entry.name}?` : `Generate the picture of ${entry.name}?`,
-                  body: "The model writes the picture's prompt and the remote server draws it.",
-                  cost: PICTURE_COST,
-                  confirmLabel: entry.picture.status === "failed" ? "Retry" : "Generate",
-                },
-                () => retryPicture.mutate(entry.id),
-              )
-            }
-            onReplacePicture={() => setReplacing(entry)}
-          />
-        ))}
-      </Stack>
+        }
+      />
+      {isLoading && <SkeletonCards count={3} cols={1} lines={2} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the definitions"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((entry) => (
+              <EntryRow
+                key={entry.id}
+                entry={entry}
+                projectBlocked={projectBlocked}
+                busy={busy}
+                onDefine={() => define(entry)}
+                onRetryPicture={() =>
+                  confirmThen(
+                    {
+                      title: entry.picture.status === "failed" ? `Retry the picture of ${entry.name}?` : `Generate the picture of ${entry.name}?`,
+                      body: "The model writes the picture's prompt and the remote server draws it.",
+                      cost: PICTURE_COST,
+                      confirmLabel: entry.picture.status === "failed" ? "Retry" : "Generate",
+                    },
+                    () => retryPicture.mutate(entry.id),
+                  )
+                }
+                onReplacePicture={() => setReplacing(entry)}
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
 
       <Modal
         opened={replacing !== null}
@@ -477,6 +466,6 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
           </Stack>
         )}
       </Modal>
-    </Paper>
+    </Stack>
   );
 }

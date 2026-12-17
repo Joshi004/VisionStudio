@@ -4,13 +4,10 @@ import {
   Badge,
   Button,
   Collapse,
-  Divider,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { useDiscovery, type DiscoveryItem } from "../../api/discovery";
@@ -36,6 +33,9 @@ import { bulkGenerateLabel, bulkGenerateTitle } from "./bulkGenerate";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 /** Defining one scene is one paid model call. */
 const ONE_COST: Cost = { paidCalls: 1 };
@@ -117,8 +117,8 @@ function EntryRow({
               {reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -203,7 +203,8 @@ function EntryRow({
 export function SceneDefinitionsPanel({
   projectId,
 }: SceneDefinitionsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useSceneDefinitions(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useSceneDefinitions(projectId);
   const defineAll = useDefineAllScenes(projectId);
   const defineOne = useDefineOneScene(projectId);
   const save = useSaveSceneDefinition(projectId);
@@ -223,17 +224,18 @@ export function SceneDefinitionsPanel({
   const skipped = defineAll.data?.skipped ?? [];
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Scene definitions</Title>
-            <Text size="sm" c="dimmed">
-              Writes each scene&apos;s context, place, time, characters, mood
-              and goal. The place state and the looks it asks for are settled
-              later.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Scene definitions"
+        help={stepHelp("scene_definitions")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={skipped.map((item) => ({
+          key: item.scene_id,
+          tone: "warning" as const,
+          text: `Not started: ${item.title}: ${item.reason}`,
+        }))}
+        primary={
           <PaidButton
             cost={{ paidCalls: allCount }}
             confirm={{
@@ -247,66 +249,53 @@ export function SceneDefinitionsPanel({
           >
             {bulkGenerateLabel(anyMade, allCount)}
           </PaidButton>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the scene definitions"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.scene_id} size="sm">
-                  {item.title}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            projectBlocked={projectBlocked}
-            busy={busy}
-            onDefine={() =>
-              entry.needs_confirmation
-                ? setConfirming(entry)
-                : confirmThen(
-                    {
-                      title: entry.definition !== null ? "Regenerate this scene's definition?" : "Generate this scene's definition?",
-                      body: `The model writes the definition of “${entry.title}”. Earlier versions stay.`,
-                      cost: ONE_COST,
-                      confirmLabel: entry.definition !== null ? "Regenerate" : "Generate",
-                    },
-                    () => defineOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
-                  )
-            }
-            characters={characters}
-            environments={environments}
-            saving={save.isPending}
-            saveError={save.error}
-            onStartEdit={() => save.reset()}
-            onSave={(definition, done) =>
-              save.mutate({ sceneId: entry.id, definition }, { onSuccess: done })
-            }
-          />
-        ))}
-      </Stack>
+        }
+      />
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the scene definitions"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((entry) => (
+              <EntryRow
+                key={entry.id}
+                entry={entry}
+                projectBlocked={projectBlocked}
+                busy={busy}
+                onDefine={() =>
+                  entry.needs_confirmation
+                    ? setConfirming(entry)
+                    : confirmThen(
+                        {
+                          title: entry.definition !== null ? "Regenerate this scene's definition?" : "Generate this scene's definition?",
+                          body: `The model writes the definition of “${entry.title}”. Earlier versions stay.`,
+                          cost: ONE_COST,
+                          confirmLabel: entry.definition !== null ? "Regenerate" : "Generate",
+                        },
+                        () => defineOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
+                      )
+                }
+                characters={characters}
+                environments={environments}
+                saving={save.isPending}
+                saveError={save.error}
+                onStartEdit={() => save.reset()}
+                onSave={(definition, done) =>
+                  save.mutate({ sceneId: entry.id, definition }, { onSuccess: done })
+                }
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
       <ReplaceManualModal
         opened={confirming !== null}
         title="Regenerate this scene's definition?"
@@ -321,6 +310,6 @@ export function SceneDefinitionsPanel({
           setConfirming(null);
         }}
       />
-    </Paper>
+    </Stack>
   );
 }

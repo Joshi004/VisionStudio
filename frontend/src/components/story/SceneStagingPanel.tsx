@@ -4,13 +4,10 @@ import {
   Badge,
   Button,
   Collapse,
-  Divider,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -36,6 +33,9 @@ import { bulkGenerateLabel, bulkGenerateTitle } from "./bulkGenerate";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 /** Staging one scene is one paid model call. */
 const ONE_COST: Cost = { paidCalls: 1 };
@@ -115,8 +115,8 @@ function EntryRow({
               {reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -195,7 +195,8 @@ function EntryRow({
  * are extracted. **Generate missing** covers every scene whose staging is missing or out of date.
  */
 export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useSceneStaging(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useSceneStaging(projectId);
   const stageAll = useStageAllScenes(projectId);
   const stageOne = useStageOneScene(projectId);
   const save = useSaveSceneStaging(projectId);
@@ -213,16 +214,18 @@ export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
   const skipped = stageAll.data?.skipped ?? [];
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Scene staging</Title>
-            <Text size="sm" c="dimmed">
-              Decides where each character stands in the place, which way they face, which side of
-              the screen they are on and what is behind them. Every shot of the scene follows it.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Scene staging"
+        help={stepHelp("scene_staging")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={skipped.map((item) => ({
+          key: item.scene_id,
+          tone: "warning" as const,
+          text: `Not started: ${item.title}: ${item.reason}`,
+        }))}
+        primary={
           <PaidButton
             cost={{ paidCalls: allCount }}
             confirm={{
@@ -236,67 +239,54 @@ export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
           >
             {bulkGenerateLabel(anyMade, allCount)}
           </PaidButton>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the scene staging"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.scene_id} size="sm">
-                  {item.title}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            characterNames={characterNames}
-            characters={data?.characters ?? []}
-            environments={data?.environments ?? []}
-            projectBlocked={projectBlocked}
-            busy={busy}
-            onStage={() =>
-              entry.needs_confirmation
-                ? setConfirming(entry)
-                : confirmThen(
-                    {
-                      title: entry.staging !== null ? "Regenerate the scene's staging?" : "Generate the scene's staging?",
-                      body: `The model writes the staging of “${entry.title}”. Earlier versions stay.`,
-                      cost: ONE_COST,
-                      confirmLabel: entry.staging !== null ? "Regenerate" : "Generate",
-                    },
-                    () => stageOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
-                  )
-            }
-            saving={save.isPending}
-            saveError={save.error}
-            onStartEdit={() => save.reset()}
-            onSave={(staging, done) =>
-              save.mutate({ sceneId: entry.id, staging }, { onSuccess: done })
-            }
-          />
-        ))}
-      </Stack>
+        }
+      />
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the scene staging"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((entry) => (
+              <EntryRow
+                key={entry.id}
+                entry={entry}
+                characterNames={characterNames}
+                characters={data?.characters ?? []}
+                environments={data?.environments ?? []}
+                projectBlocked={projectBlocked}
+                busy={busy}
+                onStage={() =>
+                  entry.needs_confirmation
+                    ? setConfirming(entry)
+                    : confirmThen(
+                        {
+                          title: entry.staging !== null ? "Regenerate the scene's staging?" : "Generate the scene's staging?",
+                          body: `The model writes the staging of “${entry.title}”. Earlier versions stay.`,
+                          cost: ONE_COST,
+                          confirmLabel: entry.staging !== null ? "Regenerate" : "Generate",
+                        },
+                        () => stageOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
+                      )
+                }
+                saving={save.isPending}
+                saveError={save.error}
+                onStartEdit={() => save.reset()}
+                onSave={(staging, done) =>
+                  save.mutate({ sceneId: entry.id, staging }, { onSuccess: done })
+                }
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
       <ReplaceManualModal
         opened={confirming !== null}
         title="Regenerate the scene's staging?"
@@ -311,6 +301,6 @@ export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
           setConfirming(null);
         }}
       />
-    </Paper>
+    </Stack>
   );
 }

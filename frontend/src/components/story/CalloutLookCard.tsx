@@ -3,13 +3,10 @@ import {
   Alert,
   Button,
   Group,
-  List,
-  Loader,
   Paper,
   SimpleGrid,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -24,6 +21,10 @@ import { FeedbackBadge } from "./FeedbackBadge";
 import { RegenerateDialog } from "../../ui/RegenerateDialog";
 import { PaidButton } from "../../ui/PaidButton";
 import type { Cost } from "../../ui/cost";
+import { CostIcon } from "../../ui/CostLine";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OutOfDateNotice, PanelHeader } from "../../ui/step";
+import { panelHelp } from "../../help";
 
 /** Writing the callout look is one model call. */
 const RUN_COST: Cost = { paidCalls: 1 };
@@ -66,7 +67,8 @@ const DENSITY_LABELS: Record<string, string> = {
  * its callouts as motion graphics.
  */
 export function CalloutLookCard({ projectId }: CalloutLookCardProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useCalloutLook(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useCalloutLook(projectId);
   const run = useRunCalloutLook(projectId);
   const [noting, setNoting] = useState(false);
 
@@ -81,88 +83,68 @@ export function CalloutLookCard({ projectId }: CalloutLookCardProps) {
   const cannotRun = isLoading || isError || blocked !== null;
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Callout look</Title>
-            <Text size="sm" c="dimmed">
-              The one look every motion callout of this video shares: the panel
-              behind it, the corners, how it enters and how a number stands out.
-              The model writes it from the graphics look and the Story Bible.
-            </Text>
-          </Stack>
-          <Group gap="sm" align="flex-end">
-            <Button
-              variant="default"
-              onClick={() => setNoting(true)}
-              disabled={cannotRun || latest === null || active}
-            >
-              Regenerate with a note…
-            </Button>
-            <PaidButton
-              cost={RUN_COST}
-              confirm={{
-                title: latest ? "Regenerate the callout look?" : "Generate the callout look?",
-                body: "The model writes the look from the graphics look and the Story Bible. Earlier versions stay.",
-                confirmLabel: latest ? "Regenerate" : "Generate",
-              }}
-              onConfirm={() => run.mutate({})}
-              loading={run.isPending || active}
-              disabled={cannotRun}
-            >
-              {latest ? "Regenerate" : "Generate"}
-            </PaidButton>
-          </Group>
-        </Group>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Callout look"
+        help={panelHelp("callout_look")}
+        updatedAt={dataUpdatedAt}
+        blocked={blocked}
+        notes={data?.theme_note ? [{ text: data.theme_note }] : []}
+        primary={
+          <PaidButton
+            cost={RUN_COST}
+            confirm={{
+              title: latest ? "Regenerate the callout look?" : "Generate the callout look?",
+              body: "The model writes the look from the graphics look and the Story Bible. Earlier versions stay.",
+              confirmLabel: latest ? "Regenerate" : "Generate",
+            }}
+            onConfirm={() => run.mutate({})}
+            loading={run.isPending || active}
+            disabled={cannotRun}
+          >
+            {latest ? "Regenerate" : "Generate"}
+          </PaidButton>
+        }
+        secondary={
+          <Button
+            variant="default"
+            onClick={() => setNoting(true)}
+            disabled={cannotRun || latest === null || active}
+            rightSection={<CostIcon cost={RUN_COST} />}
+          >
+            Regenerate with a note…
+          </Button>
+        }
+      />
+      {isLoading && <SkeletonRows count={3} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the callout look"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
+      {job?.status === "failed" && (
+        <Alert color="red" title="The last run failed">
+          {job.error ?? "The job failed."}
+        </Alert>
+      )}
+      {data?.out_of_date && (
+        <OutOfDateNotice
+          message="Something this look was written from has changed."
+          hint="Regenerate it to make a new one."
+          reasons={data.reasons}
+        />
+      )}
 
-        {blocked !== null && (
-          <Text size="sm" c="dimmed">
-            {blocked}
-          </Text>
-        )}
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the callout look"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-        {job?.status === "failed" && (
-          <Alert color="red" title="The last run failed">
-            {job.error ?? "The job failed."}
-          </Alert>
-        )}
-        {data?.out_of_date && (
-          <Alert color="yellow" title="Out of date">
-            <Stack gap={4}>
-              <Text size="sm">
-                Something this look was written from has changed. Regenerate it
-                to make a new one.
-              </Text>
-              {data.reasons.length > 0 && (
-                <List size="sm">
-                  {data.reasons.map((reason) => (
-                    <List.Item key={reason}>{reason}</List.Item>
-                  ))}
-                </List>
-              )}
-            </Stack>
-          </Alert>
-        )}
-
-        {data?.theme_note && (
-          <Text size="sm" c="dimmed">
-            {data.theme_note}
-          </Text>
-        )}
-
-        {latest && <CalloutLookView look={latest} />}
-      </Stack>
+      {latest && (
+        <Paper withBorder p="md">
+          <CalloutLookView look={latest} />
+        </Paper>
+      )}
 
       <RegenerateDialog
         opened={noting}
@@ -177,7 +159,7 @@ export function CalloutLookCard({ projectId }: CalloutLookCardProps) {
           run.mutate({ feedback: text });
         }}
       />
-    </Paper>
+    </Stack>
   );
 }
 

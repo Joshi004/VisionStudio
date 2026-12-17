@@ -1,12 +1,9 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import {
   Alert,
   Badge,
   Button,
   Group,
-  List,
-  Loader,
   Modal,
   Paper,
   SimpleGrid,
@@ -37,6 +34,9 @@ import { StatusBadge } from "../../ui/status";
 import { Disclosure } from "../../ui/Disclosure";
 import type { Cost } from "../../ui/cost";
 import { AudioPlayer } from "../../ui/media";
+import { SkeletonCards } from "../../ui/Skeletons";
+import { OffNotice, OutOfDateNotice, PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type MusicThemesPanelProps = {
   projectId: number;
@@ -48,7 +48,8 @@ type MusicThemesPanelProps = {
  * here or from a pipeline run. When music is switched off the panel only says so.
  */
 export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useMusicThemes(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useMusicThemes(projectId);
   const run = useRunMusicThemes(projectId);
   // What the confirmation is for: every theme (`all`) or one theme id. None when closed.
   const [confirming, setConfirming] = useState<{ themeId?: string } | null>(null);
@@ -93,61 +94,60 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
     }
   };
 
+  const toMake = themes.filter((theme) => theme.action !== null && !theme.active).length;
+  const notes: StepNote[] =
+    data && !musicOff && blocked === null
+      ? [
+          {
+            text: `${data.candidates_per_theme} candidates of ${data.duration_s} s are recorded for each theme. Both can be changed in the settings.`,
+            action: { label: "Settings", to: "/settings" },
+          },
+        ]
+      : [];
+
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Music themes</Title>
-              <Text size="sm" c="dimmed">
-                Each theme of the Music Bible is recorded as a few candidates. The one you or the
-                checks pick is the recording in use; a version of it is then made for each
-                emotion.
-              </Text>
-            </Stack>
+      <PanelHeader
+        title="Music themes"
+        help={stepHelp("music_themes")}
+        updatedAt={dataUpdatedAt}
+        blocked={musicOff ? null : blocked}
+        notes={notes}
+        primary={
+          musicOff ? undefined : (
             <Button
               onClick={() => ask(undefined)}
               rightSection={<CostIcon cost={costOf(undefined)} />}
               loading={run.isPending || anyActive}
-              disabled={isLoading || isError || musicOff || blocked !== null || !anyWork}
+              disabled={isLoading || isError || blocked !== null || !anyWork}
             >
-              {themes.every((theme) => theme.version === null) ? "Generate all" : `Generate missing (${themes.filter((theme) => theme.action !== null && !theme.active).length})`}
+              {themes.every((theme) => theme.version === null)
+                ? "Generate all"
+                : `Generate missing (${toMake})`}
             </Button>
-          </Group>
+          )
+        }
+      />
+      {musicOff && (
+        <OffNotice
+          what="Music"
+          settingsTo={`/projects/${projectId}/settings`}
+          purpose="to record the themes"
+        />
+      )}
+      {isLoading && <SkeletonCards count={2} cols={1} lines={3} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the music themes"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
 
-          {musicOff && (
-            <Alert color="gray" title="Music is switched off">
-              This project is made without music, so this step is skipped. Turn music on in the{" "}
-              <Link to={`/projects/${projectId}/settings`}>project settings</Link> to record the
-              themes.
-            </Alert>
-          )}
-          {!musicOff && blocked !== null && (
-            <Text size="sm" c="dimmed">
-              {blocked}
-            </Text>
-          )}
-          {data && !musicOff && blocked === null && (
-            <Text size="xs" c="dimmed">
-              {data.candidates_per_theme} candidates of {data.duration_s} s for each theme. Both can
-              be changed in the settings.
-            </Text>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <ErrorState
-              size="sm"
-              title="Could not load the music themes"
-              error={error}
-              onRetry={refetch}
-              retrying={isRefetching}
-            />
-          )}
-        </Stack>
-      </Paper>
-
-      {themes.map((theme) => (
+      {!musicOff &&
+        themes.map((theme) => (
         <ThemeCard
           key={theme.theme_id}
           projectId={projectId}
@@ -155,7 +155,7 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
           onRecord={() => ask(theme.theme_id)}
           recording={run.isPending}
         />
-      ))}
+        ))}
 
       <Modal
         opened={confirming !== null}
@@ -286,13 +286,11 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
           </Alert>
         )}
         {theme.out_of_date && (
-          <Alert color="yellow" title="Out of date">
-            <List size="sm">
-              {theme.reasons.map((reason) => (
-                <List.Item key={reason}>{reason}</List.Item>
-              ))}
-            </List>
-          </Alert>
+          <OutOfDateNotice
+            size="item"
+            message="Something this theme was recorded from has changed."
+            reasons={theme.reasons}
+          />
         )}
 
         {caption !== null && (

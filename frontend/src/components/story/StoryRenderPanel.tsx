@@ -1,17 +1,5 @@
 import { useState } from "react";
-import {
-  Alert,
-  Anchor,
-  Badge,
-  Button,
-  Collapse,
-  Group,
-  Loader,
-  Paper,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Anchor, Badge, Button, Collapse, Group, Stack, Text } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
@@ -29,11 +17,20 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { useProjectPanels } from "./projectPanels";
 import { SceneRenderList } from "./SceneRenderList";
 import { VideoPlayer, ratioOf } from "../../ui/media";
+import { EmptyState } from "../../ui/EmptyState";
+import { SkeletonMedia } from "../../ui/Skeletons";
+import { OutOfDateNotice, PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type StoryRenderPanelProps = {
   projectId: number;
   /** Only an explainer has captions, so only it is told to render again for caption files. */
   isExplainer: boolean;
+  /**
+   * The board's step: `scenes` (Render the scenes) shows the scene renders, `video` (Render the
+   * video) the final video and its renders. Without it both are shown.
+   */
+  part?: "scenes" | "video";
 };
 
 /** A render made before the building blocks were removed may name them. */
@@ -196,8 +193,8 @@ function RenderRow({
           Download
         </Anchor>
       </Group>
-      {render.reasons.map((text) => (
-        <Text key={text} size="xs" c="yellow">
+      {render.reasons.map((text, index) => (
+        <Text key={`${index}:${text}`} size="xs" c="yellow">
           {text}
         </Text>
       ))}
@@ -206,8 +203,8 @@ function RenderRow({
         projectId={projectId}
         isExplainer={isExplainer}
       />
-      {render.warnings.map((warning) => (
-        <Text key={`${warning.shot_id}/${warning.code}`} size="xs" c="yellow">
+      {render.warnings.map((warning, index) => (
+        <Text key={`${index}:${warning.shot_id}/${warning.code}`} size="xs" c="yellow">
           {warning.message}
         </Text>
       ))}
@@ -245,8 +242,8 @@ function RenderRow({
           </Text>
         )}
       </Stack>
-      {render.master?.notes.map((note) => (
-        <Text key={note} size="xs" c="yellow">
+      {render.master?.notes.map((note, index) => (
+        <Text key={`${index}:${note}`} size="xs" c="yellow">
           {note}
         </Text>
       ))}
@@ -258,12 +255,58 @@ function RenderRow({
  * The final render stage: the selected clip of every shot is trimmed to its shot, put on one
  * timeline with the narration, and joined into one video. Nothing starts by itself: the owner
  * presses Render. The newest render is played here; the older ones are kept in the list.
+ *
+ * Two steps of the board share it: Render the scenes (`part="scenes"`: the scene renders only)
+ * and Render the video (`part="video"`: the video, its renders and what changed). Without a part
+ * (the classic view) both are shown.
  */
 export function StoryRenderPanel({
   projectId,
   isExplainer,
+  part,
 }: StoryRenderPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useStoryRenders(projectId);
+  const { openPanel } = useProjectPanels();
+
+  if (part === "scenes") {
+    return (
+      <Stack gap="sm">
+        <PanelHeader
+          title="Scene renders"
+          help={stepHelp("scene_render")}
+          secondary={
+            <Button variant="default" onClick={() => openPanel("shot_generation")}>
+              Open Generate the clips
+            </Button>
+          }
+        />
+        <SceneRenderList
+          projectId={projectId}
+          withTitle={false}
+          empty={
+            <EmptyState
+              title="No scene renders yet"
+              description="A scene is rendered from its row in Generate the clips, to watch it before the whole video."
+            />
+          }
+        />
+      </Stack>
+    );
+  }
+  return <FinalRender projectId={projectId} isExplainer={isExplainer} withScenes={part === undefined} />;
+}
+
+function FinalRender({
+  projectId,
+  isExplainer,
+  withScenes,
+}: {
+  projectId: number;
+  isExplainer: boolean;
+  /** The classic view shows the scene renders under the video. */
+  withScenes: boolean;
+}) {
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useStoryRenders(projectId);
   const render = useRenderStory(projectId);
   const [showAll, setShowAll] = useState(false);
   const { openPanel } = useProjectPanels();
@@ -284,154 +327,140 @@ export function StoryRenderPanel({
   const job = data?.job ?? null;
   const active = isJobActive(job);
 
+  const notes: StepNote[] = (data?.warnings ?? []).map((warning, index) => ({
+    tone: "warning",
+    key: `${index}:${warning.shot_id}/${warning.code}`,
+    text: warning.message,
+  }));
+  if (job?.status === "failed" && !active) {
+    notes.unshift({
+      tone: "warning",
+      key: "job",
+      text: `The last render failed: ${job.error ?? "the job failed."}`,
+    });
+  }
+  for (const [index, note] of (newest?.master?.notes ?? []).entries()) {
+    notes.push({ tone: "note", key: `master-${index}`, text: note });
+  }
+
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Final render</Title>
-            <Text size="sm" c="dimmed">
-              Trims the clip in use of each shot to its length on the
-              timeline, puts the narration on top (the clips&apos; own sound is
-              lowered under it), mixes in the placed music and ambience, brings
-              the finished sound to the target loudness, and joins everything
-              into one video. Nothing starts by itself. An explainer&apos;s caption
-              files can be downloaded from each render.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Final render"
+        help={stepHelp("render")}
+        updatedAt={dataUpdatedAt}
+        primary={
           <Button
             onClick={() => render.mutate()}
             loading={render.isPending}
             disabled={isLoading || isError || !data?.can_render}
-            style={{ flexShrink: 0 }}
           >
             Render
           </Button>
+        }
+        secondary={
+          newest !== null ? (
+            <Button variant="default" onClick={openPublishPanel}>
+              Publish to YouTube
+            </Button>
+          ) : undefined
+        }
+        notes={notes}
+        blocked={data && !data.can_render ? data.blocked_reason : null}
+      />
+
+      {isLoading && <SkeletonMedia />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the story video"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {data && data.can_render && data.planned_seconds !== null && (
+        <Text size="sm" c="dimmed">
+          The video will be {formatSeconds(data.planned_seconds, 2)} (
+          {data.planned_frames} frames at {data.fps} fps),{" "}
+          {data.music_placement_version === null
+            ? "without music."
+            : `with the music of placement version ${data.music_placement_version}${
+                data.ambience_enabled ? "." : ", without ambience."
+              }`}
+        </Text>
+      )}
+
+      {job !== null && job.status !== "succeeded" && job.status !== "failed" && (
+        <Group gap="xs">
+          <JobStatusBadge job={job} />
         </Group>
+      )}
 
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the story video"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
+      {data && newest === null && !isLoading && (
+        <EmptyState
+          title="No video yet"
+          description="Render joins every shot, the narration and the music into one video."
+        />
+      )}
+
+      {newest !== null && (
+        <Stack gap={4}>
+          <VideoPlayer
+            key={newest.id}
+            src={newest.url}
+            poster={newest.poster_url}
+            ratio={ratioOf(newest.width, newest.height)}
+            duration={newest.duration_s}
+            maxWidth={640}
+            label={`Render ${newest.render_number}`}
           />
-        )}
-        {data && !data.can_render && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {data && data.can_render && data.planned_seconds !== null && (
-          <Text size="sm" c="dimmed">
-            The video will be {formatSeconds(data.planned_seconds, 2)} (
-            {data.planned_frames} frames at {data.fps} fps),{" "}
-            {data.music_placement_version === null
-              ? "without music."
-              : `with the music of placement version ${data.music_placement_version}${
-                  data.ambience_enabled ? "." : ", without ambience."
-                }`}
-          </Text>
-        )}
-        {data?.warnings.map((warning) => (
-          <Text key={`${warning.shot_id}/${warning.code}`} size="sm" c="yellow">
-            {warning.message}
-          </Text>
-        ))}
-
-        {job !== null && job.status !== "succeeded" && (
           <Group gap="xs">
-            <JobStatusBadge job={job} />
+            <Badge variant="outline" color="gray">
+              Render {newest.render_number}
+            </Badge>
+            <StatusBadge status={toStatus(newest.status)} />
+            <Text size="xs" c="dimmed">
+              {renderText(newest)}
+            </Text>
+            <Anchor href={newest.url} download size="xs">
+              Download
+            </Anchor>
           </Group>
-        )}
-        {job?.status === "failed" && !active && (
-          <Alert color="red" title="The last render failed">
-            {job.error ?? "The job failed."}
-          </Alert>
-        )}
-
-        {newest !== null && (
-          <Stack gap={4}>
-            <VideoPlayer
-              key={newest.id}
-              src={newest.url}
-              poster={newest.poster_url}
-              ratio={ratioOf(newest.width, newest.height)}
-              duration={newest.duration_s}
-              maxWidth={640}
-              label={`Render ${newest.render_number}`}
+          {newest.reasons.length > 0 && (
+            <OutOfDateNotice
+              size="item"
+              message="Something this video was made from has changed."
+              hint="Render again to bring it up to date."
+              reasons={newest.reasons}
             />
-            <Group gap="xs">
-              <Badge variant="outline" color="gray">
-                Render {newest.render_number}
-              </Badge>
-              <StatusBadge status={toStatus(newest.status)} />
-              <Text size="xs" c="dimmed">
-                {renderText(newest)}
-              </Text>
-              <Anchor href={newest.url} download size="xs">
-                Download
-              </Anchor>
-              <Button
-                size="compact-xs"
-                variant="default"
-                onClick={openPublishPanel}
-              >
-                Publish to YouTube
-              </Button>
-            </Group>
-            {newest.reasons.map((text) => (
-              <Text key={text} size="xs" c="yellow">
-                {text}
-              </Text>
-            ))}
-            <CaptionFiles
-              render={newest}
-              projectId={projectId}
-              isExplainer={isExplainer}
-            />
-            {newest.master?.notes.map((note) => (
-              <Text key={note} size="xs" c="yellow">
-                {note}
-              </Text>
-            ))}
-            <ChangedScenes scenes={data?.changed_scenes ?? []} />
-          </Stack>
-        )}
+          )}
+          <CaptionFiles render={newest} projectId={projectId} isExplainer={isExplainer} />
+          <ChangedScenes scenes={data?.changed_scenes ?? []} />
+        </Stack>
+      )}
 
-        {renders.length > 0 && (
-          <Stack gap="xs">
-            <Group>
-              <Button
-                size="compact-xs"
-                variant="default"
-                onClick={() => setShowAll((value) => !value)}
-              >
-                {showAll ? "Hide the renders" : "Show the renders"}
-              </Button>
-              <Text size="xs" c="dimmed">
-                {renders.length} {renders.length === 1 ? "render" : "renders"}
-              </Text>
-            </Group>
-            <Collapse expanded={showAll}>
-              <Stack gap="sm" pt={4}>
-                {renders.map((item) => (
-                  <RenderRow
-                    key={item.id}
-                    render={item}
-                    projectId={projectId}
-                    isExplainer={isExplainer}
-                  />
-                ))}
-              </Stack>
-            </Collapse>
-          </Stack>
-        )}
+      {renders.length > 0 && (
+        <Stack gap="xs">
+          <Group>
+            <Button size="compact-xs" variant="default" onClick={() => setShowAll((value) => !value)}>
+              {showAll ? "Hide the renders" : "Show the renders"}
+            </Button>
+            <Text size="xs" c="dimmed">
+              {renders.length} {renders.length === 1 ? "render" : "renders"}
+            </Text>
+          </Group>
+          <Collapse expanded={showAll}>
+            <Stack gap="sm" pt={4}>
+              {renders.map((item) => (
+                <RenderRow key={item.id} render={item} projectId={projectId} isExplainer={isExplainer} />
+              ))}
+            </Stack>
+          </Collapse>
+        </Stack>
+      )}
 
-        <SceneRenderList projectId={projectId} />
-      </Stack>
-    </Paper>
+      {withScenes && <SceneRenderList projectId={projectId} />}
+    </Stack>
   );
 }

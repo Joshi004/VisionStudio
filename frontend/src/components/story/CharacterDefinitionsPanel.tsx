@@ -5,14 +5,11 @@ import {
   Badge,
   Button,
   Collapse,
-  Divider,
   Group,
-  Loader,
   Modal,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 import { Link } from "react-router";
 
@@ -31,6 +28,9 @@ import { PaidButton } from "../../ui/PaidButton";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon, CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { stepHelp } from "../../help";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
 import { StatusBadge, toStatus } from "../../ui/status";
 
 type CharacterDefinitionsPanelProps = {
@@ -114,8 +114,8 @@ function EntryRow({ entry, projectBlocked, busy, onDefine }: EntryRowProps) {
               {reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -168,7 +168,8 @@ function EntryRow({ entry, projectBlocked, busy, onDefine }: EntryRowProps) {
  * the user confirms that its profile will be overwritten.
  */
 export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useCharacterDefinitions(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useCharacterDefinitions(projectId);
   const defineAll = useDefineAll(projectId);
   const defineOne = useDefineOne(projectId);
   // The character waiting for the user to agree to overwrite its profile.
@@ -204,16 +205,23 @@ export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPan
   };
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Character definitions</Title>
-            <Text size="sm" c="dimmed">
-              Writes each character&apos;s looks, default clothes, voice and behaviour, and saves
-              them to its Character Lab character as a new version that this project pins.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Character definitions"
+        help={stepHelp("character_definitions")}
+        updatedAt={dataUpdatedAt}
+        blocked={
+          data?.blocked_reason ??
+          (data && data.discovery_version === null
+            ? "Find the characters and link them to the Character Lab first."
+            : null)
+        }
+        notes={skipped.map((item) => ({
+          key: item.discovery_id,
+          tone: "warning" as const,
+          text: `Not started: ${item.name}. ${item.reason}`,
+        }))}
+        primary={
           <PaidButton
             cost={{ paidCalls: allCount }}
             confirm={{
@@ -227,52 +235,33 @@ export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPan
           >
             {allLabel}
           </PaidButton>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the definitions"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.discovery_id} size="sm">
-                  {item.name}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {data && data.discovery_version === null && (
-          <Text size="sm" c="dimmed">
-            Find the characters first (above), link them to the Character Lab, then define them
-            here.
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            projectBlocked={projectBlocked}
-            busy={busy}
-            onDefine={() => define(entry)}
-          />
-        ))}
-      </Stack>
+        }
+      />
+      {isLoading && <SkeletonRows count={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the definitions"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((entry) => (
+              <EntryRow
+                key={entry.id}
+                entry={entry}
+                projectBlocked={projectBlocked}
+                busy={busy}
+                onDefine={() => define(entry)}
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
 
       <Modal
         opened={confirming !== null}
@@ -306,6 +295,6 @@ export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPan
           </Stack>
         )}
       </Modal>
-    </Paper>
+    </Stack>
   );
 }

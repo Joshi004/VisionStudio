@@ -2,13 +2,11 @@ import {
   Alert,
   Badge,
   Button,
-  Divider,
   Group,
   Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import type { Angle } from "../../api/characterLab";
@@ -30,6 +28,10 @@ import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { ImageThumb } from "../../ui/media";
+import { EmptyState } from "../../ui/EmptyState";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type LookStateImagesPanelProps = {
   projectId: number;
@@ -217,7 +219,8 @@ function ItemRow({ item, busy, onMake, onRedo, redoingAngle }: ItemRowProps) {
  * a new version of the character or environment that this project pins.
  */
 export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useLookStateImages(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useLookStateImages(projectId);
   const makeAll = useMakeAllLookStateImages(projectId);
   const makeLook = useMakeLookImages(projectId);
   const makeState = useMakeStateImage(projectId);
@@ -232,17 +235,18 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
   const skipped = makeAll.data?.skipped ?? [];
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>New looks and states: pictures</Title>
-            <Text size="sm" c="dimmed">
-              Draws each new outfit and each new condition (such as night) by editing the
-              picture in use, so the face and the room stay the same, and each view of a room in each
-              condition a scene needs. Only the new ones are made, once each.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="New looks and states: pictures"
+        help={stepHelp("look_state_images")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={skipped.map((item) => ({
+          key: `${item.kind}-${item.id}`,
+          tone: "warning" as const,
+          text: `Not started: ${item.name}: ${item.reason}`,
+        }))}
+        primary={
           <PaidButton
             cost={totalCost(items.filter((item) => item.can_run))}
             confirm={{
@@ -258,92 +262,80 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
           >
             {anyMade ? `Generate missing (${allCount})` : "Generate all"}
           </PaidButton>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the pictures of the new looks and states"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={`${item.kind}-${item.id}`} size="sm">
-                  {item.name}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {data && data.blocked_reason === null && items.length === 0 && (
-          <Text size="sm" c="dimmed">
-            The newest resolution created no new looks or states, so there is nothing to draw.
-          </Text>
-        )}
-        {items.length > 0 && <Divider />}
-
-        {items.map((item) => (
-          <ItemRow
-            key={`${item.kind}-${item.id}-${item.view_id ?? 0}-${item.state_id ?? 0}`}
-            item={item}
-            busy={busy}
-            onMake={() =>
-              confirmThen(
-                {
-                  title: `${item.status === "failed" ? "Retry" : "Generate"} the pictures of ${item.name}?`,
-                  body:
-                    item.kind === "look"
-                      ? `The picture of ${item.subject_name} in use is edited into this look, then turned to the other angles.`
-                      : `The picture of ${item.subject_name} in use is edited into this condition.`,
-                  cost: itemCost(item),
-                  confirmLabel: buttonLabel(item),
-                },
-                () => {
-                  if (item.kind === "look") {
-                    makeLook.mutate(item.id);
-                  } else if (
-                    item.kind === "view_state" &&
-                    item.view_id !== null &&
-                    item.state_id !== null
-                  ) {
-                    makeViewState.mutate({ viewId: item.view_id, stateId: item.state_id });
-                  } else {
-                    makeState.mutate(item.id);
-                  }
-                },
-              )
-            }
-            onRedo={(lookId, angle) =>
-              confirmThen(
-                {
-                  title: "Regenerate this angle?",
-                  body: "The remote server draws this angle again. The other angles stay.",
-                  cost: REDO_COST,
-                  confirmLabel: "Regenerate",
-                },
-                () => redo.mutate({ lookId, angle }),
-              )
-            }
-            // Only the row and the angle being made again show it.
-            redoingAngle={
-              redo.isPending && item.look !== null && redo.variables?.lookId === item.look.id
-                ? redo.variables.angle
-                : null
-            }
-          />
-        ))}
-      </Stack>
-    </Paper>
+        }
+      />
+      {isLoading && <SkeletonRows count={4} withLeading />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the pictures of the new looks and states"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {data && data.blocked_reason === null && items.length === 0 && (
+        <EmptyState
+          title="Nothing to draw"
+          description="The newest resolution of looks and states created no new ones, so no picture is needed."
+        />
+      )}
+      {items.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {items.map((item) => (
+              <ItemRow
+                key={`${item.kind}-${item.id}-${item.view_id ?? 0}-${item.state_id ?? 0}`}
+                item={item}
+                busy={busy}
+                onMake={() =>
+                  confirmThen(
+                    {
+                      title: `${item.status === "failed" ? "Retry" : "Generate"} the pictures of ${item.name}?`,
+                      body:
+                        item.kind === "look"
+                          ? `The picture of ${item.subject_name} in use is edited into this look, then turned to the other angles.`
+                          : `The picture of ${item.subject_name} in use is edited into this condition.`,
+                      cost: itemCost(item),
+                      confirmLabel: buttonLabel(item),
+                    },
+                    () => {
+                      if (item.kind === "look") {
+                        makeLook.mutate(item.id);
+                      } else if (
+                        item.kind === "view_state" &&
+                        item.view_id !== null &&
+                        item.state_id !== null
+                      ) {
+                        makeViewState.mutate({ viewId: item.view_id, stateId: item.state_id });
+                      } else {
+                        makeState.mutate(item.id);
+                      }
+                    },
+                  )
+                }
+                onRedo={(lookId, angle) =>
+                  confirmThen(
+                    {
+                      title: "Regenerate this angle?",
+                      body: "The remote server draws this angle again. The other angles stay.",
+                      cost: REDO_COST,
+                      confirmLabel: "Regenerate",
+                    },
+                    () => redo.mutate({ lookId, angle }),
+                  )
+                }
+                // Only the row and the angle being made again show it.
+                redoingAngle={
+                  redo.isPending && item.look !== null && redo.variables?.lookId === item.look.id
+                    ? redo.variables.angle
+                    : null
+                }
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
+    </Stack>
   );
 }

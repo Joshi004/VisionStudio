@@ -4,12 +4,10 @@ import {
   Badge,
   Button,
   Group,
-  List,
   Loader,
   Paper,
   Stack,
   Text,
-  Title,
   Tooltip,
 } from "@mantine/core";
 
@@ -31,7 +29,7 @@ import {
   type ShotGraphicOverlay,
   type ShotGraphicScene,
 } from "../../api/shotGraphics";
-import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
+import { Highlighted, SearchHit } from "../common/SpokenSearch";
 import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
 import { GraphicsComponentCode } from "../graphicsLab/GraphicsComponentCode";
 import { GraphicsMotionEvents } from "../graphicsLab/GraphicsMotionEvents";
@@ -45,7 +43,14 @@ import { BriefHoverCard } from "./BriefHoverCard";
 import { EDIT_BRIEF_HOVER, briefEditOptions } from "./briefDraft";
 import type { BriefEditOption, BriefEditTarget } from "./briefDraft";
 import { attemptLabel } from "./briefText";
-import { OwnerNote, ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
+import {
+  NextToReviewButton,
+  OwnerNote,
+  ReviewToolbar,
+  ReviewedDivider,
+  ReviewedLine,
+} from "./GraphicReview";
+import { REVIEW_FILTER_PARAM } from "./graphicReviewParams";
 import { RegenerateGraphicDialog } from "./RegenerateGraphicDialog";
 import { RegenerateDialog } from "../../ui/RegenerateDialog";
 import { REDO_HOVER, type RedoRequest } from "./redo";
@@ -64,6 +69,11 @@ import { formatClockRange } from "../../format";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { EmptyState } from "../../ui/EmptyState";
+import { SkeletonCards } from "../../ui/Skeletons";
+import { OffNotice, OutOfDateNotice, PanelHeader } from "../../ui/step";
+import { useUrlParam } from "../../ui/useUrlState";
+import { stepHelp } from "../../help";
 
 type GraphicsPanelProps = {
   projectId: number;
@@ -108,7 +118,9 @@ function sceneItems(scene: ShotGraphicScene, words: string[]): ReviewItem<Graphi
  * One playback bar plays it with the voice take, so it is judged against what is said.
  */
 export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useShotGraphics(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useShotGraphics(projectId);
+  const notWanted = data !== undefined && !data.wanted;
   const make = useMakeShotGraphics(projectId);
   const askAgain = useAskGraphicAgain(projectId);
   const writeBrief = useRunGraphicBrief(projectId);
@@ -127,7 +139,7 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
   const [query, setQuery] = useState("");
   const words = useMemo(() => queryWords(query), [query]);
   // Reviewed marks (REV-003): the switch, and the reviewed cards opened for this visit.
-  const [filter, setFilter] = useState<ReviewFilter>("all");
+  const [filter, setFilter] = useUrlParam("filter", REVIEW_FILTER_PARAM);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const setFolded = (key: string, folded: boolean) =>
     setUnfolded((now) => {
@@ -155,50 +167,54 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md">
-        <Stack gap="xs">
-          <Title order={4}>Graphics</Title>
-          <Text size="sm" c="dimmed">
-            Each graphic shot, and each graphic you suggested over some words, is made as a
-            component the model writes as code, drawn from the brief and the project's theme, with
-            the words on the beats they were spoken at. The clips have no sound; the voice take
-            plays with them.
-          </Text>
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <ErrorState
-              size="sm"
-              title="Could not load the graphics"
-              error={error}
-              onRetry={refetch}
-              retrying={isRefetching}
-            />
-          )}
-          {data?.blocked_reason && (
-            <Text size="sm" c="dimmed">
-              {data.blocked_reason}
-            </Text>
-          )}
-          {data?.wanted && data.scenes.length === 0 && (
-            <Text size="sm" c="dimmed">
-              No scene has a graphic shot or a graphic suggestion yet. Graphic shots appear when the
-              shots of a scene are planned.
-            </Text>
-          )}
-          {items.length > 0 && (
-            <ReviewSummary
-              reviewed={reviewedCount}
-              total={items.length}
-              filter={filter}
-              onFilter={setFilter}
-              nextKey={firstToReview(items)}
-            />
-          )}
-          {items.length > 0 && (
-            <SpokenSearch value={query} onChange={setQuery} matched={matched} total={total} />
-          )}
-        </Stack>
-      </Paper>
+      <PanelHeader
+        title="Graphics"
+        help={stepHelp("graphics")}
+        updatedAt={dataUpdatedAt}
+        blocked={notWanted ? null : (data?.blocked_reason ?? null)}
+        primary={
+          items.length > 0 ? (
+            <NextToReviewButton nextKey={firstToReview(items)} left={items.length - reviewedCount} />
+          ) : undefined
+        }
+      />
+      {notWanted && (
+        <OffNotice
+          what="Graphics"
+          plural
+          settingsTo={`/projects/${projectId}/settings`}
+          purpose="to make them"
+        />
+      )}
+      {isLoading && <SkeletonCards count={2} cols={1} lines={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the graphics"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {data?.wanted && data.scenes.length === 0 && (
+        <EmptyState
+          title="No graphic shots yet"
+          description="Graphic shots appear when the shots of a scene are planned, and graphics you suggest over some words appear here too."
+        />
+      )}
+      {items.length > 0 && (
+        <ReviewToolbar
+          label="Filter the graphics"
+          reviewed={reviewedCount}
+          total={items.length}
+          filter={filter}
+          onFilter={setFilter}
+          query={query}
+          onQuery={setQuery}
+          matched={matched}
+          listed={total}
+        />
+      )}
 
       {data?.scenes.map((scene) => (
         <SceneGraphics
@@ -694,21 +710,12 @@ function ShotGraphics({
           </Text>
         )}
         {shot.status === "out_of_date" && (
-          <Alert color="yellow" title="Out of date">
-            <Stack gap={4}>
-              <Text size="sm">
-                Something these graphics were made from has changed. Press Generate missing to make
-                them again.
-              </Text>
-              {shot.reasons.length > 0 && (
-                <List size="sm">
-                  {shot.reasons.map((reason) => (
-                    <List.Item key={reason}>{reason}</List.Item>
-                  ))}
-                </List>
-              )}
-            </Stack>
-          </Alert>
+          <OutOfDateNotice
+            size="item"
+            message="Something these graphics were made from has changed."
+            hint="Generate missing makes them again."
+            reasons={shot.reasons}
+          />
         )}
 
         {resolved !== null && (

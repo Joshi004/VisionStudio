@@ -5,11 +5,8 @@ import {
   Code,
   CopyButton,
   Group,
-  Loader,
-  Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -29,6 +26,10 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { StatusBadge, researchOutcome, statusLabel, toStatus } from "../../ui/status";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { FootageReview } from "./FootageReview";
+import { Disclosure } from "../../ui/Disclosure";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OffNotice, PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type FootagePanelProps = {
   project: ProjectDetail;
@@ -180,7 +181,9 @@ function CopyLine({ label, value }: { label: string; value: string }) {
  * (FTG-012).
  */
 export function FootagePanel({ project }: FootagePanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useFootage(project.id);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useFootage(
+    project.id,
+  );
   const write = useWriteFootageBrief(project.id);
   const continueWithout = useContinueWithoutFootage(project.id);
   const undo = useUndoNoFootage(project.id);
@@ -192,86 +195,169 @@ export function FootagePanel({ project }: FootagePanelProps) {
   const importJob = data?.import_job ?? null;
   const importFailed = importJob?.status === "failed";
   const latestImport = data?.latest_import ?? null;
+  const off = data?.wanted === false;
+  // The next thing to do leads: importing once a round's research can come in, else writing.
+  const importFirst = round !== null && data?.can_import === true;
+
+  const writeButton = (
+    <Button
+      key="write"
+      variant={importFirst ? "default" : "filled"}
+      onClick={() => write.mutate()}
+      loading={write.isPending}
+      disabled={isLoading || isError || data?.can_write_brief !== true}
+    >
+      {round === null ? "Write the brief" : "Write a new round"}
+    </Button>
+  );
+  const importButton =
+    round !== null ? (
+      <Button
+        key="import"
+        variant={importFirst ? "filled" : "default"}
+        onClick={() => importResults.mutate()}
+        loading={importResults.isPending}
+        disabled={data?.can_import !== true}
+      >
+        {latestImport === null ? "Import footage" : "Import"}
+      </Button>
+    ) : null;
+  const continueButton = (
+    <Button
+      key="continue"
+      variant="default"
+      onClick={() => continueWithout.mutate()}
+      loading={continueWithout.isPending}
+      disabled={isLoading || isError || data?.can_continue_without !== true}
+    >
+      Continue without footage
+    </Button>
+  );
+
+  const notes: StepNote[] = [];
+  if (failed) {
+    notes.push({ tone: "warning", key: "brief", text: `The brief was not written: ${job.error ?? "the job failed."}` });
+  }
+  if (importFailed) {
+    notes.push({
+      tone: "warning",
+      key: "import",
+      text: `The footage was not imported: ${importJob.error ?? "the job failed."}`,
+    });
+  }
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="center">
-          <Title order={4}>Footage: research and review</Title>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Footage"
+        help={stepHelp("footage")}
+        updatedAt={dataUpdatedAt}
+        primary={off ? undefined : importFirst ? importButton : writeButton}
+        secondary={
+          off ? undefined : (
+            <>
+              {importFirst ? writeButton : importButton}
+              {continueButton}
+            </>
+          )
+        }
+        notes={notes}
+        blocked={data?.wanted === true && data.awaiting === null ? data.blocked_reason : null}
+      />
+
+      {isLoading && <SkeletonRows count={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the footage"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {off && (
+        <OffNotice
+          what="Footage"
+          description="Footage is for a continuous explainer with footage switched on, so this step is skipped."
+          settingsTo={`/projects/${project.id}/settings`}
+        />
+      )}
+
+      {data?.wanted === true && (
+        <>
           <Group gap="xs">
-            <Button
-              variant="light"
-              onClick={() => continueWithout.mutate()}
-              loading={continueWithout.isPending}
-              disabled={isLoading || isError || data?.can_continue_without !== true}
-            >
-              Continue without footage
-            </Button>
-            <Button
-              onClick={() => write.mutate()}
-              loading={write.isPending}
-              disabled={isLoading || isError || data?.can_write_brief !== true}
-            >
-              {round === null ? "Write the brief" : "Write a new round"}
-            </Button>
+            <Badge variant="light">
+              {data.marks_count} {data.marks_count === 1 ? "mark counts" : "marks count"}
+            </Badge>
+            {data.covered_marks > 0 && (
+              <StatusBadge status="done" label={`${data.covered_marks} with footage`} />
+            )}
+            {data.skipped_marks > 0 && (
+              <StatusBadge status="off" label={`${data.skipped_marks} with no footage`} />
+            )}
+            {data.waiting_marks > 0 && (
+              <StatusBadge status="waiting" label={`${data.waiting_marks} waiting for research`} />
+            )}
+            {round !== null && <RoundBadge round={round} />}
+            {round?.out_of_date === true && (
+              <StatusBadge status="out_of_date" label="New marks since this brief" />
+            )}
+            {importJob !== null && importJob.status !== "succeeded" && importJob.status !== "failed" && (
+              <JobStatusBadge job={importJob} />
+            )}
+            {job !== null && job.status !== "succeeded" && job.status !== "failed" && (
+              <JobStatusBadge job={job} />
+            )}
           </Group>
-        </Group>
-        <Text size="xs" c="dimmed">
-          A new round lists only the marks that have no footage yet, with the sentences around
-          them. Research happens outside the app: paste the prompt below into Cursor or Claude, in
-          the round&apos;s folder. Only the video render waits for footage; everything else keeps
-          going.
-        </Text>
 
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the footage"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {data?.wanted === false && (
-          <Alert color="gray" title="No footage for this project">
-            Footage is for a continuous explainer with footage switched on.
-          </Alert>
-        )}
+          {data.awaiting !== null && (
+            <Alert color="orange" title="Needs you">
+              {data.awaiting}
+            </Alert>
+          )}
 
-        {data?.wanted === true && (
-          <>
-            <Group gap="xs">
-              <Badge variant="light">
-                {data.marks_count} {data.marks_count === 1 ? "mark counts" : "marks count"}
-              </Badge>
-              {data.covered_marks > 0 && (
-                <StatusBadge status="done" label={`${data.covered_marks} with footage`} />
-              )}
-              {data.skipped_marks > 0 && (
-                <StatusBadge status="off" label={`${data.skipped_marks} with no footage`} />
-              )}
-              {data.waiting_marks > 0 && (
-                <StatusBadge status="waiting" label={`${data.waiting_marks} waiting for research`} />
-              )}
-              {round !== null && <RoundBadge round={round} />}
-              {round?.out_of_date === true && (
-                <StatusBadge status="out_of_date" label="New marks since this brief" />
-              )}
-            </Group>
+          {round !== null && (
+            // The research round folds away once its results are in, so the review leads.
+            <Disclosure
+              key={latestImport === null ? "open" : "folded"}
+              label={`Research round ${round.round_no}`}
+              defaultOpened={latestImport === null}
+            >
+              <Stack gap="xs">
+                <Text size="sm">
+                  Round {round.round_no} carries {round.marks}{" "}
+                  {round.marks === 1 ? "mark" : "marks"} and was written{" "}
+                  <TimeAgo time={round.created_at} c="inherit" size="sm" />. Research happens
+                  outside the app: paste the prompt into Cursor or Claude, in the round&apos;s
+                  folder.
+                </Text>
+                {round.host_folder !== null ? (
+                  <CopyLine label="Folder (on your Mac)" value={round.host_folder} />
+                ) : (
+                  <Text size="sm">
+                    The folder is <Code>{round.folder}</Code> inside the files folder. Set the
+                    files folder through <Code>docker-compose.files.yml</Code> to see its path on
+                    your Mac here.
+                  </Text>
+                )}
+                <CopyLine label={`Prompt (skill: ${data.skill})`} value={data.prompt} />
+                <Text size="xs" c="dimmed">
+                  {data.can_import !== true && data.import_blocked_reason !== null
+                    ? data.import_blocked_reason
+                    : "When the agent has finished, import its results: every piece of footage is checked, and the files that pass are copied into the app."}
+                </Text>
+              </Stack>
+            </Disclosure>
+          )}
+          {latestImport !== null && <FootageReview projectId={project.id} />}
 
-            {data.awaiting !== null && (
-              <Alert color="orange" title="Needs you">
-                {data.awaiting}
-              </Alert>
-            )}
-            {data.blocked_reason !== null && data.awaiting === null && (
-              <Text size="sm" c="dimmed">
-                {data.blocked_reason}
-              </Text>
-            )}
-
-            {data.marks.length > 0 && (
+          {data.marks.length > 0 && (
+            <Disclosure
+              key={latestImport === null ? "marks-open" : "marks-folded"}
+              label="Marks"
+              count={data.marks.length}
+              defaultOpened={latestImport === null}
+            >
               <Stack gap={4}>
                 {data.marks.map((mark) => (
                   <Group key={mark.id} gap="xs" wrap="nowrap" align="center">
@@ -295,66 +381,15 @@ export function FootagePanel({ project }: FootagePanelProps) {
                   </Group>
                 ))}
               </Stack>
-            )}
-
-            {round !== null && (
-              <Stack gap="xs">
-                <Text size="sm">
-                  Round {round.round_no} carries {round.marks}{" "}
-                  {round.marks === 1 ? "mark" : "marks"} and was written{" "}
-                  <TimeAgo time={round.created_at} c="inherit" size="sm" />.
-                </Text>
-                {round.host_folder !== null ? (
-                  <CopyLine label="Folder (on your Mac)" value={round.host_folder} />
-                ) : (
-                  <Text size="sm">
-                    The folder is <Code>{round.folder}</Code> inside the files folder. Set the
-                    files folder through <Code>docker-compose.files.yml</Code> to see its path on
-                    your Mac here.
-                  </Text>
-                )}
-                <CopyLine label={`Prompt (skill: ${data.skill})`} value={data.prompt} />
-                <Group justify="space-between" align="center">
-                  <Text size="xs" c="dimmed">
-                    When the agent has finished, import its results: every piece of footage is
-                    checked, and the files that pass are copied into the app.
-                  </Text>
-                  <Button
-                    variant="light"
-                    onClick={() => importResults.mutate()}
-                    loading={importResults.isPending}
-                    disabled={data.can_import !== true}
-                  >
-                    {latestImport === null ? "Import footage" : "Import"}
-                  </Button>
-                </Group>
-                {data.can_import !== true && data.import_blocked_reason !== null && (
-                  <Text size="xs" c="dimmed">
-                    {data.import_blocked_reason}
-                  </Text>
-                )}
-              </Stack>
-            )}
-            {latestImport !== null && <ImportReport report={latestImport} />}
-            {latestImport !== null && <FootageReview projectId={project.id} />}
-          </>
-        )}
-
-        {importJob !== null && importJob.status !== "succeeded" && (
-          <JobStatusBadge job={importJob} />
-        )}
-        {importFailed && (
-          <Alert color="red" title="The footage was not imported">
-            {importJob.error ?? "The job failed."}
-          </Alert>
-        )}
-        {job !== null && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-        {failed && (
-          <Alert color="red" title="The brief was not written">
-            {job.error ?? "The job failed."}
-          </Alert>
-        )}
-      </Stack>
-    </Paper>
+            </Disclosure>
+          )}
+          {latestImport !== null && (
+            <Disclosure label={`Import ${latestImport.version} report`}>
+              <ImportReport report={latestImport} />
+            </Disclosure>
+          )}
+        </>
+      )}
+    </Stack>
   );
 }

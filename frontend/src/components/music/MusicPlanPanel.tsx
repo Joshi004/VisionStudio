@@ -1,12 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import {
   Alert,
   Badge,
   Button,
   Group,
   List,
-  Loader,
   Paper,
   Select,
   Stack,
@@ -42,6 +40,9 @@ import {
 import { formatClock, formatClockRange, formatSeconds } from "../../format";
 import { StatusBadge } from "../../ui/status";
 import { PaidButton } from "../../ui/PaidButton";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OffNotice, OutOfDateNotice, PanelHeader } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type MusicPlanPanelProps = {
   projectId: number;
@@ -65,7 +66,8 @@ const LENS_LABELS: Record<string, string> = {
  * the model; Edit saves one written by you. When music is switched off, the panel only says so.
  */
 export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useMusicPlan(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useMusicPlan(projectId);
   const run = useRunMusicPlan(projectId);
   const save = useSaveMusicPlan(projectId);
   const [editing, setEditing] = useState(false);
@@ -90,113 +92,92 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
     run.mutate({ confirmReplaceManual });
   };
 
+  const runButton = (
+    <PaidButton
+      cost={{ paidJobs: 1 }}
+      confirm={{
+        title: latest ? "Regenerate the music plan?" : "Generate the music plan?",
+        body: "The model writes the plan, then critics review it in rounds and a reviser improves it: several calls. Earlier versions stay.",
+        confirmLabel: latest ? "Regenerate" : "Generate",
+      }}
+      askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+      onConfirm={() => startRun(false)}
+      loading={run.isPending || active}
+      disabled={isLoading || isError || editing || musicOff || blocked !== null}
+    >
+      {latest ? "Regenerate" : "Generate"}
+    </PaidButton>
+  );
+  const editButton = (
+    <Button
+      variant="default"
+      onClick={() => {
+        save.reset();
+        setPicked(null);
+        setEditing(true);
+      }}
+      disabled={
+        musicOff || editing || latest === null || data?.timeline == null || active || blocked !== null
+      }
+    >
+      Edit
+    </Button>
+  );
+
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Music plan</Title>
-              <Text size="sm" c="dimmed">
-                Where the score, the ambience, the hits and the silence go across the whole story,
-                written once and reviewed by four critics before any music is made.
-              </Text>
-            </Stack>
-            <Group gap="sm" align="flex-end">
-              {data && data.versions.length > 1 && (
-                <Select
-                  aria-label="Version"
-                  w={190}
-                  allowDeselect={false}
-                  data={data.versions.map((version, index) => ({
-                    value: String(version.version),
-                    label: `Version ${version.version}${index === 0 ? " (newest)" : ""}`,
-                  }))}
-                  value={shownVersion === null ? null : String(shownVersion)}
-                  onChange={(value) => value !== null && setPicked(Number(value))}
-                />
-              )}
-              <Button
-                variant="default"
-                onClick={() => {
-                  save.reset();
-                  setPicked(null);
-                  setEditing(true);
-                }}
-                disabled={
-                  musicOff ||
-                  editing ||
-                  latest === null ||
-                  data?.timeline == null ||
-                  active ||
-                  blocked !== null
-                }
-              >
-                Edit
-              </Button>
-              <PaidButton
-                cost={{ paidJobs: 1 }}
-                confirm={{
-                  title: latest ? "Regenerate the music plan?" : "Generate the music plan?",
-                  body: "The model writes the plan, then critics review it in rounds and a reviser improves it: several calls. Earlier versions stay.",
-                  confirmLabel: latest ? "Regenerate" : "Generate",
-                }}
-                askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
-                onConfirm={() => startRun(false)}
-                loading={run.isPending || active}
-                disabled={isLoading || isError || editing || musicOff || blocked !== null}
-              >
-                {latest ? "Regenerate" : "Generate"}
-              </PaidButton>
-            </Group>
-          </Group>
-
-          {!musicOff && blocked !== null && (
-            <Text size="sm" c="dimmed">
-              {blocked}
-            </Text>
-          )}
-          {musicOff && (
-            <Alert color="gray" title="Music is switched off">
-              This project is made without music, so this step is skipped. Turn music on in the{" "}
-              <Link to={`/projects/${projectId}/settings`}>project settings</Link> to plan it.
-            </Alert>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <ErrorState
-              size="sm"
-              title="Could not load the music plan"
-              error={error}
-              onRetry={refetch}
-              retrying={isRefetching}
+      <PanelHeader
+        title="Music plan"
+        help={stepHelp("music_plan")}
+        updatedAt={dataUpdatedAt}
+        blocked={musicOff ? null : blocked}
+        primary={musicOff ? undefined : runButton}
+        secondary={musicOff ? undefined : editButton}
+      />
+      {musicOff && (
+        <OffNotice what="Music" settingsTo={`/projects/${projectId}/settings`} purpose="to plan it" />
+      )}
+      {isLoading && <SkeletonRows count={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the music plan"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {!musicOff && ((data && data.versions.length > 1) || (job && job.status !== "succeeded")) && (
+        <Group gap="sm">
+          {data && data.versions.length > 1 && (
+            <Select
+              aria-label="Version"
+              size="xs"
+              w={190}
+              allowDeselect={false}
+              data={data.versions.map((version, index) => ({
+                value: String(version.version),
+                label: `Version ${version.version}${index === 0 ? " (newest)" : ""}`,
+              }))}
+              value={shownVersion === null ? null : String(shownVersion)}
+              onChange={(value) => value !== null && setPicked(Number(value))}
             />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-          {job?.status === "failed" && (
-            <Alert color="red" title="The last run failed">
-              {job.error ?? "The job failed."}
-            </Alert>
-          )}
-          {data?.out_of_date && !viewingOlder && !musicOff && (
-            <Alert color="yellow" title="Out of date">
-              <Stack gap={4}>
-                <Text size="sm">
-                  Something this plan was written from has changed. Regenerate it to write a new
-                  one.
-                </Text>
-                {data.reasons.length > 0 && (
-                  <List size="sm">
-                    {data.reasons.map((reason) => (
-                      <List.Item key={reason}>{reason}</List.Item>
-                    ))}
-                  </List>
-                )}
-              </Stack>
-            </Alert>
-          )}
-        </Stack>
-      </Paper>
+        </Group>
+      )}
+      {job?.status === "failed" && (
+        <Alert color="red" title="The last run failed">
+          {job.error ?? "The job failed."}
+        </Alert>
+      )}
+      {data?.out_of_date && !viewingOlder && !musicOff && (
+        <OutOfDateNotice
+          message="Something this plan was written from has changed."
+          hint="Regenerate it to write a new one."
+          reasons={data.reasons}
+        />
+      )}
 
       {editing && latest && data?.timeline && (
         <Paper withBorder p="md">

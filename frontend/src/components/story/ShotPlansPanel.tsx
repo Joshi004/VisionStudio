@@ -3,13 +3,10 @@ import {
   Alert,
   Badge,
   Button,
-  Divider,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -44,10 +41,42 @@ import type { StatusKey } from "../../ui/status";
 import { formatClockTenths } from "../../format";
 import { bulkGenerateLabel } from "./bulkGenerate";
 import { confirmThen } from "../../ui/confirmAction";
+import { EmptyState } from "../../ui/EmptyState";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader, StepToolbar, type StepNote } from "../../ui/step";
+import { urlParam, useUrlParam } from "../../ui/useUrlState";
+import { stepHelp } from "../../help";
+
+/**
+ * Which step the panel is open for. The evidence and footage steps draw what the shot plan places,
+ * so they open the same plans, filtered to the scenes that carry their part. Without it (the
+ * classic view) every scene shows.
+ */
+export type ShotPlansPart = "plans" | "evidence" | "footage";
 
 type ShotPlansPanelProps = {
   projectId: number;
+  part?: ShotPlansPart;
 };
+
+/** The scene filter of the evidence and footage steps, in the address (`?scenes=all`). */
+const SCENES_PARAM = urlParam.oneOf(["focus", "all"] as const, "focus");
+
+/** A scene whose plan shows evidence: pieces to show, sound bites, or shots of that kind. */
+function showsEvidence(entry: ShotPlanEntry): boolean {
+  const plan = entry.shots;
+  return (
+    plan !== null &&
+    (plan.evidence.length > 0 ||
+      plan.soundbites.length > 0 ||
+      plan.shots.some((shot) => shot.type === "evidence" || shot.type === "soundbite"))
+  );
+}
+
+/** A scene with shots that footage or a graphic covers completely (they are not made). */
+function hasCoveredShots(entry: ShotPlanEntry): boolean {
+  return entry.hidden_shot_ids.length > 0;
+}
 
 /** What the timeline of a scene's newest plan says, as a status. Nothing for a scene with no plan. */
 function timelineBadge(entry: ShotPlanEntry): { status: StatusKey; label: string } | null {
@@ -185,8 +214,8 @@ function EntryRow({
               {reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -357,8 +386,10 @@ function EntryRow({
  * only be planned once the speech of every unit is made, because the plan is built on the
  * measured lengths. **Generate missing** covers every such scene whose plan is missing or out of date.
  */
-export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useShotPlans(projectId);
+export function ShotPlansPanel({ projectId, part = "plans" }: ShotPlansPanelProps) {
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useShotPlans(projectId);
+  const [sceneFilter, setSceneFilter] = useUrlParam("scenes", SCENES_PARAM);
   const planAll = usePlanAllShots(projectId);
   const planOne = usePlanOneSceneShots(projectId);
   const save = useSaveShotPlan(projectId);
@@ -390,22 +421,37 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
   const anyMade = entries.some((entry) => entry.status !== "not_planned");
   const skipped = planAll.data?.skipped ?? [];
 
+  // The evidence and footage steps open on the scenes that carry their part.
+  const focusOf = part === "evidence" ? showsEvidence : part === "footage" ? hasCoveredShots : null;
+  const focusCount = focusOf ? entries.filter(focusOf).length : 0;
+  const shownEntries =
+    focusOf && sceneFilter === "focus" ? entries.filter(focusOf) : entries;
+
+  const notes: StepNote[] = [
+    ...(data?.target_min_seconds != null && data.target_max_seconds != null
+      ? [
+          {
+            key: "lengths",
+            text: `Shots are asked to stay between ${data.target_min_seconds} and ${data.target_max_seconds} s. A scene whose timeline has a problem is planned again by itself, up to ${data.replan_max_tries} ${data.replan_max_tries === 1 ? "time" : "times"}.`,
+          },
+        ]
+      : []),
+    ...skipped.map((item) => ({
+      tone: "warning" as const,
+      key: item.scene_id,
+      text: `Not started: ${item.title}: ${item.reason}`,
+    })),
+  ];
+
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Shot plans</Title>
-            <Text size="sm" c="dimmed">
-              Decides how the audience sees each scene: a list of shots, each
-              with the events it shows, the speech heard during it and a target
-              length. It uses the measured length of the speech, so every unit
-              must be spoken first.
-              {data?.target_min_seconds != null &&
-                data.target_max_seconds != null &&
-                ` Shots are asked to stay between ${data.target_min_seconds} and ${data.target_max_seconds} s. A scene whose timeline has a problem is planned again by itself, up to ${data.replan_max_tries} times.`}
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Shot plans"
+        help={stepHelp("shot_plans")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={notes}
+        primary={
           <PaidButton
             cost={{ paidJobs: allCount }}
             confirm={{
@@ -415,91 +461,108 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
             }}
             onConfirm={() => planAll.mutate()}
             loading={planAll.isPending}
-            disabled={
-              isLoading || isError || busy || projectBlocked || allCount === 0
-            }
+            disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
             {bulkGenerateLabel(anyMade, allCount)}
           </PaidButton>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the shot plans"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.scene_id} size="sm">
-                  {item.title}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            opened={entry.id === openSceneId}
-            onToggle={() =>
-              setOpenSceneId((current) =>
-                current === entry.id ? null : entry.id,
-              )
-            }
-            events={
-              sceneEvents?.entries.find((item) => item.id === entry.id)
-                ?.events ?? null
-            }
-            units={
-              speechUnits?.entries.find((item) => item.id === entry.id)
-                ?.units ?? null
-            }
-            audio={
-              speechAudio?.scenes.find((item) => item.scene_id === entry.id)
-                ?.units ?? []
-            }
-            characterNames={characterNames}
-            projectBlocked={projectBlocked}
-            replanMaxTries={data?.replan_max_tries ?? 0}
-            busy={busy}
-            onPlan={() =>
-              entry.needs_confirmation
-                ? setConfirming(entry)
-                : confirmThen(
-                    {
-                      title: `${entry.shots !== null ? "Regenerate" : "Generate"} the shot plan of ${entry.title}?`,
-                      body: "The model plans the shots of this scene. A scene whose timeline has a problem is planned again by itself, a few times at most. The earlier plan stays in its versions.",
-                      cost: { paidJobs: 1 },
-                      confirmLabel: entry.shots !== null ? "Regenerate" : "Generate",
-                    },
-                    () => planOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
+        }
+      />
+      {focusOf && entries.length > 0 && (
+        <StepToolbar
+          filters={{
+            label: "Filter the scenes",
+            value: sceneFilter,
+            onChange: setSceneFilter,
+            options: [
+              {
+                value: "focus",
+                label: part === "evidence" ? "With evidence" : "With covered shots",
+                count: focusCount,
+              },
+              { value: "all", label: "All scenes", count: entries.length },
+            ],
+          }}
+        />
+      )}
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the shot plans"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {focusOf && sceneFilter === "focus" && entries.length > 0 && focusCount === 0 && (
+        <EmptyState
+          size="sm"
+          title={
+            part === "evidence"
+              ? "No scene's plan shows evidence."
+              : "No scene has shots covered by footage."
+          }
+          action={
+            <Button variant="default" size="xs" onClick={() => setSceneFilter("all")}>
+              Show all scenes
+            </Button>
+          }
+        />
+      )}
+      {shownEntries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {shownEntries.map((entry) => (
+              <EntryRow
+                key={entry.id}
+                entry={entry}
+                opened={entry.id === openSceneId}
+                onToggle={() =>
+                  setOpenSceneId((current) =>
+                    current === entry.id ? null : entry.id,
                   )
-            }
-            onFeedback={() => setFeedbackFor(entry)}
-            saving={save.isPending}
-            saveError={save.error}
-            onStartEdit={() => save.reset()}
-            onSave={(plan, done) =>
-              save.mutate({ sceneId: entry.id, plan }, { onSuccess: done })
-            }
-          />
-        ))}
-      </Stack>
+                }
+                events={
+                  sceneEvents?.entries.find((item) => item.id === entry.id)
+                    ?.events ?? null
+                }
+                units={
+                  speechUnits?.entries.find((item) => item.id === entry.id)
+                    ?.units ?? null
+                }
+                audio={
+                  speechAudio?.scenes.find((item) => item.scene_id === entry.id)
+                    ?.units ?? []
+                }
+                characterNames={characterNames}
+                projectBlocked={projectBlocked}
+                replanMaxTries={data?.replan_max_tries ?? 0}
+                busy={busy}
+                onPlan={() =>
+                  entry.needs_confirmation
+                    ? setConfirming(entry)
+                    : confirmThen(
+                        {
+                          title: `${entry.shots !== null ? "Regenerate" : "Generate"} the shot plan of ${entry.title}?`,
+                          body: "The model plans the shots of this scene. A scene whose timeline has a problem is planned again by itself, a few times at most. The earlier plan stays in its versions.",
+                          cost: { paidJobs: 1 },
+                          confirmLabel: entry.shots !== null ? "Regenerate" : "Generate",
+                        },
+                        () => planOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
+                      )
+                }
+                onFeedback={() => setFeedbackFor(entry)}
+                saving={save.isPending}
+                saveError={save.error}
+                onStartEdit={() => save.reset()}
+                onSave={(plan, done) =>
+                  save.mutate({ sceneId: entry.id, plan }, { onSuccess: done })
+                }
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
       <RegenerateDialog
         opened={feedbackFor !== null}
         title={`Regenerate the shot plan of ${feedbackFor?.title ?? "this scene"} with a note`}
@@ -535,6 +598,6 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
           setConfirming(null);
         }}
       />
-    </Paper>
+    </Stack>
   );
 }

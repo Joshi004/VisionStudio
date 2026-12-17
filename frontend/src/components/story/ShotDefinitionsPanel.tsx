@@ -4,13 +4,10 @@ import {
   Badge,
   Button,
   Collapse,
-  Divider,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -52,10 +49,38 @@ import { StatusBadge, toStatus } from "../../ui/status";
 import { formatSeconds } from "../../format";
 import { bulkGenerateLabel } from "./bulkGenerate";
 import { confirmThen } from "../../ui/confirmAction";
+import { EmptyState } from "../../ui/EmptyState";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader, StepToolbar, type StepNote } from "../../ui/step";
+import { urlParam, useUrlParam } from "../../ui/useUrlState";
+import { stepHelp } from "../../help";
+
+/**
+ * Which step the panel is open for. The continuity step opens the same scenes, led by the check:
+ * its button first, and the scenes whose cuts or looks do not line up. Without it (the classic
+ * view) the definitions lead and every scene shows.
+ */
+export type ShotDefinitionsPart = "definitions" | "continuity";
 
 type ShotDefinitionsPanelProps = {
   projectId: number;
+  part?: ShotDefinitionsPart;
 };
+
+/** The continuity step's scene filter, in the address (`?scenes=all`). */
+const CONTINUITY_SCENES_PARAM = urlParam.oneOf(["problems", "unchecked", "all"] as const, "problems");
+type ContinuityFilter = "problems" | "unchecked" | "all";
+
+/** A scene whose continuity needs a look: cuts or looks that do not line up, or a check going on. */
+function continuityNeedsLook(scene: SceneContinuity | undefined): boolean {
+  return (
+    scene !== undefined &&
+    (scene.status === "mismatches" ||
+      scene.status === "checking" ||
+      scene.status === "reconciling" ||
+      scene.look_mismatches.length > 0)
+  );
+}
 
 /** What the user is asked to confirm: defining a shot again, or repairing a cut. */
 type Confirming =
@@ -161,8 +186,8 @@ function ShotRow({
               {reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -544,10 +569,11 @@ function SceneRow({
  * for generation and the looks and states are resolved. **Generate missing** covers every such shot
  * whose definition is missing or out of date.
  */
-export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
+export function ShotDefinitionsPanel({ projectId, part = "definitions" }: ShotDefinitionsPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
-  const { data, isLoading, isError, error, refetch, isRefetching } = useShotDefinitions(
+  const [continuityFilter, setContinuityFilter] = useUrlParam("scenes", CONTINUITY_SCENES_PARAM);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useShotDefinitions(
     projectId,
     openSceneId,
   );
@@ -622,208 +648,226 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
       item.shot_id === null || manualShots.has(`${item.scene_id}/${item.shot_id}`),
   );
 
+  const continuityStep = part === "continuity";
+  const continuityOf = (sceneId: string) => continuityByScene.get(sceneId);
+  const filterCounts: Record<ContinuityFilter, number> = {
+    problems: entries.filter((scene) => continuityNeedsLook(continuityOf(scene.id))).length,
+    unchecked: entries.filter((scene) => continuityOf(scene.id)?.status === "not_checked").length,
+    all: entries.length,
+  };
+  const shownEntries = !continuityStep
+    ? entries
+    : entries.filter((scene) =>
+        continuityFilter === "problems"
+          ? continuityNeedsLook(continuityOf(scene.id))
+          : continuityFilter === "unchecked"
+            ? continuityOf(scene.id)?.status === "not_checked"
+            : true,
+      );
+
+  const notes: StepNote[] = [
+    ...checkSkipped.map((item) => ({
+      tone: "warning" as const,
+      key: `check/${item.scene_id}`,
+      text: `Continuity not checked: ${item.title}: ${item.reason}`,
+    })),
+    ...skipped.map((item) => ({
+      tone: "warning" as const,
+      key: `define/${item.scene_id}/${item.shot_id}`,
+      text: `Not started: ${item.title}${item.shot_id !== null ? `, ${item.shot_id}` : ""}: ${item.reason}`,
+    })),
+  ];
+
+  const checkAllButton = (
+    <PaidButton
+      variant={continuityStep ? "filled" : "default"}
+      cost={{ paidJobs: checkAllCount }}
+      confirm={{
+        title: `Check the continuity of ${checkAllCount} ${checkAllCount === 1 ? "scene" : "scenes"}?`,
+        body: "The model checks that each shot starts where the one before it ends. A scene with cuts that do not line up is repaired in a few rounds at most.",
+        confirmLabel: "Check",
+      }}
+      onConfirm={() => checkAll.mutate()}
+      loading={checkAll.isPending}
+      disabled={isLoading || isError || busy || projectBlocked || checkAllCount === 0}
+    >
+      Check all continuity
+    </PaidButton>
+  );
+  const defineAllButton = (
+    <PaidButton
+      variant={continuityStep ? "default" : "filled"}
+      cost={{ paidCalls: allCount }}
+      confirm={{
+        title: `Generate ${allCount} shot ${allCount === 1 ? "definition" : "definitions"}?`,
+        body: "The model describes each shot that is not defined or is out of date. Shots you wrote are left alone. Once a scene's shots are all defined, its continuity is checked, which adds calls.",
+        confirmLabel: "Generate",
+      }}
+      onConfirm={() => defineAll.mutate()}
+      loading={defineAll.isPending}
+      disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
+    >
+      {bulkGenerateLabel(anyMade, allCount)}
+    </PaidButton>
+  );
+
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Shot definitions</Title>
-            <Text size="sm" c="dimmed">
-              Describes each planned shot in detail: what is visible and how the
-              characters look, stand and gaze, the framing and camera, the
-              action, where it starts and ends, and the ambience and sounds. The
-              length and the dialogue come from the timeline, not from the
-              model. A scene's shots can be defined once its timeline is ready
-              for generation and its looks and states are resolved. Once every
-              shot of a scene is defined, the scene's continuity is checked:
-              where each shot ends must be where the next one starts. Shots that
-              do not line up are shown at the cut between the two shots. The
-              repair sees both shots and changes the one that needs it, a few
-              rounds at most; a cut can also be fixed by hand.
-            </Text>
-          </Stack>
-          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-            <PaidButton
-              variant="default"
-              cost={{ paidJobs: checkAllCount }}
-              confirm={{
-                title: `Check the continuity of ${checkAllCount} ${checkAllCount === 1 ? "scene" : "scenes"}?`,
-                body: "The model checks that each shot starts where the one before it ends. A scene with cuts that do not line up is repaired in a few rounds at most.",
-                confirmLabel: "Check",
-              }}
-              onConfirm={() => checkAll.mutate()}
-              loading={checkAll.isPending}
-              disabled={
-                isLoading ||
-                isError ||
-                busy ||
-                projectBlocked ||
-                checkAllCount === 0
-              }
-            >
-              Check all continuity
-            </PaidButton>
-            <PaidButton
-              cost={{ paidCalls: allCount }}
-              confirm={{
-                title: `Generate ${allCount} shot ${allCount === 1 ? "definition" : "definitions"}?`,
-                body: "The model describes each shot that is not defined or is out of date. Shots you wrote are left alone. Once a scene's shots are all defined, its continuity is checked, which adds calls.",
-                confirmLabel: "Generate",
-              }}
-              onConfirm={() => defineAll.mutate()}
-              loading={defineAll.isPending}
-              disabled={
-                isLoading || isError || busy || projectBlocked || allCount === 0
-              }
-            >
-              {bulkGenerateLabel(anyMade, allCount)}
-            </PaidButton>
-          </Group>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the shot definitions"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {checkSkipped.length > 0 && (
-          <Alert color="blue" title="Continuity not checked">
-            <Stack gap={2}>
-              {checkSkipped.map((item) => (
-                <Text key={item.scene_id} size="sm">
-                  {item.title}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={`${item.scene_id}/${item.shot_id}`} size="sm">
-                  {item.title}
-                  {item.shot_id !== null ? `, ${item.shot_id}` : ""}:{" "}
-                  {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((scene) => (
-          <SceneRow
-            key={scene.id}
-            projectId={projectId}
-            scene={scene}
-            opened={scene.id === openSceneId}
-            onToggle={() =>
-              setOpenSceneId((current) =>
-                current === scene.id ? null : scene.id,
-              )
-            }
-            continuity={continuityByScene.get(scene.id)}
-            previousSceneLabel={previousLabel(
-              continuityByScene.get(scene.id)?.previous_scene_id,
-            )}
-            characterNames={characterNames}
-            projectBlocked={projectBlocked}
-            busy={busy}
-            onDefineScene={() =>
-              confirmThen(
-                {
-                  title: `Generate the missing shot definitions of ${scene.title}?`,
-                  body: "The model describes each shot of this scene that is not defined or is out of date. Shots you wrote are left alone.",
-                  cost: { paidCalls: scene.summary.todo },
-                  confirmLabel: "Generate",
-                },
-                () => defineScene.mutate(scene.id),
-              )
-            }
-            onDefineShot={(shotId) => {
-              const shotEntry = scene.shots.find((shot) => shot.shot.id === shotId);
-              const again = shotEntry !== undefined && shotEntry.status !== "not_defined";
-              return shotEntry?.needs_confirmation
-                ? setConfirming({ kind: "define", sceneId: scene.id, shotId })
-                : confirmThen(
+    <Stack gap="sm">
+      <PanelHeader
+        title={continuityStep ? "Shot continuity" : "Shot definitions"}
+        help={stepHelp(continuityStep ? "shot_continuity" : "shot_definitions")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={notes}
+        primary={continuityStep ? checkAllButton : defineAllButton}
+        secondary={continuityStep ? defineAllButton : checkAllButton}
+      />
+      {continuityStep && entries.length > 0 && (
+        <StepToolbar
+          filters={{
+            label: "Filter the scenes",
+            value: continuityFilter,
+            onChange: setContinuityFilter,
+            options: [
+              { value: "problems", label: "Do not line up", count: filterCounts.problems },
+              { value: "unchecked", label: "Not checked", count: filterCounts.unchecked },
+              { value: "all", label: "All scenes", count: filterCounts.all },
+            ],
+          }}
+        />
+      )}
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the shot definitions"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {continuityStep && entries.length > 0 && shownEntries.length === 0 && (
+        <EmptyState
+          size="sm"
+          title={
+            continuityFilter === "problems"
+              ? "Every checked scene lines up."
+              : "Every scene has been checked."
+          }
+          action={
+            <Button variant="default" size="xs" onClick={() => setContinuityFilter("all")}>
+              Show all scenes
+            </Button>
+          }
+        />
+      )}
+      {shownEntries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {shownEntries.map((scene) => (
+              <SceneRow
+                key={scene.id}
+                projectId={projectId}
+                scene={scene}
+                opened={scene.id === openSceneId}
+                onToggle={() =>
+                  setOpenSceneId((current) =>
+                    current === scene.id ? null : scene.id,
+                  )
+                }
+                continuity={continuityByScene.get(scene.id)}
+                previousSceneLabel={previousLabel(
+                  continuityByScene.get(scene.id)?.previous_scene_id,
+                )}
+                characterNames={characterNames}
+                projectBlocked={projectBlocked}
+                busy={busy}
+                onDefineScene={() =>
+                  confirmThen(
                     {
-                      title: `${again ? "Regenerate" : "Generate"} the definition of ${shotId}?`,
-                      body: "The model describes this shot. An earlier definition stays in its versions.",
-                      cost: { paidCalls: 1 },
-                      confirmLabel: again ? "Regenerate" : "Generate",
+                      title: `Generate the missing shot definitions of ${scene.title}?`,
+                      body: "The model describes each shot of this scene that is not defined or is out of date. Shots you wrote are left alone.",
+                      cost: { paidCalls: scene.summary.todo },
+                      confirmLabel: "Generate",
                     },
-                    () =>
-                      defineOne.mutate({
-                        sceneId: scene.id,
-                        shotId,
-                        confirmReplaceManual: false,
-                      }),
-                  );
-            }}
-            onFeedbackShot={(entry) =>
-              setFeedbackFor({ sceneId: scene.id, entry })
-            }
-            onCheckContinuity={() =>
-              confirmThen(
-                {
-                  title: `Check the continuity of ${scene.title}?`,
-                  body: "The model checks that each shot starts where the one before it ends. Cuts that do not line up are repaired in a few rounds at most.",
-                  cost: { paidJobs: 1 },
-                  confirmLabel: "Check",
-                },
-                () => checkScene.mutate(scene.id),
-              )
-            }
-            onRepairCut={(mismatch) =>
-              mismatch.needs_confirmation
-                ? setConfirming({
-                    kind: "repair",
-                    sceneId: scene.id,
-                    boundaryId: mismatch.id,
-                    label: `${boundaryName(mismatch.before)} to ${boundaryName(mismatch.after)}`,
-                  })
-                : confirmThen(
+                    () => defineScene.mutate(scene.id),
+                  )
+                }
+                onDefineShot={(shotId) => {
+                  const shotEntry = scene.shots.find((shot) => shot.shot.id === shotId);
+                  const again = shotEntry !== undefined && shotEntry.status !== "not_defined";
+                  return shotEntry?.needs_confirmation
+                    ? setConfirming({ kind: "define", sceneId: scene.id, shotId })
+                    : confirmThen(
+                        {
+                          title: `${again ? "Regenerate" : "Generate"} the definition of ${shotId}?`,
+                          body: "The model describes this shot. An earlier definition stays in its versions.",
+                          cost: { paidCalls: 1 },
+                          confirmLabel: again ? "Regenerate" : "Generate",
+                        },
+                        () =>
+                          defineOne.mutate({
+                            sceneId: scene.id,
+                            shotId,
+                            confirmReplaceManual: false,
+                          }),
+                      );
+                }}
+                onFeedbackShot={(entry) =>
+                  setFeedbackFor({ sceneId: scene.id, entry })
+                }
+                onCheckContinuity={() =>
+                  confirmThen(
                     {
-                      title: "Fix this cut?",
-                      body: `The model sees the shots at the cut ${boundaryName(mismatch.before)} to ${boundaryName(mismatch.after)} and changes the one that needs it, in a few rounds at most.`,
+                      title: `Check the continuity of ${scene.title}?`,
+                      body: "The model checks that each shot starts where the one before it ends. Cuts that do not line up are repaired in a few rounds at most.",
                       cost: { paidJobs: 1 },
-                      confirmLabel: "Fix the cut",
+                      confirmLabel: "Check",
                     },
-                    () =>
-                      repairCut.mutate({
+                    () => checkScene.mutate(scene.id),
+                  )
+                }
+                onRepairCut={(mismatch) =>
+                  mismatch.needs_confirmation
+                    ? setConfirming({
+                        kind: "repair",
                         sceneId: scene.id,
                         boundaryId: mismatch.id,
-                        confirmReplaceManual: false,
-                      }),
+                        label: `${boundaryName(mismatch.before)} to ${boundaryName(mismatch.after)}`,
+                      })
+                    : confirmThen(
+                        {
+                          title: "Fix this cut?",
+                          body: `The model sees the shots at the cut ${boundaryName(mismatch.before)} to ${boundaryName(mismatch.after)} and changes the one that needs it, in a few rounds at most.`,
+                          cost: { paidJobs: 1 },
+                          confirmLabel: "Fix the cut",
+                        },
+                        () =>
+                          repairCut.mutate({
+                            sceneId: scene.id,
+                            boundaryId: mismatch.id,
+                            confirmReplaceManual: false,
+                          }),
+                      )
+                }
+                sceneCharacterIds={
+                  sceneDefinitions?.entries.find((item) => item.id === scene.id)
+                    ?.definition?.characters ?? []
+                }
+                saving={save.isPending}
+                saveError={save.error}
+                onStartEdit={() => save.reset()}
+                onSave={(shotId, definition, done) =>
+                  save.mutate(
+                    { sceneId: scene.id, shotId, definition },
+                    { onSuccess: done },
                   )
-            }
-            sceneCharacterIds={
-              sceneDefinitions?.entries.find((item) => item.id === scene.id)
-                ?.definition?.characters ?? []
-            }
-            saving={save.isPending}
-            saveError={save.error}
-            onStartEdit={() => save.reset()}
-            onSave={(shotId, definition, done) =>
-              save.mutate(
-                { sceneId: scene.id, shotId, definition },
-                { onSuccess: done },
-              )
-            }
-          />
-        ))}
-      </Stack>
+                }
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
       <RegenerateDialog
         opened={feedbackFor !== null}
         title={`Regenerate the definition of ${feedbackFor?.entry.shot.id ?? "this shot"} with a note`}
@@ -878,6 +922,6 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
           setConfirming(null);
         }}
       />
-    </Paper>
+    </Stack>
   );
 }

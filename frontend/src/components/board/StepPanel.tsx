@@ -1,8 +1,10 @@
 import { lazy, type ComponentType, type ReactNode } from "react";
-import { Anchor, Stack, Text } from "@mantine/core";
-import { Link } from "react-router";
+import { Stack } from "@mantine/core";
 
 import type { ProjectDetail } from "../../api/projects";
+import { EmptyState } from "../../ui/EmptyState";
+import { Icons } from "../../ui/icons";
+import { StepSection } from "../../ui/step";
 
 /** A named export of a module, loaded only when it is first rendered. */
 function lazyNamed<K extends string, P extends object>(
@@ -176,9 +178,13 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
         return <ScenesPanel projectId={projectId} hasStory={hasStory} />;
       case "links":
         return (
-          <Stack gap="md">
-            <CharacterLinksPanel projectId={projectId} />
-            <EnvironmentLinksPanel projectId={projectId} />
+          <Stack gap="xl">
+            <StepSection>
+              <CharacterLinksPanel projectId={projectId} />
+            </StepSection>
+            <StepSection>
+              <EnvironmentLinksPanel projectId={projectId} />
+            </StepSection>
           </Stack>
         );
       case "relations":
@@ -191,12 +197,30 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
         const dialogue = project.speech_mode !== "no_dialogue";
         const narrator = project.speech_mode !== "no_narration" && project.kind === "story";
         if (!dialogue && !narrator) {
-          return <Text c="dimmed">This project's speech mode has no character or narrator voices.</Text>;
+          return (
+            <EmptyState
+              icon={Icons.off}
+              title="No voices to choose"
+              description="This project has neither spoken lines for its characters nor a narrator, so this step has nothing to do."
+            />
+          );
+        }
+        if (dialogue !== narrator) {
+          // One kind of voice: its panel is the step's.
+          return dialogue ? (
+            <CharacterVoicesPanel projectId={projectId} />
+          ) : (
+            <NarratorVoicePanel projectId={projectId} />
+          );
         }
         return (
-          <Stack gap="md">
-            {dialogue && <CharacterVoicesPanel projectId={projectId} />}
-            {narrator && <NarratorVoicePanel projectId={projectId} />}
+          <Stack gap="xl">
+            <StepSection>
+              <CharacterVoicesPanel projectId={projectId} />
+            </StepSection>
+            <StepSection>
+              <NarratorVoicePanel projectId={projectId} />
+            </StepSection>
           </Stack>
         );
       }
@@ -215,27 +239,36 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
       case "look_state_images":
         return <LookStateImagesPanel projectId={projectId} />;
       case "speech_units":
+        return <SpeechUnitsPanel projectId={projectId} part="units" />;
       case "speech_synthesis":
+        return <SpeechUnitsPanel projectId={projectId} part="synthesis" />;
       case "word_timings":
-        return <SpeechUnitsPanel projectId={projectId} />;
+        return <SpeechUnitsPanel projectId={projectId} part="timings" />;
       case "callout_plan":
         return <CalloutPlanPanel projectId={projectId} />;
       case "graphic_theme":
         return <GraphicThemePanel projectId={projectId} />;
+      // The mark-up opens on the step's own layer. The story box is on the Story text page, so no
+      // unsaved change is held here.
       case "evidence_claims":
+        return <StoryMarkup project={project} hasUnsavedStory={false} layer="evidence" />;
       case "graphic_suggestions":
+        return <StoryMarkup project={project} hasUnsavedStory={false} layer="graphic" />;
       case "footage_marks":
-        // The story box is on the Story text page, so no unsaved change is held here.
-        return <StoryMarkup project={project} hasUnsavedStory={false} />;
+        return <StoryMarkup project={project} hasUnsavedStory={false} layer="footage" />;
       case "evidence":
         return <EvidencePanel project={project} />;
       case "footage":
         return <FootagePanel project={project} />;
       case "callout_graphics":
         return (
-          <Stack gap="md">
-            <CalloutLookCard projectId={projectId} />
-            <CalloutGraphicsCard projectId={projectId} />
+          <Stack gap="xl">
+            <StepSection>
+              <CalloutLookCard projectId={projectId} />
+            </StepSection>
+            <StepSection>
+              <CalloutGraphicsCard projectId={projectId} whenOff="notice" />
+            </StepSection>
           </Stack>
         );
       case "graphic_briefs":
@@ -256,15 +289,18 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
         return <SoundEffectsPanel projectId={projectId} />;
       case "music_placement":
         return <MusicPlacementPanel projectId={projectId} />;
+      // The evidence shots and the footage pieces are placed in the shot plan, which also lists
+      // what it left out: those steps open the plan on the scenes that hold them.
       case "shot_plans":
+        return <ShotPlansPanel projectId={projectId} part="plans" />;
       case "evidence_clips":
+        return <ShotPlansPanel projectId={projectId} part="evidence" />;
       case "footage_clips":
-        // The evidence shots and the footage pieces are placed in the shot plan, which also lists
-        // what it left out.
-        return <ShotPlansPanel projectId={projectId} />;
+        return <ShotPlansPanel projectId={projectId} part="footage" />;
       case "shot_definitions":
+        return <ShotDefinitionsPanel projectId={projectId} part="definitions" />;
       case "shot_continuity":
-        return <ShotDefinitionsPanel projectId={projectId} />;
+        return <ShotDefinitionsPanel projectId={projectId} part="continuity" />;
       case "references":
         return <ShotReferencesPanel projectId={projectId} />;
       case "generation_requests":
@@ -279,16 +315,16 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
           <StoryRenderPanel
             projectId={projectId}
             isExplainer={project.kind === "explainer"}
+            part={stepKey === "render" ? "video" : "scenes"}
           />
         );
       default:
         return (
-          <Stack gap="xs" align="flex-start">
-            <Text c="dimmed">No view for this step yet.</Text>
-            <Anchor component={Link} to={`/projects/${projectId}/classic`} size="sm">
-              Open the classic page
-            </Anchor>
-          </Stack>
+          <EmptyState
+            icon={Icons.steps}
+            title="This step has no page of its own"
+            description="It runs as part of the pipeline and has nothing to review or change by hand. What it makes shows in the steps that use it."
+          />
         );
     }
   }

@@ -4,12 +4,10 @@ import {
   Badge,
   Button,
   Group,
-  Loader,
   Paper,
   Select,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import {
@@ -25,6 +23,9 @@ import { ArtifactViewer } from "./ArtifactViewer";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { PaidButton } from "../../ui/PaidButton";
 import type { Cost } from "../../ui/cost";
+import { stepHelp } from "../../help";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OutOfDateNotice, PanelHeader } from "../../ui/step";
 
 type CharacterRelationsPanelProps = {
   projectId: number;
@@ -67,7 +68,8 @@ const FIND_COST: Cost = { paidCalls: 1 };
  * skin tone, eyes and face shape.
  */
 export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useCharacterRelations(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useCharacterRelations(projectId);
   const find = useFindRelations(projectId);
   const save = useSaveRelations(projectId);
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
@@ -105,143 +107,127 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Character relations</Title>
-              <Text size="sm" c="dimmed">
-                How the characters are related: the same person at another age, twins, parents,
-                brothers and sisters. Two versions of one person are drawn with the same face;
-                relatives are drawn with a family likeness.
-              </Text>
-            </Stack>
-            <Group gap="sm">
-              <Button
-                variant="default"
-                onClick={startEdit}
-                disabled={editing || isLoading || isError || characters.length < 2 || active}
-              >
-                Edit
-              </Button>
-              <PaidButton
-                cost={FIND_COST}
-                confirm={{
-                  title: data?.latest ? "Regenerate the relations?" : "Generate the relations?",
-                  body: "The model reads the characters and finds how they are related. Earlier versions stay.",
-                  confirmLabel: data?.latest ? "Regenerate" : "Generate",
-                }}
-                askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
-                onConfirm={() => find.mutate({ confirmReplaceManual: false })}
-                loading={find.isPending || active}
-                disabled={isLoading || isError || editing || !(data?.can_run ?? false)}
-              >
-                {data?.latest ? "Regenerate" : "Generate"}
-              </PaidButton>
-            </Group>
-          </Group>
+      <PanelHeader
+        title="Character relations"
+        help={stepHelp("relations")}
+        updatedAt={dataUpdatedAt}
+        blocked={data && !data.can_run && !active ? data.blocked_reason : null}
+        primary={
+          <PaidButton
+            cost={FIND_COST}
+            confirm={{
+              title: data?.latest ? "Regenerate the relations?" : "Generate the relations?",
+              body: "The model reads the characters and finds how they are related. Earlier versions stay.",
+              confirmLabel: data?.latest ? "Regenerate" : "Generate",
+            }}
+            askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+            onConfirm={() => find.mutate({ confirmReplaceManual: false })}
+            loading={find.isPending || active}
+            disabled={isLoading || isError || editing || !(data?.can_run ?? false)}
+          >
+            {data?.latest ? "Regenerate" : "Generate"}
+          </PaidButton>
+        }
+        secondary={
+          <Button
+            variant="default"
+            onClick={startEdit}
+            disabled={editing || isLoading || isError || characters.length < 2 || active}
+          >
+            Edit
+          </Button>
+        }
+      />
+      {isLoading && <SkeletonRows count={3} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the relations"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
+      {job?.status === "failed" && (
+        <Alert color="red" title="The last search failed">
+          {job.error ?? "The job failed."}
+        </Alert>
+      )}
+      {data && data.reasons.length > 0 && !editing && (
+        <OutOfDateNotice
+          message="Something the relations were found from has changed."
+          hint="Regenerate the relations, or edit them."
+          reasons={data.reasons}
+        />
+      )}
 
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <ErrorState
-              size="sm"
-              title="Could not load the relations"
-              error={error}
-              onRetry={refetch}
-              retrying={isRefetching}
-            />
-          )}
-          {data && !data.can_run && !active && data.blocked_reason !== null && (
-            <Text size="sm" c="dimmed">
-              {data.blocked_reason}
-            </Text>
-          )}
-          {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-          {job?.status === "failed" && (
-            <Alert color="red" title="The last search failed">
-              {job.error ?? "The job failed."}
-            </Alert>
-          )}
-          {data && data.reasons.length > 0 && !editing && (
-            <Alert color="yellow" title="Out of date">
-              <Stack gap={2}>
-                {data.reasons.map((text) => (
-                  <Text key={text} size="sm">
-                    {text}
-                  </Text>
-                ))}
-                <Text size="sm">Regenerate the relations, or edit them.</Text>
-              </Stack>
-            </Alert>
-          )}
-
-          {editing && drafts !== null && (
-            <Stack gap="xs">
-              {drafts.map((draft, index) => (
-                <Group key={index} gap="xs" align="flex-end" wrap="nowrap">
-                  <Select
-                    aria-label="Character"
-                    placeholder="Character"
-                    data={options}
-                    value={draft.character}
-                    onChange={(value) => changeDraft(index, { character: value })}
-                    style={{ flex: 1 }}
-                  />
-                  <Select
-                    aria-label="Relation"
-                    placeholder="Relation"
-                    data={KIND_OPTIONS}
-                    value={draft.kind}
-                    onChange={(value) => changeDraft(index, { kind: value as Kind | null })}
-                    style={{ flex: 1 }}
-                  />
-                  <Select
-                    aria-label="Of"
-                    placeholder="Of"
-                    data={options}
-                    value={draft.of}
-                    onChange={(value) => changeDraft(index, { of: value })}
-                    style={{ flex: 1 }}
-                  />
-                  <Button
-                    variant="default"
-                    color="red"
-                    aria-label="Remove this relation"
-                    onClick={() => setDrafts(drafts.filter((_, position) => position !== index))}
-                  >
-                    Remove
-                  </Button>
-                </Group>
-              ))}
-              {drafts.length === 0 && (
-                <Text size="sm" c="dimmed">
-                  No relations. Add one, or save to say the characters are not related.
-                </Text>
-              )}
-              <Group>
+      {editing && drafts !== null && (
+        <Paper withBorder p="md">
+          <Stack gap="xs">
+            {drafts.map((draft, index) => (
+              <Group key={index} gap="xs" align="flex-end" wrap="nowrap">
+                <Select
+                  aria-label="Character"
+                  placeholder="Character"
+                  data={options}
+                  value={draft.character}
+                  onChange={(value) => changeDraft(index, { character: value })}
+                  style={{ flex: 1 }}
+                />
+                <Select
+                  aria-label="Relation"
+                  placeholder="Relation"
+                  data={KIND_OPTIONS}
+                  value={draft.kind}
+                  onChange={(value) => changeDraft(index, { kind: value as Kind | null })}
+                  style={{ flex: 1 }}
+                />
+                <Select
+                  aria-label="Of"
+                  placeholder="Of"
+                  data={options}
+                  value={draft.of}
+                  onChange={(value) => changeDraft(index, { of: value })}
+                  style={{ flex: 1 }}
+                />
                 <Button
                   variant="default"
-                  onClick={() =>
-                    setDrafts([...drafts, { character: null, kind: null, of: null }])
-                  }
+                  aria-label="Remove this relation"
+                  onClick={() => setDrafts(drafts.filter((_, position) => position !== index))}
                 >
-                  Add a relation
-                </Button>
-                <Button
-                  loading={save.isPending}
-                  disabled={!allComplete}
-                  onClick={() => save.mutate(complete, { onSuccess: () => setDrafts(null) })}
-                >
-                  Save
-                </Button>
-                <Button variant="default" onClick={() => setDrafts(null)} disabled={save.isPending}>
-                  {dirty ? "Discard changes" : "Cancel"}
+                  Remove
                 </Button>
               </Group>
-            </Stack>
-          )}
-        </Stack>
-      </Paper>
+            ))}
+            {drafts.length === 0 && (
+              <Text size="sm" c="dimmed">
+                No relations. Add one, or save to say the characters are not related.
+              </Text>
+            )}
+            <Group>
+              <Button
+                variant="default"
+                onClick={() =>
+                  setDrafts([...drafts, { character: null, kind: null, of: null }])
+                }
+              >
+                Add a relation
+              </Button>
+              <Button
+                loading={save.isPending}
+                disabled={!allComplete}
+                onClick={() => save.mutate(complete, { onSuccess: () => setDrafts(null) })}
+              >
+                Save
+              </Button>
+              <Button variant="default" onClick={() => setDrafts(null)} disabled={save.isPending}>
+                {dirty ? "Discard changes" : "Cancel"}
+              </Button>
+            </Group>
+          </Stack>
+        </Paper>
+      )}
 
       {data?.latest && !editing && (
         <ArtifactViewer

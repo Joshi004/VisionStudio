@@ -1,18 +1,14 @@
 import { useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Collapse,
-  Divider,
   FileButton,
   Group,
-  Loader,
   Paper,
   SegmentedControl,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -55,9 +51,20 @@ import { confirmThen } from "../../ui/confirmAction";
 import { StatusBadge, statusLabel, toStatus } from "../../ui/status";
 import { formatSeconds } from "../../format";
 import { AudioPlayer } from "../../ui/media";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type SpeechUnitsPanelProps = {
   projectId: number;
+  /**
+   * The board's step this panel is open for: `units` (Plan the speech) leads with planning,
+   * `synthesis` (Speak the lines) and `timings` (Time the words) lead with speaking, and
+   * `timings` also lists the takes whose word timing needs a look. A recorded explainer's
+   * whole-video recording comes first on `synthesis`, after the scenes on the others. None (the
+   * classic view) keeps today's order with planning leading.
+   */
+  part?: "units" | "synthesis" | "timings";
 };
 
 type TakeSource = SpeechSceneAudio["take_source"];
@@ -250,8 +257,8 @@ function TakeLine({
           />
         </div>
       )}
-      {take.reasons.map((reason) => (
-        <Text key={reason} size="xs" c="yellow">
+      {take.reasons.map((reason, index) => (
+        <Text key={`${index}:${reason}`} size="xs" c="yellow">
           {reason}
         </Text>
       ))}
@@ -453,8 +460,8 @@ function EntryRow({
               }}
             />
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -572,14 +579,55 @@ function scenesToGenerate(scene: SpeechSceneAudio): number {
     : 0;
 }
 
+/** Why a word timing needs a look, in a few words, or null when it is fine. */
+function timingProblem(timing: SpeechUnitAudio["word_timing"]): string | null {
+  if (timing === null) {
+    return null;
+  }
+  if (timing.status === "failed") {
+    return "the word timing failed";
+  }
+  if (timing.status === "estimated") {
+    return `too few words matched (${timing.match_percent ?? 0}% of ${timing.threshold ?? 0}% needed), so the times are estimated`;
+  }
+  if (isPoorMatch(timing)) {
+    return `only ${timing.match_percent}% of the words matched (${timing.threshold}% expected); check the captions around misheard words`;
+  }
+  return null;
+}
+
+/** "Time the words": one warning for each take or unit whose word timing needs a look. */
+function timingNotes(scenes: readonly SpeechSceneAudio[], titles: Map<string, string>): StepNote[] {
+  const notes: StepNote[] = [];
+  for (const scene of scenes) {
+    const title = titles.get(scene.scene_id) ?? scene.scene_id;
+    const takeProblem = scene.take ? timingProblem(scene.take.word_timing) : null;
+    if (takeProblem !== null) {
+      notes.push({ key: `timing:${scene.scene_id}`, tone: "warning", text: `${title}: ${takeProblem}.` });
+    }
+    scene.units.forEach((unit, index) => {
+      const problem = timingProblem(unit.word_timing);
+      if (problem !== null) {
+        notes.push({
+          key: `timing:${scene.scene_id}:${unit.unit_id}`,
+          tone: "warning",
+          text: `${title}, unit ${index + 1}: ${problem}.`,
+        });
+      }
+    });
+  }
+  return notes;
+}
+
 /**
  * The Speech Planning stage: each scene's narration and dialogue events are cut into speech
  * units with an estimated length. It is plain code, so planning is instant and uses no model. A
  * scene can only be planned once its events are extracted. **Plan all** covers every scene whose
  * units are missing or out of date.
  */
-export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useSpeechUnits(projectId);
+export function SpeechUnitsPanel({ projectId, part }: SpeechUnitsPanelProps) {
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useSpeechUnits(projectId);
   const planAll = usePlanAllSpeechUnits(projectId);
   const planOne = usePlanOneSceneSpeechUnits(projectId);
   const save = useSaveSpeechUnits(projectId);
@@ -606,6 +654,7 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
     (entry) => entry.can_run && entry.status !== "planned",
   ).length;
   const skipped = planAll.data?.skipped ?? [];
+  const titles = new Map(entries.map((entry) => [entry.id, entry.title]));
 
   const audioByScene = Object.fromEntries(
     (audio.data?.scenes ?? []).map((scene) => [scene.scene_id, scene]),
@@ -649,191 +698,172 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
     leftAlone.set(item.reason, (leftAlone.get(item.reason) ?? 0) + 1);
   }
 
+  const planButton = (
+    <Button
+      variant={part === "units" || part === undefined ? "filled" : "default"}
+      onClick={() => planAll.mutate()}
+      loading={planAll.isPending}
+      disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
+    >
+      {entries.every((entry) => entry.status === "not_planned")
+        ? "Generate all"
+        : `Generate missing (${allCount})`}
+    </Button>
+  );
+  const speechButton = (
+    <PaidButton
+      variant={part === "synthesis" || part === "timings" ? "filled" : "default"}
+      cost={speechCost}
+      confirm={{
+        title: recorded
+          ? `Generate the speech of ${speechCount} ${speechCount === 1 ? "scene" : "scenes"}?`
+          : `Generate ${speechCount} ${speechCount === 1 ? "speech" : "speeches"}?`,
+        body: recorded
+          ? "The speech model speaks each scene that has no usable recording, in the presenter's voice, on the remote server, and switches those scenes to it. Your recordings are kept."
+          : "The speech model speaks each item that has no current speech, on the remote server. Earlier speech stays.",
+        confirmLabel: "Generate",
+      }}
+      onConfirm={() => makeAll.mutate()}
+      loading={makeAll.isPending}
+      disabled={
+        audio.isLoading || audio.isError || speechBusy || projectBlocked || speechCount === 0
+      }
+      tooltip={
+        recorded
+          ? "Generate the speech of every scene that has no usable recording, and switch those scenes to it"
+          : "Speak every unit (or every scene, for a continuous explainer) that has no current speech"
+      }
+    >
+      {recorded
+        ? `Generate missing scenes (${speechCount})`
+        : `Generate missing speech (${speechCount})`}
+    </PaidButton>
+  );
+  // Planning leads on "Plan the speech"; speaking leads on "Speak the lines" and "Time the words".
+  const speechFirst = part === "synthesis" || part === "timings";
+  // The whole-video recording is how the lines are spoken: it leads on "Speak the lines" (and in
+  // the classic view, as before) and follows the scenes elsewhere.
+  const recordingFirst = part === undefined || part === "synthesis";
+
+  const notes: StepNote[] = [
+    ...(part === "timings" ? timingNotes(audio.data?.scenes ?? [], titles) : []),
+    ...skipped.map((item) => ({
+      key: `skipped:${item.scene_id}`,
+      tone: "warning" as const,
+      text: `Not planned: ${item.title}: ${item.reason}`,
+    })),
+    ...(makeAll.data !== undefined
+      ? [...leftAlone.entries()].map(([reason, count]) => ({
+          key: `left:${reason}`,
+          text: `Left alone by the last Generate (${makeAll.data.job_ids.length} started): ${count} ${count === 1 ? "item" : "items"}, ${reason}`,
+        }))
+      : []),
+  ];
+
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Speech units</Title>
-            <Text size="sm" c="dimmed">
-              Cuts each scene&apos;s narration and dialogue into units that can
-              each be turned into speech, with an estimated length. Long
-              narration is cut at sentences and clauses; dialogue only when it
-              would not fit one shot. The pace and the limits are in Settings,
-              under Speech. Each unit can then be spoken in its character&apos;s
-              saved voice (or the narrator&apos;s); the real length is measured
-              from the speech. A continuous explainer speaks each scene as one
-              take instead, in the presenter&apos;s voice with one delivery, so
-              its pace is even. With recorded voice, you record the whole video
-              in one go, or each scene on its own, in the browser or from a
-              file, and read the text word for word. A whole recording is cut
-              into the scenes at your pauses. Any scene can instead be made by
-              the speech model in the presenter&apos;s voice, and you can switch
-              each scene between its recording and its generated take at any
-              time: both are kept.
-            </Text>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Speech units"
+        help={stepHelp(
+          part === "synthesis" ? "speech_synthesis" : part === "timings" ? "word_timings" : "speech_units",
+        )}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={notes}
+        primary={speechFirst ? speechButton : planButton}
+        secondary={speechFirst ? planButton : speechButton}
+      />
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the speech units"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {audio.isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the speech audio"
+          error={audio.error}
+          onRetry={audio.refetch}
+          retrying={audio.isRefetching}
+        />
+      )}
+      {recorded && recordingFirst && <FullRecordingPanel projectId={projectId} />}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((entry) => (
+              <EntryRow
+                key={entry.id}
+                projectId={projectId}
+                entry={entry}
+                characterNames={characterNames}
+                projectBlocked={projectBlocked}
+                busy={busy}
+                onPlan={() =>
+                  entry.needs_confirmation
+                    ? setConfirming(entry)
+                    : planOne.mutate({
+                        sceneId: entry.id,
+                        confirmReplaceManual: false,
+                      })
+                }
+                saving={save.isPending}
+                saveError={save.error}
+                onStartEdit={() => save.reset()}
+                onSave={(units, done) =>
+                  save.mutate({ sceneId: entry.id, units }, { onSuccess: done })
+                }
+                sceneAudio={audioByScene[entry.id]}
+                speechBusy={speechBusy}
+                onMake={(unitId) =>
+                  confirmThen(
+                    {
+                      title: "Speak this unit?",
+                      body: "The speech model speaks this unit in its voice, on the remote server. Earlier speech stays.",
+                      cost: { remoteJobs: 1, remoteUnit: "speech unit" },
+                      confirmLabel: "Generate",
+                    },
+                    () => makeOne.mutate({ sceneId: entry.id, unitId }),
+                  )
+                }
+                onMakeTake={() =>
+                  confirmThen(
+                    {
+                      title: `Generate the take of ${entry.title}?`,
+                      body: recorded
+                        ? "The speech model speaks this scene in the presenter's voice, on the remote server. Your recording is kept, and you can switch back to it at any time."
+                        : "The speech model speaks this scene as one take, on the remote server. The earlier take stays.",
+                      cost: { remoteJobs: 1, remoteUnit: "scene take" },
+                      confirmLabel: "Generate",
+                    },
+                    () => makeTake.mutate({ sceneId: entry.id }),
+                  )
+                }
+                onSwitchTake={(source) =>
+                  switchTake.mutate({ sceneId: entry.id, source })
+                }
+                recorded={recorded}
+                onSendRecording={(unitsVersion, origin, file, done) => {
+                  const mutation = origin === "upload" ? sendFile : sendRecording;
+                  mutation.mutate(
+                    { sceneId: entry.id, unitsVersion, origin, file },
+                    { onSuccess: done },
+                  );
+                }}
+                recordingSending={sendRecording.isPending}
+                recordingError={sendRecording.error}
+                onRecordingOpen={() => sendRecording.reset()}
+              />
+            ))}
           </Stack>
-          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-            <Button
-              onClick={() => planAll.mutate()}
-              loading={planAll.isPending}
-              disabled={
-                isLoading || isError || busy || projectBlocked || allCount === 0
-              }
-            >
-              {entries.every((entry) => entry.status === "not_planned") ? "Generate all" : `Generate missing (${allCount})`}
-            </Button>
-            <PaidButton
-              variant="default"
-              cost={speechCost}
-              confirm={{
-                title: recorded
-                  ? `Generate the speech of ${speechCount} ${speechCount === 1 ? "scene" : "scenes"}?`
-                  : `Generate ${speechCount} ${speechCount === 1 ? "speech" : "speeches"}?`,
-                body: recorded
-                  ? "The speech model speaks each scene that has no usable recording, in the presenter's voice, on the remote server, and switches those scenes to it. Your recordings are kept."
-                  : "The speech model speaks each item that has no current speech, on the remote server. Earlier speech stays.",
-                confirmLabel: "Generate",
-              }}
-              onConfirm={() => makeAll.mutate()}
-              loading={makeAll.isPending}
-              disabled={
-                audio.isLoading ||
-                audio.isError ||
-                speechBusy ||
-                projectBlocked ||
-                speechCount === 0
-              }
-              tooltip={
-                recorded
-                  ? "Generate the speech of every scene that has no usable recording, and switch those scenes to it"
-                  : "Speak every unit (or every scene, for a continuous explainer) that has no current speech"
-              }
-            >
-              {recorded ? `Generate missing scenes (${speechCount})` : `Generate missing speech (${speechCount})`}
-            </PaidButton>
-          </Group>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the speech units"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {audio.isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the speech audio"
-            error={audio.error}
-            onRetry={audio.refetch}
-            retrying={audio.isRefetching}
-          />
-        )}
-        {makeAll.data !== undefined && leftAlone.size > 0 && (
-          <Alert
-            color="blue"
-            title={`Started ${makeAll.data.job_ids.length} speech${
-              makeAll.data.job_ids.length === 1 ? "" : "es"
-            }. Left alone:`}
-          >
-            <Stack gap={2}>
-              {[...leftAlone.entries()].map(([reason, count]) => (
-                <Text key={reason} size="sm">
-                  {count} {count === 1 ? "item" : "items"}: {reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.scene_id} size="sm">
-                  {item.title}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {recorded && <FullRecordingPanel projectId={projectId} />}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            projectId={projectId}
-            entry={entry}
-            characterNames={characterNames}
-            projectBlocked={projectBlocked}
-            busy={busy}
-            onPlan={() =>
-              entry.needs_confirmation
-                ? setConfirming(entry)
-                : planOne.mutate({
-                    sceneId: entry.id,
-                    confirmReplaceManual: false,
-                  })
-            }
-            saving={save.isPending}
-            saveError={save.error}
-            onStartEdit={() => save.reset()}
-            onSave={(units, done) =>
-              save.mutate({ sceneId: entry.id, units }, { onSuccess: done })
-            }
-            sceneAudio={audioByScene[entry.id]}
-            speechBusy={speechBusy}
-            onMake={(unitId) =>
-              confirmThen(
-                {
-                  title: "Speak this unit?",
-                  body: "The speech model speaks this unit in its voice, on the remote server. Earlier speech stays.",
-                  cost: { remoteJobs: 1, remoteUnit: "speech unit" },
-                  confirmLabel: "Generate",
-                },
-                () => makeOne.mutate({ sceneId: entry.id, unitId }),
-              )
-            }
-            onMakeTake={() =>
-              confirmThen(
-                {
-                  title: `Generate the take of ${entry.title}?`,
-                  body: recorded
-                    ? "The speech model speaks this scene in the presenter's voice, on the remote server. Your recording is kept, and you can switch back to it at any time."
-                    : "The speech model speaks this scene as one take, on the remote server. The earlier take stays.",
-                  cost: { remoteJobs: 1, remoteUnit: "scene take" },
-                  confirmLabel: "Generate",
-                },
-                () => makeTake.mutate({ sceneId: entry.id }),
-              )
-            }
-            onSwitchTake={(source) =>
-              switchTake.mutate({ sceneId: entry.id, source })
-            }
-            recorded={recorded}
-            onSendRecording={(unitsVersion, origin, file, done) => {
-              const mutation = origin === "upload" ? sendFile : sendRecording;
-              mutation.mutate(
-                { sceneId: entry.id, unitsVersion, origin, file },
-                { onSuccess: done },
-              );
-            }}
-            recordingSending={sendRecording.isPending}
-            recordingError={sendRecording.error}
-            onRecordingOpen={() => sendRecording.reset()}
-          />
-        ))}
-      </Stack>
+        </Paper>
+      )}
+      {recorded && !recordingFirst && <FullRecordingPanel projectId={projectId} />}
       <ReplaceManualModal
         opened={confirming !== null}
         title="Regenerate the speech units?"
@@ -850,6 +880,6 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
           setConfirming(null);
         }}
       />
-    </Paper>
+    </Stack>
   );
 }

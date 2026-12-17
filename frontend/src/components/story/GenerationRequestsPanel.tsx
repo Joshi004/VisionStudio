@@ -1,16 +1,12 @@
 import { useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Collapse,
-  Divider,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -32,6 +28,9 @@ import { SceneSection } from "./SceneSection";
 import { formatSeconds } from "../../format";
 import { StatusBadge, toStatus } from "../../ui/status";
 import { AudioPlayer } from "../../ui/media";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type GenerationRequestsPanelProps = {
   projectId: number;
@@ -191,13 +190,13 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
               {entry.blocked_reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
-          {request?.notes.map((text) => (
-            <Text key={text} size="xs" c="dimmed">
+          {request?.notes.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="dimmed">
               {text}
             </Text>
           ))}
@@ -320,7 +319,7 @@ export function GenerationRequestsPanel({
 }: GenerationRequestsPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
-  const { data, isLoading, isError, error, refetch, isRefetching } = useGenerationRequests(
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useGenerationRequests(
     projectId,
     openSceneId,
   );
@@ -343,81 +342,66 @@ export function GenerationRequestsPanel({
     ...(planOne.data?.skipped ?? []),
   ].filter((item) => item.shot_id !== null);
 
+  const notStarted: StepNote[] = skipped
+    .filter((item) => !item.reason.startsWith("Already"))
+    .map((item) => ({
+      tone: "warning",
+      key: `${item.scene_id}/${item.shot_id}`,
+      text: `Not started: ${item.title}, ${item.shot_id}: ${item.reason}`,
+    }));
+
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Generation planning</Title>
-            <Text size="sm" c="dimmed">
-              Works out the exact request each shot is made from: the kind of
-              clip, the number of frames (never shorter than the shot), the
-              size, the reference pictures and the speech of the shot&apos;s
-              dialogue. Narration is never sent. This is done by rule, not by a
-              model, and by itself when a shot&apos;s references are chosen.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Generation planning"
+        help={stepHelp("generation_requests")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={notStarted}
+        primary={
           <Button
             onClick={() => planAll.mutate()}
             loading={planAll.isPending}
-            disabled={
-              isLoading || isError || busy || projectBlocked || allCount === 0
-            }
-            style={{ flexShrink: 0 }}
+            disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
             {anyPlanned ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </Button>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the generation requests"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {skipped.some((item) => !item.reason.startsWith("Already")) && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped
-                .filter((item) => !item.reason.startsWith("Already"))
-                .map((item) => (
-                  <Text key={`${item.scene_id}/${item.shot_id}`} size="sm">
-                    {item.title}, {item.shot_id}: {item.reason}
-                  </Text>
-                ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((scene) => (
-          <SceneRow
-            key={scene.id}
-            projectId={projectId}
-            scene={scene}
-            opened={scene.id === openSceneId}
-            onToggle={() =>
-              setOpenSceneId((current) =>
-                current === scene.id ? null : scene.id,
-              )
-            }
-            busy={busy}
-            onPlanScene={() => planScene.mutate(scene.id)}
-            onPlanShot={(shotId) =>
-              planOne.mutate({ sceneId: scene.id, shotId })
-            }
-          />
-        ))}
-      </Stack>
-    </Paper>
+        }
+      />
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the generation requests"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((scene) => (
+              <SceneRow
+                key={scene.id}
+                projectId={projectId}
+                scene={scene}
+                opened={scene.id === openSceneId}
+                onToggle={() =>
+                  setOpenSceneId((current) =>
+                    current === scene.id ? null : scene.id,
+                  )
+                }
+                busy={busy}
+                onPlanScene={() => planScene.mutate(scene.id)}
+                onPlanShot={(shotId) =>
+                  planOne.mutate({ sceneId: scene.id, shotId })
+                }
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
+    </Stack>
   );
 }

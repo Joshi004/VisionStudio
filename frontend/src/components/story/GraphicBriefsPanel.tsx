@@ -1,16 +1,12 @@
 import { useMemo, useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Group,
-  List,
-  Loader,
   Paper,
   Stack,
   Table,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -25,7 +21,7 @@ import {
 } from "../../api/graphicBriefs";
 import { isJobActive } from "../../api/polling";
 import { useShotGraphics } from "../../api/shotGraphics";
-import { Highlighted, SearchHit, SpokenSearch } from "../common/SpokenSearch";
+import { Highlighted, SearchHit } from "../common/SpokenSearch";
 import { matchesQuery, queryWords, searchText } from "../common/spokenMatch";
 import { KIND_LABELS, OP_LABELS } from "../graphicsLab/graphicsLabView";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
@@ -35,7 +31,14 @@ import type { BriefEditTarget } from "./briefDraft";
 import { FeedbackBadge } from "./FeedbackBadge";
 import { RegenerateDialog } from "../../ui/RegenerateDialog";
 import { briefSourceText, factText } from "./briefText";
-import { OwnerNote, ReviewSummary, ReviewedDivider, ReviewedLine } from "./GraphicReview";
+import {
+  NextToReviewButton,
+  OwnerNote,
+  ReviewToolbar,
+  ReviewedDivider,
+  ReviewedLine,
+} from "./GraphicReview";
+import { REVIEW_FILTER_PARAM } from "./graphicReviewParams";
 import {
   NOT_REVIEWED,
   firstToReview,
@@ -53,6 +56,11 @@ import { formatClockRange, formatClockTenths } from "../../format";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { EmptyState } from "../../ui/EmptyState";
+import { SkeletonCards } from "../../ui/Skeletons";
+import { OffNotice, OutOfDateNotice, PanelHeader } from "../../ui/step";
+import { useUrlParam } from "../../ui/useUrlState";
+import { stepHelp } from "../../help";
 
 type GraphicBriefsPanelProps = {
   projectId: number;
@@ -116,7 +124,9 @@ const ONE_COST: Cost = { paidCalls: 1 };
  * graphic must be said in those sentences; each part of it appears on a word of the shot.
  */
 export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useGraphicBriefs(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useGraphicBriefs(projectId);
+  const notWanted = data !== undefined && !data.wanted;
   const run = useRunGraphicBrief(projectId);
   const runOverlay = useRunOverlayBrief(projectId);
   const [noting, setNoting] = useState<Noting | null>(null);
@@ -127,7 +137,7 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
   // briefs fold the same way, read-only (REV-003).
   const graphics = useShotGraphics(projectId);
   const marks = useMemo(() => reviewStates(graphics.data?.scenes), [graphics.data]);
-  const [filter, setFilter] = useState<ReviewFilter>("all");
+  const [filter, setFilter] = useUrlParam("filter", REVIEW_FILTER_PARAM);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const setFolded = (key: string, folded: boolean) =>
     setUnfolded((now) => {
@@ -169,49 +179,57 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md">
-        <Stack gap="xs">
-          <Title order={4}>Graphic briefs</Title>
-          <Text size="sm" c="dimmed">
-            Each graphic shot, and each graphic you suggested over some words, gets a brief: what it
-            shows, the numbers it uses and the words each part appears on. A number must be said in
-            its words or in the sentences around them. The model writes it, one call for each.
-          </Text>
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <ErrorState
-              size="sm"
-              title="Could not load the graphic briefs"
-              error={error}
-              onRetry={refetch}
-              retrying={isRefetching}
-            />
-          )}
-          {data?.blocked_reason && (
-            <Text size="sm" c="dimmed">
-              {data.blocked_reason}
-            </Text>
-          )}
-          {data?.wanted && data.scenes.length === 0 && (
-            <Text size="sm" c="dimmed">
-              No scene has a graphic shot or a graphic suggestion yet. Graphic shots appear when the
-              shots of a scene are planned.
-            </Text>
-          )}
-          {items.length > 0 && (
-            <ReviewSummary
-              reviewed={reviewedCount}
-              total={items.length}
-              filter={filter}
-              onFilter={setFilter}
+      <PanelHeader
+        title="Graphic briefs"
+        help={stepHelp("graphic_briefs")}
+        updatedAt={dataUpdatedAt}
+        blocked={notWanted ? null : (data?.blocked_reason ?? null)}
+        primary={
+          items.length > 0 ? (
+            <NextToReviewButton
               nextKey={firstToReview(items)}
+              left={items.length - reviewedCount}
             />
-          )}
-          {items.length > 0 && (
-            <SpokenSearch value={query} onChange={setQuery} matched={matched} total={total} />
-          )}
-        </Stack>
-      </Paper>
+          ) : undefined
+        }
+      />
+      {notWanted && (
+        <OffNotice
+          what="Graphics"
+          plural
+          settingsTo={`/projects/${projectId}/settings`}
+          purpose="to brief them"
+        />
+      )}
+      {isLoading && <SkeletonCards count={3} cols={1} lines={3} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the graphic briefs"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {data?.wanted && data.scenes.length === 0 && (
+        <EmptyState
+          title="No graphic shots yet"
+          description="Graphic shots appear when the shots of a scene are planned, and graphics you suggest over some words appear here too."
+        />
+      )}
+      {items.length > 0 && (
+        <ReviewToolbar
+          label="Filter the briefs"
+          reviewed={reviewedCount}
+          total={items.length}
+          filter={filter}
+          onFilter={setFilter}
+          query={query}
+          onQuery={setQuery}
+          matched={matched}
+          listed={total}
+        />
+      )}
 
       {data?.scenes.map((scene) => (
         <SceneBriefs
@@ -465,21 +483,12 @@ function ShotBrief({
           </Text>
         )}
         {shot.status === "out_of_date" && (
-          <Alert color="yellow" title="Out of date">
-            <Stack gap={4}>
-              <Text size="sm">
-                Something this brief was written from has changed. Press Regenerate to make a new
-                one.
-              </Text>
-              {shot.reasons.length > 0 && (
-                <List size="sm">
-                  {shot.reasons.map((reason) => (
-                    <List.Item key={reason}>{reason}</List.Item>
-                  ))}
-                </List>
-              )}
-            </Stack>
-          </Alert>
+          <OutOfDateNotice
+            size="item"
+            message="Something this brief was written from has changed."
+            hint="Regenerate it to make a new one."
+            reasons={shot.reasons}
+          />
         )}
 
         {shot.brief && <BriefDetails brief={shot.brief} />}

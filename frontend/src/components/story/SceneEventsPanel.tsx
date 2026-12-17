@@ -4,13 +4,10 @@ import {
   Badge,
   Button,
   Collapse,
-  Divider,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -36,6 +33,9 @@ import { bulkGenerateLabel, bulkGenerateTitle } from "./bulkGenerate";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 /** Extracting the events of one scene is one paid model call. */
 const ONE_COST: Cost = { paidCalls: 1 };
@@ -136,8 +136,8 @@ function EntryRow({
               {reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -222,7 +222,8 @@ function EntryRow({
  * defined. **Generate missing** covers every defined scene whose events are missing or out of date.
  */
 export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useSceneEvents(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useSceneEvents(projectId);
   const extractAll = useExtractAllEvents(projectId);
   const extractOne = useExtractOneSceneEvents(projectId);
   const save = useSaveSceneEvents(projectId);
@@ -243,17 +244,18 @@ export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProp
   const skipped = extractAll.data?.skipped ?? [];
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Scene events</Title>
-            <Text size="sm" c="dimmed">
-              Lists what happens in each scene, in order: narration, dialogue,
-              actions, sounds and pauses. The spoken words are checked against
-              the scene&apos;s text.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Scene events"
+        help={stepHelp("events")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={skipped.map((item) => ({
+          key: item.scene_id,
+          tone: "warning" as const,
+          text: `Not started: ${item.title}: ${item.reason}`,
+        }))}
+        primary={
           <PaidButton
             cost={{ paidCalls: allCount }}
             confirm={{
@@ -267,67 +269,54 @@ export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProp
           >
             {bulkGenerateLabel(anyMade, allCount)}
           </PaidButton>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the scene events"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.scene_id} size="sm">
-                  {item.title}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            speechMode={speechMode}
-            entry={entry}
-            characterNames={characterNames}
-            projectBlocked={projectBlocked}
-            busy={busy}
-            characters={data?.characters ?? []}
-            onExtract={() =>
-              entry.needs_confirmation
-                ? setConfirming(entry)
-                : confirmThen(
-                    {
-                      title: entry.events !== null ? "Regenerate the events?" : "Generate the events?",
-                      body: `The model lists the narration and dialogue events of “${entry.title}”. Earlier versions stay.`,
-                      cost: ONE_COST,
-                      confirmLabel: entry.events !== null ? "Regenerate" : "Generate",
-                    },
-                    () => extractOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
-                  )
-            }
-            saving={save.isPending}
-            saveError={save.error}
-            onStartEdit={() => save.reset()}
-            onSave={(events, done) =>
-              save.mutate({ sceneId: entry.id, events }, { onSuccess: done })
-            }
-          />
-        ))}
-      </Stack>
+        }
+      />
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the scene events"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((entry) => (
+              <EntryRow
+                key={entry.id}
+                speechMode={speechMode}
+                entry={entry}
+                characterNames={characterNames}
+                projectBlocked={projectBlocked}
+                busy={busy}
+                characters={data?.characters ?? []}
+                onExtract={() =>
+                  entry.needs_confirmation
+                    ? setConfirming(entry)
+                    : confirmThen(
+                        {
+                          title: entry.events !== null ? "Regenerate the events?" : "Generate the events?",
+                          body: `The model lists the narration and dialogue events of “${entry.title}”. Earlier versions stay.`,
+                          cost: ONE_COST,
+                          confirmLabel: entry.events !== null ? "Regenerate" : "Generate",
+                        },
+                        () => extractOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
+                      )
+                }
+                saving={save.isPending}
+                saveError={save.error}
+                onStartEdit={() => save.reset()}
+                onSave={(events, done) =>
+                  save.mutate({ sceneId: entry.id, events }, { onSuccess: done })
+                }
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
       <ReplaceManualModal
         opened={confirming !== null}
         title="Regenerate the events?"
@@ -342,6 +331,6 @@ export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProp
           setConfirming(null);
         }}
       />
-    </Paper>
+    </Stack>
   );
 }

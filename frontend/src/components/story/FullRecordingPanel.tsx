@@ -183,8 +183,8 @@ function TightBoundaryCard({
           </Text>{" "}
           {boundary.after_words}…
         </Text>
-        {boundary.reasons.map((reason) => (
-          <Text key={reason} size="xs" c="yellow">
+        {boundary.reasons.map((reason, index) => (
+          <Text key={`${index}:${reason}`} size="xs" c="yellow">
             {reason}
           </Text>
         ))}

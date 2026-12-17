@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Alert,
   Anchor,
@@ -10,7 +10,8 @@ import {
   Text,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
+import { SkeletonMedia } from "../../ui/Skeletons";
 import { isJobActive } from "../../api/polling";
 import {
   useSceneRenders,
@@ -124,17 +125,13 @@ export function SceneVideo({ scene }: SceneVideoProps) {
               Download
             </Anchor>
           </Group>
-          {newest.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {newest.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
-          {newest.warnings.map((warning) => (
-            <Text
-              key={`${warning.shot_id}/${warning.code}/${warning.message}`}
-              size="xs"
-              c="yellow"
-            >
+          {newest.warnings.map((warning, index) => (
+            <Text key={`${index}:${warning.shot_id}/${warning.code}`} size="xs" c="yellow">
               {warning.message}
             </Text>
           ))}
@@ -201,8 +198,8 @@ function SceneRenderRow({ scene }: { scene: SceneRenderState }) {
                   Download
                 </Anchor>
               </Group>
-              {render.reasons.map((text) => (
-                <Text key={text} size="xs" c="yellow">
+              {render.reasons.map((text, index) => (
+                <Text key={`${index}:${text}`} size="xs" c="yellow">
                   {text}
                 </Text>
               ))}
@@ -216,33 +213,46 @@ function SceneRenderRow({ scene }: { scene: SceneRenderState }) {
 
 type SceneRenderListProps = {
   projectId: number;
+  /** Draw the "Scene renders" heading (default); off where the step's header names them. */
+  withTitle?: boolean;
+  /** Shown when no scene has a render yet; nothing by default. */
+  empty?: ReactNode;
 };
 
 /**
  * The scene renders of a project: each scene that has one, with its newest render played and the
  * older ones in a list. A scene render is started from the scene's own row in the shot generation
- * panel. It is not the final video: the full render above is.
+ * panel. It is not the final video: Render the video makes that.
  */
-export function SceneRenderList({ projectId }: SceneRenderListProps) {
-  const { data, isError, error } = useSceneRenders(projectId);
+export function SceneRenderList({ projectId, withTitle = true, empty = null }: SceneRenderListProps) {
+  const { data, isLoading, isError, error, refetch, isRefetching } = useSceneRenders(projectId);
   const scenes = (data?.scenes ?? []).filter(
     (scene) => scene.renders.length > 0,
   );
   if (isError) {
     return (
-      <Alert color="red" title="Could not load the scene videos">
-        {describeError(error)}
-      </Alert>
+      <ErrorState
+        size="sm"
+        title="Could not load the scene videos"
+        error={error}
+        onRetry={refetch}
+        retrying={isRefetching}
+      />
     );
   }
+  if (isLoading && !withTitle) {
+    return <SkeletonMedia />;
+  }
   if (scenes.length === 0) {
-    return null;
+    return isLoading ? null : <>{empty}</>;
   }
   return (
     <Stack gap="sm">
-      <Text size="sm" fw={500}>
-        Scene renders
-      </Text>
+      {withTitle && (
+        <Text size="sm" fw={500}>
+          Scene renders
+        </Text>
+      )}
       {scenes.map((scene) => (
         <SceneRenderRow key={scene.scene_id} scene={scene} />
       ))}

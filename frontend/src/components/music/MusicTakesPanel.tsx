@@ -1,12 +1,9 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import {
   Alert,
   Badge,
   Button,
   Group,
-  List,
-  Loader,
   Modal,
   Paper,
   SimpleGrid,
@@ -44,6 +41,9 @@ import { StatusBadge } from "../../ui/status";
 import { Disclosure } from "../../ui/Disclosure";
 import type { Cost } from "../../ui/cost";
 import { AudioPlayer } from "../../ui/media";
+import { SkeletonCards } from "../../ui/Skeletons";
+import { OffNotice, OutOfDateNotice, PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 // The longest note the server accepts (`NOTE_MAX_CHARS`).
 const NOTE_MAX_CHARS = 1000;
@@ -60,7 +60,8 @@ type MusicTakesPanelProps = {
  * says so.
  */
 export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useMusicTakes(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useMusicTakes(projectId);
   const run = useRunMusicTakes(projectId);
   const plan = useMusicPlan(projectId);
   // The plan's cues and timeline give the script lines of each cue. They are used only when
@@ -113,69 +114,52 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
     }
   };
 
+  const notes: StepNote[] =
+    data && !musicOff && blocked === null
+      ? [
+          {
+            text: `${data.wordings} ${data.wordings === 1 ? "wording" : "wordings"} for each cue, and up to ${data.max_retries} ${data.max_retries === 1 ? "retry" : "retries"} of a take that fails its check. Both can be changed in the settings.`,
+            action: { label: "Settings", to: "/settings" },
+          },
+        ]
+      : [];
+
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Music takes</Title>
-              <Text size="sm" c="dimmed">
-                Each cue and hit is recorded once for every prompt wording.
-                Every take is checked, and the first that passes is used. A
-                take that fails its check is regenerated with a new seed, up to
-                the limit in the settings.
-              </Text>
-            </Stack>
+      <PanelHeader
+        title="Music takes"
+        help={stepHelp("music_generation")}
+        updatedAt={dataUpdatedAt}
+        blocked={musicOff ? null : blocked}
+        notes={notes}
+        primary={
+          musicOff ? undefined : (
             <Button
               onClick={() => ask(undefined)}
               rightSection={<CostIcon cost={{ remoteJobs: 1 }} />}
               loading={run.isPending || anyActive}
-              disabled={
-                isLoading || isError || musicOff || blocked !== null || !anyWork
-              }
+              disabled={isLoading || isError || blocked !== null || !anyWork}
             >
               {items.every((item) => item.takes.length === 0)
                 ? "Generate all"
                 : `Generate missing (${toMake})`}
             </Button>
-          </Group>
-
-          {musicOff && (
-            <Alert color="gray" title="Music is switched off">
-              This project is made without music, so this step is skipped. Turn
-              music on in the{" "}
-              <Link to={`/projects/${projectId}/settings`}>
-                project settings
-              </Link>{" "}
-              to make it.
-            </Alert>
-          )}
-          {!musicOff && blocked !== null && (
-            <Text size="sm" c="dimmed">
-              {blocked}
-            </Text>
-          )}
-          {data && !musicOff && blocked === null && (
-            <Text size="xs" c="dimmed">
-              {data.wordings} {data.wordings === 1 ? "wording" : "wordings"} for
-              each cue, and up to {data.max_retries}{" "}
-              {data.max_retries === 1 ? "retry" : "retries"} of a take that
-              fails its check. Both can be changed in the settings.
-            </Text>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <ErrorState
-              size="sm"
-              title="Could not load the music takes"
-              error={error}
-              onRetry={refetch}
-              retrying={isRefetching}
-            />
-          )}
-        </Stack>
-      </Paper>
+          )
+        }
+      />
+      {musicOff && (
+        <OffNotice what="Music" settingsTo={`/projects/${projectId}/settings`} purpose="to make it" />
+      )}
+      {isLoading && <SkeletonCards count={2} cols={1} lines={3} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the music takes"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
 
       {items.map((item) => (
         <ItemCard
@@ -363,13 +347,11 @@ function ItemCard({ projectId, item, cue, timeline, onMake, making }: ItemCardPr
           </Alert>
         )}
         {item.out_of_date && (
-          <Alert color="yellow" title="Out of date">
-            <List size="sm">
-              {item.reasons.map((reason) => (
-                <List.Item key={reason}>{reason}</List.Item>
-              ))}
-            </List>
-          </Alert>
+          <OutOfDateNotice
+            size="item"
+            message="Something these takes were made from has changed."
+            reasons={item.reasons}
+          />
         )}
         {!item.out_of_date && item.last_error !== null && (
           <Alert color="orange" title="No take is in use">

@@ -5,12 +5,10 @@ import {
   Button,
   Divider,
   Group,
-  Loader,
   Paper,
   Select,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 import { Link } from "react-router";
 
@@ -25,6 +23,9 @@ import {
 } from "../../api/characterLinks";
 import { useCharacterVersions, useLibraryCharacters } from "../../api/characterLab";
 import { ErrorState } from "../../ui/ErrorState";
+import { panelHelp } from "../../help";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
 import { CAST_MODE_LABELS, useProjectCast, type CastMode } from "../../api/projectCast";
 import { StatusBadge } from "../../ui/status";
 
@@ -156,7 +157,8 @@ function LinkedLine({
  * a newer version is only shown, and the version picker (or **Adopt** in the lab) moves it.
  */
 export function CharacterLinksPanel({ projectId }: CharacterLinksPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useCharacterLinks(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useCharacterLinks(projectId);
   const library = useLibraryCharacters(false);
   const linkAll = useLinkAll(projectId);
   const create = useCreateLink(projectId);
@@ -212,16 +214,17 @@ export function CharacterLinksPanel({ projectId }: CharacterLinksPanelProps) {
     }));
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Library links</Title>
-            <Text size="sm" c="dimmed">
-              Each character is backed by a Character Lab character, and the project pins one
-              version of it. A change made in the lab never moves the pin: choose a version here to move it.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Character links"
+        help={panelHelp("character_links")}
+        updatedAt={dataUpdatedAt}
+        blocked={
+          data && data.discovery_version === null
+            ? "Find the characters first, then link them to the Character Lab."
+            : null
+        }
+        primary={
           <Button
             onClick={() => linkAll.mutate()}
             loading={linkAll.isPending}
@@ -229,151 +232,150 @@ export function CharacterLinksPanel({ projectId }: CharacterLinksPanelProps) {
           >
             Link all
           </Button>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the links"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {data && data.discovery_version === null && (
-          <Text size="sm" c="dimmed">
-            Find the characters first (above). Then link them to the Character Lab here.
-          </Text>
-        )}
-
-        {entries.length > 0 && (
-          <>
-            <Text size="sm" c="dimmed">
-              {entries.length - unlinkedCount} of {entries.length} linked, from version{" "}
-              {data?.discovery_version} of the list.
-            </Text>
-            <Divider />
-          </>
-        )}
-
-        {entries.map((entry) => (
-          <Stack key={entry.id} gap={6}>
-            <Group align="flex-start" wrap="nowrap" gap="sm">
-              <Badge
-                variant="outline"
-                color="gray"
-                miw={120}
-                style={{ flexShrink: 0, textTransform: "none" }}
-              >
-                {entry.id}
-              </Badge>
-              <Stack gap={0}>
-                <Text size="sm" fw={500}>
-                  {entry.name}
-                </Text>
+        }
+      />
+      {isLoading && <SkeletonRows count={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the links"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {(entries.length > 0 || orphaned.length > 0) && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.length > 0 && (
+              <>
                 <Text size="sm" c="dimmed">
-                  {entry.description}
+                  {entries.length - unlinkedCount} of {entries.length} linked, from version{" "}
+                  {data?.discovery_version} of the list.
                 </Text>
-              </Stack>
-            </Group>
-            <Group pl={136}>
-              {entry.link ? (
-                <LinkedLine
-                  link={entry.link}
-                  castMode={castModes.get(entry.link.character_id)}
-                  disabled={busy}
-                  onUnlink={() => unlink.mutate(entry.id)}
-                  onChangeVersion={(version) =>
-                    setVersion.mutate({ discoveryId: entry.id, version })
-                  }
-                />
-              ) : (
-                <Stack gap={4}>
-                  {entry.missing && (
-                    <Group gap="xs" wrap="nowrap" align="flex-start">
-                      <StatusBadge status="problem" label="Deleted from library" style={{ flexShrink: 0 }} />
-                      <Text size="xs" c="red">
-                        {entry.missing.name} was deleted from the Character Lab. Create it again or
-                        pick another character; the scenes and shots that used it will need
-                        regenerating.
-                      </Text>
-                    </Group>
-                  )}
-                  <Group gap="xs">
-                    <Button
-                      size="compact-sm"
-                      variant="default"
-                      loading={create.isPending && create.variables === entry.id}
-                      disabled={busy}
-                      onClick={() => create.mutate(entry.id)}
-                    >
-                      {entry.missing ? "Create again" : "Create in lab"}
-                    </Button>
-                    <Select
-                      aria-label={`Use an existing character for ${entry.name}`}
-                      size="xs"
-                      w={240}
-                      searchable
-                      clearable={false}
-                      placeholder={
-                        options.length === 0
-                          ? "No other characters in the lab"
-                          : "Use an existing character"
-                      }
-                      nothingFoundMessage="No such character"
-                      data={options}
-                      value={null}
-                      disabled={busy || options.length === 0}
-                      onChange={(value) => {
-                        if (value !== null) {
-                          map.mutate({ discoveryId: entry.id, characterId: Number(value) });
-                        }
-                      }}
-                    />
-                  </Group>
-                </Stack>
-              )}
-            </Group>
-          </Stack>
-        ))}
+                <Divider />
+              </>
+            )}
 
-        {orphaned.length > 0 && (
-          <>
-            <Divider />
-            <Stack gap={6}>
-              <Text size="sm" fw={500}>
-                Linked earlier, not in the newest list
-              </Text>
-              <Text size="sm" c="dimmed">
-                The characters were found again with different ids. These links are kept, and
-                apply again if a later run brings the id back.
-              </Text>
-              {orphaned.map((link) => (
-                <Group key={link.discovery_id} gap="sm" wrap="nowrap" align="flex-start">
+            {entries.map((entry) => (
+              <Stack key={entry.id} gap={6}>
+                <Group align="flex-start" wrap="nowrap" gap="sm">
                   <Badge
                     variant="outline"
                     color="gray"
                     miw={120}
                     style={{ flexShrink: 0, textTransform: "none" }}
                   >
-                    {link.discovery_id}
+                    {entry.id}
                   </Badge>
-                  <LinkedLine
-                    link={link}
-                    castMode={castModes.get(link.character_id)}
-                    disabled={busy}
-                    onUnlink={() => unlink.mutate(link.discovery_id)}
-                    onChangeVersion={(version) =>
-                      setVersion.mutate({ discoveryId: link.discovery_id, version })
-                    }
-                  />
+                  <Stack gap={0}>
+                    <Text size="sm" fw={500}>
+                      {entry.name}
+                    </Text>
+                    <Text size="sm" c="dimmed">
+                      {entry.description}
+                    </Text>
+                  </Stack>
                 </Group>
-              ))}
-            </Stack>
-          </>
-        )}
-      </Stack>
-    </Paper>
+                <Group pl={136}>
+                  {entry.link ? (
+                    <LinkedLine
+                      link={entry.link}
+                      castMode={castModes.get(entry.link.character_id)}
+                      disabled={busy}
+                      onUnlink={() => unlink.mutate(entry.id)}
+                      onChangeVersion={(version) =>
+                        setVersion.mutate({ discoveryId: entry.id, version })
+                      }
+                    />
+                  ) : (
+                    <Stack gap={4}>
+                      {entry.missing && (
+                        <Group gap="xs" wrap="nowrap" align="flex-start">
+                          <StatusBadge status="problem" label="Deleted from library" style={{ flexShrink: 0 }} />
+                          <Text size="xs" c="red">
+                            {entry.missing.name} was deleted from the Character Lab. Create it again or
+                            pick another character; the scenes and shots that used it will need
+                            regenerating.
+                          </Text>
+                        </Group>
+                      )}
+                      <Group gap="xs">
+                        <Button
+                          size="compact-sm"
+                          variant="default"
+                          loading={create.isPending && create.variables === entry.id}
+                          disabled={busy}
+                          onClick={() => create.mutate(entry.id)}
+                        >
+                          {entry.missing ? "Create again" : "Create in lab"}
+                        </Button>
+                        <Select
+                          aria-label={`Use an existing character for ${entry.name}`}
+                          size="xs"
+                          w={240}
+                          searchable
+                          clearable={false}
+                          placeholder={
+                            options.length === 0
+                              ? "No other characters in the lab"
+                              : "Use an existing character"
+                          }
+                          nothingFoundMessage="No such character"
+                          data={options}
+                          value={null}
+                          disabled={busy || options.length === 0}
+                          onChange={(value) => {
+                            if (value !== null) {
+                              map.mutate({ discoveryId: entry.id, characterId: Number(value) });
+                            }
+                          }}
+                        />
+                      </Group>
+                    </Stack>
+                  )}
+                </Group>
+              </Stack>
+            ))}
+
+            {orphaned.length > 0 && (
+              <>
+                <Divider />
+                <Stack gap={6}>
+                  <Text size="sm" fw={500}>
+                    Linked earlier, not in the newest list
+                  </Text>
+                  <Text size="sm" c="dimmed">
+                    The characters were found again with different ids. These links are kept, and
+                    apply again if a later run brings the id back.
+                  </Text>
+                  {orphaned.map((link) => (
+                    <Group key={link.discovery_id} gap="sm" wrap="nowrap" align="flex-start">
+                      <Badge
+                        variant="outline"
+                        color="gray"
+                        miw={120}
+                        style={{ flexShrink: 0, textTransform: "none" }}
+                      >
+                        {link.discovery_id}
+                      </Badge>
+                      <LinkedLine
+                        link={link}
+                        castMode={castModes.get(link.character_id)}
+                        disabled={busy}
+                        onUnlink={() => unlink.mutate(link.discovery_id)}
+                        onChangeVersion={(version) =>
+                          setVersion.mutate({ discoveryId: link.discovery_id, version })
+                        }
+                      />
+                    </Group>
+                  ))}
+                </Stack>
+              </>
+            )}
+          </Stack>
+        </Paper>
+      )}
+    </Stack>
   );
 }

@@ -793,6 +793,8 @@ Each graphic is drawn as code from its brief and the project's theme.  ⓘ About
 
   Panels take their help only from here. A step with no entry shows no ⓘ, and the registry has a check that warns about steps without one.
 
+*As built in UX-015* (`frontend/src/ui/step/`, `frontend/src/help/`): `StepHeader`, `StepNotes`, `StepToolbar`, `OutOfDateNotice`, `OffNotice`, and `PanelHeader`, which every step panel renders first: inside the board's open step it hands its actions (primary, secondary, ⋯), notes, blocking reason and `dataUpdatedAt` up to the header through `StepChromeContext`; elsewhere it draws a section heading. A step of two panels wraps each in `StepSection`. `STEP_HELP` is typed over `STEP_KEYS`, so a missing entry fails the type check, and `warnMissingStepHelp` names a served step without help in development. The board's notes and the panel's are drawn in one toggle per kind. The header's actions read primary, secondary, ⋯.
+
 ### 4.10 Lists, selection and bulk actions
 
 **One selection model for every list of similar things.**
@@ -1191,7 +1193,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-012 | New project and project settings | frontend | builder | UX-001, UX-006 | Completed |
 | UX-013 | Project bar and step rail | frontend | builder | UX-006, UX-009 | Completed |
 | UX-014 | Overview and "Needs you" | frontend + backend | builder | UX-008, UX-013 | Completed |
-| UX-015 | Step anatomy on every step | frontend | builder | UX-013 | Not Started |
+| UX-015 | Step anatomy on every step | frontend | builder | UX-013 | Completed |
 | UX-016 | Run, review points and out of date | frontend + backend | builder | UX-007, UX-008, UX-015 | Not Started |
 | UX-017 | The review screen, with graphics | frontend | builder; **owner checkpoint** | UX-007, UX-008, UX-015 | Not Started |
 | UX-018 | Evidence and footage review | frontend | builder | UX-017 | Not Started |
@@ -2509,7 +2511,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-015 — Step anatomy on every step
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Every step gets the `StepHeader` and toolbar of §4.9, and its help moves to the registry. Notes and warnings fold, and panels stop repeating their titles and paragraphs, so the work starts on the first screen.
 
@@ -2552,13 +2554,53 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] `StepHeader`, `StepNotes`, `StepToolbar`, `OutOfDateNotice`, `OffNotice`
-- [ ] Help registry for every step
-- [ ] Every panel converted (list in the notes)
-- [ ] Shared panels show the open step's part
-- [ ] Standard checks
+- [x] `StepHeader`, `StepNotes`, `StepToolbar`, `OutOfDateNotice`, `OffNotice`
+- [x] Help registry for every step
+- [x] Every panel converted (list in the notes)
+- [x] Shared panels show the open step's part
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change, no new package).*
+- **`ui/step/`** (exported from `ui/index.ts`, styles in `step.module.css`, tokens only):
+  - `StepHeader`: line 1 the step's icon (its stage's `GROUP_ICONS`, or the project item's icon), its one name (the board's label), `StatusBadge`, progress (`railModel.stepDetail`: "62 of 64 · 1 out of date", "after Story Bible"), "updated n s ago" (`TimeAgo`) and the actions; line 2 the summary and **ⓘ About this step** (`AboutThisStep`: a popover, or a right-hand drawer for texts over 900 characters); line 3 the notes; then, never folded, the blocking reason as one gray Alert with **Open <step>** when the step waits for another.
+  - `StepNotes` / `StepNote` (`{ tone: "note" | "warning", text, action: { label, to | onClick } }`): one toggle per kind with its count ("▸ 12 notes ▸ 4 warnings"); opened, a short list with an icon per line and the link. The board's `notes` and the panel's own notes are drawn together, so each kind has one count.
+  - `StepToolbar`: search (`/` focuses it, Escape clears, "n of m"), `FilterChips` with counts, grid/list view (`STEP_VIEW_PARAM` for the address), a slot for the selection header, and extra controls.
+  - `OutOfDateNotice` (`message`, `hint`, `reasons` folded under "What changed (n)", `size="step" | "item"`) and `OffNotice` (`what`, `plural`, `settingsTo`, `purpose`: an `EmptyState` "Music is off for this project" with **Project settings**).
+  - `PanelHeader`: the panel's half of the anatomy. Every step panel renders one first (`title`, `help`, `primary`, `secondary`, `more` as `Menu.Item`s behind ⋯, `notes`, `blocked`, `updatedAt` = its main query's `dataUpdatedAt`). Inside the board's open step it draws nothing in place: through `StepChromeContext` (provided by `BoardStepDetail`) it portals its actions and notes into the header and reports its "updated" time and blocking reason. Elsewhere (the classic view, or `StepSection`, one of two panels in a step) it is a `SectionHeader` with the summary, ⓘ and its actions.
+  - Gallery: "Step anatomy" on `/dev/ui` (`ui/gallery/StepSections.tsx`): the header with notes and ⋯, blocked and disabled, loading, the toolbar, both notices, and a `PanelHeader` as a section.
+- **Help registry** (`frontend/src/help/`): `steps.ts` (`STEP_KEYS`, the 53 keys of Appendix B.2 and B.3, and `STEP_HELP: Record<StepKey, PanelHelp>`, so a missing key fails the type check; every entry has a summary of at most 100 characters and an About text rewritten for the board), `panels.ts` (`PANEL_HELP`: `character_links`, `environment_links`, `character_voices`, `narrator_voice`, `callout_look`, `callout_graphics_list`, `story_markup`, `run_review_points`), `index.ts` (`stepHelp`, `panelHelp`, and `warnMissingStepHelp`, which in development names once in the console a step the board serves without help). No panel paragraph remains above its content.
+- **`board/BoardStepDetail.tsx`** builds the header from the board row (no new request: it reads the cached `usePipelineBoard`) and the registry; the panel loads under it with a skeleton. **`board/StepPanel.tsx`**: two-panel steps wrap each panel in `StepSection`; "Voices and narrator" with one kind of voice shows that panel alone, with none an `EmptyState`; an unknown step shows an `EmptyState` ("This step has no page of its own", why) instead of "Open the classic page".
+- **Every panel converted** (title and opening paragraph removed, actions in the header, notices shared, first loads as skeletons, lists keyed by position where texts repeat): StoryEditor (primary **Save story**), CastPanel, ExplainerCastPanel, StoryBiblePanel, DiscoveryPanel, ScenesPanel, CharacterLinksPanel, EnvironmentLinksPanel, CharacterRelationsPanel, CharacterDefinitionsPanel, CharacterImagesPanel, CharacterVoicesPanel, NarratorVoicePanel, EnvironmentDefinitionsPanel, EnvironmentViewsPanel, SceneDefinitionsPanel, SceneEventsPanel, LooksAndStatesPanel, SceneStagingPanel, LookStateImagesPanel, SpeechUnitsPanel, CalloutPlanPanel, StoryPipelinePanel (Run: primary **Run everything** / Stop; its 45 warnings folded; problems in a "Problems (n)" disclosure), StalenessPanel (primary **Run only what is out of date**), MusicBiblePanel, MusicThemesPanel, SoundEffectsPanel, MusicPlanPanel, MusicCuesPanel, MusicTakesPanel, MusicPlacementPanel, ShotPlansPanel, ShotDefinitionsPanel, ShotReferencesPanel, GenerationRequestsPanel, ShotPromptsPanel, ShotTakesPanel (the alert stack folded into notes; **Check takes** and **Score dialogue again** secondary, the rest in ⋯), GraphicThemePanel, CalloutLookCard, CalloutGraphicsCard, GraphicBriefsPanel and GraphicsPanel (primary **Next to review · n**; search and the review filter in `StepToolbar`, filter in the address as `?filter=to_review`; `GraphicReview.tsx` `ReviewSummary` → `ReviewToolbar` + `NextToReviewButton`), StoryMarkup (failed suggestion jobs and failed loads folded into warnings with Retry), EvidencePanel and FootagePanel (Import primary once results can come in, else Write the brief; the round folds once imported), StoryRenderPanel, YouTubePublishPanel (primary **Regenerate the draft…**), ThumbnailsPanel (title only, see below). New shared helper `story/VersionSelect.tsx` (the version picker of Story Bible, discovery and scenes).
+- **Notices:** the 16 out-of-date Alerts (step-level and per item, incl. YouTube's two) are `OutOfDateNotice`; the six music/sound-effects "switched off" Alerts, plus graphics, callouts, evidence and footage off, are `OffNotice`. `grep -rn 'title="Out of date"\|is switched off\|are switched off' frontend/src/components` finds only code comments (and the outside thumbnail work's `YouTubeThumbnailsSection`).
+- **Duplicate React keys fixed:** `StoryRenderPanel` (render warnings, keyed by position), `SceneRenderList`, the render reasons on Render, Render the scenes, Out of date and YouTube, and every other list keyed by its text in the converted panels.
+
+*Shared panels: the open step's part (Planning decides, settled).*
+- Propose the evidence claims / graphics / footage → `StoryMarkup layer="evidence" | "graphic" | "footage"`: opens filtered to that layer, and that layer's **Suggest…** is the primary (the others secondary). Without a layer (Story text's Mark up tab) it adds nothing to the Story text header.
+- Plan the speech / Speak the lines / Time the words → `SpeechUnitsPanel part="units" | "synthesis" | "timings"`: units leads with planning (**Generate missing** primary); synthesis leads with the speech (its button primary, the whole-video recording first); timings like synthesis, plus a warning per take or unit whose word timing failed, was estimated or matched poorly. Each shows its own help.
+- Plan the shots / Draw the evidence shots / Draw the footage → `ShotPlansPanel part="plans" | "evidence" | "footage"`: the last two open on the scenes whose plan holds evidence or sound bites / covered shots, with chips "With evidence (n) / All scenes (n)" in the address (`?scenes=focus|all`) and an empty state with **Show all scenes**.
+- Define the shots / Check shot continuity → `ShotDefinitionsPanel part="definitions" | "continuity"`: continuity leads with **Check all continuity** and chips "Do not line up" (default), "Not checked", "All scenes".
+- Render the scenes / Render the video → `StoryRenderPanel part="scenes" | "video"`: the scene renders only (with **Open Generate the clips**), or the video with **Render** primary and **Publish to YouTube**, warnings folded.
+- Plan the callouts no longer repeats the callout look and graphics cards on the board (they are Make the callout graphics); `CalloutGraphicsCard whenOff="notice"` shows an `OffNotice` there for a project without motion callouts.
+- The classic view passes no part and shows each panel as before, titled by its `PanelHeader` (owner's decision: no dedicated classic-view work; `pages/ProjectPage.tsx` untouched).
+
+*Other decisions.*
+- Owner delegated: decided the header's actions read primary, secondary, ⋯ from left to right, as the §4.9 sketch.
+- Owner delegated: decided panel-level warnings ("Not started", "Left alone", objections, the reports after a button press) become header notes/warnings, and a failed job stays a red Alert in the content (it is a problem, not a note).
+- Owner delegated: decided "Next to review · n" is the primary on both graphics steps (no step-wide generate action there).
+- Owner delegated: decided `?scene=` from UX-014's scene matrix is not honoured yet: the per-scene panels have different structures, and their rebuilding phases (UX-019/020/021/023/026) own scrolling or filtering to a scene.
+
+*Done differently.*
+- The small yellow per-item "out of date" reason lines in the shot panels stay as text, so every shot does not get its own alert.
+- `ThumbnailsPanel.tsx` belongs to the outside thumbnail work: its title and paragraph only became a `PanelHeader` (and `dataUpdatedAt` is read); its actions stay in `ThumbnailStudio`. `YouTubeThumbnailsSection.tsx` keeps its own out-of-date Alert.
+- The panel migration was split across six parallel builders by folder; the core, the board wiring and the checks were done once.
+
+*How it was checked.*
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass. Checked on a private Vite dev server (port 5515) against the running backend; no Docker rebuild (parallel round).
+- Every step of projects 94 and 98 at 1440 × 900 shows the title once, its status, its primary action and the start of its work; no panel has more than two lines of text above its content (the after set). The classic view of 94 opens.
+
+*Screenshots.* Before (light, 1440 × 900, every step of 94 and 98): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-015/before/`. After (both themes and sizes, with `metrics.json`, plus `/dev/ui`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-015/after/`. Pages retaken after a backend restart by a parallel phase (502s), and the classic view of 94: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-015/after-retake/`. The only console errors left are 404s that the before set has too (pictures that do not exist), and none is a React key warning. Per-folder builder checks: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-015/{f1-story,f2-scenes,f3-music,f4-shots,f5-graphics,f6}/`.
 
 ---
 
@@ -3724,6 +3766,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-027 | Completed | Activity is the jobs list first: Running / Queued / Failed / All tabs with counts, project and job type filter menus (`FilterMenu`) and grouping by project in the address, each waiting job's place in line, and the job in the `?item=` inspector; the capacity, scheduler health, status checks, connection test and API approval moved to a new System page (`/system`, in the sidebar), which the status popover and banner open.
 | 2026-12-17 | UX-029 | Completed | The Lab groups its tabs into Libraries and Playgrounds, mounts only the visible tab, keeps each tab's run, sub-tab and filters in the address across tab switches, and remembers each form in the browser; the six playgrounds share one skeleton (`LabShell`, `RunForm` with Advanced, presets and the paid button, a `RunGallery` of `MediaCard`s with search, filters and bulk Compare/verdict/Download/Delete, the `RunDrawer` at `?run=`, `VerdictControl`, synced Compare), with Music's Generate/Edit/Trials and run picker, Graphics' Runs/Trials/Test card, and the Text lab's chat in the address, full height, search and copy. |
 | 2026-12-17 | UX-014 | Completed | A project opens on its Overview: progress by stage (each opening its first unfinished step) with the run that brings it up to date, "Needs you" gathering review points, scenes waiting for review, problems, the owner's steps, consent and suggestions to decide, the newest video with why it is out of date, recent activity, and a scenes matrix (B-4: per-scene step states from the board's targets) served with the rest by a new read-only `GET /api/projects/{id}/overview` cached by revision. |
+| 2026-12-17 | UX-015 | Completed | Every step opens with one `StepHeader` (name, status, progress, "updated n s ago", one primary action, ⋯, a summary with "About this step", notes and warnings folded, the blocking reason never folded); every panel hands its actions up through `PanelHeader` instead of repeating its title and paragraph, help lives in `help/steps.ts` and `help/panels.ts`, shared panels open on the step's part, and `OutOfDateNotice` / `OffNotice` replace the copies. |
 
 ---
 

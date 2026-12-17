@@ -1,11 +1,9 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import {
   Alert,
   Badge,
   Group,
   List,
-  Loader,
   Paper,
   Select,
   Stack,
@@ -33,6 +31,10 @@ import {
 } from "./musicPlanView";
 import { formatClock, formatClockRange, formatClockTenths } from "../../format";
 import { PaidButton } from "../../ui/PaidButton";
+import { EmptyState } from "../../ui/EmptyState";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OffNotice, OutOfDateNotice, PanelHeader } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type MusicPlacementPanelProps = {
   projectId: number;
@@ -63,7 +65,8 @@ function exact(seconds: number): string {
  * music again. Nothing here is edited by hand. When music is switched off, the panel only says so.
  */
 export function MusicPlacementPanel({ projectId }: MusicPlacementPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useMusicPlacement(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useMusicPlacement(projectId);
   const run = useRunMusicPlacement(projectId);
   // The version the user picked. Until they pick one, the newest is shown.
   const [picked, setPicked] = useState<number | null>(null);
@@ -91,111 +94,79 @@ export function MusicPlacementPanel({ projectId }: MusicPlacementPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Music placement</Title>
-              <Text size="sm" c="dimmed">
-                The exact second of every music take on the finished video:
-                where each one starts and stops, its fades, how one cue meets
-                the next, and what was done where nothing fitted.
-              </Text>
-            </Stack>
-            <Group gap="sm" align="flex-end">
-              {data && data.versions.length > 1 && (
-                <Select
-                  aria-label="Version"
-                  w={190}
-                  allowDeselect={false}
-                  data={data.versions.map((version, index) => ({
-                    value: String(version.version),
-                    label: `Version ${version.version}${index === 0 ? " (newest)" : ""}`,
-                  }))}
-                  value={shownVersion === null ? null : String(shownVersion)}
-                  onChange={(value) =>
-                    value !== null && setPicked(Number(value))
-                  }
-                />
-              )}
-              <PaidButton
-                cost={{ paidCalls: 1 }}
-                confirm={{
-                  title: latest ? "Regenerate the placement?" : "Place the music?",
-                  body: "The model places every anchor of the plan on the real moments of the video, in one call. Earlier versions stay.",
-                  confirmLabel: latest ? "Regenerate" : "Generate",
-                }}
-                onConfirm={startRun}
-                loading={run.isPending || active}
-                disabled={
-                  isLoading ||
-                  isError ||
-                  musicOff ||
-                  nothing ||
-                  blocked !== null
-                }
-              >
-                {latest ? "Regenerate" : "Generate"}
-              </PaidButton>
-            </Group>
-          </Group>
-
-          {!musicOff && blocked !== null && (
-            <Text size="sm" c="dimmed">
-              {blocked}
-            </Text>
-          )}
-          {!musicOff && nothing && (
-            <Text size="sm" c="dimmed">
-              No cue of the plan needs a recording, so there is nothing to
-              place.
-            </Text>
-          )}
-          {musicOff && (
-            <Alert color="gray" title="Music is switched off">
-              This project is made without music, so this step is skipped. Turn
-              music on in the{" "}
-              <Link to={`/projects/${projectId}/settings`}>
-                project settings
-              </Link>{" "}
-              to place it.
-            </Alert>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <ErrorState
-              size="sm"
-              title="Could not load the music placement"
-              error={error}
-              onRetry={refetch}
-              retrying={isRefetching}
+      <PanelHeader
+        title="Music placement"
+        help={stepHelp("music_placement")}
+        updatedAt={dataUpdatedAt}
+        blocked={musicOff ? null : blocked}
+        primary={
+          musicOff ? undefined : (
+            <PaidButton
+              cost={{ paidCalls: 1 }}
+              confirm={{
+                title: latest ? "Regenerate the placement?" : "Place the music?",
+                body: "The model places every anchor of the plan on the real moments of the video, in one call. Earlier versions stay.",
+                confirmLabel: latest ? "Regenerate" : "Generate",
+              }}
+              onConfirm={startRun}
+              loading={run.isPending || active}
+              disabled={isLoading || isError || nothing || blocked !== null}
+            >
+              {latest ? "Regenerate" : "Generate"}
+            </PaidButton>
+          )
+        }
+      />
+      {musicOff && (
+        <OffNotice what="Music" settingsTo={`/projects/${projectId}/settings`} purpose="to place it" />
+      )}
+      {!musicOff && nothing && (
+        <EmptyState
+          title="Nothing to place"
+          description="No cue of the plan needs a recording."
+        />
+      )}
+      {isLoading && <SkeletonRows count={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the music placement"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {!musicOff && ((data && data.versions.length > 1) || (job && job.status !== "succeeded")) && (
+        <Group gap="sm">
+          {data && data.versions.length > 1 && (
+            <Select
+              aria-label="Version"
+              size="xs"
+              w={190}
+              allowDeselect={false}
+              data={data.versions.map((version, index) => ({
+                value: String(version.version),
+                label: `Version ${version.version}${index === 0 ? " (newest)" : ""}`,
+              }))}
+              value={shownVersion === null ? null : String(shownVersion)}
+              onChange={(value) => value !== null && setPicked(Number(value))}
             />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-          {job?.status === "failed" && (
-            <Alert color="red" title="The last run failed">
-              {job.error ?? "The job failed."}
-            </Alert>
-          )}
-          {data?.out_of_date && !viewingOlder && !musicOff && (
-            <Alert color="yellow" title="Out of date">
-              <Stack gap={4}>
-                <Text size="sm">
-                  Something this placement was made from has changed.
-                  Regenerate it to place the music again.
-                </Text>
-                {data.reasons.length > 0 && (
-                  <List size="sm">
-                    {data.reasons.map((reason) => (
-                      <List.Item key={reason}>{reason}</List.Item>
-                    ))}
-                  </List>
-                )}
-              </Stack>
-            </Alert>
-          )}
-        </Stack>
-      </Paper>
+        </Group>
+      )}
+      {job?.status === "failed" && (
+        <Alert color="red" title="The last run failed">
+          {job.error ?? "The job failed."}
+        </Alert>
+      )}
+      {data?.out_of_date && !viewingOlder && !musicOff && (
+        <OutOfDateNotice
+          message="Something this placement was made from has changed."
+          hint="Regenerate it to place the music again."
+          reasons={data.reasons}
+        />
+      )}
 
       {shown && (
         <MusicPlacementView projectId={projectId} placement={shown} />

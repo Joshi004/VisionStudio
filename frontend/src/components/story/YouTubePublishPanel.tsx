@@ -6,8 +6,6 @@ import {
   Button,
   Checkbox,
   Group,
-  List,
-  Loader,
   Modal,
   Paper,
   Progress,
@@ -49,6 +47,10 @@ import { YouTubeDraftEditor } from "./YouTubeDraftEditor";
 import { YouTubeThumbnailsSection } from "./YouTubeThumbnailsSection";
 import { CostIcon, CostLine } from "../../ui/CostLine";
 import { confirmAction } from "../../ui/confirmAction";
+import { EmptyState } from "../../ui/EmptyState";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OutOfDateNotice, PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 import type { Cost } from "../../ui/cost";
 
 type YouTubePublishPanelProps = {
@@ -110,10 +112,8 @@ const RENDERING_VALUE = "rendering";
  */
 export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
   const [renderNumber, setRenderNumber] = useState<number | null>(null);
-  const { data, isLoading, isError, error, refetch, isRefetching } = useYouTubePanel(
-    projectId,
-    renderNumber,
-  );
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useYouTubePanel(projectId, renderNumber);
   const thumbnails = useThumbnails(projectId);
   const draftRun = useDraftForYouTube(projectId);
   const save = useSaveYouTubeDraft(projectId);
@@ -282,35 +282,61 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
     });
   };
 
+  const notes: StepNote[] = [];
+  if (job?.status === "failed" && !writing) {
+    notes.push({
+      tone: "warning",
+      key: "draft-job",
+      text: `The last draft failed: ${job.error ?? "the job failed."}`,
+    });
+  }
+  if (draftRun.data?.thumbnail_note != null) {
+    notes.push({
+      tone: "warning",
+      key: "thumbnail-note",
+      text: `The thumbnail was not started: ${draftRun.data.thumbnail_note}`,
+    });
+  }
+
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md">
+      <PanelHeader
+        title="Publish to YouTube"
+        help={stepHelp("youtube")}
+        updatedAt={dataUpdatedAt}
+        blocked={blocked}
+        notes={notes}
+        primary={
+          data && hasSomethingToPublish ? (
+            <Button
+              onClick={() => void pressDraft()}
+              rightSection={<CostIcon cost={draftCost} />}
+              loading={draftRun.isPending || writing}
+              disabled={isLoading || isError || blocked !== null}
+            >
+              {draft ? "Regenerate the draft…" : "Generate the draft…"}
+            </Button>
+          ) : undefined
+        }
+      />
+      {isLoading && <SkeletonRows count={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the YouTube draft"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {data && !hasSomethingToPublish && blocked === null && (
+        <EmptyState
+          title="Nothing to publish yet"
+          description="Render the video first: its draft and thumbnails are made when Render is pressed."
+        />
+      )}
+      {data && (hasSomethingToPublish || data.render_number !== null) && (
         <Stack gap="sm">
-          <Stack gap={2}>
-            <Title order={4}>Publish to YouTube</Title>
-            <Text size="sm" c="dimmed">
-              The app drafts the title, description, hashtags, tags and four
-              thumbnails for a render, starting when Render is pressed. You
-              check and edit everything, check the two questions YouTube asks,
-              and choose the channel. Nothing is uploaded unless you press
-              Upload, which waits for the video to be finished.
-            </Text>
-          </Stack>
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <ErrorState
-              size="sm"
-              title="Could not load the YouTube draft"
-              error={error}
-              onRetry={refetch}
-              retrying={isRefetching}
-            />
-          )}
-          {blocked !== null && (
-            <Text size="sm" c="dimmed">
-              {blocked}
-            </Text>
-          )}
           {data && hasSomethingToPublish && (
             <Select
               label="Render to publish"
@@ -349,6 +375,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
                   setRenderNumber(Number(value));
                 }
               }}
+              maw={420}
             />
           )}
           {showingRendering && rendering !== null && (
@@ -365,25 +392,18 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
             </Text>
           )}
           {selected?.status === "out_of_date" && (
-            <Alert color="yellow" title="This render is out of date">
-              <Stack gap={4}>
-                <Text size="sm">
-                  The story has changed since it was rendered. You can still
-                  publish it.
-                </Text>
-                <List size="sm">
-                  {selected.reasons.map((reason) => (
-                    <List.Item key={reason}>{reason}</List.Item>
-                  ))}
-                </List>
-              </Stack>
-            </Alert>
+            <OutOfDateNotice
+              size="item"
+              message="The story has changed since this render was made."
+              hint="You can still publish it."
+              reasons={selected.reasons}
+            />
           )}
           {data && data.render_number !== null && (
             <PublishedBefore data={data} renderNumber={data.render_number} />
           )}
         </Stack>
-      </Paper>
+      )}
 
       {data && hasSomethingToPublish && (
         <Paper withBorder p="md">
@@ -415,7 +435,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
             {draft && (
               <Textarea
                 label="A note for the model (optional)"
-                description="For example: shorter title, more about the ending, no spoilers."
+                description="Used by Regenerate the draft…, for example: shorter title, more about the ending, no spoilers."
                 autosize
                 minRows={1}
                 maxRows={4}
@@ -423,41 +443,21 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
                 onChange={(event) => setNote(event.currentTarget.value)}
               />
             )}
-            <Group>
-              <Button
-                onClick={() => void pressDraft()}
-                rightSection={<CostIcon cost={draftCost} />}
-                loading={draftRun.isPending || writing}
-                disabled={isLoading || isError || blocked !== null}
-              >
-                {draft ? "Regenerate the draft…" : "Generate the draft…"}
-              </Button>
-            </Group>
-            {draftRun.data?.thumbnail_note != null && (
-              <Alert color="yellow" title="The thumbnail was not started">
-                {draftRun.data.thumbnail_note}
-              </Alert>
+            {job && job.status !== "succeeded" && job.status !== "failed" && (
+              <JobStatusBadge job={job} />
             )}
-            {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-            {job?.status === "failed" && !writing && (
-              <Alert color="red" title="The last draft failed">
-                {job.error ?? "The job failed."}
-              </Alert>
+            {!draft && !writing && (
+              <Text size="sm" c="dimmed">
+                No draft yet: Generate the draft… writes the title, description, hashtags and tags.
+              </Text>
             )}
             {draft?.out_of_date && (
-              <Alert color="yellow" title="The draft is out of date">
-                <Stack gap={4}>
-                  <Text size="sm">
-                    Something it was written from has changed. You can still use
-                    it, or regenerate it.
-                  </Text>
-                  <List size="sm">
-                    {draft.reasons.map((reason) => (
-                      <List.Item key={reason}>{reason}</List.Item>
-                    ))}
-                  </List>
-                </Stack>
-              </Alert>
+              <OutOfDateNotice
+                size="item"
+                message="Something this draft was written from has changed."
+                hint="You can still use it, or regenerate it."
+                reasons={draft.reasons}
+              />
             )}
             {draft && (
               <YouTubeDraftEditor
@@ -574,8 +574,8 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
                   Upload
                 </Button>
               </Group>
-              {uploadBlockers.map((reason) => (
-                <Text key={reason} size="xs" c="dimmed">
+              {uploadBlockers.map((reason, index) => (
+                <Text key={`${index}:${reason}`} size="xs" c="dimmed">
                   {reason}
                 </Text>
               ))}

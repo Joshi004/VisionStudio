@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import {
   Alert,
   Button,
   Group,
-  Loader,
   Paper,
   SimpleGrid,
   Stack,
@@ -33,6 +31,10 @@ import { StatusBadge } from "../../ui/status";
 import { Disclosure } from "../../ui/Disclosure";
 import { PaidButton } from "../../ui/PaidButton";
 import { AudioPlayer } from "../../ui/media";
+import { EmptyState } from "../../ui/EmptyState";
+import { SkeletonCards } from "../../ui/Skeletons";
+import { OffNotice, PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 // The longest note the server accepts (`NOTE_MAX_CHARS`).
 const NOTE_MAX_CHARS = 1000;
@@ -51,7 +53,8 @@ type SoundEffectsPanelProps = {
  * the switch is off the panel only says so.
  */
 export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useSoundEffects(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useSoundEffects(projectId);
   const run = useRunSoundEffects(projectId);
 
   const switchedOff = data !== undefined && !data.sound_effects;
@@ -72,21 +75,26 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
       () => run.mutate({ role }),
     );
 
+  const notes: StepNote[] =
+    data && data.wanted && blocked === null
+      ? [
+          {
+            text: `${data.takes_per_prompt} ${data.takes_per_prompt === 1 ? "take" : "takes"} of each sound, and up to ${data.max_retries} ${data.max_retries === 1 ? "retry" : "retries"} of a take that fails its check. Both can be changed in the settings.`,
+            action: { label: "Settings", to: "/settings" },
+          },
+        ]
+      : [];
+
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Sound effects</Title>
-              <Text size="sm" c="dimmed">
-                One soft sound for every piece of evidence, made once for the
-                project. The model writes the prompt, several takes are recorded
-                and checked, and the first that passes is used. The graphics
-                sound from the sound kit in the Lab, planned from each graphic's
-                motion, so they need nothing made here.
-              </Text>
-            </Stack>
+      <PanelHeader
+        title="Sound effects"
+        help={stepHelp("sound_effects")}
+        updatedAt={dataUpdatedAt}
+        blocked={switchedOff || nothingNeeded ? null : blocked}
+        notes={notes}
+        primary={
+          switchedOff || nothingNeeded ? undefined : (
             <PaidButton
               cost={{
                 paidCalls: toMake,
@@ -101,63 +109,39 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
               }}
               onConfirm={() => run.mutate({})}
               loading={run.isPending || anyActive}
-              disabled={
-                isLoading ||
-                isError ||
-                switchedOff ||
-                nothingNeeded ||
-                blocked !== null ||
-                !anyWork
-              }
+              disabled={isLoading || isError || blocked !== null || !anyWork}
             >
               {sounds.every((sound) => sound.takes.length === 0)
                 ? "Generate all"
                 : `Generate missing (${toMake})`}
             </PaidButton>
-          </Group>
-
-          {switchedOff && (
-            <Alert color="gray" title="Sound effects are switched off">
-              This project is made without its own sound effects, so this step
-              is skipped. Turn them on in the{" "}
-              <Link to={`/projects/${projectId}/settings`}>
-                project settings
-              </Link>{" "}
-              to make them.
-            </Alert>
-          )}
-          {nothingNeeded && (
-            <Text size="sm" c="dimmed">
-              Nothing to make: the project has no evidence. Its graphics sound
-              from the sound kit.
-            </Text>
-          )}
-          {!switchedOff && !nothingNeeded && blocked !== null && (
-            <Text size="sm" c="dimmed">
-              {blocked}
-            </Text>
-          )}
-          {data && data.wanted && blocked === null && (
-            <Text size="xs" c="dimmed">
-              {data.takes_per_prompt}{" "}
-              {data.takes_per_prompt === 1 ? "take" : "takes"} of each sound,
-              and up to {data.max_retries}{" "}
-              {data.max_retries === 1 ? "retry" : "retries"} of a take that
-              fails its check. Both can be changed in the settings.
-            </Text>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <ErrorState
-              size="sm"
-              title="Could not load the sound effects"
-              error={error}
-              onRetry={refetch}
-              retrying={isRefetching}
-            />
-          )}
-        </Stack>
-      </Paper>
+          )
+        }
+      />
+      {switchedOff && (
+        <OffNotice
+          what="Sound effects"
+          plural
+          settingsTo={`/projects/${projectId}/settings`}
+          purpose="to make them"
+        />
+      )}
+      {nothingNeeded && (
+        <EmptyState
+          title="Nothing to make"
+          description="The project has no evidence, so it needs no sound of its own. Its graphics sound from the sound kit."
+        />
+      )}
+      {isLoading && <SkeletonCards count={1} cols={1} lines={3} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the sound effects"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
 
       {data?.wanted &&
         sounds.map((sound) => (

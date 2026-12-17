@@ -4,14 +4,12 @@ import {
   Anchor,
   Badge,
   Button,
-  Divider,
   Group,
   Loader,
   Modal,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 import { Link } from "react-router";
 
@@ -28,6 +26,9 @@ import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon, CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { panelHelp } from "../../help";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
 import { AudioPlayer } from "../../ui/media";
 
 type CharacterVoicesPanelProps = {
@@ -127,8 +128,8 @@ function EntryRow({ entry, busy, onMake }: EntryRowProps) {
             {entry.blocked_reason}
           </Text>
         )}
-        {entry.reasons.map((text) => (
-          <Text key={text} size="xs" c="yellow">
+        {entry.reasons.map((text, index) => (
+          <Text key={`${index}:${text}`} size="xs" c="yellow">
             {text}
           </Text>
         ))}
@@ -169,7 +170,8 @@ function EntryRow({ entry, busy, onMake }: EntryRowProps) {
  * on its own, after the user confirms it.
  */
 export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useCharacterVoices(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useCharacterVoices(projectId);
   const makeAll = useMakeAllVoices(projectId);
   const makeOne = useMakeOneVoice(projectId);
   // The character waiting for the user to agree to replace its voice.
@@ -221,17 +223,22 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
   };
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Character voices</Title>
-            <Text size="sm" c="dimmed">
-              Gives each defined character a voice: the model describes it from the
-              character&apos;s definition, one sample is made and saved as a voice, and the
-              character is saved as a new version that this project pins.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Character voices"
+        help={panelHelp("character_voices")}
+        updatedAt={dataUpdatedAt}
+        blocked={
+          data && data.discovery_version === null
+            ? "Find, link and define the characters first."
+            : null
+        }
+        notes={skipped.map((item) => ({
+          key: item.discovery_id,
+          tone: "warning" as const,
+          text: `Not started: ${item.name}. ${item.reason}`,
+        }))}
+        primary={
           <PaidButton
             cost={{ ...voiceCost(allCount), upTo: narratorCount > 0 }}
             confirm={{
@@ -245,40 +252,27 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
           >
             {anyMade ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </PaidButton>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the character voices"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.discovery_id} size="sm">
-                  {item.name}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.discovery_version === null && (
-          <Text size="sm" c="dimmed">
-            Find the characters first (above), link and define them, then generate their voices here.
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((entry) => (
-          <EntryRow key={entry.id} entry={entry} busy={busy} onMake={() => make(entry)} />
-        ))}
-      </Stack>
+        }
+      />
+      {isLoading && <SkeletonRows count={3} withLeading />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the character voices"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((entry) => (
+              <EntryRow key={entry.id} entry={entry} busy={busy} onMake={() => make(entry)} />
+            ))}
+          </Stack>
+        </Paper>
+      )}
 
       <Modal
         opened={confirming !== null}
@@ -311,6 +305,6 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
           </Stack>
         )}
       </Modal>
-    </Paper>
+    </Stack>
   );
 }

@@ -4,13 +4,10 @@ import {
   Badge,
   Button,
   Collapse,
-  Divider,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -31,6 +28,9 @@ import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { StatusBadge, statusLabel, toStatus } from "../../ui/status";
 import { ImageThumb } from "../../ui/media";
+import { stepHelp } from "../../help";
+import { SkeletonCards } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
 
 type EnvironmentViewsPanelProps = {
   projectId: number;
@@ -95,8 +95,8 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
               {reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -194,7 +194,8 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
  * every place whose plan is missing or out of date; **Generate pictures** draws the views of one plan.
  */
 export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useEnvironmentViews(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useEnvironmentViews(projectId);
   const planAll = usePlanAllEnvironmentViews(projectId);
   const planOne = usePlanEnvironmentViews(projectId);
 
@@ -206,17 +207,18 @@ export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps)
   const anyPlanned = entries.some((entry) => entry.status !== "not_planned");
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Environment views</Title>
-            <Text size="sm" c="dimmed">
-              Draws each place from the directions its scenes need, as edits of its reference
-              picture, so a character with the stove behind them and one with the window behind
-              them do not share a wall.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Environment views"
+        help={stepHelp("environment_views")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={skipped.map((item) => ({
+          key: String(item.id),
+          tone: "warning" as const,
+          text: `Not started: ${item.name}. ${item.reason}`,
+        }))}
+        primary={
           <PaidButton
             cost={{ paidCalls: allCount }}
             confirm={{
@@ -230,56 +232,43 @@ export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps)
           >
             {anyPlanned ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </PaidButton>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the environment views"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.id} size="sm">
-                  {item.name}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            projectId={projectId}
-            busy={busy}
-            onPlan={() =>
-              confirmThen(
-                {
-                  title: `${entry.status !== "not_planned" ? "Regenerate" : "Generate"} the view plan of ${entry.name}?`,
-                  body: "The model plans which views of this place its scenes need. Earlier plans stay.",
-                  cost: PLAN_ONE,
-                  confirmLabel: entry.status !== "not_planned" ? "Regenerate" : "Generate",
-                },
-                () => planOne.mutate(entry.id),
-              )
-            }
-          />
-        ))}
-      </Stack>
-    </Paper>
+        }
+      />
+      {isLoading && <SkeletonCards count={2} cols={1} lines={2} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the environment views"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((entry) => (
+              <EntryRow
+                key={entry.id}
+                entry={entry}
+                projectId={projectId}
+                busy={busy}
+                onPlan={() =>
+                  confirmThen(
+                    {
+                      title: `${entry.status !== "not_planned" ? "Regenerate" : "Generate"} the view plan of ${entry.name}?`,
+                      body: "The model plans which views of this place its scenes need. Earlier plans stay.",
+                      cost: PLAN_ONE,
+                      confirmLabel: entry.status !== "not_planned" ? "Regenerate" : "Generate",
+                    },
+                    () => planOne.mutate(entry.id),
+                  )
+                }
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
+    </Stack>
   );
 }

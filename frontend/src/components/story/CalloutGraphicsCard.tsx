@@ -5,11 +5,9 @@ import {
   Button,
   Group,
   List,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import {
@@ -30,12 +28,20 @@ import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { StatusBadge, toStatus } from "../../ui/status";
 import { VideoPlayer } from "../../ui/media";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OffNotice, PanelHeader } from "../../ui/step";
+import { panelHelp } from "../../help";
 
 /** Generating or regenerating one version of a callout is one model call. */
 const ONE_CALL: Cost = { paidCalls: 1 };
 
 type CalloutGraphicsCardProps = {
   projectId: number;
+  /**
+   * For a project that does not draw its callouts as motion graphics: draw nothing (inside the
+   * callout plan, the default) or say the step is off (the step of its own).
+   */
+  whenOff?: "hide" | "notice";
 };
 
 /** What an engine is doing while it works, on hover of its status. */
@@ -66,12 +72,20 @@ function usedText(callout: CalloutGraphic): string {
  * for good is drawn as a text box. Nothing is shown for a project that does not draw its callouts
  * as motion graphics.
  */
-export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useCalloutGraphics(projectId);
+export function CalloutGraphicsCard({ projectId, whenOff = "hide" }: CalloutGraphicsCardProps) {
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useCalloutGraphics(projectId);
   const makeAll = useMakeCalloutGraphics(projectId);
 
   if (data !== undefined && !data.wanted) {
-    return null;
+    return whenOff === "notice" ? (
+      <OffNotice
+        what="Motion callouts"
+        plural
+        settingsTo={`/projects/${projectId}/settings`}
+        description="This project does not draw its callouts as motion graphics, so this step is skipped. Choose motion callouts in the project settings to make them."
+      />
+    ) : null;
   }
 
   const blocked = data?.blocked_reason ?? null;
@@ -83,16 +97,13 @@ export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
   const anyMade = data?.callouts.some((callout) => callout.status !== "none") ?? false;
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Callout graphics</Title>
-            <Text size="sm" c="dimmed">
-              Each callout that is turned on gets a generated component in the
-              callout look, with a preview. Every callout costs one model call.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Callout graphics"
+        help={panelHelp("callout_graphics_list")}
+        updatedAt={dataUpdatedAt}
+        blocked={blocked}
+        primary={
           <PaidButton
             cost={{ paidCalls: toMake, upTo: true }}
             confirm={{
@@ -106,33 +117,23 @@ export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
           >
             {anyMade ? "Generate missing" : "Generate all"}
           </PaidButton>
-        </Group>
+        }
+      />
+      {isLoading && <SkeletonRows count={5} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the callout graphics"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
 
-        {blocked !== null && (
-          <Text size="sm" c="dimmed">
-            {blocked}
-          </Text>
-        )}
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the callout graphics"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-
-        {data?.callouts.map((callout) => (
-          <CalloutRow
-            key={callout.id}
-            projectId={projectId}
-            callout={callout}
-          />
-        ))}
-      </Stack>
-    </Paper>
+      {data?.callouts.map((callout) => (
+        <CalloutRow key={callout.id} projectId={projectId} callout={callout} />
+      ))}
+    </Stack>
   );
 }
 
@@ -167,8 +168,8 @@ function CalloutRow({
                   : ""}
               </Text>
             </Group>
-            {callout.texts.map((text) => (
-              <Text key={text} size="sm" fw={600}>
+            {callout.texts.map((text, index) => (
+              <Text key={`${index}:${text}`} size="sm" fw={600}>
                 {text}
               </Text>
             ))}
@@ -208,8 +209,8 @@ function CalloutRow({
             )}
             {callout.reasons.length > 0 && (
               <List size="xs">
-                {callout.reasons.map((reason) => (
-                  <List.Item key={reason}>{reason}</List.Item>
+                {callout.reasons.map((reason, index) => (
+                  <List.Item key={`${index}:${reason}`}>{reason}</List.Item>
                 ))}
               </List>
             )}
@@ -294,9 +295,9 @@ function VersionCard({
               : ""}
           </Text>
         )}
-        {warnings.map((warning) => (
+        {warnings.map((warning, index) => (
           <Text
-            key={warning}
+            key={`${index}:${warning}`}
             size="xs"
             c="yellow"
             style={{ wordBreak: "break-word" }}

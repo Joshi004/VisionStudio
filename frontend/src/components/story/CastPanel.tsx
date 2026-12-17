@@ -4,12 +4,10 @@ import {
   Button,
   Divider,
   Group,
-  Loader,
   Paper,
   Select,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { useLibraryCharacters } from "../../api/characterLab";
@@ -17,6 +15,9 @@ import { useCharacterLinks } from "../../api/characterLinks";
 import { useEnvironmentLinks } from "../../api/environmentLinks";
 import { useLibraryEnvironments } from "../../api/environmentLab";
 import { ErrorState } from "../../ui/ErrorState";
+import { stepHelp } from "../../help";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
 import {
   CAST_MODE_LABELS,
   useProjectCast,
@@ -159,7 +160,8 @@ function CastSection({
  * again for this story.
  */
 export function CastPanel({ projectId }: CastPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useProjectCast(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useProjectCast(projectId);
   const characterLibrary = useLibraryCharacters(false);
   const environmentLibrary = useLibraryEnvironments(false);
   const characterLinks = useCharacterLinks(projectId);
@@ -216,34 +218,21 @@ export function CastPanel({ projectId }: CastPanelProps) {
     removeMember.mutate({ kind, libraryId });
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Stack gap={2}>
-          <Title order={4}>Cast</Title>
-          <Text size="sm" c="dimmed">
-            Characters and environments you already made in the lab. When the story&apos;s
-            characters and environments are found, the model may say that one of them is a cast
-            member, and it is then linked to it instead of a new one being made. Use as is keeps
-            its definition, look and voice (or picture). Keep look, rewrite text keeps its look
-            and voice (or picture) and writes the text again for this story. Changing the cast
-            makes the found characters and environments out of date, so they are found again.
-          </Text>
-        </Stack>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the cast"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-
-        {data && (
-          <>
-            <Divider />
+    <Stack gap="sm">
+      <PanelHeader title="Cast" help={stepHelp("cast")} updatedAt={dataUpdatedAt} />
+      {isLoading && <SkeletonRows count={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the cast"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {data && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
             <CastSection
               title="Characters"
               singular="character"
@@ -267,9 +256,9 @@ export function CastPanel({ projectId }: CastPanelProps) {
               onMode={changeMode("environments")}
               onRemove={remove("environments")}
             />
-          </>
-        )}
-      </Stack>
-    </Paper>
+          </Stack>
+        </Paper>
+      )}
+    </Stack>
   );
 }

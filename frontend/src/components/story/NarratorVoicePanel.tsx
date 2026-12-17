@@ -10,7 +10,6 @@ import {
   Select,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
@@ -27,6 +26,9 @@ import { StatusBadge, toStatus } from "../../ui/status";
 import { CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { AudioPlayer } from "../../ui/media";
+import { panelHelp } from "../../help";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
 
 /** Deriving a voice: the model describes it, then the remote server makes a sample. */
 const DERIVE_COST: Cost = { paidCalls: 1, remoteJobs: 1, remoteUnit: "voice sample" };
@@ -57,7 +59,15 @@ function deriveLabel(narrator: NarratorVoice): string {
  * the saved voices. Deriving a voice over one chosen by hand asks first.
  */
 export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
-  const { data: narrator, isLoading, isError, error, refetch, isRefetching } = useNarratorVoice(projectId);
+  const {
+    data: narrator,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isRefetching,
+    dataUpdatedAt,
+  } = useNarratorVoice(projectId);
   const voices = useVoices();
   const derive = useDeriveNarratorVoice(projectId);
   const choose = useChooseNarratorVoice(projectId);
@@ -76,19 +86,15 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
   }));
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Narrator voice</Title>
-            <Text size="sm" c="dimmed">
-              The voice that reads the narration. It is made from the Story Bible&apos;s
-              storytelling style, or you can choose a saved voice.
-            </Text>
-          </Stack>
-          {narrator && (
+    <Stack gap="sm">
+      <PanelHeader
+        title="Narrator voice"
+        help={panelHelp("narrator_voice")}
+        updatedAt={dataUpdatedAt}
+        blocked={narrator && !active ? narrator.blocked_reason : null}
+        primary={
+          narrator && (
             <PaidButton
-              variant="default"
               cost={DERIVE_COST}
               confirm={{
                 title:
@@ -105,106 +111,104 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
             >
               {deriveLabel(narrator)}
             </PaidButton>
-          )}
-        </Group>
+          )
+        }
+      />
+      {isLoading && <SkeletonRows count={2} withLeading />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the narrator voice"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
 
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the narrator voice"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-
-        {narrator && status && (
-          <Stack gap={4}>
-            <Group gap="xs">
-              <StatusBadge status={status} detail={progress ?? undefined} />
-              {source !== null && (
-                <Badge variant="light" color={source === "ai" ? "blue" : "teal"}>
-                  {source === "ai" ? "from the Story Bible" : "chosen by hand"}
-                </Badge>
-              )}
-              {narrator.version !== null && (
-                <PromptHoverCard
-                  jobId={narrator.version.job_id}
-                  source={narrator.version.source}
-                  codeNote="A saved voice chosen for this project. No model was asked."
-                >
-                  <Badge variant="light" style={{ cursor: "help" }}>
-                    v{narrator.version.version}
+      <Paper withBorder p="md">
+        <Stack gap="sm">
+          {narrator && status && (
+            <Stack gap={4}>
+              <Group gap="xs">
+                <StatusBadge status={status} detail={progress ?? undefined} />
+                {source !== null && (
+                  <Badge variant="light" color={source === "ai" ? "blue" : "teal"}>
+                    {source === "ai" ? "from the Story Bible" : "chosen by hand"}
                   </Badge>
-                </PromptHoverCard>
+                )}
+                {narrator.version !== null && (
+                  <PromptHoverCard
+                    jobId={narrator.version.job_id}
+                    source={narrator.version.source}
+                    codeNote="A saved voice chosen for this project. No model was asked."
+                  >
+                    <Badge variant="light" style={{ cursor: "help" }}>
+                      v{narrator.version.version}
+                    </Badge>
+                  </PromptHoverCard>
+                )}
+                {narrator.voice !== null && (
+                  <Text size="sm" fw={500}>
+                    {narrator.voice.name}
+                  </Text>
+                )}
+              </Group>
+              {progress !== null && (
+                <Group gap="xs">
+                  <Loader size="xs" />
+                  <Text size="xs" c="dimmed">
+                    {progress}
+                  </Text>
+                </Group>
+              )}
+              {narrator.reasons.map((text, index) => (
+                <Text key={`${index}:${text}`} size="xs" c="yellow">
+                  {text}
+                </Text>
+              ))}
+              {narrator.status === "failed" && narrator.error !== null && (
+                <Alert color="red" p="xs" title="The narrator voice could not be made">
+                  {narrator.error}
+                </Alert>
+              )}
+              {narrator.instruction !== null && (
+                <Text size="xs" c="dimmed">
+                  Designed from: {narrator.instruction}
+                </Text>
               )}
               {narrator.voice !== null && (
-                <Text size="sm" fw={500}>
-                  {narrator.voice.name}
-                </Text>
+                <AudioPlayer src={narrator.voice.url} label="The narrator voice sample" />
               )}
-            </Group>
-            {progress !== null && (
-              <Group gap="xs">
-                <Loader size="xs" />
-                <Text size="xs" c="dimmed">
-                  {progress}
-                </Text>
-              </Group>
-            )}
-            {narrator.blocked_reason !== null && !active && (
-              <Text size="xs" c="dimmed">
-                {narrator.blocked_reason}
-              </Text>
-            )}
-            {narrator.reasons.map((text) => (
-              <Text key={text} size="xs" c="yellow">
-                {text}
-              </Text>
-            ))}
-            {narrator.status === "failed" && narrator.error !== null && (
-              <Alert color="red" p="xs" title="The narrator voice could not be made">
-                {narrator.error}
-              </Alert>
-            )}
-            {narrator.instruction !== null && (
-              <Text size="xs" c="dimmed">
-                Designed from: {narrator.instruction}
-              </Text>
-            )}
-            {narrator.voice !== null && (
-              <AudioPlayer src={narrator.voice.url} label="The narrator voice sample" />
-            )}
-          </Stack>
-        )}
+            </Stack>
+          )}
 
-        <Group align="flex-end" gap="sm">
-          <Select
-            label="Or choose a saved voice"
-            placeholder={voices.isLoading ? "Loading voices" : "Choose a voice"}
-            data={options}
-            value={picked}
-            onChange={setPicked}
-            searchable
-            nothingFoundMessage="No saved voices"
-            disabled={busy}
-            style={{ flexGrow: 1 }}
-          />
-          <Button
-            variant="default"
-            disabled={picked === null || busy}
-            loading={choose.isPending}
-            onClick={() => {
-              if (picked !== null) {
-                choose.mutate(Number(picked), { onSuccess: () => setPicked(null) });
-              }
-            }}
-          >
-            Use this
-          </Button>
-        </Group>
-      </Stack>
+          <Group align="flex-end" gap="sm">
+            <Select
+              label="Or choose a saved voice"
+              placeholder={voices.isLoading ? "Loading voices" : "Choose a voice"}
+              data={options}
+              value={picked}
+              onChange={setPicked}
+              searchable
+              nothingFoundMessage="No saved voices"
+              disabled={busy}
+              style={{ flexGrow: 1 }}
+            />
+            <Button
+              variant="default"
+              disabled={picked === null || busy}
+              loading={choose.isPending}
+              onClick={() => {
+                if (picked !== null) {
+                  choose.mutate(Number(picked), { onSuccess: () => setPicked(null) });
+                }
+              }}
+            >
+              Use this
+            </Button>
+          </Group>
+        </Stack>
+      </Paper>
 
       <Modal
         opened={confirming}
@@ -234,6 +238,6 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
           </Group>
         </Stack>
       </Modal>
-    </Paper>
+    </Stack>
   );
 }

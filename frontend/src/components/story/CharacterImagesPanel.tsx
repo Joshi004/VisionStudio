@@ -4,14 +4,12 @@ import {
   Anchor,
   Badge,
   Button,
-  Divider,
   Group,
   Loader,
   Modal,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 import { Link } from "react-router";
 
@@ -30,6 +28,9 @@ import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon, CostLine } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
 import { StatusBadge, toStatus } from "../../ui/status";
+import { stepHelp } from "../../help";
+import { SkeletonCards } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
 
 type CharacterImagesPanelProps = {
   projectId: number;
@@ -164,8 +165,8 @@ function EntryRow({ entry, busy, onMake, onRedo, redoingAngle }: EntryRowProps) 
               {entry.blocked_reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
@@ -211,7 +212,8 @@ function EntryRow({ entry, busy, onMake, onRedo, redoingAngle }: EntryRowProps) 
  * library is done on its own, after the user confirms it.
  */
 export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useCharacterImages(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useCharacterImages(projectId);
   const makeAll = useMakeAllImages(projectId);
   const makeOne = useMakeOneImages(projectId);
   const redo = useRedoImageAngle(projectId);
@@ -249,17 +251,22 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
   };
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Character images</Title>
-            <Text size="sm" c="dimmed">
-              Draws each defined character on a white backdrop from its definition: a master
-              picture, then the three-quarter, side, back and face views. The finished look is
-              saved to its Character Lab character as a new version that this project pins.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Character images"
+        help={stepHelp("character_images")}
+        updatedAt={dataUpdatedAt}
+        blocked={
+          data && data.discovery_version === null
+            ? "Find, link and define the characters first."
+            : null
+        }
+        notes={skipped.map((item) => ({
+          key: item.discovery_id,
+          tone: "warning" as const,
+          text: `Not started: ${item.name}. ${item.reason}`,
+        }))}
+        primary={
           <PaidButton
             cost={lookCost(allCount)}
             confirm={{
@@ -273,62 +280,49 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
           >
             {anyMade ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </PaidButton>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the character images"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.discovery_id} size="sm">
-                  {item.name}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.discovery_version === null && (
-          <Text size="sm" c="dimmed">
-            Find the characters first (above), link and define them, then generate their images here.
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            busy={busy}
-            onMake={() => make(entry)}
-            onRedo={(lookId, angle) =>
-              confirmThen(
-                {
-                  title: "Regenerate this angle?",
-                  body: "The remote server draws this angle again from the master picture.",
-                  cost: ONE_ANGLE,
-                  confirmLabel: "Regenerate",
-                },
-                () => redo.mutate({ lookId, angle }),
-              )
-            }
-            // Only the row and the angle being made again show it.
-            redoingAngle={
-              redo.isPending && entry.look !== null && redo.variables?.lookId === entry.look.id
-                ? redo.variables.angle
-                : null
-            }
-          />
-        ))}
-      </Stack>
+        }
+      />
+      {isLoading && <SkeletonCards count={3} cols={1} lines={2} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the character images"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((entry) => (
+              <EntryRow
+                key={entry.id}
+                entry={entry}
+                busy={busy}
+                onMake={() => make(entry)}
+                onRedo={(lookId, angle) =>
+                  confirmThen(
+                    {
+                      title: "Regenerate this angle?",
+                      body: "The remote server draws this angle again from the master picture.",
+                      cost: ONE_ANGLE,
+                      confirmLabel: "Regenerate",
+                    },
+                    () => redo.mutate({ lookId, angle }),
+                  )
+                }
+                // Only the row and the angle being made again show it.
+                redoingAngle={
+                  redo.isPending && entry.look !== null && redo.variables?.lookId === entry.look.id
+                    ? redo.variables.angle
+                    : null
+                }
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
 
       <Modal
         opened={confirming !== null}
@@ -361,6 +355,6 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
           </Stack>
         )}
       </Modal>
-    </Paper>
+    </Stack>
   );
 }

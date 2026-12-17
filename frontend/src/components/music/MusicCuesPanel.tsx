@@ -1,11 +1,9 @@
-import { Link } from "react-router";
 import {
   Alert,
   Badge,
   Button,
   Group,
   List,
-  Loader,
   Paper,
   Stack,
   Text,
@@ -39,6 +37,9 @@ import { StatusBadge } from "../../ui/status";
 import type { StatusKey } from "../../ui/status";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OffNotice, OutOfDateNotice, PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type MusicCuesPanelProps = {
   projectId: number;
@@ -58,7 +59,8 @@ const TEXT_FIELDS = ["caption", "prompt"];
  * panel only says so.
  */
 export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useMusicCues(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useMusicCues(projectId);
   const plan = useMusicPlan(projectId);
   const run = useRunMusicCues(projectId);
   const audit = useAuditMusicCues(projectId);
@@ -74,104 +76,93 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
   const objections = cues.filter((entry) => entry.waiting_for_revision);
   const toDetail = cues.filter((entry) => entry.makes_audio && !entry.done).length;
 
+  const notes: StepNote[] =
+    data && objections.length > 0 && !musicOff
+      ? [
+          {
+            tone: "warning",
+            text: `${objections.length} cue${objections.length === 1 ? "" : "s"} say the plan cannot work for them. A run of the story pipeline revises the plan from these objections (${data.revisions_used} of ${data.revisions_allowed} revisions used).`,
+            action: { label: "Open Run", to: `/projects/${projectId}/pipeline/run` },
+          },
+        ]
+      : [];
+
+  const auditButton = (
+    <PaidButton
+      variant="default"
+      cost={{ paidCalls: 1 }}
+      confirm={{
+        title: data?.audit ? "Regenerate the audit of the cues?" : "Audit the cues?",
+        body: "The model reads every cue's prompt together against the Music Bible, in one call.",
+        confirmLabel: data?.audit ? "Regenerate" : "Audit",
+      }}
+      onConfirm={() => audit.mutate()}
+      loading={audit.isPending || (data?.audit_active ?? false)}
+      disabled={
+        isLoading ||
+        isError ||
+        musicOff ||
+        blocked !== null ||
+        busy ||
+        !everyCueDetailed ||
+        objections.length > 0 ||
+        !cues.some((entry) => entry.makes_audio)
+      }
+    >
+      {data?.audit ? "Regenerate the audit" : "Audit"}
+    </PaidButton>
+  );
+  const runButton = (
+    <PaidButton
+      cost={{ paidJobs: toDetail }}
+      confirm={{
+        title: `Generate the details of ${toDetail === 1 ? "1 cue" : `${toDetail} cues`}?`,
+        body: "For each cue the model writes its details, then a prompt for the cue and for each of its hits: a few calls per cue.",
+        confirmLabel: "Generate",
+      }}
+      onConfirm={() => run.mutate({})}
+      loading={run.isPending || anyRunning}
+      disabled={isLoading || isError || musicOff || blocked !== null || !needsRun}
+    >
+      {cues.some((entry) => entry.row) ? `Generate missing (${toDetail})` : "Generate all"}
+    </PaidButton>
+  );
+
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Music cues</Title>
-              <Text size="sm" c="dimmed">
-                Each cue of the plan is detailed against the story, then written as several prompts
-                for its music model. A cue that cannot work as planned says so. An audit then reads
-                every prompt together against the Music Bible.
-              </Text>
-            </Stack>
-            <Group gap="sm">
-              <PaidButton
-                variant="default"
-                cost={{ paidCalls: 1 }}
-                confirm={{
-                  title: data?.audit ? "Regenerate the audit of the cues?" : "Audit the cues?",
-                  body: "The model reads every cue's prompt together against the Music Bible, in one call.",
-                  confirmLabel: data?.audit ? "Regenerate" : "Audit",
-                }}
-                onConfirm={() => audit.mutate()}
-                loading={audit.isPending || (data?.audit_active ?? false)}
-                disabled={
-                  isLoading ||
-                  isError ||
-                  musicOff ||
-                  blocked !== null ||
-                  busy ||
-                  !everyCueDetailed ||
-                  objections.length > 0 ||
-                  !cues.some((entry) => entry.makes_audio)
-                }
-              >
-                {data?.audit ? "Regenerate the audit" : "Audit"}
-              </PaidButton>
-              <PaidButton
-                cost={{ paidJobs: toDetail }}
-                confirm={{
-                  title: `Generate the details of ${toDetail === 1 ? "1 cue" : `${toDetail} cues`}?`,
-                  body: "For each cue the model writes its details, then a prompt for the cue and for each of its hits: a few calls per cue.",
-                  confirmLabel: "Generate",
-                }}
-                onConfirm={() => run.mutate({})}
-                loading={run.isPending || anyRunning}
-                disabled={isLoading || isError || musicOff || blocked !== null || !needsRun}
-              >
-                {cues.some((entry) => entry.row) ? `Generate missing (${toDetail})` : "Generate all"}
-              </PaidButton>
-            </Group>
-          </Group>
-
-          {!musicOff && blocked !== null && (
-            <Text size="sm" c="dimmed">
-              {blocked}
-            </Text>
-          )}
-          {musicOff && (
-            <Alert color="gray" title="Music is switched off">
-              This project is made without music, so this step is skipped. Turn music on in the{" "}
-              <Link to={`/projects/${projectId}/settings`}>project settings</Link> to detail it.
-            </Alert>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <ErrorState
-              size="sm"
-              title="Could not load the music cues"
-              error={error}
-              onRetry={refetch}
-              retrying={isRefetching}
-            />
-          )}
-          {data?.audit_job && data.audit_job.status !== "succeeded" && (
-            <Group gap="xs">
-              <Text size="sm">Audit:</Text>
-              <JobStatusBadge job={data.audit_job} />
-            </Group>
-          )}
-          {data?.audit_job?.status === "failed" && (
-            <Alert color="red" title="The last audit failed">
-              {data.audit_job.error ?? "The job failed."}
-            </Alert>
-          )}
-          {data && objections.length > 0 && (
-            <Alert color="yellow" title="Cues object to the plan">
-              <Stack gap={4}>
-                <Text size="sm">
-                  {objections.length} cue{objections.length === 1 ? "" : "s"} say the plan cannot
-                  work for them. Run the story pipeline to revise the plan from these objections (
-                  {data.revisions_used} of {data.revisions_allowed} revisions used).
-                </Text>
-              </Stack>
-            </Alert>
-          )}
-        </Stack>
-      </Paper>
+      <PanelHeader
+        title="Music cues"
+        help={stepHelp("music_cues")}
+        updatedAt={dataUpdatedAt}
+        blocked={musicOff ? null : blocked}
+        notes={notes}
+        primary={musicOff ? undefined : runButton}
+        secondary={musicOff ? undefined : auditButton}
+      />
+      {musicOff && (
+        <OffNotice what="Music" settingsTo={`/projects/${projectId}/settings`} purpose="to detail it" />
+      )}
+      {isLoading && <SkeletonRows count={5} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the music cues"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {data?.audit_job && data.audit_job.status !== "succeeded" && (
+        <Group gap="xs">
+          <Text size="sm">Audit:</Text>
+          <JobStatusBadge job={data.audit_job} />
+        </Group>
+      )}
+      {data?.audit_job?.status === "failed" && (
+        <Alert color="red" title="The last audit failed">
+          {data.audit_job.error ?? "The job failed."}
+        </Alert>
+      )}
 
       {data?.audit && <AuditView audit={data.audit} />}
 
@@ -297,11 +288,11 @@ function CueEntry({
         </Text>
       )}
       {entry.out_of_date && (
-        <List size="xs" c="orange">
-          {entry.reasons.map((reason) => (
-            <List.Item key={reason}>{reason}</List.Item>
-          ))}
-        </List>
+        <OutOfDateNotice
+          size="item"
+          message="Something this cue was detailed from has changed."
+          reasons={entry.reasons}
+        />
       )}
       {!entry.makes_audio && (
         <Text size="xs" c="dimmed">
@@ -417,8 +408,8 @@ function WordingView({ wording, place }: { wording: MusicCueWording; place: numb
           {others.map(([key, value]) => `${key}: ${String(value)}`).join(", ")}
         </Text>
       )}
-      {wording.warnings.map((warning) => (
-        <Text key={warning} size="xs" c="orange">
+      {wording.warnings.map((warning, index) => (
+        <Text key={`${index}:${warning}`} size="xs" c="orange">
           {warning}
         </Text>
       ))}

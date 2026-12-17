@@ -5,12 +5,10 @@ import {
   Button,
   Divider,
   Group,
-  Loader,
   Paper,
   Select,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 import { Link } from "react-router";
 
@@ -25,6 +23,9 @@ import {
   type LinkedEnvironment,
 } from "../../api/environmentLinks";
 import { ErrorState } from "../../ui/ErrorState";
+import { panelHelp } from "../../help";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader } from "../../ui/step";
 import { CAST_MODE_LABELS, useProjectCast, type CastMode } from "../../api/projectCast";
 import { StatusBadge } from "../../ui/status";
 
@@ -160,7 +161,8 @@ function LinkedLine({
  * version is only shown, and the version picker (or **Adopt** in the lab) moves it.
  */
 export function EnvironmentLinksPanel({ projectId }: EnvironmentLinksPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useEnvironmentLinks(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useEnvironmentLinks(projectId);
   const library = useLibraryEnvironments(false);
   const linkAll = useLinkAllEnvironments(projectId);
   const create = useCreateEnvironmentLink(projectId);
@@ -216,16 +218,17 @@ export function EnvironmentLinksPanel({ projectId }: EnvironmentLinksPanelProps)
     }));
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Environment library links</Title>
-            <Text size="sm" c="dimmed">
-              Each environment is backed by an environment in the Environment library, and the project
-              pins one version of it. A change made in the library never moves the pin: choose a version here to move it.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Environment links"
+        help={panelHelp("environment_links")}
+        updatedAt={dataUpdatedAt}
+        blocked={
+          data && data.discovery_version === null
+            ? "Find the environments first, then link them to the Environment library."
+            : null
+        }
+        primary={
           <Button
             onClick={() => linkAll.mutate()}
             loading={linkAll.isPending}
@@ -233,151 +236,150 @@ export function EnvironmentLinksPanel({ projectId }: EnvironmentLinksPanelProps)
           >
             Link all
           </Button>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the links"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {data && data.discovery_version === null && (
-          <Text size="sm" c="dimmed">
-            Find the environments first (above). Then link them to the Environment library here.
-          </Text>
-        )}
-
-        {entries.length > 0 && (
-          <>
-            <Text size="sm" c="dimmed">
-              {entries.length - unlinkedCount} of {entries.length} linked, from version{" "}
-              {data?.discovery_version} of the list.
-            </Text>
-            <Divider />
-          </>
-        )}
-
-        {entries.map((entry) => (
-          <Stack key={entry.id} gap={6}>
-            <Group align="flex-start" wrap="nowrap" gap="sm">
-              <Badge
-                variant="outline"
-                color="gray"
-                miw={120}
-                style={{ flexShrink: 0, textTransform: "none" }}
-              >
-                {entry.id}
-              </Badge>
-              <Stack gap={0}>
-                <Text size="sm" fw={500}>
-                  {entry.name}
-                </Text>
+        }
+      />
+      {isLoading && <SkeletonRows count={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the links"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {(entries.length > 0 || orphaned.length > 0) && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.length > 0 && (
+              <>
                 <Text size="sm" c="dimmed">
-                  {entry.description}
+                  {entries.length - unlinkedCount} of {entries.length} linked, from version{" "}
+                  {data?.discovery_version} of the list.
                 </Text>
-              </Stack>
-            </Group>
-            <Group pl={136}>
-              {entry.link ? (
-                <LinkedLine
-                  link={entry.link}
-                  castMode={castModes.get(entry.link.environment_id)}
-                  disabled={busy}
-                  onUnlink={() => unlink.mutate(entry.id)}
-                  onChangeVersion={(version) =>
-                    setVersion.mutate({ discoveryId: entry.id, version })
-                  }
-                />
-              ) : (
-                <Stack gap={4}>
-                  {entry.missing && (
-                    <Group gap="xs" wrap="nowrap" align="flex-start">
-                      <StatusBadge status="problem" label="Deleted from library" style={{ flexShrink: 0 }} />
-                      <Text size="xs" c="red">
-                        {entry.missing.name} was deleted from the Environment library. Create it again or
-                        pick another environment; the scenes and shots that used it will need
-                        regenerating.
-                      </Text>
-                    </Group>
-                  )}
-                  <Group gap="xs">
-                    <Button
-                      size="compact-sm"
-                      variant="default"
-                      loading={create.isPending && create.variables === entry.id}
-                      disabled={busy}
-                      onClick={() => create.mutate(entry.id)}
-                    >
-                      {entry.missing ? "Create again" : "Create in the library"}
-                    </Button>
-                    <Select
-                      aria-label={`Use an existing environment for ${entry.name}`}
-                      size="xs"
-                      w={240}
-                      searchable
-                      clearable={false}
-                      placeholder={
-                        options.length === 0
-                          ? "No other environments in the library"
-                          : "Use an existing environment"
-                      }
-                      nothingFoundMessage="No such environment"
-                      data={options}
-                      value={null}
-                      disabled={busy || options.length === 0}
-                      onChange={(value) => {
-                        if (value !== null) {
-                          map.mutate({ discoveryId: entry.id, environmentId: Number(value) });
-                        }
-                      }}
-                    />
-                  </Group>
-                </Stack>
-              )}
-            </Group>
-          </Stack>
-        ))}
+                <Divider />
+              </>
+            )}
 
-        {orphaned.length > 0 && (
-          <>
-            <Divider />
-            <Stack gap={6}>
-              <Text size="sm" fw={500}>
-                Linked earlier, not in the newest list
-              </Text>
-              <Text size="sm" c="dimmed">
-                The environments were found again with different ids. These links are kept, and
-                apply again if a later run brings the id back.
-              </Text>
-              {orphaned.map((link) => (
-                <Group key={link.discovery_id} gap="sm" wrap="nowrap" align="flex-start">
+            {entries.map((entry) => (
+              <Stack key={entry.id} gap={6}>
+                <Group align="flex-start" wrap="nowrap" gap="sm">
                   <Badge
                     variant="outline"
                     color="gray"
                     miw={120}
                     style={{ flexShrink: 0, textTransform: "none" }}
                   >
-                    {link.discovery_id}
+                    {entry.id}
                   </Badge>
-                  <LinkedLine
-                    link={link}
-                    castMode={castModes.get(link.environment_id)}
-                    disabled={busy}
-                    onUnlink={() => unlink.mutate(link.discovery_id)}
-                    onChangeVersion={(version) =>
-                      setVersion.mutate({ discoveryId: link.discovery_id, version })
-                    }
-                  />
+                  <Stack gap={0}>
+                    <Text size="sm" fw={500}>
+                      {entry.name}
+                    </Text>
+                    <Text size="sm" c="dimmed">
+                      {entry.description}
+                    </Text>
+                  </Stack>
                 </Group>
-              ))}
-            </Stack>
-          </>
-        )}
-      </Stack>
-    </Paper>
+                <Group pl={136}>
+                  {entry.link ? (
+                    <LinkedLine
+                      link={entry.link}
+                      castMode={castModes.get(entry.link.environment_id)}
+                      disabled={busy}
+                      onUnlink={() => unlink.mutate(entry.id)}
+                      onChangeVersion={(version) =>
+                        setVersion.mutate({ discoveryId: entry.id, version })
+                      }
+                    />
+                  ) : (
+                    <Stack gap={4}>
+                      {entry.missing && (
+                        <Group gap="xs" wrap="nowrap" align="flex-start">
+                          <StatusBadge status="problem" label="Deleted from library" style={{ flexShrink: 0 }} />
+                          <Text size="xs" c="red">
+                            {entry.missing.name} was deleted from the Environment library. Create it again or
+                            pick another environment; the scenes and shots that used it will need
+                            regenerating.
+                          </Text>
+                        </Group>
+                      )}
+                      <Group gap="xs">
+                        <Button
+                          size="compact-sm"
+                          variant="default"
+                          loading={create.isPending && create.variables === entry.id}
+                          disabled={busy}
+                          onClick={() => create.mutate(entry.id)}
+                        >
+                          {entry.missing ? "Create again" : "Create in the library"}
+                        </Button>
+                        <Select
+                          aria-label={`Use an existing environment for ${entry.name}`}
+                          size="xs"
+                          w={240}
+                          searchable
+                          clearable={false}
+                          placeholder={
+                            options.length === 0
+                              ? "No other environments in the library"
+                              : "Use an existing environment"
+                          }
+                          nothingFoundMessage="No such environment"
+                          data={options}
+                          value={null}
+                          disabled={busy || options.length === 0}
+                          onChange={(value) => {
+                            if (value !== null) {
+                              map.mutate({ discoveryId: entry.id, environmentId: Number(value) });
+                            }
+                          }}
+                        />
+                      </Group>
+                    </Stack>
+                  )}
+                </Group>
+              </Stack>
+            ))}
+
+            {orphaned.length > 0 && (
+              <>
+                <Divider />
+                <Stack gap={6}>
+                  <Text size="sm" fw={500}>
+                    Linked earlier, not in the newest list
+                  </Text>
+                  <Text size="sm" c="dimmed">
+                    The environments were found again with different ids. These links are kept, and
+                    apply again if a later run brings the id back.
+                  </Text>
+                  {orphaned.map((link) => (
+                    <Group key={link.discovery_id} gap="sm" wrap="nowrap" align="flex-start">
+                      <Badge
+                        variant="outline"
+                        color="gray"
+                        miw={120}
+                        style={{ flexShrink: 0, textTransform: "none" }}
+                      >
+                        {link.discovery_id}
+                      </Badge>
+                      <LinkedLine
+                        link={link}
+                        castMode={castModes.get(link.environment_id)}
+                        disabled={busy}
+                        onUnlink={() => unlink.mutate(link.discovery_id)}
+                        onChangeVersion={(version) =>
+                          setVersion.mutate({ discoveryId: link.discovery_id, version })
+                        }
+                      />
+                    </Group>
+                  ))}
+                </Stack>
+              </>
+            )}
+          </Stack>
+        </Paper>
+      )}
+    </Stack>
   );
 }

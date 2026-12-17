@@ -1,13 +1,10 @@
 import {
   Alert,
   Badge,
-  Divider,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 import type { MantineColor } from "@mantine/core";
 
@@ -24,6 +21,9 @@ import { PromptHoverCard } from "./PromptHoverCard";
 import { ICON_SIZE, Icons } from "../../ui/icons";
 import { PaidButton } from "../../ui/PaidButton";
 import { StatusBadge } from "../../ui/status";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OutOfDateNotice, PanelHeader } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type LooksAndStatesPanelProps = {
   projectId: number;
@@ -130,7 +130,8 @@ function SceneRow({ scene }: { scene: LookStateScene }) {
  * new entry that scenes with the same need share. Pictures for the new ones are made later.
  */
 export function LooksAndStatesPanel({ projectId }: LooksAndStatesPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching } = useLookStateResolution(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useLookStateResolution(projectId);
   const resolve = useResolveLooksAndStates(projectId);
 
   const job = data?.job ?? null;
@@ -140,79 +141,74 @@ export function LooksAndStatesPanel({ projectId }: LooksAndStatesPanelProps) {
   const reasons = data?.reasons ?? [];
 
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Looks and environment states</Title>
-            <Text size="sm" c="dimmed">
-              Settles the outfits and conditions (such as night) that the scenes
-              asked for in their own words, so that the same one is drawn only
-              once. It needs every scene to be defined.
-            </Text>
-          </Stack>
-          <Group gap="xs">
-            {version !== null && (
-              <PromptHoverCard jobId={version.job_id} source={version.source}>
-                <Badge variant="light" style={{ cursor: "help" }}>
-                  v{version.version}
-                </Badge>
-              </PromptHoverCard>
-            )}
-            <PaidButton
-              cost={{ paidCalls: 1 }}
-              confirm={{
-                title:
-                  version !== null
-                    ? "Regenerate the looks and states?"
-                    : "Generate the looks and states?",
-                body: "The model settles the looks and environment states every scene asked for. Earlier versions stay.",
-                confirmLabel: version !== null ? "Regenerate" : "Generate",
-              }}
-              onConfirm={() => resolve.mutate()}
-              loading={resolve.isPending || active}
-              disabled={isLoading || isError || !(data?.can_run ?? false)}
-            >
-              {version !== null ? "Regenerate" : "Generate"}
-            </PaidButton>
-          </Group>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Looks and environment states"
+        help={stepHelp("resolution")}
+        updatedAt={dataUpdatedAt}
+        blocked={active ? null : (data?.blocked_reason ?? null)}
+        primary={
+          <PaidButton
+            cost={{ paidCalls: 1 }}
+            confirm={{
+              title:
+                version !== null
+                  ? "Regenerate the looks and states?"
+                  : "Generate the looks and states?",
+              body: "The model settles the looks and environment states every scene asked for. Earlier versions stay.",
+              confirmLabel: version !== null ? "Regenerate" : "Generate",
+            }}
+            onConfirm={() => resolve.mutate()}
+            loading={resolve.isPending || active}
+            disabled={isLoading || isError || !(data?.can_run ?? false)}
+          >
+            {version !== null ? "Regenerate" : "Generate"}
+          </PaidButton>
+        }
+      />
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the looks and states"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {(version !== null || (job !== null && job.status !== "succeeded")) && (
+        <Group gap="xs">
+          {version !== null && (
+            <PromptHoverCard jobId={version.job_id} source={version.source}>
+              <Badge variant="light" style={{ cursor: "help" }}>
+                v{version.version}
+              </Badge>
+            </PromptHoverCard>
+          )}
+          {job !== null && job.status !== "succeeded" && <JobStatusBadge job={job} />}
         </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <ErrorState
-            size="sm"
-            title="Could not load the looks and states"
-            error={error}
-            onRetry={refetch}
-            retrying={isRefetching}
-          />
-        )}
-        {job !== null && job.status !== "succeeded" && (
-          <Group gap="xs">
-            <JobStatusBadge job={job} />
-          </Group>
-        )}
-        {job?.status === "failed" && (
-          <Alert color="red" p="xs" title="The last resolution failed">
-            {job.error ?? "The job failed."}
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && !active && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {reasons.map((text) => (
-          <Text key={text} size="xs" c="yellow">
-            {text}
-          </Text>
-        ))}
-        {scenes.length > 0 && version !== null && <Divider />}
-
-        {version !== null &&
-          scenes.map((scene) => <SceneRow key={scene.id} scene={scene} />)}
-      </Stack>
-    </Paper>
+      )}
+      {job?.status === "failed" && (
+        <Alert color="red" p="xs" title="The last resolution failed">
+          {job.error ?? "The job failed."}
+        </Alert>
+      )}
+      {reasons.length > 0 && (
+        <OutOfDateNotice
+          message="Something the looks and states were settled from has changed."
+          hint="Regenerate them to settle them again."
+          reasons={reasons}
+        />
+      )}
+      {version !== null && scenes.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {scenes.map((scene) => (
+              <SceneRow key={scene.id} scene={scene} />
+            ))}
+          </Stack>
+        </Paper>
+      )}
+    </Stack>
   );
 }
