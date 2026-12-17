@@ -114,6 +114,55 @@ export function useJobsPage(filter: JobsFilter, page: number, pageSize: number) 
   });
 }
 
+/** The statuses Activity has a tab for, besides All (UI/UX revamp §4.17). */
+export const JOB_COUNT_STATUSES = ["running", "queued", "failed"] as const;
+export type JobCountStatus = (typeof JOB_COUNT_STATUSES)[number];
+
+/** How many jobs of the filter each Activity tab holds. */
+export type JobCounts = Record<JobCountStatus | "all", number>;
+
+/** How often the tab counts are asked again while a job of the filter runs or waits. */
+const COUNTS_ACTIVE_POLL_MS = 5_000;
+
+async function fetchJobCounts(filter: Omit<JobsFilter, "statuses">): Promise<JobCounts> {
+  // One job per request is enough: the count comes in `X-Total-Count`.
+  const [running, queued, failed, all] = await Promise.all(
+    [...JOB_COUNT_STATUSES.map((status) => [status]), []].map((statuses) =>
+      fetchJobsPage({ ...filter, statuses }, 1, 1).then((page) => page.total),
+    ),
+  );
+  return { running, queued, failed, all };
+}
+
+/**
+ * The counts on Activity's status tabs (Running, Queued, Failed, All) for the project and type
+ * filters. Asked again every few seconds while something runs or waits, and after any job action.
+ */
+export function useJobCounts(filter: Omit<JobsFilter, "statuses">) {
+  return useQuery({
+    queryKey: [...JOBS_KEY, "counts", filter.project ?? "all", filter.types],
+    queryFn: () => fetchJobCounts(filter),
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => {
+      const counts = query.state.data;
+      return counts && counts.running + counts.queued > 0 ? COUNTS_ACTIVE_POLL_MS : BACKGROUND_POLL_MS;
+    },
+  });
+}
+
+/**
+ * Every queued job, in any project or lab: Activity works out each waiting job's place in the
+ * line from them. Loaded only while `enabled` (a queued job is on the page).
+ */
+export function useQueuedJobs(enabled: boolean) {
+  return useQuery({
+    queryKey: [...JOBS_KEY, "queued"],
+    queryFn: () => loadAllJobs({ project: null, statuses: ["queued"], types: [] }),
+    enabled,
+    refetchInterval: COUNTS_ACTIVE_POLL_MS,
+  });
+}
+
 /** The jobs that are waiting or running, for the top bar's Jobs count (UX-009). */
 export const ACTIVE_JOBS_KEY = [...JOBS_KEY, "active"] as const;
 

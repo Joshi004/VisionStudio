@@ -264,3 +264,20 @@ export function priorityText(
 export function showsPhase(status: JobSummary["status"]): boolean {
   return status === "queued" || status === "running";
 }
+
+const PROVIDER_LABELS: Record<JobSummary["provider"], string> = {
+  gpu: "Remote server",
+  llm: "Language model",
+  image: "Image model",
+  local: "This computer",
+};
+
+/** Where a job's work is done, in words. */
+export function providerLabel(provider: JobSummary["provider"]): string {
+  return PROVIDER_LABELS[provider];
+}
+
+/** Where a job belongs: its project's page, or the Lab tab it was made in. */
+export function jobOwnerPath(job: Pick<JobSummary, "project_id" | "type">): string {
+  return job.project_id === null ? labPathFor(job.type) : `/projects/${job.project_id}`;
+}

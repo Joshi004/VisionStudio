@@ -1,0 +1,54 @@
+/* The System page (UI/UX revamp §4.17). */
+
+/* A linked section stops below the top bar when the page scrolls to it. */
+.section {
+  scroll-margin-top: calc(var(--app-shell-header-offset, 0px) + 16px);
+}
+
+.checkList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Icon, name, state with its detail, and the link, in columns so the states line up. */
+.check {
+  display: grid;
+  grid-template-columns: 16px 190px 1fr auto;
+  column-gap: 12px;
+  align-items: baseline;
+  padding: 10px 16px;
+}
+
+.check + .check {
+  border-top: 1px solid var(--app-border);
+}
+
+.checkIcon {
+  display: inline-flex;
+  align-self: start;
+  padding-top: 3px;
+}
+
+.checkName {
+  min-width: 0;
+}
+
+.checkState {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.checkFix {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.facts {
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--app-border);
+}
+
+.loading {
+  padding: 12px 16px;
+}

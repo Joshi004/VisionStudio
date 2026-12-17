@@ -5,7 +5,6 @@ import {
   Button,
   Code,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
@@ -21,9 +20,12 @@ import { formatDateTime, shortFingerprint } from "../../format";
 import { ApiOperations } from "./ApiOperations";
 import { ContractDiff } from "./ContractDiff";
 import { ContractSourcesEditor } from "./ContractSourcesEditor";
+import { Disclosure } from "../../ui/Disclosure";
 import { ErrorState } from "../../ui/ErrorState";
+import { SkeletonRows } from "../../ui/Skeletons";
 import { StatusBadge } from "../../ui/status";
 import { TimeAgo } from "../../ui/TimeAgo";
+import { SectionHeader } from "../../ui/PageHeader";
 
 const BASE_LABELS = { gpu: "Remote server", transcription: "Transcription" } as const;
 
@@ -113,7 +115,14 @@ function SourceCard({ source }: { source: ContractSourceOverview }) {
           </Alert>
         )}
 
-        {approved && approved.tags.length > 0 && <ApiOperations tags={approved.tags} />}
+        {approved && approved.tags.length > 0 && (
+          <Disclosure
+            label="Operations"
+            count={approved.operation_count ?? approved.tags.reduce((sum, tag) => sum + tag.operations.length, 0)}
+          >
+            <ApiOperations tags={approved.tags} />
+          </Disclosure>
+        )}
       </Stack>
     </Paper>
   );
@@ -146,17 +155,34 @@ function ApproveOutcome({ result }: { result: ApproveResponse }) {
   );
 }
 
-/** The approved remote server API, any change waiting for review, and the editor for its sources. */
+const CONTRACT_HELP =
+  "The app records your remote server's API (its guide and its OpenAPI spec). Once you approve it, " +
+  "any difference blocks new remote server jobs until you review and approve the change.";
+
+/** The last API check's outcome, in words. */
+const CHECK_WORDS: Record<string, string> = {
+  ok: "unchanged",
+  changed: "changed",
+  not_approved: "not approved yet",
+  unreachable: "could not be fetched",
+  unreadable: "could not be read",
+};
+
+/**
+ * The approved remote server API, any change waiting for review, and the editor for its sources.
+ * On System (UX-027).
+ */
 export function ContractSection() {
   const { data, isLoading, isError, error, refetch, isRefetching } = useContract();
   const approve = useApproveContract();
 
   let body;
   if (isLoading) {
-    body = <Loader size="sm" />;
+    body = <SkeletonRows count={4} />;
   } else if (isError || !data) {
     body = (
       <ErrorState
+        size="sm"
         title="Could not load the recorded remote server API"
         error={error}
         onRetry={refetch}
@@ -220,30 +246,26 @@ export function ContractSection() {
     );
   }
 
+  const lastCheck = data?.last_check ? (
+    <>
+      Last checked{" "}
+      <TimeAgo time={data.last_check.checked_at} size="sm" c="inherit" />:{" "}
+      {CHECK_WORDS[data.last_check.status] ?? data.last_check.status.replace("_", " ")}.
+    </>
+  ) : data ? (
+    "Not checked yet for these addresses."
+  ) : null;
+
   return (
-    <Paper withBorder p="md">
-      <Stack gap="sm">
-        <Stack gap={2}>
-          <Text fw={600}>Remote server API</Text>
-          <Text size="sm" c="dimmed">
-            The app records your remote server&apos;s API (its guide and its OpenAPI spec). Once you
-            approve it, any difference blocks new remote server jobs until you review and approve the change.
-          </Text>
-          {data?.last_check ? (
-            <Text size="xs" c="dimmed">
-              Last API check: {data.last_check.status.replace("_", " ")},{" "}
-              <TimeAgo time={data.last_check.checked_at} size="xs" c="inherit" />
-            </Text>
-          ) : (
-            data && (
-              <Text size="xs" c="dimmed">
-                The API has not been checked yet for these addresses.
-              </Text>
-            )
-          )}
-        </Stack>
+    <Stack gap="sm">
+      <SectionHeader
+        title="Remote server API"
+        description={lastCheck}
+        info={CONTRACT_HELP}
+      />
+      <Paper withBorder p="md">
         {body}
-      </Stack>
-    </Paper>
+      </Paper>
+    </Stack>
   );
 }

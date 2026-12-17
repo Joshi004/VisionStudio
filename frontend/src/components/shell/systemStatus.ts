@@ -77,6 +77,11 @@ export type SystemSummary = {
 export const REMOTE_SERVER_SETTINGS = "/settings?tab=Remote+server";
 export const BACKUPS_SETTINGS = "/settings?tab=Backups";
 
+/** The System page (UX-027) and its sections: the connection test and the API approval. */
+export const SYSTEM_PAGE = "/system";
+export const SYSTEM_REMOTE_SERVER = "/system#remote-server";
+export const SYSTEM_REMOTE_SERVER_API = "/system#remote-server-api";
+
 const SEVERITY: Record<CheckStatus, number> = {
   problem: 3,
   warning: 2,
@@ -184,7 +189,7 @@ function healthChecks(health: HealthResponse): SystemCheck[] {
 function remoteServerCheck(gpu: GpuStatus): SystemCheck {
   const { server } = gpu;
   const time = server.checked_at ? { at: server.checked_at, prefix: "checked" } : null;
-  const fix = { label: "Test", to: REMOTE_SERVER_SETTINGS };
+  const fix = { label: "Test", to: SYSTEM_REMOTE_SERVER };
   switch (server.state) {
     case "reachable":
       return { key: "remoteServer", name: "Remote server", status: "done", summary: "Answering", time, fix };
@@ -222,7 +227,7 @@ function remoteServerCheck(gpu: GpuStatus): SystemCheck {
 function contractCheck(gpu: GpuStatus): SystemCheck {
   const { contract, waiting_jobs: waiting } = gpu;
   const time = contract.checked_at ? { at: contract.checked_at, prefix: "checked" } : null;
-  const fix = { label: "Review", to: REMOTE_SERVER_SETTINGS };
+  const fix = { label: "Review", to: SYSTEM_REMOTE_SERVER_API };
   const waitingLine = waiting > 0 ? `${plural(waiting, "job waits", "jobs wait")} for it.` : null;
   switch (contract.state) {
     case "ok":
@@ -303,7 +308,7 @@ function blockersOf(input: SystemInput, checks: SystemCheck[]): Blocker[] {
       signature: "remote-server-unreachable",
       title: "The remote server is not answering",
       message: "Jobs that need it wait until it answers.",
-      action: { label: "Review in Settings", to: REMOTE_SERVER_SETTINGS },
+      action: { label: "Open System", to: SYSTEM_REMOTE_SERVER },
     });
   }
   if (gpu && gpu.waiting_jobs > 0 && gpu.contract.state !== "ok") {
@@ -322,7 +327,7 @@ function blockersOf(input: SystemInput, checks: SystemCheck[]): Blocker[] {
         gpu.contract.state === "changed" || gpu.contract.state === "not_approved"
           ? `${waiting} until you review and approve it.`
           : `${waiting} until it is checked and approved.`,
-      action: { label: "Review in Settings", to: REMOTE_SERVER_SETTINGS },
+      action: { label: "Review the API", to: SYSTEM_REMOTE_SERVER_API },
     });
   }
   return blockers;
@@ -358,7 +363,7 @@ export function summarizeSystem(input: SystemInput): SystemSummary {
       name: "Remote server",
       status: "not_started",
       summary: "Status could not be loaded",
-      fix: { label: "Test", to: REMOTE_SERVER_SETTINGS },
+      fix: { label: "Test", to: SYSTEM_REMOTE_SERVER },
     });
   }
 

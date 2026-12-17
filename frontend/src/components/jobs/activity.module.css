@@ -1,0 +1,73 @@
+/* Activity's jobs list (UI/UX revamp §4.17). */
+
+.row {
+  cursor: pointer;
+}
+
+/* The job open in the inspector. */
+.row[data-open] {
+  background-color: var(--mantine-primary-color-light);
+}
+
+.jobCell {
+  min-width: 180px;
+}
+
+.jobId {
+  font-variant-numeric: tabular-nums;
+}
+
+.error {
+  max-width: 340px;
+}
+
+.projectCell {
+  min-width: 0;
+}
+
+.truncate {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.actionsCell {
+  text-align: right;
+}
+
+.groupRow,
+.groupRow:hover {
+  background-color: var(--app-hover);
+}
+
+.groupRow td {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.queuePlace {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.tabCount {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.tabCount[data-alert] {
+  color: var(--mantine-color-red-text);
+}
+
+.range {
+  font-variant-numeric: tabular-nums;
+}

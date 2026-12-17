@@ -12,8 +12,10 @@ import classes from "./shell.module.css";
 /** The jobs the popover lists; the rest are a link to Activity. */
 const SHOWN = 8;
 
-/** Activity, filtered to the jobs that are waiting or running. */
-export const ACTIVE_JOBS_ACTIVITY = "/activity?status=running&status=queued";
+/** Activity on its Running tab, or on Queued when nothing runs (UX-027: one status per tab). */
+function activeJobsActivity(running: number): string {
+  return running > 0 ? "/activity?status=running" : "/activity?status=queued";
+}
 
 function count(value: number, total: number, listed: number): string {
   return total > listed && listed >= ACTIVE_JOBS_LIMIT ? `${value}+` : String(value);
@@ -84,7 +86,7 @@ export function ActiveJobsList({ data, loadedAt, onNavigate }: ActiveJobsListPro
         <Text size="xs" c="dimmed">
           {more > 0 ? `${more} more not shown` : "Newest first"}
         </Text>
-        <Anchor component={Link} to={ACTIVE_JOBS_ACTIVITY} size="sm" onClick={onNavigate}>
+        <Anchor component={Link} to={activeJobsActivity(data.running)} size="sm" onClick={onNavigate}>
           Open in Activity
         </Anchor>
       </div>

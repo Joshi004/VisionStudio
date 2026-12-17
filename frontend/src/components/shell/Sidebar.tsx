@@ -12,6 +12,7 @@ const NAV_ITEMS: { label: string; to: string; icon: AppIcon }[] = [
   { label: "Activity", to: "/activity", icon: Icons.activity },
   { label: "Lab", to: "/lab", icon: Icons.lab },
   { label: "Settings", to: "/settings", icon: Icons.settings },
+  { label: "System", to: "/system", icon: Icons.systemStatus },
 ];
 
 // The Demo lab (demo-lab/), a separate app opened in its own tab. Built from the host this page
@@ -78,7 +79,7 @@ export type SidebarProps = {
 };
 
 /**
- * The app's sidebar (§4.4): the brand, the four places, the last five projects opened, the
+ * The app's sidebar (§4.4): the brand, the five places, the last five projects opened, the
  * tools, and a collapse toggle the browser remembers. Collapsed it is 64 px of icons with
  * tooltips.
  */

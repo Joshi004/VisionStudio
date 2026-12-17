@@ -130,6 +130,7 @@ def page_list(base: str, projects: list[int]) -> list[tuple[str, str]]:
         ("projects", "/projects"),
         ("activity", "/activity"),
         ("settings", "/settings"),
+        ("system", "/system"),
         ("dev_ui", "/dev/ui"),
         ("not_found", "/nowhere"),
     ]

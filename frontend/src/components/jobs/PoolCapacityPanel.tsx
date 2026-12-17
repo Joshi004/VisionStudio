@@ -1,7 +1,7 @@
-import { Alert, Group, Paper, Progress, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Group, Paper, Progress, SimpleGrid, Skeleton, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { useJobCapacity } from "../../api/jobs";
+import { ErrorState } from "../../ui/ErrorState";
 import type { ModelCapacity, PoolCapacity } from "../../api/jobs";
 import { jobTypeLabel } from "./jobFormat";
 
@@ -32,7 +32,7 @@ function PoolCard({ pool }: { pool: PoolCapacity }) {
   // A lower limit never stops a running job, so there can be more jobs running than the limit.
   const percent = pool.limit > 0 ? Math.min(100, (pool.running / pool.limit) * 100) : 0;
   return (
-    <Paper withBorder p="sm">
+    <Paper withBorder p="md">
       <Stack gap={6}>
         <Group justify="space-between" align="baseline" wrap="nowrap">
           <Text fw={600}>{pool.label}</Text>
@@ -43,7 +43,7 @@ function PoolCard({ pool }: { pool: PoolCapacity }) {
         </Group>
         <Progress
           value={percent}
-          color={pool.running >= pool.limit ? "orange" : "blue"}
+          color={pool.running >= pool.limit ? "orange" : undefined}
           aria-label={`${pool.label}: ${pool.running} of ${pool.limit} jobs running`}
         />
         {pool.by_type.length === 0 ? (
@@ -84,21 +84,30 @@ function PoolCard({ pool }: { pool: PoolCapacity }) {
 
 /**
  * The two numbers that limit all work: how many jobs the remote server has at once and how many
- * calls the paid inference API gets at once. Every kind of job shares them, so each pool shows what is using it. The limits are set on the Settings
- * page.
+ * calls the paid inference API gets at once. Every kind of job shares them, so each pool shows
+ * what is using it. The limits are set on the Settings page. Shown on System (UX-027).
  */
 export function PoolCapacityPanel() {
-  const { data, isError, error } = useJobCapacity();
+  const { data, isLoading, isError, error, refetch, isRefetching } = useJobCapacity();
 
   if (isError) {
     return (
-      <Alert color="red" title="Could not load the job limits">
-        {describeError(error)}
-      </Alert>
+      <ErrorState
+        size="sm"
+        title="Could not load the job limits"
+        error={error}
+        onRetry={refetch}
+        retrying={isRefetching}
+      />
     );
   }
-  if (!data) {
-    return null;
+  if (isLoading || !data) {
+    return (
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+        <Skeleton h={120} radius="lg" />
+        <Skeleton h={120} radius="lg" />
+      </SimpleGrid>
+    );
   }
   return (
     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">

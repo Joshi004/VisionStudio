@@ -1,12 +1,12 @@
 import type { CSSProperties } from "react";
-import { ActionIcon, Anchor, Button, Popover, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Anchor, Button, Group, Popover, Text, Tooltip } from "@mantine/core";
 import { Link } from "react-router";
 
 import { STATUS } from "../../ui/status";
 import { StatusIcon } from "../../ui/StatusBadge";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { ICON_SIZE, Icons } from "../../ui/icons";
-import { overallLabel, type SystemCheck, type SystemSummary } from "./systemStatus";
+import { overallLabel, SYSTEM_PAGE, type SystemCheck, type SystemSummary } from "./systemStatus";
 import type { SystemStatus } from "./useSystemStatus";
 import classes from "./shell.module.css";
 
@@ -72,7 +72,12 @@ export function SystemStatusPanel({ summary, checkedAt, onRecheck, rechecking, o
     <>
       <div className={classes.panelHeader}>
         <span className={classes.panelTitle}>System status</span>
-        <SystemDot overall={summary.overall} />
+        <Group gap="sm" wrap="nowrap">
+          <Anchor component={Link} to={SYSTEM_PAGE} size="xs" onClick={onNavigate}>
+            Open System
+          </Anchor>
+          <SystemDot overall={summary.overall} />
+        </Group>
       </div>
       <ul className={classes.checkList}>
         {summary.checks.map((check) => (
