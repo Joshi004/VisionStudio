@@ -227,8 +227,12 @@ function domPoint(root: HTMLElement, unit: number): [Node, number] | null {
   return null;
 }
 
-/** Scrolls the piece of the story that starts at the unit position into view. */
-export function scrollToUnit(root: HTMLElement | null, unit: number) {
+/**
+ * Scrolls `container` (the scrolling box around the story) so the piece of the story that holds
+ * the unit position is in the middle, unless it is already in view. Only the box scrolls, never
+ * the page.
+ */
+export function scrollToUnit(root: HTMLElement | null, unit: number, container?: HTMLElement | null) {
   if (!root) {
     return;
   }
@@ -236,7 +240,16 @@ export function scrollToUnit(root: HTMLElement | null, unit: number) {
     if (child instanceof HTMLElement && Number(child.dataset.start) <= unit) {
       const length = child.textContent?.length ?? 0;
       if (unit < Number(child.dataset.start) + length) {
-        child.scrollIntoView({ block: "center", behavior: "smooth" });
+        const box = container ?? root;
+        const inner = child.getBoundingClientRect();
+        const outer = box.getBoundingClientRect();
+        if (inner.top >= outer.top && inner.bottom <= outer.bottom) {
+          return;
+        }
+        box.scrollTo({
+          top: box.scrollTop + inner.top - outer.top - outer.height / 2 + inner.height / 2,
+          behavior: "smooth",
+        });
         return;
       }
     }

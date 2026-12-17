@@ -1,601 +1,50 @@
-import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import {
-  Alert,
-  Badge,
-  Box,
-  Button,
-  Group,
-  Paper,
-  SegmentedControl,
-  Stack,
-  Text,
-  TextInput,
-} from "@mantine/core";
+import { useState } from "react";
+import { Alert, Button, SegmentedControl, Stack } from "@mantine/core";
 
-import {
-  useEditEvidenceClaim,
-  useEvidenceClaims,
-  useMarkEvidenceClaim,
-  useRemoveEvidenceClaim,
-  useSuggestEvidenceClaims,
-  type EvidenceClaim,
-} from "../../api/evidenceClaims";
-import { useFootageFiles, type FootageFile } from "../../api/footageFiles";
-import {
-  useEditFootageMark,
-  useFootageMarks,
-  useMarkFootage,
-  useRemoveFootageMark,
-  useSuggestFootageMarks,
-  type FootageMark,
-} from "../../api/footageMarks";
-import {
-  useDecideGraphicProposal,
-  useGraphicProposals,
-  useSuggestGraphicProposals,
-  type GraphicProposal,
-} from "../../api/graphicProposals";
-import { isJobActive } from "../../api/polling";
-import {
-  useSetGraphicSuggestions,
-  type GraphicSuggestion,
-  type GraphicSuggestionInput,
-  type ProjectDetail,
-} from "../../api/projects";
+import { panelHelp } from "../../help";
+import { FilterChips, type FilterChipOption } from "../../ui/FilterChips";
+import { Icons, ICON_SIZE } from "../../ui/icons";
+import { AboutThisStep, PanelHeader, StepNotes, type StepNote } from "../../ui/step";
+import { urlParam, useUrlState } from "../../ui/useUrlState";
+import type { ProjectDetail } from "../../api/projects";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { EvidenceClaimCard } from "./EvidenceClaimCard";
-import { FootageMarkCard } from "./FootageMarkCard";
 import { MixBar } from "./MixBar";
 import { VisualsPassStatus } from "./VisualsPassStatus";
+import { MarkInspector } from "./markup/MarkInspector";
+import { MarkList } from "./markup/MarkList";
 import {
-  SelectionToolbar,
-  type EvidenceOptions,
-  type FootageOptions,
-  type GraphicOptions,
-  type MarkAction,
-} from "./SelectionToolbar";
-import {
-  buildLayeredSegments,
-  buildPositions,
-  rangesOverlap,
-  scrollToUnit,
-  useStorySelection,
-  type LayeredSegment,
-} from "./storyMarks";
-import { PaidButton } from "../../ui/PaidButton";
-import { AboutThisStep, PanelHeader, StepNotes, type StepNote } from "../../ui/step";
-import { panelHelp } from "../../help";
-import { StatusBadge } from "../../ui/status";
-import type { Cost } from "../../ui/cost";
+  DECISION_FILTERS,
+  LAYER_LABEL,
+  MARKUP_LAYERS,
+  matchesDecision,
+  matchesLayer,
+  sameRef,
+  type DecisionFilter,
+  type LayerFilter,
+  type MarkRef,
+  type MarkupLayer,
+} from "./markup/markModel";
+import { StoryCanvas } from "./markup/StoryCanvas";
+import { SuggestButton } from "./markup/SuggestButton";
+import { useHasWorkspaceInspector, useMarkInspector } from "./markup/useMarkInspector";
+import { useStoryMarks } from "./markup/useStoryMarks";
+import classes from "./markup/markup.module.css";
 
-/** Words of the story, as the backend wants them: positions in code points and the text. */
-type Range = { start: number; end: number; text: string };
+export type { MarkupLayer } from "./markup/markModel";
 
-/** A graphic suggestion as it is sent back, with its note when it has one (REV-009). */
-function suggestionInput(
-  { start, end, text }: Range,
-  note: string | null | undefined,
-): GraphicSuggestionInput {
-  const trimmed = (note ?? "").trim();
-  return trimmed === "" ? { start, end, text } : { start, end, text, note: trimmed };
-}
-
-/** The mark the reader has opened in the details pane. */
-type Active = { kind: "claim" | "graphic" | "footage" | "proposal"; id: string } | null;
-
-type Filter = "all" | "evidence" | "graphics" | "footage" | "decide";
-
-/** Each "Suggest…" is one paid model call. */
-const SUGGEST_COST: Cost = { paidCalls: 1 };
-
-const OVERLAPS_OWN_CLAIM = "These words overlap a claim you already marked.";
-const OVERLAPS_OWN_FOOTAGE = "These words overlap footage you already marked.";
-
-function claimColour(claim: EvidenceClaim): string {
-  return claim.kept === null ? "blue" : "teal";
-}
-
-/**
- * Whether the story shows the mark (a claim or footage): a dropped proposal, or one whose words
- * are gone, is not.
- */
-function isShown(mark: { kept: boolean | null; words_changed: boolean }): boolean {
-  return mark.kept !== false && !mark.words_changed;
-}
-
-/** A proposal of GLM the story shows: not decided on yet, and its words are still there. */
-function isShownProposal(proposal: GraphicProposal): boolean {
-  return proposal.kept === null && !proposal.words_changed;
-}
-
-const PROPOSAL_KIND_LABEL: Record<GraphicProposal["kind_hint"], string> = {
-  chart: "Chart",
-  diagram: "Diagram",
-  text: "Text card",
+/** The filters in the address: `?layer=graphic&decision=to_review`. "auto" is the step's layer. */
+const MARKUP_URL = {
+  layer: urlParam.oneOf(["auto", "all", "evidence", "graphic", "footage"], "auto"),
+  decision: urlParam.oneOf(DECISION_FILTERS, "all"),
 };
 
-// --- The story with its marks ---------------------------------------------------------------
-
-type StoryTextProps = {
-  segments: LayeredSegment[];
-  claims: Map<string, EvidenceClaim>;
-  footage: Map<string, FootageMark>;
-  active: Active;
-  onPick: (pick: NonNullable<Active>) => void;
+const DECISION_LABEL: Record<DecisionFilter, string> = {
+  all: "All",
+  to_review: "To review",
+  kept: "Kept",
+  dismissed: "Dismissed",
+  changed: "Words changed",
 };
-
-function markStyle(
-  segment: LayeredSegment,
-  claim: EvidenceClaim | undefined,
-  footage: FootageMark | undefined,
-  active: Active,
-): CSSProperties {
-  const style: CSSProperties = { cursor: "pointer", color: "inherit", background: "none" };
-  if (claim) {
-    const colour = claimColour(claim);
-    style.background = `var(--mantine-color-${colour}-${claim.id === active?.id && active.kind === "claim" ? "filled" : "light"})`;
-    if (claim.kept === null) {
-      style.outline = "1px dashed var(--mantine-color-blue-filled)";
-    }
-  }
-  if (footage) {
-    // A line above the words, so footage can sit on the same words as evidence and a graphic.
-    style.borderTop = `3px ${footage.kept === null ? "dashed" : "solid"} var(--mantine-color-orange-filled)`;
-  }
-  if (segment.graphicId !== null || segment.proposalId !== null) {
-    // A dashed line for a proposal of GLM that is not decided on yet, a solid one for a graphic.
-    style.textDecoration = "underline";
-    style.textDecorationStyle = segment.graphicId !== null ? "solid" : "dashed";
-    style.textDecorationColor = "var(--mantine-color-yellow-filled)";
-    style.textDecorationThickness = "3px";
-    style.textUnderlineOffset = "3px";
-  }
-  if (
-    active &&
-    ((active.kind === "claim" && active.id === segment.claimId) ||
-      (active.kind === "graphic" && active.id === segment.graphicId) ||
-      (active.kind === "footage" && active.id === segment.footageId) ||
-      (active.kind === "proposal" && active.id === segment.proposalId))
-  ) {
-    style.boxShadow = "0 0 0 2px var(--mantine-color-blue-filled)";
-    style.borderRadius = "2px";
-  }
-  return style;
-}
-
-function StoryText({ segments, claims, footage, active, onPick }: StoryTextProps) {
-  return (
-    <>
-      {segments.map((segment) => {
-        if (
-          segment.claimId === null &&
-          segment.graphicId === null &&
-          segment.footageId === null &&
-          segment.proposalId === null
-        ) {
-          return (
-            <span key={segment.start} data-start={segment.start}>
-              {segment.text}
-            </span>
-          );
-        }
-        const claim = segment.claimId === null ? undefined : claims.get(segment.claimId);
-        const footageMark = segment.footageId === null ? undefined : footage.get(segment.footageId);
-        const labels = [
-          claim ? "Evidence" : null,
-          segment.graphicId ? "Graphic" : null,
-          footageMark ? "Footage" : null,
-          segment.proposalId ? "Graphic suggestion" : null,
-        ];
-        return (
-          <mark
-            key={segment.start}
-            data-start={segment.start}
-            title={labels.filter((label) => label !== null).join(", ")}
-            onClick={() => {
-              // Letting go after selecting words is also a click: do not open a mark then.
-              if (!window.getSelection()?.isCollapsed) {
-                return;
-              }
-              if (segment.claimId !== null) {
-                onPick({ kind: "claim", id: segment.claimId });
-              } else if (segment.graphicId !== null) {
-                onPick({ kind: "graphic", id: segment.graphicId });
-              } else if (segment.footageId !== null) {
-                onPick({ kind: "footage", id: segment.footageId });
-              } else if (segment.proposalId !== null) {
-                onPick({ kind: "proposal", id: segment.proposalId });
-              }
-            }}
-            style={markStyle(segment, claim, footageMark, active)}
-          >
-            {segment.text}
-          </mark>
-        );
-      })}
-    </>
-  );
-}
-
-function Legend({
-  evidence,
-  graphics,
-  footage,
-  proposals,
-  undecided,
-  showEvidence,
-  showGraphics,
-  showFootage,
-}: {
-  evidence: number;
-  graphics: number;
-  footage: number;
-  proposals: number;
-  undecided: number;
-  showEvidence: boolean;
-  showGraphics: boolean;
-  showFootage: boolean;
-}) {
-  return (
-    <Group gap="md">
-      {showEvidence && (
-        <Group gap={6}>
-          <Box
-            w={14}
-            h={14}
-            style={{
-              borderRadius: 3,
-              background: "var(--mantine-color-teal-light)",
-              border: "1px solid var(--mantine-color-teal-filled)",
-            }}
-          />
-          <Text size="xs">Evidence: {evidence}</Text>
-        </Group>
-      )}
-      {showFootage && (
-        <Group gap={6}>
-          <Box
-            w={14}
-            h={14}
-            style={{ borderTop: "3px solid var(--mantine-color-orange-filled)" }}
-          />
-          <Text size="xs">Footage: {footage}</Text>
-        </Group>
-      )}
-      {(showEvidence || showFootage || showGraphics) && undecided > 0 && (
-        <Group gap={6}>
-          <Box
-            w={14}
-            h={14}
-            style={{
-              borderRadius: 3,
-              background: "var(--mantine-color-blue-light)",
-              border: "1px dashed var(--mantine-color-blue-filled)",
-            }}
-          />
-          <Text size="xs">Suggestions to review: {undecided}</Text>
-        </Group>
-      )}
-      {showGraphics && (
-        <Group gap={6}>
-          <Box
-            w={14}
-            h={14}
-            style={{ borderBottom: "3px solid var(--mantine-color-yellow-filled)" }}
-          />
-          <Text size="xs">Graphics: {graphics}</Text>
-        </Group>
-      )}
-      {showGraphics && proposals > 0 && (
-        <Group gap={6}>
-          <Box
-            w={14}
-            h={14}
-            style={{ borderBottom: "3px dashed var(--mantine-color-yellow-filled)" }}
-          />
-          <Text size="xs">Graphic suggestions: {proposals}</Text>
-        </Group>
-      )}
-    </Group>
-  );
-}
-
-// --- The list of marks ----------------------------------------------------------------------
-
-type Entry = {
-  key: string;
-  pick: NonNullable<Active>;
-  start: number;
-  end: number;
-  text: string;
-  claim: EvidenceClaim | null;
-  footage: FootageMark | null;
-  proposal: GraphicProposal | null;
-  /** The owner's note on a graphic suggestion (REV-009); empty for the rest. */
-  note: string;
-};
-
-function claimEntry(claim: EvidenceClaim): Entry {
-  return {
-    key: `claim-${claim.id}`,
-    pick: { kind: "claim", id: claim.id },
-    start: claim.start,
-    end: claim.end,
-    text: claim.text,
-    claim,
-    footage: null,
-    proposal: null,
-    note: "",
-  };
-}
-
-function footageEntry(footage: FootageMark): Entry {
-  return {
-    key: `footage-${footage.id}`,
-    pick: { kind: "footage", id: footage.id },
-    start: footage.start,
-    end: footage.end,
-    text: footage.text,
-    claim: null,
-    footage,
-    proposal: null,
-    note: "",
-  };
-}
-
-function proposalEntry(proposal: GraphicProposal): Entry {
-  return {
-    key: `proposal-${proposal.id}`,
-    pick: { kind: "proposal", id: proposal.id },
-    start: proposal.start,
-    end: proposal.end,
-    text: proposal.text,
-    claim: null,
-    footage: null,
-    proposal,
-    note: "",
-  };
-}
-
-function graphicEntry(graphic: GraphicSuggestion): Entry {
-  return {
-    key: `graphic-${graphic.id}`,
-    pick: { kind: "graphic", id: graphic.id },
-    start: graphic.start,
-    end: graphic.end,
-    text: graphic.text,
-    claim: null,
-    footage: null,
-    proposal: null,
-    note: graphic.note ?? "",
-  };
-}
-
-function EntryRow({
-  entry,
-  busy,
-  onOpen,
-  onEdit,
-  onEditFootage,
-  onDecideProposal,
-}: {
-  entry: Entry;
-  busy: boolean;
-  onOpen: () => void;
-  onEdit: (claimId: string, kept: boolean) => void;
-  onEditFootage: (markId: string, kept: boolean) => void;
-  onDecideProposal: (proposalId: string, kept: boolean) => void;
-}) {
-  const { claim, footage, proposal } = entry;
-  return (
-    <Paper withBorder p="xs" radius="sm" style={{ cursor: "pointer" }} onClick={onOpen}>
-      <Stack gap={4}>
-        <Group gap={6} wrap="wrap">
-          {claim ? (
-            <>
-              <Badge color={claimColour(claim)} variant="light">
-                Evidence · {claim.origin === "owner" ? "You" : "Suggestion"}
-              </Badge>
-              {claim.origin === "glm" && claim.kept === null && (
-                <StatusBadge status="to_review" />
-              )}
-              {claim.kept === false && (
-                <StatusBadge status="off" label="Dismissed" />
-              )}
-              {claim.want === "soundbite" && claim.kept !== false && (
-                <Badge color="grape" variant="light">
-                  Sound bite
-                </Badge>
-              )}
-              {claim.words_changed && claim.kept !== false && (
-                <StatusBadge status="warning" label="Words changed" />
-              )}
-            </>
-          ) : footage ? (
-            <>
-              <Badge color={footage.kept === null ? "blue" : "orange"} variant="light">
-                Footage · {footage.origin === "owner" ? "You" : "Suggestion"}
-              </Badge>
-              {footage.origin === "glm" && footage.kept === null && (
-                <StatusBadge status="to_review" />
-              )}
-              {footage.kept === false && (
-                <StatusBadge status="off" label="Dismissed" />
-              )}
-              {footage.words_changed && footage.kept !== false && (
-                <StatusBadge status="warning" label="Words changed" />
-              )}
-            </>
-          ) : proposal ? (
-            <>
-              <Badge color={proposal.kept === null ? "blue" : "yellow"} variant="light">
-                Graphic · Suggestion · {PROPOSAL_KIND_LABEL[proposal.kind_hint]}
-              </Badge>
-              {proposal.kept === null && (
-                <StatusBadge status="to_review" />
-              )}
-              {proposal.kept === false && (
-                <StatusBadge status="off" label="Dismissed" />
-              )}
-              {proposal.words_changed && proposal.kept !== false && (
-                <StatusBadge status="warning" label="Words changed" />
-              )}
-            </>
-          ) : (
-            <Badge color="yellow" variant="light">
-              Graphic
-            </Badge>
-          )}
-        </Group>
-        <Text size="sm" lineClamp={2}>
-          {entry.text}
-        </Text>
-        {footage && footage.note !== "" && (
-          <Text size="xs" c="dimmed" lineClamp={2}>
-            {footage.note}
-          </Text>
-        )}
-        {entry.note !== "" && (
-          <Text size="xs" c="dimmed" lineClamp={2}>
-            {entry.note}
-          </Text>
-        )}
-        {proposal && proposal.reason !== "" && (
-          <Text size="xs" c="dimmed" lineClamp={2}>
-            {proposal.reason}
-          </Text>
-        )}
-        {proposal && (
-          <ProposalButtons proposal={proposal} busy={busy} onDecide={onDecideProposal} />
-        )}
-        {claim && claim.origin === "glm" && claim.kept !== true && (
-          <Group gap="xs" onClick={(event) => event.stopPropagation()}>
-            <Button
-              size="compact-xs"
-              disabled={busy || claim.words_changed}
-              onClick={() => onEdit(claim.id, true)}
-            >
-              Keep
-            </Button>
-            {claim.kept !== false && (
-              <Button
-                size="compact-xs"
-                variant="default"
-                disabled={busy}
-                onClick={() => onEdit(claim.id, false)}
-              >
-                Dismiss
-              </Button>
-            )}
-          </Group>
-        )}
-        {footage && footage.origin === "glm" && footage.kept !== true && (
-          <Group gap="xs" onClick={(event) => event.stopPropagation()}>
-            <Button
-              size="compact-xs"
-              disabled={busy || footage.words_changed}
-              onClick={() => onEditFootage(footage.id, true)}
-            >
-              Keep
-            </Button>
-            {footage.kept !== false && (
-              <Button
-                size="compact-xs"
-                variant="default"
-                disabled={busy}
-                onClick={() => onEditFootage(footage.id, false)}
-              >
-                Dismiss
-              </Button>
-            )}
-          </Group>
-        )}
-      </Stack>
-    </Paper>
-  );
-}
-
-/**
- * The owner's note on a graphic suggestion (REV-009), saved when the field loses focus or on
- * Enter. The brief writer of the graphic follows it, so a change makes its brief out of date.
- */
-function GraphicNoteInput({
-  note,
-  busy,
-  onChange,
-}: {
-  note: string;
-  busy: boolean;
-  onChange: (note: string) => void;
-}) {
-  const [value, setValue] = useState(note);
-  const save = () => {
-    if (value.trim() !== note) {
-      onChange(value);
-    }
-  };
-  return (
-    <Stack gap={2}>
-      <TextInput
-        size="xs"
-        label="What should the graphic show?"
-        placeholder="Optional, for example: a before/after bar pair"
-        maxLength={300}
-        disabled={busy}
-        value={value}
-        onChange={(event) => setValue(event.currentTarget.value)}
-        onBlur={save}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            save();
-          }
-        }}
-      />
-      <Text size="xs" c="dimmed">
-        The brief of this graphic follows your note. Changing it makes the brief out of date.
-      </Text>
-    </Stack>
-  );
-}
-
-/** Keep and Dismiss for a suggestion of GLM. A kept one becomes one of the graphics. */
-function ProposalButtons({
-  proposal,
-  busy,
-  onDecide,
-}: {
-  proposal: GraphicProposal;
-  busy: boolean;
-  onDecide: (proposalId: string, kept: boolean) => void;
-}) {
-  if (proposal.kept === true) {
-    return null;
-  }
-  return (
-    <Group gap="xs" onClick={(event) => event.stopPropagation()}>
-      <Button
-        size="compact-xs"
-        disabled={busy || proposal.words_changed}
-        onClick={() => onDecide(proposal.id, true)}
-      >
-        Keep
-      </Button>
-      {proposal.kept !== false && (
-        <Button
-          size="compact-xs"
-          variant="default"
-          disabled={busy}
-          onClick={() => onDecide(proposal.id, false)}
-        >
-          Dismiss
-        </Button>
-      )}
-    </Group>
-  );
-}
-
-// --- The view -------------------------------------------------------------------------------
 
 type Props = {
   project: ProjectDetail;
@@ -605,20 +54,10 @@ type Props = {
   onGoToWrite?: () => void;
   /**
    * The step's layer on the board (evidence_claims, graphic_suggestions, footage_marks): the list
-   * opens filtered to it, its "Suggest…" is the step's primary action, and the panel hands its
-   * actions and notes to the step header. Without it (Story text's Mark up tab, the classic view)
-   * the panel shows every layer and keeps its actions beside the legend.
+   * opens filtered to it and its **Suggest…** is the step's primary action. Without it (Story
+   * text's Mark up tab, the classic view) the list shows every layer.
    */
   layer?: MarkupLayer;
-};
-
-/** The three layers of the mark-up. */
-export type MarkupLayer = "evidence" | "graphic" | "footage";
-
-const LAYER_FILTER: Record<MarkupLayer, Filter> = {
-  evidence: "evidence",
-  graphic: "graphics",
-  footage: "footage",
 };
 
 /** What a failed request says, for one line of the step's warnings. */
@@ -626,523 +65,65 @@ function errorText(error: unknown): string {
   return error instanceof Error && error.message !== "" ? error.message : "The request failed.";
 }
 
+const JOB_WHAT: Record<MarkupLayer, string> = {
+  evidence: "claim suggestions",
+  graphic: "graphic suggestions",
+  footage: "footage suggestions",
+};
+
 /**
- * The saved story with every mark on it. Select words and choose Evidence (words that need
- * proof on screen), Graphic (words to draw as a chart, a diagram or a text card), Both, or
- * Footage (words that real footage is shown over). Evidence is a background, a graphic an
- * underline and footage a line above the words. The pane beside the story lists the marks, and
- * shows the settings of the one that is open. GLM can propose more claims, more footage and
- * graphics (a dashed yellow line), which you keep or drop. Keeping a graphic proposal makes it
- * one of the graphics.
+ * The mark-up of the saved story (UX-024): the story with every mark on it (`StoryCanvas`) beside
+ * the list of marks (`MarkList`), filtered by layer and decision, with bulk Keep, Dismiss and
+ * Remove; a mark opens in the inspector (`MarkInspector`). Select words to mark them as Evidence
+ * (E), a Graphic (G), Both (B) or Footage (F). **Suggest…** asks the model for more (one paid call
+ * per layer). The data and actions are `useStoryMarks`.
  */
 export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite, layer }: Props) {
   const story = project.script_text;
-  const canEvidence = project.voice_track === "continuous" && project.evidence;
-  const canGraphic = project.voice_track === "continuous" && project.graphics;
-  const canFootage = project.voice_track === "continuous" && project.footage;
-  // GLM is asked only when the project has AI suggestions on (VIS-001). Its earlier proposals
-  // still show and can be kept or dropped either way.
-  const askGlm = project.ai_suggestions;
+  const marks = useStoryMarks(project);
+  const [url, setUrl] = useUrlState(MARKUP_URL);
+  const layerFilter: LayerFilter = url.layer === "auto" ? (layer ?? "all") : url.layer;
+  const decisionFilter = url.decision;
 
-  const claimsQuery = useEvidenceClaims(project.id, canEvidence);
-  const mark = useMarkEvidenceClaim(project.id);
-  const edit = useEditEvidenceClaim(project.id);
-  const remove = useRemoveEvidenceClaim(project.id);
-  const suggest = useSuggestEvidenceClaims(project.id);
-  const saveGraphics = useSetGraphicSuggestions(project.id);
-  const footageQuery = useFootageMarks(project.id, canFootage);
-  const markFootage = useMarkFootage(project.id);
-  const editFootage = useEditFootageMark(project.id);
-  const removeFootage = useRemoveFootageMark(project.id);
-  const suggestFootage = useSuggestFootageMarks(project.id);
-  const filesQuery = useFootageFiles(project.id, canFootage);
-  const proposalsQuery = useGraphicProposals(project.id, canGraphic);
-  const decideProposal = useDecideGraphicProposal(project.id);
-  const suggestGraphics = useSuggestGraphicProposals(project.id);
-
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState<Active>(null);
-  const [filter, setFilter] = useState<Filter>(layer ? LAYER_FILTER[layer] : "all");
-  // Set when "Both" saved the evidence but not the graphic.
-  const [partial, setPartial] = useState(false);
-  const [marking, setMarking] = useState(false);
-
-  const claims = useMemo(
-    () => (canEvidence ? (claimsQuery.data?.claims ?? []) : []),
-    [canEvidence, claimsQuery.data],
-  );
-  const graphics = useMemo(
-    () => (canGraphic ? project.graphic_suggestions : []),
-    [canGraphic, project.graphic_suggestions],
-  );
-  const footage = useMemo(
-    () => (canFootage ? (footageQuery.data?.marks ?? []) : []),
-    [canFootage, footageQuery.data],
-  );
-  // The owner's own files on each footage mark, in the order they are shown.
-  const filesByMark = useMemo(() => {
-    const byMark = new Map<string, FootageFile[]>();
-    for (const file of canFootage ? (filesQuery.data?.files ?? []) : []) {
-      byMark.set(file.mark_id, [...(byMark.get(file.mark_id) ?? []), file]);
+  // The inspector: the workspace's on the board, beside the story in the classic view.
+  const inWorkspace = useHasWorkspaceInspector();
+  const workspaceInspector = useMarkInspector();
+  const [ownRef, setOwnRef] = useState<MarkRef | null>(null);
+  const activeRef = inWorkspace ? workspaceInspector.markRef : ownRef;
+  const activeEntry = marks.find(activeRef);
+  const open = (ref: MarkRef) => {
+    if (inWorkspace) {
+      workspaceInspector.open(ref);
+    } else {
+      setOwnRef((current) => (sameRef(current, ref) ? null : ref));
     }
-    return byMark;
-  }, [canFootage, filesQuery.data]);
-  const job = claimsQuery.data?.job ?? null;
-  const asking = isJobActive(job);
-  const footageJob = footageQuery.data?.job ?? null;
-  const askingFootage = isJobActive(footageJob);
-  const graphicsJob = proposalsQuery.data?.job ?? null;
-  const askingGraphics = isJobActive(graphicsJob);
-  const busy =
-    asking ||
-    askingFootage ||
-    askingGraphics ||
-    decideProposal.isPending ||
-    marking ||
-    mark.isPending ||
-    edit.isPending ||
-    remove.isPending ||
-    saveGraphics.isPending ||
-    markFootage.isPending ||
-    editFootage.isPending ||
-    removeFootage.isPending;
+  };
 
-  const positions = useMemo(() => buildPositions(story ?? ""), [story]);
-  const shownClaims = useMemo(() => claims.filter(isShown), [claims]);
-  const claimById = useMemo(() => new Map(claims.map((claim) => [claim.id, claim])), [claims]);
-  const shownFootage = useMemo(() => footage.filter(isShown), [footage]);
-  // The proposals of GLM that are not kept are all in this map, so a dropped one can be opened
-  // from the list. A kept proposal is one of the graphics, and is shown as one.
-  const proposals = useMemo(
-    () =>
-      canGraphic
-        ? (proposalsQuery.data?.proposals ?? []).filter((item) => item.kept !== true)
-        : [],
-    [canGraphic, proposalsQuery.data],
-  );
-  const proposalById = useMemo(
-    () => new Map(proposals.map((item) => [item.id, item])),
-    [proposals],
-  );
-  const shownProposals = useMemo(() => proposals.filter(isShownProposal), [proposals]);
-  const footageById = useMemo(() => new Map(footage.map((item) => [item.id, item])), [footage]);
-  const segments = useMemo(
-    () =>
-      buildLayeredSegments(
-        story ?? "",
-        graphics,
-        shownClaims,
-        shownFootage,
-        positions,
-        shownProposals,
-      ),
-    [story, graphics, shownClaims, shownFootage, positions, shownProposals],
-  );
-  const { selection, clear } = useStorySelection(rootRef, story, positions);
-
-  const ownClaims = shownClaims.filter((claim) => claim.origin === "owner");
-  const evidenceBlockedReason =
-    selection && ownClaims.some((claim) => rangesOverlap(selection, claim))
-      ? OVERLAPS_OWN_CLAIM
-      : null;
-  const ownFootage = shownFootage.filter((item) => item.origin === "owner");
-  const footageBlockedReason =
-    selection && ownFootage.some((item) => rangesOverlap(selection, item))
-      ? OVERLAPS_OWN_FOOTAGE
-      : null;
-
-  const currentGraphics = graphics.map((graphic) => suggestionInput(graphic, graphic.note));
-
-  function resetErrors() {
-    mark.reset();
-    edit.reset();
-    remove.reset();
-    saveGraphics.reset();
-    markFootage.reset();
-    editFootage.reset();
-    removeFootage.reset();
-    suggestFootage.reset();
-    decideProposal.reset();
-    suggestGraphics.reset();
-    setPartial(false);
-  }
-
-  /**
-   * Saves the evidence first (it is the one that can be refused), then the graphic. Footage is
-   * marked alone, with its own note and kind.
-   */
-  async function runMark(
-    action: MarkAction,
-    range: Range,
-    options: EvidenceOptions,
-    footageOptions: FootageOptions = { note: "", kind: "any" },
-    graphicOptions: GraphicOptions = { note: "" },
-  ) {
-    resetErrors();
-    setMarking(true);
-    let evidenceSaved = false;
-    try {
-      if (action === "footage") {
-        await markFootage.mutateAsync({
-          ...range,
-          note: footageOptions.note,
-          kind_hint: footageOptions.kind,
-        });
-        clear();
-        return;
-      }
-      if (action !== "graphic") {
-        await mark.mutateAsync({ ...range, hint: options.hint, kind_hint: options.kind });
-        evidenceSaved = true;
-      }
-      if (action !== "evidence") {
-        await saveGraphics.mutateAsync([
-          ...currentGraphics,
-          suggestionInput(range, graphicOptions.note),
-        ]);
-      }
-      clear();
-    } catch {
-      // The failure is an error toast, from the request that failed.
-      if (evidenceSaved) {
-        setPartial(true);
-        clear();
-      }
-    } finally {
-      setMarking(false);
-    }
-  }
-
-  function removeGraphic(id: string) {
-    resetErrors();
-    saveGraphics.mutate(
-      graphics
-        .filter((graphic) => graphic.id !== id)
-        .map((graphic) => suggestionInput(graphic, graphic.note)),
-    );
-  }
-
-  /** Changes the owner's note on one graphic: the whole list is sent again (REV-009). */
-  function changeGraphicNote(id: string, note: string) {
-    resetErrors();
-    saveGraphics.mutate(
-      graphics.map((graphic) =>
-        suggestionInput(graphic, graphic.id === id ? note : graphic.note),
-      ),
-    );
-  }
-
-  function changeClaim(claimId: string, change: Parameters<typeof edit.mutate>[0]["edit"]) {
-    resetErrors();
-    edit.mutate({ claimId, edit: change });
-  }
-
-  function removeClaim(claimId: string) {
-    resetErrors();
-    remove.mutate(claimId);
-  }
-
-  function changeFootage(markId: string, change: Parameters<typeof editFootage.mutate>[0]["edit"]) {
-    resetErrors();
-    editFootage.mutate({ markId, edit: change });
-  }
-
-  function removeFootageMark(markId: string) {
-    resetErrors();
-    removeFootage.mutate(markId);
-  }
-
-  function decideGraphicProposal(proposalId: string, kept: boolean) {
-    resetErrors();
-    decideProposal.mutate({ proposalId, kept });
-  }
-
-  function openMark(pick: NonNullable<Active>, scroll: boolean) {
-    setActive((current) =>
-      !scroll && current?.kind === pick.kind && current.id === pick.id ? null : pick,
-    );
-    if (scroll) {
-      const claim = pick.kind === "claim" ? claimById.get(pick.id) : undefined;
-      const graphic = pick.kind === "graphic" ? graphics.find((g) => g.id === pick.id) : undefined;
-      const footageMark = pick.kind === "footage" ? footageById.get(pick.id) : undefined;
-      const proposal = pick.kind === "proposal" ? proposalById.get(pick.id) : undefined;
-      const point =
-        claim && isShown(claim)
-          ? claim.start
-          : footageMark && isShown(footageMark)
-            ? footageMark.start
-            : proposal && !proposal.words_changed
-              ? proposal.start
-              : graphic?.start;
-      if (point !== undefined) {
-        scrollToUnit(rootRef.current, positions.toUnit[point]);
-      }
-    }
-  }
-
-  // --- What the details pane shows ---
-
-  const activeClaim =
-    active?.kind === "claim" ? (claimById.get(active.id) ?? null) : null;
-  const activeGraphic =
-    active?.kind === "graphic" ? (graphics.find((graphic) => graphic.id === active.id) ?? null) : null;
-  const activeFootage =
-    active?.kind === "footage" ? (footageById.get(active.id) ?? null) : null;
-  const activeProposal =
-    active?.kind === "proposal" ? (proposalById.get(active.id) ?? null) : null;
-  const activeRange: Range | null = activeClaim
-    ? activeClaim.words_changed
-      ? null
-      : { start: activeClaim.start, end: activeClaim.end, text: activeClaim.text }
-    : activeFootage
-      ? activeFootage.words_changed
-        ? null
-        : { start: activeFootage.start, end: activeFootage.end, text: activeFootage.text }
-      : activeProposal
-        ? activeProposal.words_changed
-          ? null
-          : { start: activeProposal.start, end: activeProposal.end, text: activeProposal.text }
-        : activeGraphic
-          ? { start: activeGraphic.start, end: activeGraphic.end, text: activeGraphic.text }
-          : null;
-  const claimsHere = activeClaim
-    ? [activeClaim]
-    : activeRange
-      ? shownClaims.filter((claim) => rangesOverlap(claim, activeRange))
-      : [];
-  const graphicsHere = activeGraphic
-    ? [activeGraphic]
-    : activeRange
-      ? graphics.filter((graphic) => rangesOverlap(graphic, activeRange))
-      : [];
-  const footageHere = activeFootage
-    ? [activeFootage]
-    : activeRange
-      ? shownFootage.filter((item) => rangesOverlap(item, activeRange))
-      : [];
-  const proposalsHere = activeProposal
-    ? [activeProposal]
-    : activeRange
-      ? shownProposals.filter((item) => rangesOverlap(item, activeRange))
-      : [];
-  const showDetails =
-    activeClaim !== null ||
-    activeGraphic !== null ||
-    activeFootage !== null ||
-    activeProposal !== null;
-
-  // --- The list ---
-
-  const entries: Entry[] = [
-    ...claims.filter((claim) => claim.kept !== false).map(claimEntry),
-    ...footage.filter((item) => item.kept !== false).map(footageEntry),
-    ...graphics.map(graphicEntry),
-    ...proposals.filter((item) => item.kept === null).map(proposalEntry),
-  ].sort((a, b) => a.start - b.start || a.key.localeCompare(b.key));
-  const dropped = [
-    ...claims.filter((claim) => claim.kept === false).map(claimEntry),
-    ...footage.filter((item) => item.kept === false).map(footageEntry),
-    ...proposals.filter((item) => item.kept === false).map(proposalEntry),
-  ].sort((a, b) => a.start - b.start || a.key.localeCompare(b.key));
-  const undecidedClaims = claims.filter(
-    (claim) => claim.origin === "glm" && claim.kept === null,
-  ).length;
-  const undecidedFootage = footage.filter(
-    (item) => item.origin === "glm" && item.kept === null,
-  ).length;
-  const undecidedProposals = proposals.filter((item) => item.kept === null).length;
-  const undecided = undecidedClaims + undecidedFootage + undecidedProposals;
-  const evidenceCount = claims.filter((claim) => claim.kept !== false).length;
-  const footageCount = footage.filter((item) => item.kept !== false).length;
-
-  const visible = entries.filter((entry) => {
-    if (filter === "evidence") {
-      return entry.pick.kind === "claim";
-    }
-    if (filter === "graphics") {
-      return entry.pick.kind === "graphic" || entry.pick.kind === "proposal";
-    }
-    if (filter === "footage") {
-      return entry.pick.kind === "footage";
-    }
-    if (filter === "decide") {
-      return (
-        (entry.claim?.origin === "glm" && entry.claim.kept === null) ||
-        (entry.footage?.origin === "glm" && entry.footage.kept === null) ||
-        (entry.proposal !== null && entry.proposal.kept === null)
-      );
-    }
-    return true;
-  });
-  const shownDropped = dropped.filter(
-    (entry) =>
-      filter === "all" ||
-      (filter === "evidence" && entry.pick.kind === "claim") ||
-      (filter === "footage" && entry.pick.kind === "footage") ||
-      (filter === "graphics" && entry.pick.kind === "proposal"),
-  );
-  const showDropped = shownDropped.length > 0;
-
-  const filterOptions = [
-    { value: "all", label: "All" },
-    ...(canEvidence ? [{ value: "evidence", label: "Evidence" }] : []),
-    ...(canGraphic ? [{ value: "graphics", label: "Graphics" }] : []),
-    ...(canFootage ? [{ value: "footage", label: "Footage" }] : []),
-    ...(canEvidence || canFootage || canGraphic
-      ? [{ value: "decide", label: `To review${undecided > 0 ? ` (${undecided})` : ""}` }]
-      : []),
-  ];
-
-  function row(entry: Entry) {
-    return (
-      <EntryRow
-        key={entry.key}
-        entry={entry}
-        busy={busy}
-        onOpen={() => openMark(entry.pick, true)}
-        onEdit={(claimId, kept) => changeClaim(claimId, { kept })}
-        onEditFootage={(markId, kept) => changeFootage(markId, { kept })}
-        onDecideProposal={decideGraphicProposal}
-      />
-    );
-  }
-
-  // The "Suggest…" buttons, the open layer's first.
-  const suggestButtons: { layer: MarkupLayer; button: ReactNode }[] = [];
-  if (askGlm && canEvidence) {
-    suggestButtons.push({
-      layer: "evidence",
-      button: (
-        <PaidButton
-          key="evidence"
-          size={layer ? "sm" : "compact-sm"}
-          variant={layer === "evidence" ? "filled" : "default"}
-          cost={SUGGEST_COST}
-          confirm={{
-            title: "Suggest evidence claims?",
-            body: "GLM reads the story and suggests claims to back with evidence. It replaces only the suggestions you have not decided on.",
-            confirmLabel: "Suggest",
-          }}
-          onConfirm={() => suggest.mutate()}
-          loading={suggest.isPending || asking}
-          disabled={
-            claimsQuery.isLoading || claimsQuery.isError || claimsQuery.data?.wanted === false
-          }
-          tooltip="GLM reads the story and suggests claims to back with evidence. It replaces only the suggestions you have not decided on."
-        >
-          Suggest claims…
-        </PaidButton>
-      ),
-    });
-  }
-  if (askGlm && canGraphic) {
-    suggestButtons.push({
-      layer: "graphic",
-      button: (
-        <PaidButton
-          key="graphic"
-          size={layer ? "sm" : "compact-sm"}
-          variant={layer === "graphic" ? "filled" : "default"}
-          cost={SUGGEST_COST}
-          confirm={{
-            title: "Suggest graphics?",
-            body: "GLM reads the story and suggests graphics. It replaces only the suggestions you have not decided on.",
-            confirmLabel: "Suggest",
-          }}
-          onConfirm={() => suggestGraphics.mutate()}
-          loading={suggestGraphics.isPending || askingGraphics}
-          disabled={
-            proposalsQuery.isLoading ||
-            proposalsQuery.isError ||
-            proposalsQuery.data?.wanted === false
-          }
-          tooltip="GLM reads the story and suggests graphics. It replaces only the suggestions you have not decided on."
-        >
-          Suggest graphics…
-        </PaidButton>
-      ),
-    });
-  }
-  if (askGlm && canFootage) {
-    suggestButtons.push({
-      layer: "footage",
-      button: (
-        <PaidButton
-          key="footage"
-          size={layer ? "sm" : "compact-sm"}
-          variant={layer === "footage" ? "filled" : "default"}
-          cost={SUGGEST_COST}
-          confirm={{
-            title: "Suggest footage?",
-            body: "GLM reads the story and suggests footage to show. It replaces only the suggestions you have not decided on.",
-            confirmLabel: "Suggest",
-          }}
-          onConfirm={() => suggestFootage.mutate()}
-          loading={suggestFootage.isPending || askingFootage}
-          disabled={
-            footageQuery.isLoading || footageQuery.isError || footageQuery.data?.wanted === false
-          }
-          tooltip="GLM reads the story and suggests footage to show. It replaces only the suggestions you have not decided on."
-        >
-          Suggest footage…
-        </PaidButton>
-      ),
-    });
-  }
-  const ownSuggest = suggestButtons.find((entry) => entry.layer === layer)?.button;
-  const otherSuggest = suggestButtons
-    .filter((entry) => entry.layer !== layer)
-    .map((entry) => entry.button);
-
-  // A running request shows beside the legend; with AI suggestions off, an old GLM failure is
-  // not shown, a running job still is.
-  const runningJobs = [
-    job && job.status !== "succeeded" && job.status !== "failed" && (askGlm || asking) ? job : null,
-    graphicsJob &&
-    graphicsJob.status !== "succeeded" &&
-    graphicsJob.status !== "failed" &&
-    (askGlm || askingGraphics)
-      ? graphicsJob
-      : null,
-    footageJob &&
-    footageJob.status !== "succeeded" &&
-    footageJob.status !== "failed" &&
-    (askGlm || askingFootage)
-      ? footageJob
-      : null,
-  ].filter((item) => item !== null);
+  const { has, entries, queries, jobs } = marks;
+  const layers = MARKUP_LAYERS.filter((item) => has[item]);
 
   // Failed requests and loads fold into the step's warnings, one line each (§4.9).
   const notes: StepNote[] = [];
-  if (askGlm && job?.status === "failed") {
-    notes.push({
-      tone: "warning",
-      key: "claims-job",
-      text: `The last request for claim suggestions failed: ${job.error ?? "the job failed."}`,
-    });
+  if (project.ai_suggestions) {
+    for (const item of layers) {
+      const job = jobs[item];
+      if (job?.status === "failed") {
+        notes.push({
+          tone: "warning",
+          key: `${item}-job`,
+          text: `The last request for ${JOB_WHAT[item]} failed: ${job.error ?? "the job failed."}`,
+        });
+      }
+    }
   }
-  if (askGlm && graphicsJob?.status === "failed") {
-    notes.push({
-      tone: "warning",
-      key: "graphics-job",
-      text: `The last request for graphic suggestions failed: ${graphicsJob.error ?? "the job failed."}`,
-    });
-  }
-  if (askGlm && footageJob?.status === "failed") {
-    notes.push({
-      tone: "warning",
-      key: "footage-job",
-      text: `The last request for footage suggestions failed: ${footageJob.error ?? "the job failed."}`,
-    });
-  }
-  const loadFailures = [
-    { key: "claims", query: claimsQuery, what: "the claims" },
-    { key: "proposals", query: proposalsQuery, what: "the graphic suggestions" },
-    { key: "footage", query: footageQuery, what: "the footage marks" },
-    { key: "files", query: filesQuery, what: "your footage files" },
+  const loads = [
+    { key: "claims", query: queries.evidence, what: "the claims", on: has.evidence },
+    { key: "proposals", query: queries.graphic, what: "the graphic suggestions", on: has.graphic },
+    { key: "footage", query: queries.footage, what: "the footage marks", on: has.footage },
+    { key: "files", query: queries.files, what: "your footage files", on: has.footage },
   ];
-  for (const { key, query, what } of loadFailures) {
-    if (query.isError) {
+  for (const { key, query, what, on } of loads) {
+    if (on && query.isError) {
       notes.push({
         tone: "warning",
         key: `load-${key}`,
@@ -1152,8 +133,6 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite, layer }: Pr
     }
   }
 
-  const mainQuery =
-    layer === "graphic" ? proposalsQuery : layer === "footage" ? footageQuery : claimsQuery;
   const helpKey =
     layer === "evidence"
       ? "evidence_claims"
@@ -1162,353 +141,146 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite, layer }: Pr
         : layer === "footage"
           ? "footage_marks"
           : "story_markup";
-  const help = panelHelp(helpKey);
+  const mainQuery = layer === "graphic" ? queries.graphic : layer === "footage" ? queries.footage : queries.evidence;
+  const suggestLayer: MarkupLayer | undefined =
+    layer ?? (layerFilter !== "all" ? layerFilter : layers[0]);
+  const suggest =
+    project.ai_suggestions && suggestLayer !== undefined ? (
+      <SuggestButton marks={marks} layer={suggestLayer} variant={layer ? "filled" : "default"} />
+    ) : undefined;
 
-  const header = (
-    <PanelHeader
-      title="Mark up"
-      help={help}
-      primary={ownSuggest}
-      secondary={otherSuggest.length > 0 ? <>{otherSuggest}</> : undefined}
-      notes={notes}
-      updatedAt={mainQuery.dataUpdatedAt}
-    />
+  const help = panelHelp(helpKey);
+  // On a mark-up step the step header holds the actions and notes; in Story text's Mark up tab
+  // the tab names the panel, so only the notes show (the help is "How to mark" in the toolbar).
+  const header = layer ? (
+    <PanelHeader title="Mark up" help={help} primary={suggest} notes={notes} updatedAt={mainQuery.dataUpdatedAt} />
+  ) : (
+    <StepNotes notes={notes} />
   );
 
+  if (story === null || hasUnsavedStory) {
+    return (
+      <Stack gap="sm">
+        {header}
+        <Alert color={story === null ? "gray" : "yellow"} variant="light">
+          {story === null
+            ? "Save the story first, then mark it up here."
+            : "The story has changes that are not saved. Save the story first, then mark it up here."}
+          {onGoToWrite && (
+            <Button mt="xs" size="compact-sm" variant="default" onClick={onGoToWrite} display="block">
+              Go to Write
+            </Button>
+          )}
+        </Alert>
+      </Stack>
+    );
+  }
+
+  // The counts of the chips: layers counted under the chosen decision, decisions under the layer.
+  const layerOptions = [
+    {
+      value: "all",
+      label: `All ${entries.filter((entry) => matchesDecision(entry, decisionFilter)).length}`,
+    },
+    ...layers.map((item) => ({
+      value: item,
+      label: (
+        <span>
+          <span className={classes.layerSwatch} data-layer={item} aria-hidden />
+          {LAYER_LABEL[item]}{" "}
+          {entries.filter((entry) => entry.layer === item && matchesDecision(entry, decisionFilter)).length}
+        </span>
+      ),
+    })),
+  ];
+  const decisionOptions: FilterChipOption<DecisionFilter>[] = DECISION_FILTERS.map((value) => ({
+    value,
+    label: DECISION_LABEL[value],
+    count: entries.filter((entry) => matchesLayer(entry, layerFilter) && matchesDecision(entry, value)).length,
+  })).filter((option) => option.value !== "changed" || option.count > 0 || decisionFilter === "changed");
+
+  const runningJobs = layers
+    .map((item) => jobs[item])
+    .filter((job): job is NonNullable<typeof job> => job !== null && (job.status === "queued" || job.status === "running"));
+
+  const showOwnInspector = !inWorkspace && activeRef !== null;
+
   return (
-    <Stack gap="sm">
-      {layer ? (
-        header
-      ) : (
-        <>
-          {help && (
-            <Group gap={8} wrap="wrap">
-              <Text size="sm" c="dimmed">
-                {help.summary}
-              </Text>
-              {help.about && <AboutThisStep title="Mark up" about={help.about} label="How to mark" />}
-            </Group>
-          )}
-          <StepNotes notes={notes} />
-        </>
-      )}
-      {story === null ? (
-        <Alert color="gray">
-          Save the story first, then mark it up here.
-          {onGoToWrite && (
-            <Button mt="xs" size="compact-sm" variant="default" onClick={onGoToWrite} display="block">
-              Go to Write
-            </Button>
-          )}
-        </Alert>
-      ) : hasUnsavedStory ? (
-        <Alert color="yellow">
-          The story has changes that are not saved. Save the story first, then mark it up here.
-          {onGoToWrite && (
-            <Button mt="xs" size="compact-sm" variant="default" onClick={onGoToWrite} display="block">
-              Go to Write
-            </Button>
-          )}
-        </Alert>
-      ) : (
-        <>
+    <div className={classes.root}>
+      {header}
+      {(has.evidence || has.graphic || has.footage) && (
+        <div className={classes.strip}>
           <MixBar projectId={project.id} />
           <VisualsPassStatus
             project={project}
             counts={{
-              evidence: canEvidence ? evidenceCount : null,
-              footage: canFootage ? footageCount : null,
-              graphics: canGraphic ? graphics.length : null,
+              evidence: has.evidence ? entries.filter((e) => e.layer === "evidence" && e.decision !== "dismissed").length : null,
+              footage: has.footage ? entries.filter((e) => e.layer === "footage" && e.decision !== "dismissed").length : null,
+              graphics: has.graphic ? marks.graphics.length : null,
             }}
           />
-          <Group justify="space-between" align="center">
-            <Legend
-              evidence={evidenceCount}
-              graphics={graphics.length}
-              footage={footageCount}
-              proposals={undecidedProposals}
-              undecided={undecided}
-              showEvidence={canEvidence}
-              showGraphics={canGraphic}
-              showFootage={canFootage}
-            />
-            <Group gap="xs">
-              {runningJobs.map((running) => (
-                <JobStatusBadge key={running.id} job={running} />
-              ))}
-              {!layer && suggestButtons.map((entry) => entry.button)}
-            </Group>
-          </Group>
-          <Group align="flex-start" gap="md" wrap="wrap">
-            <Paper
-              withBorder
-              p="sm"
-              radius="sm"
-              style={{ flex: "3 1 420px", minWidth: 0, maxHeight: 560, overflowY: "auto" }}
-            >
-              <div
-                ref={rootRef}
-                aria-label="Story, to mark evidence, graphics and footage"
-                style={{ whiteSpace: "pre-wrap", fontSize: "var(--mantine-font-size-sm)" }}
-              >
-                <StoryText
-                  segments={segments}
-                  claims={claimById}
-                  footage={footageById}
-                  active={active}
-                  onPick={(pick) => openMark(pick, false)}
-                />
-              </div>
-            </Paper>
-            <Stack
-              gap="xs"
-              style={{ flex: "2 1 320px", minWidth: 0, maxHeight: 560, overflowY: "auto" }}
-            >
-              {showDetails ? (
-                <>
-                  <Group justify="space-between">
-                    <Button size="compact-sm" variant="subtle" onClick={() => setActive(null)}>
-                      All marks
-                    </Button>
-                  </Group>
-                  {canEvidence && (
-                    <Stack gap="xs">
-                      <Text size="sm" fw={600}>
-                        Evidence
-                      </Text>
-                      {claimsHere.length === 0 ? (
-                        <Group gap="xs">
-                          <Text size="sm" c="dimmed">
-                            Not marked as evidence.
-                          </Text>
-                          {activeRange && (
-                            <Button
-                              size="compact-sm"
-                              variant="default"
-                              disabled={
-                                busy ||
-                                ownClaims.some((claim) => rangesOverlap(claim, activeRange))
-                              }
-                              onClick={() =>
-                                void runMark("evidence", activeRange, { hint: "", kind: null })
-                              }
-                            >
-                              Also mark as evidence
-                            </Button>
-                          )}
-                        </Group>
-                      ) : (
-                        claimsHere.map((claim) => (
-                          <EvidenceClaimCard
-                            key={claim.id}
-                            claim={claim}
-                            busy={busy}
-                            active={claim.id === activeClaim?.id}
-                            onEdit={(change) => changeClaim(claim.id, change)}
-                            onRemove={() => removeClaim(claim.id)}
-                          />
-                        ))
-                      )}
-                    </Stack>
-                  )}
-                  {canGraphic && (
-                    <Stack gap="xs">
-                      <Text size="sm" fw={600}>
-                        Graphic
-                      </Text>
-                      {graphicsHere.length === 0 && proposalsHere.length === 0 ? (
-                        <Group gap="xs">
-                          <Text size="sm" c="dimmed">
-                            No graphic suggested.
-                          </Text>
-                          {activeRange && (
-                            <Button
-                              size="compact-sm"
-                              variant="default"
-                              disabled={busy}
-                              onClick={() =>
-                                void runMark("graphic", activeRange, { hint: "", kind: null })
-                              }
-                            >
-                              Also suggest a graphic
-                            </Button>
-                          )}
-                        </Group>
-                      ) : (
-                        <>
-                          {graphicsHere.map((graphic) => (
-                          <Paper key={graphic.id} withBorder p="sm" radius="sm">
-                            <Stack gap="xs">
-                              <Group justify="space-between" wrap="nowrap" align="flex-start">
-                                <Group gap="xs" wrap="nowrap" align="flex-start">
-                                  <Badge color="yellow" variant="light">
-                                    Graphic
-                                  </Badge>
-                                  <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-                                    {graphic.text}
-                                  </Text>
-                                </Group>
-                                <Button
-                                  size="compact-sm"
-                                  variant="default"
-                                  disabled={busy}
-                                  onClick={() => removeGraphic(graphic.id)}
-                                >
-                                  Remove
-                                </Button>
-                              </Group>
-                              <GraphicNoteInput
-                                key={`${graphic.id}-${graphic.start}-${graphic.note ?? ""}`}
-                                note={graphic.note ?? ""}
-                                busy={busy}
-                                onChange={(note) => changeGraphicNote(graphic.id, note)}
-                              />
-                            </Stack>
-                          </Paper>
-                          ))}
-                          {proposalsHere.map((proposal) => (
-                            <Paper key={proposal.id} withBorder p="sm" radius="sm">
-                              <Stack gap={4}>
-                                <Group gap="xs" wrap="wrap">
-                                  <Badge color="yellow" variant="light">
-                                    Graphic suggestion · {PROPOSAL_KIND_LABEL[proposal.kind_hint]}
-                                  </Badge>
-                                  {proposal.kept === false && (
-                                    <StatusBadge status="off" label="Dismissed" />
-                                  )}
-                                </Group>
-                                <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-                                  {proposal.text}
-                                </Text>
-                                {proposal.reason !== "" && (
-                                  <Text size="xs" c="dimmed">
-                                    {proposal.reason}
-                                  </Text>
-                                )}
-                                <ProposalButtons
-                                  proposal={proposal}
-                                  busy={busy}
-                                  onDecide={decideGraphicProposal}
-                                />
-                              </Stack>
-                            </Paper>
-                          ))}
-                        </>
-                      )}
-                    </Stack>
-                  )}
-                  {canFootage && (
-                    <Stack gap="xs">
-                      <Text size="sm" fw={600}>
-                        Footage
-                      </Text>
-                      {footageHere.length === 0 ? (
-                        <Group gap="xs">
-                          <Text size="sm" c="dimmed">
-                            Not marked as footage.
-                          </Text>
-                          {activeRange && (
-                            <Button
-                              size="compact-sm"
-                              variant="default"
-                              disabled={
-                                busy ||
-                                ownFootage.some((item) => rangesOverlap(item, activeRange))
-                              }
-                              onClick={() =>
-                                void runMark(
-                                  "footage",
-                                  activeRange,
-                                  { hint: "", kind: null },
-                                  { note: "", kind: "any" },
-                                )
-                              }
-                            >
-                              Also mark as footage
-                            </Button>
-                          )}
-                        </Group>
-                      ) : (
-                        footageHere.map((item) => (
-                          <FootageMarkCard
-                            key={item.id}
-                            projectId={project.id}
-                            mark={item}
-                            files={filesByMark.get(item.id)}
-                            busy={busy}
-                            active={item.id === activeFootage?.id}
-                            onEdit={(change) => changeFootage(item.id, change)}
-                            onRemove={() => removeFootageMark(item.id)}
-                          />
-                        ))
-                      )}
-                    </Stack>
-                  )}
-                </>
-              ) : (
-                <>
-                  {filterOptions.length > 2 && (
-                    <SegmentedControl
-                      size="xs"
-                      fullWidth
-                      data={filterOptions}
-                      value={filter}
-                      onChange={(value) => setFilter(value as Filter)}
-                    />
-                  )}
-                  {visible.length === 0 && !showDropped ? (
-                    <Text size="sm" c="dimmed">
-                      {entries.length === 0
-                        ? "Nothing is marked yet. Select words in the story."
-                        : "Nothing to show with this filter."}
-                    </Text>
-                  ) : (
-                    <Stack gap="xs">{visible.map(row)}</Stack>
-                  )}
-                  {showDropped && (
-                    <Stack gap="xs">
-                      <Text size="xs" c="dimmed">
-                        Dismissed suggestions ({shownDropped.length}). GLM will not suggest these again.
-                      </Text>
-                      {shownDropped.map(row)}
-                    </Stack>
-                  )}
-                </>
-              )}
-            </Stack>
-          </Group>
-        </>
+        </div>
       )}
-
-      {partial && (
-        <Alert color="yellow" title="Only the evidence was marked">
-          The words are marked as evidence, but the graphic was not saved. Open the mark and use
-          Also suggest a graphic to try again.
-        </Alert>
-      )}
-
-      {selection && !hasUnsavedStory && (canEvidence || canGraphic || canFootage) && (
-        <SelectionToolbar
-          key={`${selection.start}-${selection.end}`}
-          selection={selection}
-          canEvidence={canEvidence}
-          canGraphic={canGraphic}
-          canFootage={canFootage}
-          evidenceBlockedReason={evidenceBlockedReason}
-          footageBlockedReason={footageBlockedReason}
-          busy={busy}
-          onMark={(action, options, footageOptions, graphicOptions) =>
-            void runMark(
-              action,
-              { start: selection.start, end: selection.end, text: selection.text },
-              options,
-              footageOptions,
-              graphicOptions,
-            )
-          }
-          onCancel={clear}
+      <div className={classes.toolbar} role="toolbar" aria-label="Filter the marks">
+        {layers.length > 1 && (
+          <SegmentedControl
+            size="xs"
+            aria-label="Layer"
+            value={layerFilter}
+            onChange={(value) => setUrl({ layer: value as LayerFilter })}
+            data={layerOptions}
+          />
+        )}
+        <FilterChips
+          label="Filter the marks by decision"
+          options={decisionOptions}
+          value={decisionFilter}
+          onChange={(value) => setUrl({ decision: value })}
+          loading={marks.loading}
         />
-      )}
-    </Stack>
+        <div className={classes.toolbarEnd}>
+          {runningJobs.map((job) => (
+            <JobStatusBadge key={job.id} job={job} />
+          ))}
+          {!layer && help?.about && <AboutThisStep title="Mark up" about={help.about} label="How to mark" />}
+          {!layer && suggest}
+        </div>
+      </div>
+      <div className={classes.panes}>
+        <StoryCanvas
+          story={story}
+          marks={marks}
+          activeKey={activeEntry?.key ?? null}
+          layer={layerFilter}
+          onOpen={open}
+        />
+        {showOwnInspector ? (
+          <div className={classes.listPane}>
+            <div className={classes.listHead}>
+              <Button
+                size="compact-sm"
+                variant="subtle"
+                leftSection={<Icons.back size={ICON_SIZE.button} />}
+                onClick={() => setOwnRef(null)}
+              >
+                All marks
+              </Button>
+            </div>
+            <div className={classes.listScroll} style={{ padding: "var(--mantine-spacing-sm)" }}>
+              <MarkInspector marks={marks} markRef={activeRef} onOpen={open} onGone={() => setOwnRef(null)} />
+            </div>
+          </div>
+        ) : (
+          <MarkList
+            marks={marks}
+            layer={layerFilter}
+            decision={decisionFilter}
+            activeKey={activeEntry?.key ?? null}
+            onOpen={open}
+            onShowAll={() => setUrl({ layer: "all", decision: "all" })}
+          />
+        )}
+      </div>
+    </div>
   );
 }

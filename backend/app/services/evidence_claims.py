@@ -488,11 +488,13 @@ async def update_claim(
     hint: str | None = None,
     kind_hint: str | None = None,
     kept: bool | None = None,
+    undecide: bool = False,
     want: str | None = None,
     speaker: str | None = None,
 ) -> None:
     """Changes a claim's note, kind, `want` and `speaker` (SB-001), or (for a proposal of the
-    model) whether it is kept, as a new `manual` version, and commits. A sound bite needs a
+    model) whether it is kept, as a new `manual` version, and commits. `undecide` takes a kept or
+    dropped proposal back to undecided (the undo of Keep and Dismiss, UX-024). A sound bite needs a
     speaker, a claim that counts and words that are whole sentences in quotation marks
     (`soundbite_rules.quote_problem`). Choosing `evidence` clears the speaker, and a speaker
     for a claim that is not a sound bite is refused. A value left as None is not changed, and
@@ -520,6 +522,10 @@ async def update_claim(
             if _overlaps(claim["start"], claim["end"], others):
                 raise EvidenceClaimsError("Those words overlap another claim.")
         changed["kept"] = kept
+    if undecide and claim["kept"] is not None:
+        if claim["origin"] == ORIGIN_OWNER:
+            raise EvidenceClaimsError("Your own marks are always kept. Remove the mark instead.")
+        changed["kept"] = None
     if want is not None or speaker is not None:
         _apply_want(claim, changed, want, speaker)
     if all(changed[key] == claim[key] for key in _CLAIM_FIELDS):

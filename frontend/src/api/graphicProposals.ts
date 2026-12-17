@@ -53,14 +53,16 @@ export function useGraphicProposals(projectId: number, enabled = true) {
 }
 
 /**
- * Keeps or drops a proposal. Keeping one adds its words to the project's suggested graphics, so
- * every query of the project is loaded again (a graphic changes the shot plan of its scene).
+ * Keeps or drops a proposal, or (`kept: null`, the undo of Keep and Dismiss) takes it back to
+ * undecided. Keeping one adds its words to the project's suggested graphics, and undoing that
+ * takes them out again, so every query of the project is loaded again (a graphic changes the shot
+ * plan of its scene).
  */
 export function useDecideGraphicProposal(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { errorTitle: "Could not change the graphic proposal" },
-    mutationFn: async (input: { proposalId: string; kept: boolean }) => {
+    mutationFn: async (input: { proposalId: string; kept: boolean | null }) => {
       const { data, error, response } = await api.PATCH(
         "/api/projects/{project_id}/graphic-proposals/{proposal_id}",
         {

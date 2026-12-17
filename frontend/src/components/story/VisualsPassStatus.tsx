@@ -1,4 +1,4 @@
-import { Button, Group, Paper, Popover, Stack, Text } from "@mantine/core";
+import { Button, Menu, Popover, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import {
@@ -8,7 +8,8 @@ import {
 } from "../../api/projects";
 import { CopyField } from "../../ui/CopyField";
 import { ICON_SIZE, Icons } from "../../ui/icons";
-import { StatusBadge } from "../../ui/status";
+import { StatusDot } from "../../ui/StatusBadge";
+import classes from "./markup/markup.module.css";
 
 type Layer = "evidence" | "footage" | "graphics";
 
@@ -40,10 +41,10 @@ const UNITS: Record<Layer, [string, string]> = {
 };
 
 /**
- * VIS-009: with AI suggestions off, the run waits for the visuals pass. Each layer shows whether
- * it is decided; until it is, no shot of the project is planned. The visuals agent's apply
- * decides the layers it set. Here the owner decides one by hand (Done), decides it has none
- * (None for this video), or opens it again (Reopen).
+ * VIS-009: with AI suggestions off, the run waits for the visuals pass. On one line, each layer
+ * shows whether it is decided; until it is, no shot of the project is planned. The visuals
+ * agent's apply decides the layers it set. Each layer's menu decides it by hand (**Use these**),
+ * decides it has none (**None for this video**), or opens it again (**Reopen**).
  */
 export function VisualsPassStatus({ project, counts }: Props) {
   const update = useUpdateProject(project.id);
@@ -60,99 +61,63 @@ export function VisualsPassStatus({ project, counts }: Props) {
     update.mutate(body);
   };
 
-  const undecided = layers.filter((layer) => !project[FIELDS[layer]]).map((layer) => LABELS[layer].toLowerCase());
-
   return (
-    <Paper withBorder p="xs" radius="sm">
-      <Stack gap={6}>
-        <Group gap="xs" justify="space-between" wrap="nowrap" align="flex-start">
-          <Text size="xs" c="dimmed">
-            {waiting
-              ? `The run waits for the visuals pass to decide the ${listText(undecided)}: no shot is planned until then. You can also decide a layer here.`
-              : "The visuals are decided. The run goes on with them."}
-          </Text>
-          {waiting && <HowToRun projectId={project.id} />}
-        </Group>
-        {layers.map((layer) => {
-          const count = counts[layer] ?? 0;
-          const decided = project[FIELDS[layer]];
-          const [one, many] = UNITS[layer];
-          return (
-            <Group key={layer} gap="xs" justify="space-between" wrap="nowrap">
-              <Group gap="xs" wrap="nowrap">
-                <Text size="sm" fw={600} w={70}>
-                  {LABELS[layer]}
-                </Text>
-                {!decided ? (
-                  <StatusBadge status="waiting" detail="Waits for the visuals pass, or for you to decide it here." />
-                ) : count > 0 ? (
-                  <>
-                    <StatusBadge status="done" />
-                    <Text size="xs" c="dimmed">
-                      {count} {count === 1 ? one : many}
-                    </Text>
-                  </>
-                ) : (
-                  <StatusBadge status="off" label="None for this video" />
-                )}
-              </Group>
-              <Group gap={6} wrap="nowrap">
-                {!decided ? (
-                  <>
-                    {count > 0 && (
-                      <Button
-                        size="compact-xs"
-                        variant="default"
-                        loading={update.isPending}
-                        onClick={() => decide(layer, true)}
-                        title={`Keep the ${count} ${count === 1 ? one : many} marked here and let the run go on with them.`}
-                      >
-                        Use these
-                      </Button>
-                    )}
-                    {count === 0 && (
-                      <Button
-                        size="compact-xs"
-                        variant="default"
-                        loading={update.isPending}
-                        onClick={() => decide(layer, true)}
-                        title={`This video has no ${layer}: the run goes on without waiting for it.`}
-                      >
-                        None for this video
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  <Button
-                    size="compact-xs"
-                    variant="subtle"
-                    loading={update.isPending}
-                    onClick={() => decide(layer, false)}
-                    title="Wait for the visuals pass again. Shots already planned are kept."
-                  >
-                    Reopen
-                  </Button>
-                )}
-              </Group>
-            </Group>
-          );
-        })}
-        {update.isError && (
-          <Text size="xs" c="red">
-            {describeError(update.error)}
-          </Text>
-        )}
-      </Stack>
-    </Paper>
+    <div className={classes.visuals}>
+      <span className={classes.stripLabel} title={waiting ? "No shot is planned until every layer is decided." : undefined}>
+        {waiting ? "The run waits for the visuals pass" : "Visuals decided"}
+      </span>
+      {layers.map((layer) => {
+        const count = counts[layer] ?? 0;
+        const decided = project[FIELDS[layer]];
+        const [one, many] = UNITS[layer];
+        const summary = !decided
+          ? "waiting"
+          : count > 0
+            ? `${count} ${count === 1 ? one : many}`
+            : "none";
+        return (
+          <Menu key={layer} position="bottom-end" withinPortal shadow="md">
+            <Menu.Target>
+              <Button
+                size="compact-xs"
+                variant="default"
+                loading={update.isPending && update.variables !== undefined && FIELDS[layer] in update.variables}
+                leftSection={<StatusDot status={decided ? (count > 0 ? "done" : "off") : "waiting"} />}
+                rightSection={<Icons.menu size={ICON_SIZE.badge} />}
+              >
+                {LABELS[layer]} · {summary}
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {!decided ? (
+                <Menu.Item onClick={() => decide(layer, true)}>
+                  <Text size="sm">{count > 0 ? "Use these" : "None for this video"}</Text>
+                  <Text size="xs" c="dimmed">
+                    {count > 0
+                      ? `Keep the ${count} ${count === 1 ? one : many} marked here and let the run go on.`
+                      : `This video has no ${LABELS[layer].toLowerCase()}: the run goes on without it.`}
+                  </Text>
+                </Menu.Item>
+              ) : (
+                <Menu.Item onClick={() => decide(layer, false)}>
+                  <Text size="sm">Reopen</Text>
+                  <Text size="xs" c="dimmed">
+                    Wait for the visuals pass again. Shots already planned are kept.
+                  </Text>
+                </Menu.Item>
+              )}
+            </Menu.Dropdown>
+          </Menu>
+        );
+      })}
+      {waiting && <HowToRun projectId={project.id} />}
+      {update.isError && (
+        <Text size="xs" c="red">
+          Not saved: {describeError(update.error)}
+        </Text>
+      )}
+    </div>
   );
-}
-
-/** "evidence", "evidence and footage", "evidence, footage and graphics". */
-function listText(items: string[]): string {
-  if (items.length <= 1) {
-    return items.join("");
-  }
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 /** **How to run it**: the visuals pass is a Claude Code command; it is copied from here. */

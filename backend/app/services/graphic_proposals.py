@@ -12,8 +12,9 @@ a proposal is `{id, start, end, text, kind_hint, reason, kept}`.
 **This table holds only proposals.** Keeping one copies its words into
 `project.graphic_suggestions` (through `graphic_suggestions.normalise`), the list of graphics that
 count. Everything that places, briefs or makes graphics reads that list only, so a proposal nobody
-has decided on can never cost a paid job. A kept proposal is not undone here: it is one of the
-owner's graphics now, and is removed from the graphics list.
+has decided on can never cost a paid job. A kept proposal is one of the owner's graphics now, and
+is removed from the graphics list; only the undo of Keep (`decide` with `kept` None, UX-024) takes
+its graphic out again, while it is still exactly the proposal's words.
 
 Two ways make a version:
 
@@ -62,6 +63,10 @@ BUSY_MESSAGE: Final = "GLM is proposing graphics. Wait for it to finish first."
 NOT_FOUND_MESSAGE: Final = "There is no such graphic proposal."
 KEPT_MESSAGE: Final = (
     "This proposal is one of your graphics now. Remove it from the graphics list instead."
+)
+JOINED_MESSAGE: Final = (
+    "The graphic made from this suggestion was joined with another graphic or changed, so it "
+    "cannot be taken back. Remove the graphic instead."
 )
 STORY_CHANGED_MESSAGE: Final = (
     "The story changed while the graphics were being proposed. Ask again."
@@ -244,14 +249,19 @@ async def _add_version(
 # --- The owner's decision ------------------------------------------------------------------
 
 
-async def decide(session: AsyncSession, project: Project, proposal_id: str, *, kept: bool) -> None:
-    """Keeps or drops one proposal, as a new `manual` version, and commits.
+async def decide(
+    session: AsyncSession, project: Project, proposal_id: str, *, kept: bool | None
+) -> None:
+    """Keeps or drops one proposal, or takes it back to undecided (`kept` None, the undo of Keep
+    and Dismiss, UX-024), as a new `manual` version, and commits.
 
     Keeping copies the words into `project.graphic_suggestions` (ranges that touch another
     graphic are joined, as when the owner marks words) in the same transaction. A dropped
-    proposal can be kept again; a kept one cannot be dropped here (`KEPT_MESSAGE`). Nothing is
-    stored when nothing changes. Raises GraphicProposalsError (ProposalNotFoundError for an
-    unknown proposal, BusyError while the model is proposing).
+    proposal can be kept again; a kept one cannot be dropped here (`KEPT_MESSAGE`). Taking a kept
+    one back removes its graphic, which must still be its own (`JOINED_MESSAGE` when it was
+    joined with another or changed). Nothing is stored when nothing changes. Raises
+    GraphicProposalsError (ProposalNotFoundError for an unknown proposal, BusyError while the
+    model is proposing).
     """
     reason = blocked_reason(project)
     if reason is not None:
@@ -268,7 +278,9 @@ async def decide(session: AsyncSession, project: Project, proposal_id: str, *, k
         raise ProposalNotFoundError(NOT_FOUND_MESSAGE)
     if proposal["kept"] is kept:
         return
-    if proposal["kept"] is True:
+    if kept is None and proposal["kept"] is True:
+        _remove_kept_graphic(project, proposal)
+    elif proposal["kept"] is True:
         raise GraphicProposalsError(KEPT_MESSAGE)
     if kept:
         if proposal["words_changed"]:
@@ -296,6 +308,27 @@ async def decide(session: AsyncSession, project: Project, proposal_id: str, *, k
         next_id=_next_id(row),
     )
     await session.commit()
+
+
+def _remove_kept_graphic(project: Project, proposal: dict[str, Any]) -> None:
+    """Takes the graphic a kept proposal made out of `project.graphic_suggestions` (the undo of
+    Keep). Only a graphic with exactly the proposal's words can go: one that was joined with
+    another graphic, or moved, is the owner's to remove.
+    """
+    existing = project.graphic_suggestions
+    entries = [dict(entry) for entry in existing] if isinstance(existing, list) else []
+    remaining = [
+        entry
+        for entry in entries
+        if not (entry.get("start") == proposal["start"] and entry.get("end") == proposal["end"])
+    ]
+    if len(remaining) == len(entries):
+        raise GraphicProposalsError(JOINED_MESSAGE)
+    try:
+        stored = graphic_suggestions.normalise(project.script_text or "", remaining)
+    except graphic_suggestions.GraphicSuggestionError as exc:
+        raise GraphicProposalsError(str(exc)) from exc
+    project.graphic_suggestions = stored or None
 
 
 # --- The model's proposals -----------------------------------------------------------------

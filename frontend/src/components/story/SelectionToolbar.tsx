@@ -61,6 +61,9 @@ type Props = {
   evidenceBlockedReason: string | null;
   /** Why the selection cannot be marked as footage (it overlaps footage you already marked). */
   footageBlockedReason: string | null;
+  /** Why no graphic can be marked now (graphics are being suggested). */
+  graphicBlockedReason?: string | null;
+  /** A mark is being saved: every button waits. */
   busy: boolean;
   onMark: (
     action: MarkAction,
@@ -85,6 +88,7 @@ export function SelectionToolbar({
   canFootage,
   evidenceBlockedReason,
   footageBlockedReason,
+  graphicBlockedReason = null,
   busy,
   onMark,
   onCancel,
@@ -99,8 +103,9 @@ export function SelectionToolbar({
   const [graphicNote, setGraphicNote] = useState("");
 
   const evidenceOk = canEvidence && evidenceBlockedReason === null && !busy;
-  const graphicOk = canGraphic && !busy;
+  const graphicOk = canGraphic && graphicBlockedReason === null && !busy;
   const bothOk = canEvidence && canGraphic && evidenceOk && graphicOk;
+  const bothBlockedReason = evidenceBlockedReason ?? graphicBlockedReason;
   const footageOk = canFootage && footageBlockedReason === null && !busy;
 
   // The mark-up keys (§4.5), listed in the keyboard map. They give way while typing in a field.
@@ -201,19 +206,23 @@ export function SelectionToolbar({
             </Tooltip>
           )}
           {canGraphic && (
-            <Button
-              size="compact-sm"
-              color="yellow"
-              variant={showGraphic ? "filled" : "light"}
-              disabled={!graphicOk}
-              onClick={() => setShowGraphic((open) => !open)}
-              rightSection={<Kbd size="xs">G</Kbd>}
-            >
-              Graphic
-            </Button>
+            <Tooltip label={graphicBlockedReason} disabled={graphicBlockedReason === null}>
+              <Box component="span">
+                <Button
+                  size="compact-sm"
+                  color="yellow"
+                  variant={showGraphic ? "filled" : "light"}
+                  disabled={!graphicOk}
+                  onClick={() => setShowGraphic((open) => !open)}
+                  rightSection={<Kbd size="xs">G</Kbd>}
+                >
+                  Graphic
+                </Button>
+              </Box>
+            </Tooltip>
           )}
           {canEvidence && canGraphic && (
-            <Tooltip label={evidenceBlockedReason} disabled={evidenceBlockedReason === null}>
+            <Tooltip label={bothBlockedReason} disabled={bothBlockedReason === null}>
               <Box component="span">
                 <Button
                   size="compact-sm"

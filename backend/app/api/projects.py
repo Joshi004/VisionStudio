@@ -26,6 +26,7 @@ from app.services import project_summaries
 from app.services import projects as projects_service
 from app.services import review_points as review_points_service
 from app.services import story_length as story_length_service
+from app.services import story_preview as story_preview_service
 from app.services.review_points import ReviewPointKey
 
 router = APIRouter()
@@ -551,6 +552,74 @@ async def set_graphic_suggestions(
     except projects_service.ProjectValidationError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     return await _detail(session, project)
+
+
+class StoryPreviewIn(BaseModel):
+    """The story as it would be saved: the editor's draft."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    script_text: StrictStr | None = Field(max_length=projects_service.SCRIPT_MAX_CHARS)
+
+
+class LostMarkOut(BaseModel):
+    id: str
+    text: str
+    # "owner" for the owner's own mark, "glm" for a suggestion of the model.
+    origin: Literal["owner", "glm"]
+    # None while a suggestion is undecided.
+    kept: bool | None
+
+
+class StoryPreviewOut(BaseModel):
+    """What saving the story would do to the words marked on it (B-7). Nothing is saved."""
+
+    # The draft differs from the saved story.
+    changed: bool
+    # The owner's graphics whose words are gone: saving removes them.
+    graphics_dropped: list[GraphicSuggestionOut]
+    # The owner's graphics that follow their words.
+    graphics_kept: int
+    # Marks that would keep their place in the lists but lose their words ("Words changed").
+    claims_lost: list[LostMarkOut]
+    footage_lost: list[LostMarkOut]
+    proposals_lost: list[LostMarkOut]
+
+
+def _lost_marks(marks: list[story_preview_service.LostMark]) -> list[LostMarkOut]:
+    return [
+        LostMarkOut(
+            id=mark.id,
+            text=mark.text,
+            origin="owner" if mark.origin == "owner" else "glm",
+            kept=mark.kept,
+        )
+        for mark in marks
+    ]
+
+
+@router.post(
+    "/projects/{project_id}/story-preview",
+    response_model=StoryPreviewOut,
+    responses={**_NOT_FOUND, **_INVALID},
+)
+async def preview_story(
+    project_id: int, body: StoryPreviewIn, session: SessionDep
+) -> StoryPreviewOut:
+    """What saving this story would do, before it is saved (UI/UX revamp B-7): the graphics it
+    drops and the claims, footage and graphic suggestions that would lose their words. Reads
+    only; a POST because the draft can be long.
+    """
+    project = await load_project(session, project_id)
+    preview = await story_preview_service.preview(session, project, body.script_text)
+    return StoryPreviewOut(
+        changed=preview.changed,
+        graphics_dropped=[GraphicSuggestionOut(**entry) for entry in preview.graphics_dropped],
+        graphics_kept=preview.graphics_kept,
+        claims_lost=_lost_marks(preview.claims_lost),
+        footage_lost=_lost_marks(preview.footage_lost),
+        proposals_lost=_lost_marks(preview.proposals_lost),
+    )
 
 
 def content_length(request: Request) -> int | None:

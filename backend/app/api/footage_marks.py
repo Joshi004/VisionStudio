@@ -118,7 +118,7 @@ class FootageMarkEditIn(BaseModel):
     # Left out: not changed.
     note: StrictStr | None = Field(default=None, max_length=marks_service.NOTE_MAX_CHARS)
     kind_hint: Kind | None = None
-    # Only for a proposal of GLM.
+    # Only for a proposal of GLM. Left out: not changed; null: back to undecided (undo).
     kept: StrictBool | None = None
 
 
@@ -222,7 +222,9 @@ async def edit_footage_mark(
     body: FootageMarkEditIn,
     session: SessionDep,
 ) -> FootageMarksState:
-    """Changes a mark's note or kind, or keeps or drops a proposal of GLM."""
+    """Changes a mark's note or kind, or keeps or drops a proposal of GLM. `kept: null` takes a
+    proposal back to undecided.
+    """
     project = await load_project(session, project_id)
     try:
         await marks_service.update_mark(
@@ -232,6 +234,7 @@ async def edit_footage_mark(
             note=body.note,
             kind_hint=body.kind_hint,
             kept=body.kept,
+            undecide="kept" in body.model_fields_set and body.kept is None,
         )
     except marks_service.FootageMarksError as exc:
         raise _refusal(exc) from exc

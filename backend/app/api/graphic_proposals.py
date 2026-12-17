@@ -91,8 +91,9 @@ class GraphicProposalsRun(BaseModel):
 class GraphicProposalDecisionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # True keeps the proposal as a graphic, false drops it.
-    kept: StrictBool
+    # True keeps the proposal as a graphic, false drops it, null takes it back to undecided (the
+    # undo of Keep and Dismiss; a kept one loses its graphic).
+    kept: StrictBool | None
 
 
 async def _state(session: AsyncSession, project: Project) -> GraphicProposalsState:

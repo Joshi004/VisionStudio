@@ -146,7 +146,7 @@ class EvidenceClaimEditIn(BaseModel):
     # Left out: not changed.
     hint: StrictStr | None = Field(default=None, max_length=claims_service.HINT_MAX_CHARS)
     kind_hint: Kind | None = None
-    # Only for a proposal of GLM.
+    # Only for a proposal of GLM. Left out: not changed; null: back to undecided (undo).
     kept: StrictBool | None = None
     # Left out: not changed. A sound bite needs a speaker; choosing "evidence" clears it.
     want: Want | None = None
@@ -253,7 +253,9 @@ async def edit_evidence_claim(
     body: EvidenceClaimEditIn,
     session: SessionDep,
 ) -> EvidenceClaimsState:
-    """Changes a claim's note, kind, `want` or `speaker`, or keeps or drops a proposal of GLM."""
+    """Changes a claim's note, kind, `want` or `speaker`, or keeps or drops a proposal of GLM.
+    `kept: null` takes a proposal back to undecided.
+    """
     project = await load_project(session, project_id)
     try:
         await claims_service.update_claim(
@@ -263,6 +265,7 @@ async def edit_evidence_claim(
             hint=body.hint,
             kind_hint=body.kind_hint,
             kept=body.kept,
+            undecide="kept" in body.model_fields_set and body.kept is None,
             want=body.want,
             speaker=body.speaker,
         )

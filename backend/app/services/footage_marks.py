@@ -384,11 +384,13 @@ async def update_mark(
     note: str | None = None,
     kind_hint: str | None = None,
     kept: bool | None = None,
+    undecide: bool = False,
 ) -> None:
     """Changes a mark's note and kind, or (for a proposal of the model) whether it is kept, as a
-    new `manual` version, and commits. A value left as None is not changed, and nothing is
-    stored when nothing changes. Raises FootageMarksError (MarkNotFoundError for an unknown
-    mark).
+    new `manual` version, and commits. `undecide` takes a kept or dropped proposal back to
+    undecided (the undo of Keep and Dismiss, UX-024). A value left as None is not changed, and
+    nothing is stored when nothing changes. Raises FootageMarksError (MarkNotFoundError for an
+    unknown mark).
     """
     editing = await _load_for_edit(session, project)
     mark = next((m for m in editing.marks if m["id"] == mark_id), None)
@@ -411,6 +413,10 @@ async def update_mark(
             if _overlaps(mark["start"], mark["end"], others):
                 raise FootageMarksError("Those words overlap other footage.")
         changed["kept"] = kept
+    if undecide and mark["kept"] is not None:
+        if mark["origin"] == ORIGIN_OWNER:
+            raise FootageMarksError("Your own marks are always kept. Remove the mark instead.")
+        changed["kept"] = None
     if all(changed[key] == mark[key] for key in _MARK_FIELDS):
         return
     marks = [changed if m["id"] == mark_id else m for m in editing.marks]
