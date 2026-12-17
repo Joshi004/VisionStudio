@@ -8,6 +8,7 @@ import {
   Select,
   Stack,
   Text,
+  UnstyledButton,
 } from "@mantine/core";
 
 import {
@@ -16,7 +17,12 @@ import {
   useSaveRelations,
   type RelationInput,
 } from "../../api/characterRelations";
+import { useCharacterLinks } from "../../api/characterLinks";
 import { ErrorState } from "../../ui/ErrorState";
+import { useEntityOpener } from "../entities/entityOpener";
+import { EntityAvatar } from "../entities/parts";
+import { RELATION_TEXT, SAME_FACE } from "../entities/relations";
+import { useLinkedPicture } from "../entities/pictures";
 import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
@@ -33,25 +39,35 @@ type CharacterRelationsPanelProps = {
 
 type Kind = RelationInput["kind"];
 
-/** What `character` is to `of`, in words. `child` and `grandchild` are only for editing. */
-const KIND_TEXT: Record<Kind, string> = {
-  younger_self: "is the younger self of",
-  older_self: "is the older self of",
-  twin: "is the identical twin of",
-  parent: "is a parent of",
-  child: "is a child of",
-  sibling: "is a brother or sister of",
-  grandparent: "is a grandparent of",
-  grandchild: "is a grandchild of",
-};
+const KIND_TEXT = RELATION_TEXT;
 
 const KIND_OPTIONS = (Object.keys(KIND_TEXT) as Kind[]).map((kind) => ({
   value: kind,
   label: KIND_TEXT[kind],
 }));
 
-/** The kinds that make two characters one face: the images stage edits the base's picture. */
-const SAME_FACE: readonly string[] = ["younger_self", "older_self", "twin"];
+type Linked = { libraryId: number; pinnedVersion: number };
+
+/** A character's small picture and name; in the project's workspace it opens the character's card. */
+function CharacterChip({ id, name, link, opener }: { id: string; name: string; link: Linked | undefined; opener: ReturnType<typeof useEntityOpener> }) {
+  const picture = useLinkedPicture("characters", link?.libraryId ?? null, link?.pinnedVersion ?? null, name);
+  const content = (
+    <Group gap={6} wrap="nowrap">
+      <EntityAvatar src={picture?.src} alt={picture?.alt ?? name} />
+      <Text size="sm" fw={500}>
+        {name}
+      </Text>
+    </Group>
+  );
+  if (!opener.inWorkspace) {
+    return content;
+  }
+  return (
+    <UnstyledButton onClick={() => opener.open(id, "overview")} aria-label={`Open ${name}`}>
+      {content}
+    </UnstyledButton>
+  );
+}
 
 /** A relation being edited: a field is null until the user picks it. */
 type Draft = { character: string | null; kind: Kind | null; of: string | null };
@@ -79,6 +95,12 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
   const active = isJobActive(job);
   const characters = data?.characters ?? [];
   const nameOf = (id: string) => characters.find((item) => item.id === id)?.name ?? id;
+  const links = useCharacterLinks(projectId);
+  const linkOf = (id: string): Linked | undefined => {
+    const link = links.data?.entries.find((entry) => entry.id === id)?.link;
+    return link ? { libraryId: link.character_id, pinnedVersion: link.pinned_version } : undefined;
+  };
+  const opener = useEntityOpener("character");
   const options = characters.map((item) => ({ value: item.id, label: item.name }));
   const editing = drafts !== null;
   // Discard changes, rather than Cancel, once the drafts differ from the saved relations.
@@ -245,17 +267,14 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
             )}
             {data.relations.map((item) => (
               <Group key={`${item.character}-${item.of}`} gap="xs">
-                <Text size="sm" fw={500}>
-                  {nameOf(item.character)}
-                </Text>
+                <CharacterChip id={item.character} name={nameOf(item.character)} link={linkOf(item.character)} opener={opener} />
                 <Text size="sm" c="dimmed">
                   {KIND_TEXT[item.kind]}
                 </Text>
-                <Text size="sm" fw={500}>
-                  {nameOf(item.of)}
-                </Text>
+                <CharacterChip id={item.of} name={nameOf(item.of)} link={linkOf(item.of)} opener={opener} />
                 <Badge
                   variant="light"
+                  style={{ textTransform: "none" }}
                   color={SAME_FACE.includes(item.kind) ? "grape" : "teal"}
                   title={
                     SAME_FACE.includes(item.kind)

@@ -28,13 +28,14 @@ const StalenessPanel = lazyNamed(() => import("../story/StalenessPanel"), "Stale
 const StoryBiblePanel = lazyNamed(() => import("../story/StoryBiblePanel"), "StoryBiblePanel");
 const DiscoveryPanel = lazyNamed(() => import("../story/DiscoveryPanel"), "DiscoveryPanel");
 const ScenesPanel = lazyNamed(() => import("../story/ScenesPanel"), "ScenesPanel");
-const CharacterLinksPanel = lazyNamed(
-  () => import("../story/CharacterLinksPanel"),
-  "CharacterLinksPanel",
+const LinksPanel = lazyNamed(() => import("../story/LinksPanel"), "LinksPanel");
+const CharactersWorkspace = lazyNamed(
+  () => import("../entities/CharactersWorkspace"),
+  "CharactersWorkspace",
 );
-const EnvironmentLinksPanel = lazyNamed(
-  () => import("../story/EnvironmentLinksPanel"),
-  "EnvironmentLinksPanel",
+const EnvironmentsWorkspace = lazyNamed(
+  () => import("../entities/EnvironmentsWorkspace"),
+  "EnvironmentsWorkspace",
 );
 const CharacterRelationsPanel = lazyNamed(
   () => import("../story/CharacterRelationsPanel"),
@@ -160,6 +161,10 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
         ) : (
           <CastPanel projectId={projectId} />
         );
+      case "characters":
+        return <CharactersWorkspace project={project} />;
+      case "environments":
+        return <EnvironmentsWorkspace project={project} />;
       case "run":
         return <StoryPipelinePanel projectId={projectId} />;
       case "thumbnail":
@@ -180,10 +185,10 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
         return (
           <Stack gap="xl">
             <StepSection>
-              <CharacterLinksPanel projectId={projectId} />
+              <LinksPanel kind="characters" projectId={projectId} />
             </StepSection>
             <StepSection>
-              <EnvironmentLinksPanel projectId={projectId} />
+              <LinksPanel kind="environments" projectId={projectId} />
             </StepSection>
           </Stack>
         );

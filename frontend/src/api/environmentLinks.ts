@@ -6,6 +6,7 @@ import { ENVIRONMENT_LAB_KEY } from "./environmentLab";
 import { ApiError, detailMessage } from "./errors";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
+import type { MutationFeedbackMeta } from "../queryClient";
 
 export type EnvironmentLinks = components["schemas"]["EnvironmentLinksOut"];
 export type EnvironmentLinkEntry = components["schemas"]["EnvironmentLinkEntryOut"];
@@ -85,10 +86,10 @@ export function useLinkAllEnvironments(projectId: number) {
 }
 
 /** Makes a new library environment from one entry and pins its version 1. */
-export function useCreateEnvironmentLink(projectId: number) {
+export function useCreateEnvironmentLink(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "The environment was not created" },
+    meta: { errorTitle: "The environment was not created", ...feedback },
     mutationFn: async (discoveryId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-links/{discovery_id}/create",
@@ -126,10 +127,10 @@ export function useMapEnvironmentLink(projectId: number) {
 }
 
 /** Removes a link. The library environment stays in the Character Lab. */
-export function useUnlinkEnvironment(projectId: number) {
+export function useUnlinkEnvironment(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "The link was not removed" },
+    meta: { errorTitle: "The link was not removed", ...feedback },
     mutationFn: async (discoveryId: string) => {
       const { error, response } = await api.DELETE(
         "/api/projects/{project_id}/environment-links/{discovery_id}",

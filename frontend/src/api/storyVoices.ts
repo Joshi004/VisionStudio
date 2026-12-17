@@ -13,6 +13,7 @@ import { ACTIVE_POLL_MS } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
 import { VOICE_LAB_KEY, VOICES_KEY } from "./voiceLab";
+import type { MutationFeedbackMeta } from "../queryClient";
 
 export type CharacterVoices = components["schemas"]["StoryVoicesOut"];
 export type VoiceEntry = components["schemas"]["StoryVoiceEntryOut"];
@@ -157,10 +158,10 @@ export function useMakeAllVoices(projectId: number) {
  * true only after the user agreed to replace the voice of a character they chose from the
  * library.
  */
-export function useMakeOneVoice(projectId: number) {
+export function useMakeOneVoice(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not start the voice" },
+    meta: { errorTitle: "Could not start the voice", ...feedback },
     mutationFn: async (input: { discoveryId: string; confirmOverwrite: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/character-voices/{discovery_id}/run",

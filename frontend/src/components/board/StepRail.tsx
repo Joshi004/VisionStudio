@@ -450,7 +450,7 @@ function RailIcons({ project, board, selectedKey, onToggleCollapsed }: StepRailP
   function linkIcon(key: string | null, label: string, icon: ReactNode, to: string) {
     const active = selectedKey === key;
     return (
-      <Tooltip key={key ?? "overview"} label={label} position="right">
+      <Tooltip key={`item:${key ?? "overview"}`} label={label} position="right">
         <ActionIcon
           component={Link}
           to={to}

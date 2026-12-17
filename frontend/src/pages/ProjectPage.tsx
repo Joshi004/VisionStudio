@@ -21,12 +21,11 @@ import {
 } from "../components/story/projectPanels";
 import { CharacterDefinitionsPanel } from "../components/story/CharacterDefinitionsPanel";
 import { CharacterImagesPanel } from "../components/story/CharacterImagesPanel";
-import { CharacterLinksPanel } from "../components/story/CharacterLinksPanel";
+import { LinksPanel } from "../components/story/LinksPanel";
 import { CharacterRelationsPanel } from "../components/story/CharacterRelationsPanel";
 import { CharacterVoicesPanel } from "../components/story/CharacterVoicesPanel";
 import { DiscoveryPanel } from "../components/story/DiscoveryPanel";
 import { EnvironmentDefinitionsPanel } from "../components/story/EnvironmentDefinitionsPanel";
-import { EnvironmentLinksPanel } from "../components/story/EnvironmentLinksPanel";
 import { ExplainerCastPanel } from "../components/story/ExplainerCastPanel";
 import { LookStateImagesPanel } from "../components/story/LookStateImagesPanel";
 import { LooksAndStatesPanel } from "../components/story/LooksAndStatesPanel";
@@ -153,7 +152,7 @@ export function ProjectPage() {
             />
           </CollapsiblePanel>
           <CollapsiblePanel panelKey="character_links" title="Library links">
-            <CharacterLinksPanel projectId={project.id} />
+            <LinksPanel kind="characters" projectId={project.id} />
           </CollapsiblePanel>
           <CollapsiblePanel panelKey="character_relations" title="Character relations">
             <CharacterRelationsPanel projectId={project.id} />
@@ -190,7 +189,7 @@ export function ProjectPage() {
             />
           </CollapsiblePanel>
           <CollapsiblePanel panelKey="environment_links" title="Environment library links">
-            <EnvironmentLinksPanel projectId={project.id} />
+            <LinksPanel kind="environments" projectId={project.id} />
           </CollapsiblePanel>
           <CollapsiblePanel
             panelKey="scene_discovery"

@@ -1,15 +1,13 @@
 import { useState } from "react";
-import {
-  Alert,
-  Badge,
-  Button,
-  Group,
-  Paper,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Alert, Button, Group, Paper, Stack } from "@mantine/core";
 
+import { useCharacterLinks } from "../../api/characterLinks";
+import { useEnvironmentLinks } from "../../api/environmentLinks";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
 import { ErrorState } from "../../ui/ErrorState";
+import { Icons } from "../../ui/icons";
+import { useEntityOpener } from "../entities/entityOpener";
+import { useLinkedPicture } from "../entities/pictures";
 import { isJobActive } from "../../api/polling";
 import {
   useDiscovery,
@@ -50,6 +48,55 @@ const TEXTS: Record<DiscoveryKind, { title: string; result: string; noun: string
   },
 };
 
+type Linked = { libraryId: number; pinnedVersion: number; name: string };
+
+/** For each found id, the library item it is linked to, if it is. */
+function useLinkedIds(projectId: number, kind: DiscoveryKind): Map<string, Linked> {
+  const characters = useCharacterLinks(kind === "characters" ? projectId : 0);
+  const environments = useEnvironmentLinks(kind === "environments" ? projectId : 0);
+  const found = new Map<string, Linked>();
+  if (kind === "characters") {
+    for (const entry of characters.data?.entries ?? []) {
+      if (entry.link) {
+        found.set(entry.id, { libraryId: entry.link.character_id, pinnedVersion: entry.link.pinned_version, name: entry.link.name });
+      }
+    }
+  } else {
+    for (const entry of environments.data?.entries ?? []) {
+      if (entry.link) {
+        found.set(entry.id, { libraryId: entry.link.environment_id, pinnedVersion: entry.link.pinned_version, name: entry.link.name });
+      }
+    }
+  }
+  return found;
+}
+
+type DiscoveredRowProps = {
+  kind: DiscoveryKind;
+  item: { id: string; name: string; description: string };
+  /** The library item it is linked to; undefined for an older version or an unlinked item. */
+  link: Linked | undefined;
+  opener: ReturnType<typeof useEntityOpener>;
+};
+
+/** One found character or place, with its picture once it is linked; it opens its card. */
+function DiscoveredRow({ kind, item, link, opener }: DiscoveredRowProps) {
+  const picture = useLinkedPicture(kind, link?.libraryId ?? null, link?.pinnedVersion ?? null, item.name);
+  const openable = link !== undefined && opener.inWorkspace;
+  return (
+    <EntityRow
+      title={item.name}
+      subtitle={item.id}
+      shape={kind === "characters" ? "portrait" : "landscape"}
+      picture={picture}
+      placeholderIcon={kind === "characters" ? Icons.characters : Icons.environments}
+      description={item.description}
+      onOpen={openable ? () => opener.open(item.id, "overview") : undefined}
+      active={opener.isActive(item.id)}
+    />
+  );
+}
+
 /** Finding the characters or the environments is one model call. */
 const RUN_COST: Cost = { paidCalls: 1 };
 
@@ -65,6 +112,8 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
     kind,
   );
   const bible = useStoryBible(projectId);
+  const links = useLinkedIds(projectId, kind);
+  const opener = useEntityOpener(kind === "characters" ? "character" : "environment");
   const run = useRunDiscovery(projectId, kind);
   const save = useSaveDiscovery(projectId, kind);
   const [editing, setEditing] = useState(false);
@@ -186,28 +235,17 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
           jobId={shown.job_id}
           createdAt={shown.created_at}
         >
-          <Stack gap="xs">
+          <EntityList aria-label={texts.result}>
             {shown.items.map((item) => (
-              <Group key={item.id} align="flex-start" wrap="nowrap" gap="sm">
-                <Badge
-                  variant="outline"
-                  color="gray"
-                  miw={120}
-                  style={{ flexShrink: 0, textTransform: "none" }}
-                >
-                  {item.id}
-                </Badge>
-                <Stack gap={0}>
-                  <Text size="sm" fw={500}>
-                    {item.name}
-                  </Text>
-                  <Text size="sm" c="dimmed">
-                    {item.description}
-                  </Text>
-                </Stack>
-              </Group>
+              <DiscoveredRow
+                key={item.id}
+                kind={kind}
+                item={item}
+                link={viewingOlder ? undefined : links.get(item.id)}
+                opener={opener}
+              />
             ))}
-          </Stack>
+          </EntityList>
         </ArtifactViewer>
       )}
       {viewingOlder && olderVersion.isError && (

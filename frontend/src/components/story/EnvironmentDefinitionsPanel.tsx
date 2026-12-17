@@ -1,333 +1,165 @@
-import { useState } from "react";
-import {
-  Alert,
-  Anchor,
-  Badge,
-  Button,
-  Collapse,
-  Group,
-  Loader,
-  Modal,
-  Paper,
-  Stack,
-  Text,
-} from "@mantine/core";
-import { Link } from "react-router";
+import { useRef } from "react";
+import { Menu, Stack } from "@mantine/core";
 
 import {
+  entryIsBusy,
   useDefineAllEnvironments,
-  useDefineOneEnvironment,
   useEnvironmentDefinitions,
-  useReplaceEnvironmentPicture,
-  useRetryEnvironmentPicture,
   type EnvironmentDefinitionEntry,
 } from "../../api/environmentDefinitions";
-import { ErrorState } from "../../ui/ErrorState";
-import { isJobActive } from "../../api/polling";
-import { EnvironmentDefinitionView } from "../environmentLab/EnvironmentDefinitionView";
-import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { ArtifactViewer } from "./ArtifactViewer";
-import { PromptHoverCard } from "./PromptHoverCard";
-import { PaidButton } from "../../ui/PaidButton";
-import { confirmThen } from "../../ui/confirmAction";
-import { CostIcon, CostLine } from "../../ui/CostLine";
-import type { Cost } from "../../ui/cost";
-import { StatusBadge, toStatus } from "../../ui/status";
-import { ImageThumb } from "../../ui/media";
 import { stepHelp } from "../../help";
+import { CostIcon } from "../../ui/CostLine";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
+import { ErrorState } from "../../ui/ErrorState";
+import { Icons, ICON_SIZE } from "../../ui/icons";
+import { PaidButton } from "../../ui/PaidButton";
+import { BulkActionBar, SelectAllHeader } from "../../ui/selection";
 import { SkeletonCards } from "../../ui/Skeletons";
-import { PanelHeader } from "../../ui/step";
+import { PanelHeader, StepToolbar } from "../../ui/step";
+import { StatusBadge } from "../../ui/StatusBadge";
+import { statusLabel, toStatus } from "../../ui/status";
+import { EnvironmentCard } from "../entities/EnvironmentCard";
+import {
+  defineEnvironmentCost,
+  environmentName,
+  isEnvironmentDefined,
+  PICTURE_COST,
+  useEnvironmentActions,
+  type EnvironmentActions,
+} from "../entities/environmentActions";
+import { useEntityOpener } from "../entities/entityOpener";
+import { FromLibraryBadge, StartButton } from "../entities/parts";
+import { viewGallery } from "../entities/pictures";
+import { byId, useEntityList } from "../entities/useEntityList";
 
 type EnvironmentDefinitionsPanelProps = {
   projectId: number;
 };
 
-/**
- * What defining environments starts: the definition and the picture's prompt (two model calls
- * each), then the reference picture on the remote server.
- */
-function defineCost(environments: number): Cost {
-  return { paidCalls: environments * 2, remoteJobs: environments, remoteUnit: "picture" };
-}
-
-/** Making or replacing one reference picture: its prompt, then the picture. */
-const PICTURE_COST: Cost = { paidCalls: 1, remoteJobs: 1, remoteUnit: "picture" };
-
-function labPath(environmentId: number): string {
-  return `/lab/environments?environment=${environmentId}`;
-}
-
-type PictureProps = {
-  entry: EnvironmentDefinitionEntry;
-  busy: boolean;
-  onRetry: () => void;
-  onReplace: () => void;
-};
-
-/**
- * The canonical picture of the version the project pins. It is made by itself once the
- * definition is saved, so this shows how that is going, the picture when it is ready (with
- * Replace picture), and a Retry when it failed or was never started.
- */
-function PictureBlock({ entry, busy, onRetry, onReplace }: PictureProps) {
-  const picture = entry.picture;
-  if (picture.status === "unavailable") {
+/** Where the reference picture is, in words, while it is made. */
+function pictureProgress(entry: EnvironmentDefinitionEntry): string | null {
+  if (entry.job && (entry.job.status === "queued" || entry.job.status === "running")) {
+    return "Writing the definition…";
+  }
+  if (entry.picture.status !== "in_progress") {
     return null;
   }
-  return (
-    <Stack gap={4}>
-      <Text size="sm" fw={600}>
-        Picture
-      </Text>
-      {picture.status === "in_progress" && (
-        <Group gap="xs">
-          <Loader size="xs" />
-          <Text size="sm">
-            {picture.stage === "writing_prompt"
-              ? "Writing the picture prompt..."
-              : "Drawing the picture. This takes a few minutes."}
-          </Text>
-        </Group>
-      )}
-      {picture.status === "ready" && picture.image !== null && (
-        <div style={{ maxWidth: 420 }}>
-          <PromptHoverCard imageId={picture.image.id} block>
-            <ImageThumb src={picture.image.url} alt={`${entry.name}, reference picture`} ratio="16:9" />
-          </PromptHoverCard>
-        </div>
-      )}
-      {picture.status === "ready" && entry.status === "defined" && (
-        <Group gap="xs">
-          <Button
-            size="compact-xs"
-            variant="default"
-            disabled={busy}
-            onClick={onReplace}
-            rightSection={<CostIcon cost={PICTURE_COST} size={12} />}
-          >
-            Replace picture
-          </Button>
-        </Group>
-      )}
-      {picture.status === "failed" && (
-        <Alert color="red" p="xs" title="The picture could not be made">
-          {picture.error ?? "No reason was given."}
-        </Alert>
-      )}
-      {picture.status === "none" && (
-        <Text size="sm" c="dimmed">
-          No picture for this version yet.
-        </Text>
-      )}
-      {(picture.status === "failed" || picture.status === "none") && (
-        <Group gap="xs">
-          <Button
-            size="compact-xs"
-            variant="default"
-            disabled={!picture.can_run || busy}
-            onClick={onRetry}
-            rightSection={<CostIcon cost={PICTURE_COST} size={12} />}
-          >
-            {picture.status === "failed" ? "Retry" : "Generate the picture"}
-          </Button>
-          {!picture.can_run && picture.blocked_reason !== null && (
-            <Text size="xs" c="dimmed">
-              {picture.blocked_reason}
-            </Text>
-          )}
-        </Group>
-      )}
-    </Stack>
-  );
+  return entry.picture.stage === "writing_prompt" ? "Writing the picture prompt…" : "Drawing the picture. This takes a few minutes.";
 }
 
-type EntryRowProps = {
+type RowProps = {
+  projectId: number;
   entry: EnvironmentDefinitionEntry;
-  /** True when nothing can be defined yet; the reason is shown once, above the list. */
   projectBlocked: boolean;
-  busy: boolean;
-  onDefine: () => void;
-  onRetryPicture: () => void;
-  onReplacePicture: () => void;
+  actions: EnvironmentActions;
+  list: ReturnType<typeof useEntityList<EnvironmentDefinitionEntry>>;
+  opener: ReturnType<typeof useEntityOpener>;
 };
 
-/**
- * One environment: its status, the library environment it is saved to and the version the
- * project pins, why its definition is out of date, the job's failure when the last run failed,
- * its picture, and the definition itself, read only.
- */
-function EntryRow({
-  entry,
-  projectBlocked,
-  busy,
-  onDefine,
-  onRetryPicture,
-  onReplacePicture,
-}: EntryRowProps) {
-  const [open, setOpen] = useState(false);
-  const job = entry.job;
-  const active = isJobActive(job);
-  const defined = entry.status === "defined" || entry.status === "out_of_date";
-  // Why this one environment cannot be defined, when that is about the environment itself.
-  const reason = projectBlocked || active ? null : entry.blocked_reason;
+function DefinitionRow({ projectId, entry, projectBlocked, actions, list, opener }: RowProps) {
+  const name = environmentName(entry);
+  const busy = entryIsBusy(entry);
+  const picture = entry.picture;
+  const image = picture.image;
+  const defined = isEnvironmentDefined(entry);
+  const reason = projectBlocked || busy ? null : entry.blocked_reason;
+  const pictureStatus = toStatus(picture.status);
+  const failure =
+    entry.job?.status === "failed"
+      ? { title: "The last definition failed", message: entry.job.error ?? "The job failed." }
+      : picture.status === "failed"
+        ? { title: "The picture could not be made", message: picture.error ?? "No reason was given." }
+        : null;
 
   return (
-    <Stack gap={6}>
-      <Group align="flex-start" wrap="nowrap" gap="sm">
-        <Badge
-          variant="outline"
-          color="gray"
-          miw={120}
-          style={{ flexShrink: 0, textTransform: "none" }}
+    <EntityRow
+      title={name}
+      subtitle={entry.id}
+      shape="landscape"
+      picture={image ? { src: image.url, alt: `${name}, reference picture`, gallery: viewGallery(name, [], image), galleryIndex: 0 } : null}
+      placeholderIcon={Icons.environments}
+      status={busy ? "running" : toStatus(entry.status)}
+      statusDetail={entry.status === "unlinked" ? "Link it to a library environment first." : undefined}
+      version={entry.pinned_version}
+      badges={
+        <>
+          {defined && picture.status !== "unavailable" && picture.status !== "ready" && (
+            <StatusBadge status={pictureStatus} label={`Picture: ${statusLabel(pictureStatus).toLowerCase()}`} />
+          )}
+          {entry.needs_confirmation && <FromLibraryBadge what="generating its definition" />}
+        </>
+      }
+      description={entry.description}
+      progress={pictureProgress(entry)}
+      note={reason ?? (!picture.can_run && picture.blocked_reason && picture.status === "failed" ? picture.blocked_reason : null)}
+      reasons={entry.reasons}
+      failure={failure}
+      actions={
+        <StartButton
+          cost={defineEnvironmentCost(1)}
+          loading={busy || actions.defining(entry.id)}
+          disabled={!entry.can_run}
+          onClick={() => actions.define(entry)}
         >
-          {entry.id}
-        </Badge>
-        <Stack gap={4} style={{ flexGrow: 1 }}>
-          <Group gap="xs">
-            <Text size="sm" fw={500}>
-              {entry.name}
-            </Text>
-            <StatusBadge
-              status={toStatus(entry.status)}
-              detail={entry.status === "unlinked" ? "Link it to a library environment first." : undefined}
-            />
-            {entry.environment_id !== null && entry.environment_name !== null && (
-              <Anchor component={Link} to={labPath(entry.environment_id)} size="sm">
-                {entry.environment_name}
-              </Anchor>
-            )}
-            {entry.needs_confirmation && (
-              <Badge
-                variant="light"
-                color="teal"
-                title="Chosen from the Environment library: generating its definition asks first, because it overwrites the profile"
-              >
-                from the library
-              </Badge>
-            )}
-            {entry.pinned_version !== null && (
-              <Badge variant="light" title="The version of the environment this project uses">
-                pins v{entry.pinned_version}
-              </Badge>
-            )}
-            {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-          </Group>
-          <Text size="sm" c="dimmed">
-            {entry.description}
-          </Text>
-          {reason !== null && (
-            <Text size="xs" c="dimmed">
-              {reason}
-            </Text>
-          )}
-          {entry.reasons.map((text, index) => (
-            <Text key={`${index}:${text}`} size="xs" c="yellow">
-              {text}
-            </Text>
-          ))}
-          {job?.status === "failed" && (
-            <Alert color="red" p="xs" title="The last definition failed">
-              {job.error ?? "The job failed."}
-            </Alert>
-          )}
-          {defined && (
-            <PictureBlock
-              entry={entry}
-              busy={busy}
-              onRetry={onRetryPicture}
-              onReplace={onReplacePicture}
-            />
-          )}
-        </Stack>
-        <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-          {entry.definition !== null && (
-            <Button size="compact-xs" variant="default" onClick={() => setOpen((value) => !value)}>
-              {open ? "Hide the definition" : "Show the definition"}
-            </Button>
-          )}
-          <Button
-            size="compact-sm"
-            variant="default"
-            loading={active}
-            disabled={!entry.can_run || busy}
-            onClick={onDefine}
-            rightSection={<CostIcon cost={defineCost(1)} size={12} />}
-          >
-            {defined ? "Regenerate" : "Generate"}
-          </Button>
-        </Group>
-      </Group>
-      {entry.definition !== null && entry.version !== null && (
-        <Collapse expanded={open}>
-          <ArtifactViewer
-            title="Definition"
-            version={entry.version.version}
-            source={entry.version.source}
-            jobId={entry.version.job_id}
-            createdAt={entry.version.created_at}
-          >
-            <EnvironmentDefinitionView definition={entry.definition} />
-          </ArtifactViewer>
-        </Collapse>
-      )}
-    </Stack>
+          {defined ? "Regenerate" : "Generate"}
+        </StartButton>
+      }
+      more={
+        defined && picture.status !== "unavailable" ? (
+          picture.status === "ready" ? (
+            <Menu.Item
+              leftSection={<Icons.regenerate size={ICON_SIZE.button} />}
+              rightSection={<CostIcon cost={PICTURE_COST} size={12} />}
+              disabled={entry.status !== "defined"}
+              onClick={() => actions.replacePicture(entry)}
+            >
+              Replace picture…
+            </Menu.Item>
+          ) : (
+            <Menu.Item
+              leftSection={<Icons.retry size={ICON_SIZE.button} />}
+              rightSection={<CostIcon cost={PICTURE_COST} size={12} />}
+              disabled={!picture.can_run || picture.status === "in_progress"}
+              onClick={() => actions.retryPicture(entry)}
+            >
+              {picture.status === "failed" ? "Retry the picture…" : "Generate the picture…"}
+            </Menu.Item>
+          )
+        ) : undefined
+      }
+      selection={{ selection: list.selection, itemKey: entry.id, label: name }}
+      onOpen={() => opener.open(entry.id, "definition")}
+      active={opener.isActive(entry.id)}
+      focused={list.keyboard.focusedKey === entry.id}
+    >
+      {opener.inline === entry.id && <EnvironmentCard projectId={projectId} id={entry.id} tab="definition" />}
+    </EntityRow>
   );
 }
 
 /**
- * The Environment Definition stage: one model call per linked environment writes its
- * architecture, layout, look, landmarks, mood and continuity rules. The definition is saved onto
- * the environment's Environment library profile as a new version, the project pins that version, and
- * its canonical picture is made by itself. **Define all** covers the environments made for this
- * project; one chosen from the library is defined on its own, after the user confirms that its
- * profile will be overwritten.
+ * The Environment Definition stage, as the definitions' view of the places (UX-025): one row per
+ * place with its reference picture (whole, opening the Lightbox), status, the version the
+ * project uses and its last failure. One model call per linked place writes its architecture,
+ * layout, look, landmarks, mood and continuity rules, saved onto its library environment as a new
+ * version that the project pins; its reference picture is then drawn by itself. A row opens the
+ * place's card on its Definition tab.
  */
 export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinitionsPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
-    useEnvironmentDefinitions(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useEnvironmentDefinitions(projectId);
   const defineAll = useDefineAllEnvironments(projectId);
-  const defineOne = useDefineOneEnvironment(projectId);
-  const retryPicture = useRetryEnvironmentPicture(projectId);
-  const replacePicture = useReplaceEnvironmentPicture(projectId);
-  // The environment waiting for the user to agree to overwrite its profile.
-  const [confirming, setConfirming] = useState<EnvironmentDefinitionEntry | null>(null);
-  // The environment waiting for the user to agree to a new picture.
-  const [replacing, setReplacing] = useState<EnvironmentDefinitionEntry | null>(null);
-
-  const busy =
-    defineAll.isPending ||
-    defineOne.isPending ||
-    retryPicture.isPending ||
-    replacePicture.isPending;
+  const actions = useEnvironmentActions(projectId);
+  const opener = useEntityOpener("environment");
   const entries = data?.entries ?? [];
-  const projectBlocked = (data?.blocked_reason ?? null) !== null;
-  // What "Generate missing" would start: the linked environments made for this project that may run
-  // and are not defined and up to date already.
-  const allCount = entries.filter(
-    (entry) => entry.can_run && !entry.needs_confirmation && entry.status !== "defined",
-  ).length;
-  const skipped = defineAll.data?.skipped ?? [];
-  // Nothing defined yet: "Generate all"; else the ones not defined or out of date: "Generate missing".
-  const anyDefined = entries.some(
-    (entry) => entry.definition !== null || entry.status === "defined" || entry.status === "out_of_date",
-  );
+  const listRef = useRef<HTMLDivElement>(null);
+  const list = useEntityList(listRef, entries, byId, (key) => opener.open(key, "definition"));
 
-  const define = (entry: EnvironmentDefinitionEntry) => {
-    if (entry.needs_confirmation) {
-      setConfirming(entry);
-    } else {
-      const name = entry.environment_name ?? entry.name;
-      confirmThen(
-        {
-          title: entry.definition !== null ? `Regenerate the definition of ${name}?` : `Generate the definition of ${name}?`,
-          body: "The model writes the environment's architecture, layout, look and mood, then its reference picture is made. Earlier versions stay in its version history.",
-          cost: defineCost(1),
-          confirmLabel: entry.definition !== null ? "Regenerate" : "Generate",
-        },
-        () => defineOne.mutate({ discoveryId: entry.id, confirmOverwrite: false }),
-      );
-    }
-  };
+  const projectBlocked = (data?.blocked_reason ?? null) !== null;
+  const allCount = entries.filter((entry) => entry.can_run && !entry.needs_confirmation && entry.status !== "defined").length;
+  const skipped = defineAll.data?.skipped ?? [];
+  const anyDefined = entries.some(isEnvironmentDefined);
+  const bulkable = list.selected.filter((entry) => entry.can_run && !entry.needs_confirmation && !entryIsBusy(entry));
+  const failedPictures = list.selected.filter((entry) => entry.picture.status === "failed" && entry.picture.can_run);
 
   return (
     <Stack gap="sm">
@@ -348,124 +180,63 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
         }))}
         primary={
           <PaidButton
-            cost={defineCost(allCount)}
+            cost={defineEnvironmentCost(allCount)}
             confirm={{
-              title: anyDefined
-                ? `Generate the ${allCount} missing environment definitions?`
-                : "Generate all the environment definitions?",
+              title: anyDefined ? `Generate the ${allCount} missing environment definitions?` : "Generate all the environment definitions?",
               body: "The model writes each environment made for this project that is not defined yet or is out of date, then its reference picture is made. Environments chosen from the library are generated one at a time. Earlier versions stay.",
               confirmLabel: anyDefined ? "Generate missing" : "Generate all",
             }}
             onConfirm={() => defineAll.mutate()}
             loading={defineAll.isPending}
-            disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
+            disabled={isLoading || isError || defineAll.isPending || projectBlocked || allCount === 0}
           >
             {anyDefined ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </PaidButton>
         }
       />
       {isLoading && <SkeletonCards count={3} cols={1} lines={2} />}
-      {isError && (
-        <ErrorState
-          size="sm"
-          title="Could not load the definitions"
-          error={error}
-          onRetry={refetch}
-          retrying={isRefetching}
-        />
-      )}
+      {isError && <ErrorState size="sm" title="Could not load the definitions" error={error} onRetry={refetch} retrying={isRefetching} />}
+      {entries.length > 1 && <StepToolbar select={<SelectAllHeader selection={list.selection} noun="environments" />} />}
       {entries.length > 0 && (
-        <Paper withBorder p="md">
-          <Stack gap="sm">
-            {entries.map((entry) => (
-              <EntryRow
-                key={entry.id}
-                entry={entry}
-                projectBlocked={projectBlocked}
-                busy={busy}
-                onDefine={() => define(entry)}
-                onRetryPicture={() =>
-                  confirmThen(
-                    {
-                      title: entry.picture.status === "failed" ? `Retry the picture of ${entry.name}?` : `Generate the picture of ${entry.name}?`,
-                      body: "The model writes the picture's prompt and the remote server draws it.",
-                      cost: PICTURE_COST,
-                      confirmLabel: entry.picture.status === "failed" ? "Retry" : "Generate",
-                    },
-                    () => retryPicture.mutate(entry.id),
-                  )
-                }
-                onReplacePicture={() => setReplacing(entry)}
-              />
-            ))}
-          </Stack>
-        </Paper>
+        <EntityList ref={listRef} aria-label="Environments">
+          {entries.map((entry) => (
+            <DefinitionRow
+              key={entry.id}
+              projectId={projectId}
+              entry={entry}
+              projectBlocked={projectBlocked}
+              actions={actions}
+              list={list}
+              opener={opener}
+            />
+          ))}
+        </EntityList>
       )}
-
-      <Modal
-        opened={replacing !== null}
-        onClose={() => setReplacing(null)}
-        title="Replace the picture?"
-        centered
-      >
-        {replacing && (
-          <Stack gap="md">
-            <Text size="sm">
-              A new reference picture is drawn for {replacing.name}. The project then uses a new
-              version of the environment, and the old picture stays with its old version. The
-              pictures of its states and the shots that used the old picture will read as out of
-              date. Nothing is made again by itself.
-            </Text>
-            <CostLine cost={PICTURE_COST} />
-            <Group justify="flex-end">
-              <Button variant="default" onClick={() => setReplacing(null)}>
-                Cancel
-              </Button>
-              <Button
-                data-autofocus
-                onClick={() => {
-                  replacePicture.mutate(replacing.id);
-                  setReplacing(null);
-                }}
-              >
-                Replace picture
-              </Button>
-            </Group>
-          </Stack>
-        )}
-      </Modal>
-
-      <Modal
-        opened={confirming !== null}
-        onClose={() => setConfirming(null)}
-        title="Overwrite this environment?"
-        centered
-      >
-        {confirming && (
-          <Stack gap="md">
-            <Text size="sm">
-              {confirming.environment_name ?? confirming.name} was chosen from the Environment
-              library. Generating its definition replaces its description, atmosphere and era with the new definition, and
-              adds a new version. What it has now stays readable in its version history.
-            </Text>
-            <CostLine cost={defineCost(1)} />
-            <Group justify="flex-end">
-              <Button variant="default" onClick={() => setConfirming(null)}>
-                Cancel
-              </Button>
-              <Button
-                data-autofocus
-                onClick={() => {
-                  defineOne.mutate({ discoveryId: confirming.id, confirmOverwrite: true });
-                  setConfirming(null);
-                }}
-              >
-                {confirming.definition !== null ? "Regenerate and overwrite" : "Generate and overwrite"}
-              </Button>
-            </Group>
-          </Stack>
-        )}
-      </Modal>
+      <BulkActionBar
+        selection={list.selection}
+        actions={[
+          {
+            id: "retry-pictures",
+            label: "Retry failed pictures",
+            icon: Icons.retry,
+            applies: failedPictures.length,
+            skipReason: "have no failed picture",
+            noneReason: "None of the selected places has a failed picture.",
+            cost: { paidCalls: failedPictures.length, remoteJobs: failedPictures.length, remoteUnit: "picture" },
+            onRun: () => void actions.retryPicturesMany(failedPictures),
+          },
+          {
+            id: "define",
+            label: list.selected.some(isEnvironmentDefined) ? "Regenerate" : "Generate",
+            icon: list.selected.some(isEnvironmentDefined) ? Icons.regenerate : Icons.generate,
+            applies: bulkable.length,
+            skipReason: "cannot be defined now, or were chosen from the library (define those one at a time)",
+            noneReason: "None of the selected places can be defined in bulk: they are not linked yet, are being written, or were chosen from the library.",
+            cost: defineEnvironmentCost(bulkable.length),
+            onRun: () => void actions.defineMany(bulkable),
+          },
+        ]}
+      />
     </Stack>
   );
 }

@@ -40,7 +40,7 @@ export const STEP_HELP: Record<StepKey, PanelHelp> = {
   story_text: {
     summary: "The story the whole video is made from: write or paste it, save it, then mark it up.",
     about:
-      "**Write**: paste or type the story and press **Save story**. Its length is estimated from the words, at the pace set in Settings under Story; a story longer than the limit can still be saved, but the planning steps are designed for stories of about that length or shorter.\n\n**Mark up** (an explainer with graphics, evidence or footage on): select words of the saved story and mark them as evidence, a graphic or footage.\n\nSaving a changed story makes the steps made from it out of date. Leaving with unsaved changes asks first.",
+      "**Write**: paste or type the story and press **Save story**. Its length is estimated from the words, at the pace set in Settings under Story; a story longer than the limit can still be saved, but the planning steps are designed for stories of about that length or shorter.\n\n**Mark up** (an explainer with graphics, evidence or footage on): select words of the saved story and mark them as evidence, a graphic or footage.\n\nSaving a changed story makes the steps made from it out of date: before it saves, it asks first and names those steps, the graphics that are removed because their words are gone, and the marks that lose their words. **Save story** also works with ⌘S. Leaving with unsaved changes asks first.",
   },
   cast: {
     summary: "The library characters and places this project reuses, or the explainer's presenter and set.",
@@ -106,7 +106,7 @@ export const STEP_HELP: Record<StepKey, PanelHelp> = {
   evidence_claims: {
     summary: "Mark the words that need proof on screen: a price, a figure, something a person said.",
     about:
-      "Select words in the story and choose **Evidence** (key E) in the bar that appears, with an optional hint for the research. A quote written as whole sentences in quotation marks can be made a **sound bite**: a clip of the person saying it.\n\nThe list beside the story opens on the evidence. With AI suggestions on, **Suggest claims…** asks GLM to suggest more (one paid call); it replaces only the suggestions you have not decided on, and you keep or dismiss each one. The claims marked here are what Gather the evidence researches.",
+      "Select words in the story and choose **Evidence** (key E) in the bar that appears, with an optional hint for the research. A quote written as whole sentences in quotation marks can be made a **sound bite**: a clip of the person saying it.\n\nThe list beside the story opens on the evidence; select several marks to keep, dismiss or remove them together. With AI suggestions on, **Suggest claims…** asks GLM to suggest more (one paid call); it replaces only the suggestions you have not decided on, and you keep or dismiss each one. The claims marked here are what Gather the evidence researches.",
   },
   graphic_suggestions: {
     summary: "Mark the words that would work well as a chart, a diagram or a text card.",

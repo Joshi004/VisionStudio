@@ -6,6 +6,7 @@ import { CHARACTER_LAB_KEY } from "./characterLab";
 import { ApiError, detailMessage } from "./errors";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
+import type { MutationFeedbackMeta } from "../queryClient";
 
 export type CharacterLinks = components["schemas"]["CharacterLinksOut"];
 export type LinkEntry = components["schemas"]["LinkEntryOut"];
@@ -85,10 +86,10 @@ export function useLinkAll(projectId: number) {
 }
 
 /** Makes a new library character from one entry and pins its version 1. */
-export function useCreateLink(projectId: number) {
+export function useCreateLink(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "The character was not created" },
+    meta: { errorTitle: "The character was not created", ...feedback },
     mutationFn: async (discoveryId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/character-links/{discovery_id}/create",
@@ -126,10 +127,10 @@ export function useMapLink(projectId: number) {
 }
 
 /** Removes a link. The library character stays in the Character lab. */
-export function useUnlink(projectId: number) {
+export function useUnlink(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "The link was not removed" },
+    meta: { errorTitle: "The link was not removed", ...feedback },
     mutationFn: async (discoveryId: string) => {
       const { error, response } = await api.DELETE(
         "/api/projects/{project_id}/character-links/{discovery_id}",

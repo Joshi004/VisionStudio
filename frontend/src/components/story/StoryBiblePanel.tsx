@@ -10,9 +10,9 @@ import {
   useStoryBibleVersion,
 } from "../../api/storyBible";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { ArtifactViewer } from "./ArtifactViewer";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { StoryBibleEditor } from "./StoryBibleEditor";
+import { StoryBibleView } from "./StoryBibleView";
 import { PaidButton } from "../../ui/PaidButton";
 import type { Cost } from "../../ui/cost";
 import { stepHelp } from "../../help";
@@ -48,6 +48,12 @@ export function StoryBiblePanel({ projectId, hasStory }: StoryBiblePanelProps) {
   const viewingOlder = latest !== null && shownVersion !== latest.version;
   const olderVersion = useStoryBibleVersion(projectId, viewingOlder ? shownVersion : null);
   const shown = viewingOlder ? (olderVersion.data ?? null) : latest;
+  // The version before the one shown, for "what changed".
+  const [compare, setCompare] = useState(false);
+  const versions = data?.versions ?? [];
+  const shownIndex = versions.findIndex((item) => item.version === shownVersion);
+  const previousNumber = shownIndex >= 0 && shownIndex + 1 < versions.length ? versions[shownIndex + 1].version : null;
+  const previous = useStoryBibleVersion(projectId, compare ? previousNumber : null);
 
   const job = data?.job ?? null;
   const active = isJobActive(job);
@@ -143,13 +149,13 @@ export function StoryBiblePanel({ projectId, hasStory }: StoryBiblePanelProps) {
         </Paper>
       )}
       {shown && !editing && (
-        <ArtifactViewer
-          title="Result"
-          version={shown.version}
-          source={shown.source}
-          jobId={shown.job_id}
-          createdAt={shown.created_at}
-          data={shown.content}
+        <StoryBibleView
+          bible={shown}
+          previous={compare && previousNumber !== null ? (previous.data ?? null) : null}
+          compare={compare && previousNumber !== null}
+          onCompare={setCompare}
+          comparing={compare && previous.isLoading}
+          canCompare={previousNumber !== null}
         />
       )}
       {viewingOlder && olderVersion.isError && (

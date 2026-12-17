@@ -32,6 +32,8 @@ import { FilterMenuSection } from "./FilterMenuSections";
 import { StepAnatomySection } from "./StepSections";
 import { PlaygroundSection } from "./PlaygroundSections";
 import { LibrarySection } from "./LibrarySections";
+import { ReviewSection } from "./ReviewSections";
+import { EntitySection } from "./EntitySections";
 
 const CONTENTS = [
   { id: "colour", label: "Colour" },
@@ -64,6 +66,8 @@ const CONTENTS = [
   { id: "step", label: "Step anatomy" },
   { id: "playground", label: "Lab playground" },
   { id: "library", label: "Lab libraries" },
+  { id: "review", label: "Review screen" },
+  { id: "entities", label: "Characters and places" },
 ];
 
 /**
@@ -122,6 +126,8 @@ export function DevUiPage() {
       <StepAnatomySection />
       <PlaygroundSection />
       <LibrarySection />
+      <ReviewSection />
+      <EntitySection />
     </Stack>
   );
 }

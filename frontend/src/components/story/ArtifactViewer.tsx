@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Badge, Button, Code, Group, Paper, Stack, Table, Text, Title } from "@mantine/core";
 
+import { Disclosure } from "../../ui/Disclosure";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { JobDetailDrawer } from "../jobs/JobDetailDrawer";
 import { PromptHoverCard } from "./PromptHoverCard";
@@ -63,10 +64,13 @@ function ArtifactData({ data }: { data: unknown }) {
       </Table>
     );
   }
+  // Raw JSON is for checking only: it stays folded under Technical (UX-025).
   return (
-    <Code block style={{ maxHeight: 420, overflow: "auto" }}>
-      {JSON.stringify(data, null, 2)}
-    </Code>
+    <Disclosure label="Technical">
+      <Code block style={{ maxHeight: 420, overflow: "auto" }}>
+        {JSON.stringify(data, null, 2)}
+      </Code>
+    </Disclosure>
   );
 }
 

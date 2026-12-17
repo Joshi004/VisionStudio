@@ -15,6 +15,7 @@ import { lookStateKey } from "./lookStateResolution";
 import { ACTIVE_POLL_MS } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
+import type { MutationFeedbackMeta } from "../queryClient";
 
 export type LookStateImages = components["schemas"]["LookStateImagesOut"];
 export type LookStateImageItem = components["schemas"]["LookStateImageItemOut"];
@@ -112,10 +113,10 @@ export function useMakeAllLookStateImages(projectId: number) {
 }
 
 /** Starts the pictures of one new look (a fresh attempt, also after a failure). */
-export function useMakeLookImages(projectId: number) {
+export function useMakeLookImages(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not start the pictures" },
+    meta: { errorTitle: "Could not start the pictures", ...feedback },
     mutationFn: async (recordId: number) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/look-state-images/looks/{record_id}/run",
@@ -134,10 +135,10 @@ export function useMakeLookImages(projectId: number) {
 }
 
 /** Starts the picture of one new environment state (also after a failure). */
-export function useMakeStateImage(projectId: number) {
+export function useMakeStateImage(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not start the picture" },
+    meta: { errorTitle: "Could not start the picture", ...feedback },
     mutationFn: async (recordId: number) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/look-state-images/states/{record_id}/run",
@@ -156,10 +157,10 @@ export function useMakeStateImage(projectId: number) {
 }
 
 /** Starts the picture of one view of an environment in one state (also after a failure). */
-export function useMakeViewStateImage(projectId: number) {
+export function useMakeViewStateImage(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not start the picture" },
+    meta: { errorTitle: "Could not start the picture", ...feedback },
     mutationFn: async (input: { viewId: number; stateId: number }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/look-state-images/view-states/{view_id}/{state_id}/run",

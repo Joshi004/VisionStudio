@@ -1202,8 +1202,8 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-021 | Speech and recording | frontend | builder | UX-007, UX-008, UX-015 | Completed |
 | UX-022 | Music and sound | frontend | builder | UX-017 | Not Started |
 | UX-023 | Render, thumbnail and publish | frontend | builder | UX-008, UX-012, UX-015 | Completed |
-| UX-024 | Story text and mark-up | frontend (+ optional backend) | builder | UX-007, UX-012, UX-015 | Not Started |
-| UX-025 | Characters and environments | frontend | builder | UX-007, UX-008, UX-015 | Not Started |
+| UX-024 | Story text and mark-up | frontend (+ optional backend) | builder | UX-007, UX-012, UX-015 | Completed |
+| UX-025 | Characters and environments | frontend | builder | UX-007, UX-008, UX-015 | Completed |
 | UX-026 | Scenes | frontend | builder | UX-012, UX-019 | Not Started |
 | UX-027 | Activity and System | frontend | builder | UX-007, UX-009 | Completed |
 | UX-028 | Settings | frontend | builder | UX-009, UX-012 | Completed |
@@ -3182,7 +3182,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-024 — Story text and mark-up
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Writing and marking up the story is calm and safe. Saving warns before it breaks things, and the mark-up is split into the text, a list and an inspector, with bulk decisions.
 
@@ -3223,19 +3223,39 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Story editor: Save, Revert, guard, effects before saving (B-7 or not, in the notes)
-- [ ] `StoryCanvas`, `MarkList`, `MarkInspector`, Suggest…, `useStoryMarks`
-- [ ] Bulk Keep, Dismiss, Remove
-- [ ] Layer-only lock, if the backend allows
-- [ ] Standard checks
+- [x] Story editor: Save, Revert, guard, effects before saving (B-7 or not, in the notes)
+- [x] `StoryCanvas`, `MarkList`, `MarkInspector`, Suggest…, `useStoryMarks`
+- [x] Bulk Keep, Dismiss, Remove
+- [x] Layer-only lock, if the backend allows
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built.*
+- **Story editor** (`story/StoryEditor.tsx`): `useFormDraft` + `useUnsavedChanges`, so a draft survives a refetch and leaving with changes asks first; a full-height textarea; tabs **Write** / **Mark up** in `?mode=` ("Write ●" while changed); **Save story** (also ⌘S through `useShortcut`) and **Discard changes** (the plan's "Revert", asks first); a footer with words, length and the limit. Before saving, the story is sent to B-7 and, when anything would change, `confirmAction` "Save the story?" lists (`StorySaveEffects.tsx`, logic in `storyEffects.ts`) the steps that go out of date (Story Bible and its downstream steps with work, from the board's `needs`), the graphics removed because their words are gone (with their notes) and the marks that lose their words. "Load the newer version" when the story was saved elsewhere.
+- **B-7, built**: `POST /projects/{id}/story-preview` (`services/story_preview.py`), read-only: `changed`, `graphics_dropped`, `graphics_kept`, `claims_lost`, `footage_lost`, `proposals_lost`. Tests in `tests/test_story_preview.py`.
+- **Undo for Keep and Dismiss** (done differently: the API had no way back): `PATCH` of a claim, a footage mark or a graphic suggestion now takes `kept: null` to put a suggestion back to undecided; undoing a kept graphic suggestion takes its graphic out again. Your own marks refuse it.
+- **Mark-up** (`story/markup/`): `useStoryMarks` (the three layers, owner graphics, jobs, per-layer lock, pending marks, every request), `StoryCanvas` (marks are focusable buttons; Enter opens; a click cycles through marks on the same words; `SelectionToolbar` keeps E/G/B/F), `MarkList` (layer and decision filters in `?layer=` / `?decision=`, selection, J/K/X, inline Keep/Dismiss, `BulkActionBar` with **Keep**, **Dismiss** — both with Undo — and **Remove…**), `MarkInspector` (kind, note, sound bite, footage files, Keep/Dismiss/Remove, the other layers on the same words) as inspector kind `mark` (`?item=mark:<kind>:<id>`), `SuggestButton` (split button per layer and "every layer", asks with the paid-call cost). `StoryMarkup.tsx` composes them; the three mark-up steps open filtered to their layer. `MixBar` and `VisualsPassStatus` are one compact strip each. `EvidenceClaimCard` and `FootageMarkCard` are deleted.
+- **Layer-only lock**: the backend refuses a change (409) only to the layer whose suggestion job runs, so only that layer is locked; the others stay markable.
+- Help: `story_text`, `evidence_claims` and the `story_markup` panel mention the save question, ⌘S and the bulk actions.
+
+*Owner delegated (decided by the builder).*
+- Owner delegated: decided to build B-7 (exact graphics and marks from the backend; the steps from the board).
+- Owner delegated: decided undo goes through `kept: null` on the existing PATCH routes, not new endpoints.
+- Owner delegated: decided **Remove…** (owner marks only) asks first and has no undo; it is not red (the words stay).
+- Owner delegated: decided bulk changes run one mark at a time: each layer is one versioned list, and parallel writes collided (HTTP 500 from a version clash).
+- Owner delegated: decided the "All" decision filter includes dismissed marks (shown faded); owner graphics are keyed by their start, as their ids are positional.
+- Owner delegated: decided the classic view shows the mark in the pane (no workspace inspector there); `?scene=` does not apply (the mark-up is not per scene).
+
+*Checks.* `npm run lint`, `npm run typecheck` and `npm run build` pass; backend `ruff` clean and 401 tests pass; `gen:api` re-run. Interaction checks on a throwaway project (bulk Keep, Dismiss and their Undo verified through the API; Keep and Undo of a graphic suggestion; the save question; the leave guard; Discard) and read-only on 98 (save question listing Story Bible and 41 steps; text and list side by side at 1440 × 900; a mark opens from the keyboard); no console errors. Screenshots in the scratch folder `shots/UX-024/` (before, after, checks).
+
+*For later phases.* Each mark-up layer is one versioned list on the server: write to it one request at a time. The shared backend's connection pool ran out under the parallel agents' load (a check-time issue, not the app's). `useMarkInspector` shows how a page opens the workspace inspector while keeping its own URL state.
 
 ---
 
 ### UX-025 — Characters and environments
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** A character, and likewise a place, is one card in the project instead of five panels. Its link, definition, pictures, looks, voice and relations sit together, and its pictures can be judged.
 
@@ -3269,15 +3289,34 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] `EntityRow`; six lists converted
-- [ ] Selection and bulk per the endpoints
-- [ ] Character and environment workspaces
-- [ ] Pictures uncropped, with the Lightbox; prompts in the details
-- [ ] Readable Story Bible with versions
-- [ ] Confirmations; `LinksPanel<kind>`; cast pictures
-- [ ] Standard checks
+- [x] `EntityRow`; six lists converted
+- [x] Selection and bulk per the endpoints
+- [x] Character and environment workspaces
+- [x] Pictures uncropped, with the Lightbox; prompts in the details
+- [x] Readable Story Bible with versions
+- [x] Confirmations; `LinksPanel<kind>`; cast pictures
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built.*
+- **`ui/EntityRow.tsx`** (`EntityRow`, `EntityList`, `entityRow.module.css`): picture (whole, `ImageThumb` with the Lightbox; portrait, landscape or square), name and id, status and version, badges, description, progress, "cannot run" note, out-of-date reasons (first one, "and n more"), the last failure, buttons and ⋯, selection and opening. Gallery entry "Characters and places" at `/dev/ui#entities`.
+- **The six lists** (`CharacterDefinitionsPanel`, `CharacterImagesPanel`, `CharacterVoicesPanel`, `EnvironmentDefinitionsPanel`, `EnvironmentViewsPanel`, `LookStateImagesPanel`) are `EntityRow` lists with Select all, J/K/X/Enter and a `BulkActionBar` (Generate / Regenerate, Retry failed, Plan the views, Generate missing pictures), each asking with its cost. Their own modals are gone: the questions live in `entities/characterActions.ts`, `environmentActions.ts` and `lookStateActions.ts`, shared by rows, cards and workspaces. Bulk runs use `errorShownInline` instances; the eight per-item mutations gained a `feedback` argument and an `errorTitle`.
+- **Workspaces**: project items **Characters** and **Environments** (`entities/CharactersWorkspace.tsx`, `EnvironmentsWorkspace.tsx`): search, chips All / Needs work / Problems / Out of date (`?show=`), the aspect line (link, definition, pictures, voice / picture, views), ⋯ per-aspect actions, bulk Retry failed, Define, Draw pictures, Make voices, Plan views, Draw missing views, Create in the library. A row opens the card in the inspector (`?item=character:<id>&tab=`, kinds `character` and `environment`): `CharacterCard` (Overview with pictures, link, definition, voice sample and relations; Definition; Looks; Details with prompts and Technical) and `EnvironmentCard` (Overview, Views, States, Definition, Details). The step lists open the same cards.
+- **Pictures**: angles in `AngleStrip`, views in `ViewTiles`, all `ImageThumb` + Lightbox, nothing cropped; prompts in `PromptDetails` (Details tab), no hover card on pictures.
+- **Links**: `story/LinksPanel.tsx` (`LinksPanel kind="characters" | "environments"`, model in `entities/linkModel.ts`, controls in `LinkControls.tsx`) replaces `CharacterLinksPanel` and `EnvironmentLinksPanel` (deleted; the classic view uses the new panel). Unlink (red) and a pinned-version change ask and say what goes out of date.
+- **Cast**: `CastPanel` and `ExplainerCastPanel` show pictures; Remove asks. `DiscoveryPanel` is an `EntityRow` list with pictures once linked; `CharacterRelationsPanel` shows avatars.
+- **Story Bible**: `story/StoryBibleView.tsx` — sections with labels, chips for lists, version and author, a switch for the changes since the version before (added in green, removed struck out), the JSON only under **Technical**. `ArtifactViewer` folds any raw JSON under Technical too.
+
+*Owner delegated (decided by the builder).*
+- Owner delegated: decided the two workspaces are project items in the rail after Cast (the folded rail's item keys were made unique so they do not clash with the group menus).
+- Owner delegated: decided the classic view has no inspector, so a row there unfolds its card under itself.
+- Owner delegated: decided bulk actions skip characters and places chosen from the library (their changes ask one at a time), and "Create in the library" runs one at a time.
+- Owner delegated: decided changing a cast member's mode does not ask (it is reversible); only Remove asks.
+
+*Checks.* `npm run lint`, `npm run typecheck` and `npm run build` pass; no backend change. Screenshots before (container app) and after (dev server, light and dark, wide and narrow, cards open, Lightbox, bulk bar, Unlink question) in the scratch folder `shots/UX-025/`; no console errors; no write request was sent (writes aborted).
+
+*For later phases.* `tools/ui-screens/shoot.py` lists six project items; `characters` and `environments` are not captured by it yet. UX-026 can reuse `EntityRow`, `useEntityList` (the caller owns the list ref) and the inspector-kind pattern of `entities/entityInspector*.tsx`.
 
 ---
 
@@ -3885,6 +3924,8 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-016 | Completed | A run starts from one drawer (Run ▾, the Run step, Out of date, the Overview): what to run, scenes and "make again from", overwrite consent as a choice, pause points grouped by stage, cost above **Start the run**. The Run step is the monitor (a line per stage, the job going on, a scene matrix, Stop that asks) and the review screen (previews, selection, bulk Approve/Reject with a note, Show in the inspector, Continue sums up). Out of date groups items by step with selection, Accept as is (asks: not undoable) and Regenerate selected. B-3: rejection notes and target previews. |
 | 2026-12-17 | UX-021 | Completed | Speech is one view per step: a scene list and the open scene (units playable as spans of the take, both takes playable for A/B with Use this and bulk switches, a word track and transcript), `Recorder` and one `RecordingWindow` for every recording (Escape keeps a held take), the whole-video panel with one parts list, sound-bite cuts with a snapping `RangeTrimmer`, A/R keys and bulk decisions, voice samples, and an editor that refuses what the server refuses; backend: a read-only words endpoint. |
 | 2026-12-17 | UX-023 | Completed | The newest render plays at full width with scene markers, notes folded and one out-of-date notice, earlier renders in a compact list and scene renders as a strip of tiles; thumbnails are a gallery (Lightbox, Compare, **Use this** with Undo, the owner's own picture as a tile) with a preview at YouTube's sizes and New idea / 4 ideas asking with their cost; YouTube is four steps beside a sticky summary with the checklist of what blocks the upload and a confirming **Upload…**, Regenerate the draft asks and says it also draws four pictures, and uploads have their own tab. |
+| 2026-12-17 | UX-025 | Completed | A character or a place is one card in the inspector (link, definition, pictures, looks, voice, relations; views and states), opened from the new Characters and Environments project items or any step list; the six lists share `EntityRow` with selection and bulk actions; `LinksPanel<kind>` replaces the two link panels; the cast shows pictures; the Story Bible reads as sections with a diff |
+| 2026-12-17 | UX-024 | Completed | The story editor keeps its draft, asks before leaving and, before saving, says which steps go out of date and which graphics and marks lose their words (B-7: a read-only `POST /projects/{id}/story-preview`); the mark-up is the text with focusable marks beside a list (layer and decision filters, selection, bulk Keep and Dismiss with Undo through `kept: null`, Remove… that asks) and a mark inspector; Suggest… is a split button that states its cost; a running suggestion locks only its own layer. |
 
 ---
 

@@ -53,6 +53,9 @@ export type WorkspaceItem = {
 export const WORKSPACE_ITEMS: readonly WorkspaceItem[] = [
   { key: "story_text", label: "Story text", icon: Icons.story, place: "project" },
   { key: "cast", label: "Cast", icon: Icons.characters, place: "project" },
+  // Every character and place of the project on one list, each opening its card (UX-025).
+  { key: "characters", label: "Characters", icon: Icons.characters, place: "project" },
+  { key: "environments", label: "Environments", icon: Icons.environments, place: "project" },
   { key: "run", label: "Run", icon: Icons.run, place: "project" },
   { key: "out_of_date", label: "Out of date", icon: Icons.outOfDate, place: "project" },
   { key: "thumbnail", label: "Thumbnail", icon: Icons.thumbnail, place: "publish" },

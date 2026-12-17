@@ -1,73 +1,39 @@
-import {
-  Alert,
-  Badge,
-  Button,
-  Group,
-  Loader,
-  Paper,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { useRef } from "react";
+import { Badge, Stack } from "@mantine/core";
 
-import type { Angle } from "../../api/characterLab";
-import { ErrorState } from "../../ui/ErrorState";
 import {
   useLookStateImages,
   useMakeAllLookStateImages,
-  useMakeLookImages,
-  useMakeStateImage,
-  useMakeViewStateImage,
-  useRedoLookAngle,
   type LookStateImageItem,
 } from "../../api/lookStateImages";
-import { ReferenceStrip } from "../characterLab/LookPicker";
-import { PromptHoverCard } from "./PromptHoverCard";
-import { PaidButton } from "../../ui/PaidButton";
-import { StatusBadge, toStatus } from "../../ui/status";
-import { confirmThen } from "../../ui/confirmAction";
-import { CostIcon } from "../../ui/CostLine";
-import type { Cost } from "../../ui/cost";
-import { ImageThumb } from "../../ui/media";
-import { EmptyState } from "../../ui/EmptyState";
-import { SkeletonRows } from "../../ui/Skeletons";
-import { PanelHeader } from "../../ui/step";
 import { stepHelp } from "../../help";
+import { EmptyState } from "../../ui/EmptyState";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
+import { ErrorState } from "../../ui/ErrorState";
+import { Icons } from "../../ui/icons";
+import { PaidButton } from "../../ui/PaidButton";
+import { BulkActionBar, SelectAllHeader } from "../../ui/selection";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader, StepToolbar } from "../../ui/step";
+import { toStatus } from "../../ui/status";
+import { useEntityOpener } from "../entities/entityOpener";
+import {
+  LOOK_STATE_KIND_LABELS,
+  lookStateCost,
+  lookStateKey,
+  lookStateTotal,
+  useLookStateActions,
+} from "../entities/lookStateActions";
+import { StartButton } from "../entities/parts";
+import { AngleStrip } from "../entities/AngleStrip";
+import { frontOf } from "../entities/pictures";
+import { useEntityList } from "../entities/useEntityList";
 
 type LookStateImagesPanelProps = {
   projectId: number;
 };
 
 const ANGLE_COUNT = 5;
-
-/**
- * What making one item's pictures starts: a new look is one model call for the edit, then its
- * angles on the remote server; a new state or view in a state is one call and one picture.
- */
-function itemCost(item: LookStateImageItem): Cost {
-  return {
-    paidCalls: 1,
-    remoteJobs: item.kind === "look" ? ANGLE_COUNT : 1,
-    remoteUnit: "picture",
-  };
-}
-
-/** The costs of several items, added up. */
-function totalCost(items: LookStateImageItem[]): Cost {
-  return items.reduce<Cost>(
-    (sum, item) => {
-      const one = itemCost(item);
-      return {
-        paidCalls: (sum.paidCalls ?? 0) + (one.paidCalls ?? 0),
-        remoteJobs: (sum.remoteJobs ?? 0) + (one.remoteJobs ?? 0),
-        remoteUnit: "picture",
-      };
-    },
-    { paidCalls: 0, remoteJobs: 0, remoteUnit: "picture" },
-  );
-}
-
-/** Making one angle again is one picture on the remote server. */
-const REDO_COST: Cost = { remoteJobs: 1, remoteUnit: "picture" };
 
 /** Where an item that is being made stands, in words. */
 function progressText(item: LookStateImageItem): string | null {
@@ -82,157 +48,118 @@ function progressText(item: LookStateImageItem): string | null {
     case "making_angles":
       return `Making the other angles: ${item.angles_ready} of ${ANGLE_COUNT} ready.`;
     default:
-      return null;
+      return "Being drawn.";
   }
 }
 
-function buttonLabel(item: LookStateImageItem): string {
-  return item.status === "failed" ? "Retry" : "Generate";
-}
-
-const KIND_LABELS: Record<LookStateImageItem["kind"], string> = {
-  look: "Look",
-  state: "State",
-  view_state: "View",
-};
-const KIND_COLORS: Record<LookStateImageItem["kind"], string> = {
-  look: "grape",
-  state: "teal",
-  view_state: "cyan",
-};
-
-type ItemRowProps = {
+type RowProps = {
   item: LookStateImageItem;
-  busy: boolean;
-  onMake: () => void;
-  onRedo: (lookId: number, angle: Angle) => void;
-  redoingAngle: Angle | null;
+  actions: ReturnType<typeof useLookStateActions>;
+  list: ReturnType<typeof useEntityList<LookStateImageItem>>;
+  onOpen?: () => void;
+  active: boolean;
 };
 
-/**
- * One new look or environment state: what it is, which scenes use it, how far its pictures
- * have got, why it failed, the pictures themselves and the button that makes them.
- */
-function ItemRow({ item, busy, onMake, onRedo, redoingAngle }: ItemRowProps) {
-  const active = item.status === "in_progress";
+function ItemRow({ item, actions, list, onOpen, active }: RowProps) {
+  const key = lookStateKey(item);
   const progress = progressText(item);
+  const busy = item.status === "in_progress";
   const look = item.look;
-  // A look's strip is shown once there is a master to make the other angles from.
-  const showStrip = look !== null && (look.status === "making_angles" || look.status === "ready");
-
+  const isLook = item.kind === "look";
+  const title = `${item.name}`;
+  const picture = isLook
+    ? frontOf(look?.references ?? [], `${item.subject_name}, ${item.name}`)
+    : item.image
+      ? { src: item.image.url, alt: `${item.subject_name}, ${item.name}` }
+      : null;
   return (
-    <Stack gap={6}>
-      <Group align="flex-start" wrap="nowrap" gap="sm">
-        <Badge
-          variant="outline"
-          color={KIND_COLORS[item.kind]}
-          miw={70}
-          style={{ flexShrink: 0, textTransform: "none" }}
-        >
-          {KIND_LABELS[item.kind]}
+    <EntityRow
+      title={title}
+      subtitle={`of ${item.subject_name}`}
+      shape={isLook ? "portrait" : "landscape"}
+      picture={picture}
+      placeholderIcon={isLook ? Icons.characters : Icons.environments}
+      status={item.reasons.length > 0 && item.status === "ready" ? "out_of_date" : toStatus(item.status)}
+      statusDetail={progress ?? undefined}
+      badges={
+        <Badge variant="light" color="gray" style={{ textTransform: "none" }}>
+          {LOOK_STATE_KIND_LABELS[item.kind]}
         </Badge>
-        <Stack gap={4} style={{ flexGrow: 1 }}>
-          <Group gap="xs">
-            <Text size="sm" fw={500}>
-              {item.name}
-            </Text>
-            <Text size="sm" c="dimmed">
-              of {item.subject_name}
-            </Text>
-            <StatusBadge status={toStatus(item.status)} detail={progress ?? undefined} />
-            {item.reasons.length > 0 && <StatusBadge status="out_of_date" />}
-          </Group>
-          <Text size="xs" c="dimmed">
-            {item.description}
-          </Text>
-          {item.reasons.map((reason) => (
-            <Text key={reason} size="xs" c="yellow">
-              {reason}
-            </Text>
-          ))}
-          {item.scenes.length > 0 && (
-            <Text size="xs" c="dimmed">
-              Used in: {item.scenes.join(", ")}
-            </Text>
-          )}
-          {progress !== null && (
-            <Group gap="xs">
-              <Loader size="xs" />
-              <Text size="xs" c="dimmed">
-                {progress}
-              </Text>
-            </Group>
-          )}
-          {item.blocked_reason !== null && !active && item.status !== "ready" && (
-            <Text size="xs" c="dimmed">
-              {item.blocked_reason}
-            </Text>
-          )}
-          {item.status === "failed" && item.error !== null && (
-            <Alert color="red" p="xs" title="The pictures could not be made">
-              {item.error}
-            </Alert>
-          )}
-          {item.failed_angles.length > 0 && item.status !== "failed" && (
-            <Text size="xs" c="red">
-              Some angles could not be made; regenerate them below.
-            </Text>
-          )}
-        </Stack>
-        {item.status !== "ready" && (
-          <Button
-            size="compact-sm"
-            variant="default"
-            loading={active}
-            disabled={!item.can_run || busy}
-            onClick={onMake}
-            rightSection={<CostIcon cost={itemCost(item)} size={12} />}
-            style={{ flexShrink: 0 }}
-          >
-            {buttonLabel(item)}
-          </Button>
-        )}
-      </Group>
-      {showStrip && look !== null && (
-        <ReferenceStrip
-          look={look}
-          onRedo={(angle) => onRedo(look.id, angle)}
-          redoingAngle={redoingAngle}
+      }
+      description={item.description}
+      progress={progress}
+      note={
+        item.blocked_reason !== null && !busy && item.status !== "ready"
+          ? item.blocked_reason
+          : item.scenes.length > 0
+            ? `Used in: ${item.scenes.join(", ")}`
+            : null
+      }
+      reasons={item.reasons}
+      failure={
+        item.status === "failed" && item.error !== null
+          ? { title: "The pictures could not be made", message: item.error }
+          : item.failed_angles.length > 0
+            ? { title: "Some angles could not be made", message: "Regenerate them one by one from the angles under the name." }
+            : null
+      }
+      actions={
+        item.status !== "ready" && (
+          <StartButton cost={lookStateCost(item)} loading={busy || actions.starting(item)} disabled={!item.can_run} onClick={() => actions.make(item)}>
+            {item.status === "failed" ? "Retry" : "Generate"}
+          </StartButton>
+        )
+      }
+      selection={{ selection: list.selection, itemKey: key, label: `${item.name} of ${item.subject_name}` }}
+      onOpen={onOpen}
+      active={active}
+      focused={list.keyboard.focusedKey === key}
+    >
+      {isLook && look !== null && (look.status === "making_angles" || look.status === "ready") && (
+        <AngleStrip
+          references={look.references}
+          name={`${item.subject_name}, ${item.name}`}
+          size="compact"
+          pending={busy}
+          onRedo={look.status === "ready" ? (angle) => actions.redoAngle(look.id, angle) : undefined}
+          redoingAngle={actions.redoingAngle(look.id)}
         />
       )}
-      {item.image !== null && (
-        <div style={{ maxWidth: 420 }}>
-          <PromptHoverCard imageId={item.image.id} block>
-            <ImageThumb src={item.image.url} alt={`${item.subject_name}, ${item.name}`} ratio="16:9" />
-          </PromptHoverCard>
-        </div>
-      )}
-    </Stack>
+    </EntityRow>
   );
 }
 
 /**
- * The pictures of the new looks and environment states the resolution created. A new look is
- * the character's front picture in use edited into the new outfit, then turned to the other
- * angles; a new state is the environment's picture in use edited into the new condition.
- * Each is made once and shared by every scene that uses it. The finished pictures are saved as
- * a new version of the character or environment that this project pins.
+ * The pictures of the new looks and places' states the resolution created, as the looks' and
+ * states' view of the characters and places (UX-025). A new look is the character's front
+ * picture edited into the new outfit, then turned to the other angles; a new state is the
+ * place's picture edited into the new condition. Each is drawn once and shared by every scene
+ * that uses it, and saved as a new version of the character or place that this project pins.
+ * A row opens its character's or place's card on its Looks or States tab.
  */
 export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
-    useLookStateImages(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useLookStateImages(projectId);
   const makeAll = useMakeAllLookStateImages(projectId);
-  const makeLook = useMakeLookImages(projectId);
-  const makeState = useMakeStateImage(projectId);
-  const makeViewState = useMakeViewStateImage(projectId);
-  const redo = useRedoLookAngle(projectId);
-
-  const busy =
-    makeAll.isPending || makeLook.isPending || makeState.isPending || makeViewState.isPending;
+  const actions = useLookStateActions(projectId);
+  const characters = useEntityOpener("character");
+  const places = useEntityOpener("environment");
   const items = data?.items ?? [];
+
+  const open = (item: LookStateImageItem) =>
+    item.kind === "look" ? characters.open(item.subject_id, "looks") : places.open(item.subject_id, "states");
+  const listRef = useRef<HTMLDivElement>(null);
+  const list = useEntityList(listRef, items, lookStateKey, (key) => {
+    const item = items.find((entry) => lookStateKey(entry) === key);
+    if (item) {
+      open(item);
+    }
+  });
+
   const allCount = items.filter((item) => item.can_run).length;
   const anyMade = items.some((item) => item.status === "ready");
   const skipped = makeAll.data?.skipped ?? [];
+  const bulkable = list.selected.filter((item) => item.can_run && item.status !== "in_progress" && item.status !== "ready");
+  const failed = bulkable.filter((item) => item.status === "failed");
 
   return (
     <Stack gap="sm">
@@ -248,7 +175,7 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
         }))}
         primary={
           <PaidButton
-            cost={totalCost(items.filter((item) => item.can_run))}
+            cost={lookStateTotal(items.filter((item) => item.can_run))}
             confirm={{
               title: anyMade
                 ? "Generate the missing pictures of the new looks and states?"
@@ -258,7 +185,7 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
             }}
             onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending}
-            disabled={isLoading || isError || busy || allCount === 0}
+            disabled={isLoading || isError || makeAll.isPending || allCount === 0}
           >
             {anyMade ? `Generate missing (${allCount})` : "Generate all"}
           </PaidButton>
@@ -266,13 +193,7 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
       />
       {isLoading && <SkeletonRows count={4} withLeading />}
       {isError && (
-        <ErrorState
-          size="sm"
-          title="Could not load the pictures of the new looks and states"
-          error={error}
-          onRetry={refetch}
-          retrying={isRefetching}
-        />
+        <ErrorState size="sm" title="Could not load the pictures of the new looks and states" error={error} onRetry={refetch} retrying={isRefetching} />
       )}
       {data && data.blocked_reason === null && items.length === 0 && (
         <EmptyState
@@ -280,62 +201,47 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
           description="The newest resolution of looks and states created no new ones, so no picture is needed."
         />
       )}
+      {items.length > 1 && <StepToolbar select={<SelectAllHeader selection={list.selection} noun="looks and states" />} />}
       {items.length > 0 && (
-        <Paper withBorder p="md">
-          <Stack gap="sm">
-            {items.map((item) => (
-              <ItemRow
-                key={`${item.kind}-${item.id}-${item.view_id ?? 0}-${item.state_id ?? 0}`}
-                item={item}
-                busy={busy}
-                onMake={() =>
-                  confirmThen(
-                    {
-                      title: `${item.status === "failed" ? "Retry" : "Generate"} the pictures of ${item.name}?`,
-                      body:
-                        item.kind === "look"
-                          ? `The picture of ${item.subject_name} in use is edited into this look, then turned to the other angles.`
-                          : `The picture of ${item.subject_name} in use is edited into this condition.`,
-                      cost: itemCost(item),
-                      confirmLabel: buttonLabel(item),
-                    },
-                    () => {
-                      if (item.kind === "look") {
-                        makeLook.mutate(item.id);
-                      } else if (
-                        item.kind === "view_state" &&
-                        item.view_id !== null &&
-                        item.state_id !== null
-                      ) {
-                        makeViewState.mutate({ viewId: item.view_id, stateId: item.state_id });
-                      } else {
-                        makeState.mutate(item.id);
-                      }
-                    },
-                  )
-                }
-                onRedo={(lookId, angle) =>
-                  confirmThen(
-                    {
-                      title: "Regenerate this angle?",
-                      body: "The remote server draws this angle again. The other angles stay.",
-                      cost: REDO_COST,
-                      confirmLabel: "Regenerate",
-                    },
-                    () => redo.mutate({ lookId, angle }),
-                  )
-                }
-                // Only the row and the angle being made again show it.
-                redoingAngle={
-                  redo.isPending && item.look !== null && redo.variables?.lookId === item.look.id
-                    ? redo.variables.angle
-                    : null
-                }
-              />
-            ))}
-          </Stack>
-        </Paper>
+        <EntityList ref={listRef} aria-label="New looks and states">
+          {items.map((item) => (
+            <ItemRow
+              key={lookStateKey(item)}
+              item={item}
+              actions={actions}
+              list={list}
+              // The classic view has no inspector: the row opens nothing there.
+              onOpen={characters.inWorkspace ? () => open(item) : undefined}
+              active={item.kind === "look" ? characters.isActive(item.subject_id) : places.isActive(item.subject_id)}
+            />
+          ))}
+        </EntityList>
       )}
+      <BulkActionBar
+        selection={list.selection}
+        actions={[
+          {
+            id: "retry-failed",
+            label: "Retry failed",
+            icon: Icons.retry,
+            applies: failed.length,
+            skipReason: "did not fail",
+            noneReason: "None of the selected pictures failed.",
+            cost: lookStateTotal(failed),
+            onRun: () => void actions.makeMany(failed, true),
+          },
+          {
+            id: "make",
+            label: "Generate",
+            icon: Icons.generate,
+            applies: bulkable.length,
+            skipReason: "are drawn already, being drawn, or cannot be drawn yet",
+            noneReason: "None of the selected looks and states can be drawn now.",
+            cost: lookStateTotal(bulkable),
+            onRun: () => void actions.makeMany(bulkable),
+          },
+        ]}
+      />
     </Stack>
   );
 }

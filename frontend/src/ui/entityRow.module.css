@@ -1,0 +1,171 @@
+/* EntityRow and EntityList (UX-025): one row layout for the lists of characters, places, looks and
+   states. Tokens only. */
+
+.list {
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-surface);
+  overflow: hidden;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-top: 1px solid var(--app-border);
+  cursor: default;
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.row[data-opens] {
+  cursor: pointer;
+}
+
+.row[data-opens]:hover:not([data-selected]) {
+  background-color: var(--app-hover);
+}
+
+/* The item the inspector shows. */
+.row[data-active]:not([data-selected]) {
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 6%, transparent);
+  box-shadow: inset 3px 0 0 var(--mantine-primary-color-filled);
+}
+
+.checkCell {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding-top: 2px;
+}
+
+/* The leading picture keeps one width per shape, so the names line up down the list. */
+.picture {
+  flex-shrink: 0;
+}
+
+.picture[data-shape="portrait"] {
+  width: 48px;
+}
+
+.picture[data-shape="landscape"] {
+  width: 96px;
+}
+
+.picture[data-shape="square"] {
+  width: 56px;
+}
+
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--app-canvas);
+  border: 1px dashed var(--app-border-strong);
+  color: var(--app-faint);
+}
+
+.placeholder[data-shape="portrait"] {
+  aspect-ratio: 2 / 3;
+}
+
+.placeholder[data-shape="landscape"] {
+  aspect-ratio: 16 / 9;
+}
+
+.placeholder[data-shape="square"] {
+  aspect-ratio: 1 / 1;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.headLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--mantine-spacing-xs);
+  row-gap: 4px;
+  min-height: 24px;
+}
+
+.title {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  color: var(--app-text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.title:is(button):hover {
+  text-decoration: underline;
+}
+
+.title:is(button):focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.subtitle {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-muted);
+  font-family: var(--mantine-font-family-monospace);
+}
+
+.description {
+  font-size: var(--mantine-font-size-sm);
+  color: var(--app-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-muted);
+}
+
+.line svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.lineText {
+  min-width: 0;
+}
+
+.more {
+  color: var(--app-muted);
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  flex-wrap: nowrap;
+  min-height: 24px;
+}
+
+/* What hangs under a row (an angle strip, a list of views), aligned with the text. */
+.extra {
+  grid-column: 3 / -1;
+  margin-top: var(--mantine-spacing-xs);
+  min-width: 0;
+}

@@ -14,7 +14,10 @@ import { useLibraryCharacters } from "../../api/characterLab";
 import { useCharacterLinks } from "../../api/characterLinks";
 import { useEnvironmentLinks } from "../../api/environmentLinks";
 import { useLibraryEnvironments } from "../../api/environmentLab";
+import { confirmAction } from "../../ui/confirmAction";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
 import { ErrorState } from "../../ui/ErrorState";
+import { Icons } from "../../ui/icons";
 import { stepHelp } from "../../help";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader } from "../../ui/step";
@@ -27,6 +30,7 @@ import {
   type CastMember,
   type CastMode,
 } from "../../api/projectCast";
+import { useLibraryCharacterPicture, useLibraryEnvironmentPicture } from "../entities/pictures";
 
 type CastPanelProps = {
   projectId: number;
@@ -40,6 +44,7 @@ const MODE_OPTIONS = (Object.keys(CAST_MODE_LABELS) as CastMode[]).map((mode) =>
 }));
 
 type CastSectionProps = {
+  kind: CastKind;
   title: string;
   singular: string;
   members: CastMember[];
@@ -53,82 +58,105 @@ type CastSectionProps = {
   onRemove: (libraryId: number) => void;
 };
 
-/** One kind of the cast: its members, each with a mode, and a picker to add more. */
-function CastSection({
-  title,
-  singular,
-  members,
-  options,
-  usedFor,
-  disabled,
-  onAdd,
-  onMode,
-  onRemove,
-}: CastSectionProps) {
+type MemberRowProps = Pick<CastSectionProps, "kind" | "singular" | "usedFor" | "disabled" | "onMode" | "onRemove"> & {
+  member: CastMember;
+};
+
+/** One cast member with its picture, its mode, where the story uses it and Remove. */
+function MemberRow({ kind, singular, member, usedFor, disabled, onMode, onRemove }: MemberRowProps) {
+  const characterPicture = useLibraryCharacterPicture(kind === "characters" ? member.library_id : null);
+  const environmentPicture = useLibraryEnvironmentPicture(kind === "environments" ? member.library_id : null);
+  const entryName = usedFor.get(member.library_id);
+
+  async function remove() {
+    const ok = await confirmAction({
+      title: `Remove ${member.name} from the cast?`,
+      body: `The ${singular} stays in the ${kind === "characters" ? "Character Lab" : "Environment library"}; the story just stops offering it to the model. The found ${kind} become out of date, so they are found again.`,
+      confirmLabel: "Remove",
+    });
+    if (ok) {
+      onRemove(member.library_id);
+    }
+  }
+
+  return (
+    <EntityRow
+      title={member.name}
+      subtitle={`#${member.library_id}`}
+      shape={kind === "characters" ? "portrait" : "landscape"}
+      picture={kind === "characters" ? characterPicture : environmentPicture}
+      placeholderIcon={kind === "characters" ? Icons.characters : Icons.environments}
+      badges={
+        <>
+          {entryName !== undefined ? (
+            <Badge variant="light" style={{ textTransform: "none" }} title="The story entry that is linked to this item">
+              Used for {entryName}
+            </Badge>
+          ) : (
+            <Badge variant="light" color="gray" style={{ textTransform: "none" }}>
+              Not used in this story
+            </Badge>
+          )}
+          {member.archived && (
+            <Badge variant="light" color="orange" style={{ textTransform: "none" }} title="An archived item is not offered to the model">
+              Archived
+            </Badge>
+          )}
+        </>
+      }
+      actions={
+        <Group gap="xs" wrap="nowrap">
+          <Select
+            aria-label={`What to do with ${member.name}`}
+            size="xs"
+            w={210}
+            allowDeselect={false}
+            data={MODE_OPTIONS}
+            value={member.mode}
+            disabled={disabled}
+            onChange={(value) => {
+              if (value !== null) {
+                onMode(member.library_id, value as CastMode);
+              }
+            }}
+          />
+          <Button size="compact-sm" variant="subtle" color="gray" disabled={disabled} onClick={() => void remove()}>
+            Remove…
+          </Button>
+        </Group>
+      }
+    />
+  );
+}
+
+/** One kind of the cast: its members, each with its picture and a mode, and a picker to add more. */
+function CastSection({ kind, title, singular, members, options, usedFor, disabled, onAdd, onMode, onRemove }: CastSectionProps) {
   return (
     <Stack gap={6}>
       <Text size="sm" fw={500}>
         {title}
       </Text>
 
-      {members.length === 0 && (
+      {members.length === 0 ? (
         <Text size="sm" c="dimmed">
           None yet.
         </Text>
-      )}
-
-      {members.map((member) => {
-        const entryName = usedFor.get(member.library_id);
-        return (
-          <Group key={member.library_id} gap="xs" align="center">
-            <Text size="sm" fw={500} miw={140}>
-              {member.name}
-            </Text>
-            <Select
-              aria-label={`What to do with ${member.name}`}
-              size="xs"
-              w={210}
-              allowDeselect={false}
-              data={MODE_OPTIONS}
-              value={member.mode}
+      ) : (
+        <EntityList aria-label={title}>
+          {members.map((member) => (
+            <MemberRow
+              key={member.library_id}
+              kind={kind}
+              singular={singular}
+              member={member}
+              usedFor={usedFor}
               disabled={disabled}
-              onChange={(value) => {
-                if (value !== null) {
-                  onMode(member.library_id, value as CastMode);
-                }
-              }}
+              onMode={onMode}
+              onRemove={onRemove}
             />
-            {entryName !== undefined ? (
-              <Badge variant="light" title="The story entry that is linked to this item">
-                used for {entryName}
-              </Badge>
-            ) : (
-              <Badge variant="light" color="gray">
-                not used in this story
-              </Badge>
-            )}
-            {member.archived && (
-              <Badge
-                variant="light"
-                color="orange"
-                title="An archived item is not offered to the model"
-              >
-                archived
-              </Badge>
-            )}
-            <Button
-              size="compact-xs"
-              variant="subtle"
-              color="gray"
-              disabled={disabled}
-              onClick={() => onRemove(member.library_id)}
-              title="Takes it out of the cast. It stays in the lab."
-            >
-              Remove
-            </Button>
-          </Group>
-        );
-      })}
+          ))}
+        </EntityList>
+      )}
 
       <Select
         aria-label={`Add a ${singular} to the cast`}
@@ -234,6 +262,7 @@ export function CastPanel({ projectId }: CastPanelProps) {
         <Paper withBorder p="md">
           <Stack gap="sm">
             <CastSection
+              kind="characters"
               title="Characters"
               singular="character"
               members={characters}
@@ -246,6 +275,7 @@ export function CastPanel({ projectId }: CastPanelProps) {
             />
             <Divider />
             <CastSection
+              kind="environments"
               title="Environments"
               singular="environment"
               members={environments}

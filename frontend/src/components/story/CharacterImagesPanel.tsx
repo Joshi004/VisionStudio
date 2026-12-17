@@ -1,50 +1,36 @@
-import { useState } from "react";
-import {
-  Alert,
-  Anchor,
-  Badge,
-  Button,
-  Group,
-  Loader,
-  Modal,
-  Paper,
-  Stack,
-  Text,
-} from "@mantine/core";
-import { Link } from "react-router";
+import { useRef } from "react";
+import { Badge, Stack, Tooltip } from "@mantine/core";
 
-import {
-  useCharacterImages,
-  useMakeAllImages,
-  useMakeOneImages,
-  useRedoImageAngle,
-  type ImageEntry,
-} from "../../api/characterImages";
-import type { Angle } from "../../api/characterLab";
-import { ErrorState } from "../../ui/ErrorState";
-import { ReferenceStrip } from "../characterLab/LookPicker";
-import { PaidButton } from "../../ui/PaidButton";
-import { confirmThen } from "../../ui/confirmAction";
-import { CostIcon, CostLine } from "../../ui/CostLine";
-import type { Cost } from "../../ui/cost";
-import { StatusBadge, toStatus } from "../../ui/status";
+import { useCharacterImages, useMakeAllImages, type ImageEntry } from "../../api/characterImages";
 import { stepHelp } from "../../help";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
+import { ErrorState } from "../../ui/ErrorState";
+import { Icons } from "../../ui/icons";
+import { PaidButton } from "../../ui/PaidButton";
+import { BulkActionBar, SelectAllHeader } from "../../ui/selection";
 import { SkeletonCards } from "../../ui/Skeletons";
-import { PanelHeader } from "../../ui/step";
+import { PanelHeader, StepToolbar } from "../../ui/step";
+import { toStatus } from "../../ui/status";
+import { CharacterCard } from "../entities/CharacterCard";
+import {
+  characterName,
+  imagesNeedWork,
+  imagesVerb,
+  lookCost,
+  useCharacterActions,
+  type CharacterActions,
+} from "../entities/characterActions";
+import { useEntityOpener } from "../entities/entityOpener";
+import { FromLibraryBadge, StartButton } from "../entities/parts";
+import { AngleStrip } from "../entities/AngleStrip";
+import { frontOf, shownReferences, usePinnedCharacterVersion } from "../entities/pictures";
+import { byId, useEntityList } from "../entities/useEntityList";
 
 type CharacterImagesPanelProps = {
   projectId: number;
 };
 
 const ANGLE_COUNT = 5;
-
-/** What making one character's images starts: its prompt, then the master and four angles. */
-function lookCost(characters: number): Cost {
-  return { paidCalls: characters, remoteJobs: characters * ANGLE_COUNT, remoteUnit: "picture" };
-}
-
-/** Making one angle again is one picture. */
-const ONE_ANGLE: Cost = { remoteJobs: 1, remoteUnit: "picture" };
 
 /** What a character drawn from another's picture is to it, as a badge prefix. */
 const RELATION_LABEL: Record<NonNullable<ImageEntry["made_from"]>["kind"], string> = {
@@ -53,10 +39,6 @@ const RELATION_LABEL: Record<NonNullable<ImageEntry["made_from"]>["kind"], strin
   twin: "Twin of",
 };
 
-function labPath(characterId: number): string {
-  return `/lab/characters?character=${characterId}`;
-}
-
 /** Where a look that is being made stands, in words. */
 function progressText(entry: ImageEntry): string | null {
   if (entry.status !== "in_progress") {
@@ -64,191 +46,114 @@ function progressText(entry: ImageEntry): string | null {
   }
   switch (entry.stage) {
     case "waiting_for_base":
-      return `Waiting for ${entry.made_from?.name ?? "another character"}'s images.`;
+      return `Waiting for ${entry.made_from?.name ?? "another character"}'s pictures.`;
     case "writing_prompt":
-      return "Writing the image prompt.";
+      return "Writing the picture prompt.";
     case "making_master":
       return "Drawing the master picture.";
     case "making_angles":
       return `Making the other angles: ${entry.angles_ready} of ${ANGLE_COUNT} ready.`;
     default:
-      return null;
+      return "Being drawn.";
   }
 }
 
-function buttonLabel(entry: ImageEntry): string {
-  if (entry.status === "failed") {
-    return "Retry";
-  }
-  if (entry.status === "ready" || entry.status === "out_of_date") {
-    return "Regenerate";
-  }
-  return "Generate";
-}
-
-type EntryRowProps = {
+type RowProps = {
+  projectId: number;
   entry: ImageEntry;
-  busy: boolean;
-  onMake: () => void;
-  onRedo: (lookId: number, angle: Angle) => void;
-  redoingAngle: Angle | null;
+  actions: CharacterActions;
+  list: ReturnType<typeof useEntityList<ImageEntry>>;
+  opener: ReturnType<typeof useEntityOpener>;
 };
 
-/**
- * One character: its status, the library character and the version the project pins, how far
- * its look has got, why it failed, the five pictures and the button that makes them.
- */
-function EntryRow({ entry, busy, onMake, onRedo, redoingAngle }: EntryRowProps) {
-  const active = entry.status === "in_progress";
+function ImagesRow({ projectId, entry, actions, list, opener }: RowProps) {
+  const name = characterName(entry);
+  const pinned = usePinnedCharacterVersion(entry.character_id, entry.pinned_version);
+  const references = shownReferences(entry.look, pinned.version);
   const progress = progressText(entry);
   const look = entry.look;
-  // The strip is shown once there is a master to make the other angles from.
-  const showStrip = look !== null && (look.status === "making_angles" || look.status === "ready");
-
+  const active = entry.status === "in_progress";
   return (
-    <Stack gap={6}>
-      <Group align="flex-start" wrap="nowrap" gap="sm">
-        <Badge
-          variant="outline"
-          color="gray"
-          miw={120}
-          style={{ flexShrink: 0, textTransform: "none" }}
-        >
-          {entry.id}
-        </Badge>
-        <Stack gap={4} style={{ flexGrow: 1 }}>
-          <Group gap="xs">
-            <Text size="sm" fw={500}>
-              {entry.name}
-            </Text>
-            <StatusBadge status={toStatus(entry.status)} detail={progress ?? undefined} />
-            {entry.character_id !== null && entry.character_name !== null && (
-              <Anchor component={Link} to={labPath(entry.character_id)} size="sm">
-                {entry.character_name}
-              </Anchor>
-            )}
-            {entry.made_from !== null && (
-              <Badge
-                variant="light"
-                color="grape"
-                title="Drawn by editing this character's front picture, so both have the same face"
-                style={{ textTransform: "none" }}
-              >
+    <EntityRow
+      title={name}
+      subtitle={entry.id}
+      picture={frontOf(references, name)}
+      placeholderIcon={Icons.characters}
+      status={toStatus(entry.status)}
+      statusDetail={progress ?? undefined}
+      version={entry.pinned_version}
+      badges={
+        <>
+          {entry.made_from !== null && (
+            <Tooltip label="Drawn by editing this character's front picture, so both have the same face" withArrow>
+              <Badge variant="light" color="grape" style={{ textTransform: "none" }}>
                 {RELATION_LABEL[entry.made_from.kind]} {entry.made_from.name}
               </Badge>
-            )}
-            {entry.needs_confirmation && (
-              <Badge
-                variant="light"
-                color="teal"
-                title="Chosen from the Character Lab: generating images asks first, because it changes the character's current look"
-              >
-                from the library
-              </Badge>
-            )}
-            {entry.pinned_version !== null && (
-              <Badge variant="light" title="The version of the character this project uses">
-                pins v{entry.pinned_version}
-              </Badge>
-            )}
-          </Group>
-          {progress !== null && (
-            <Group gap="xs">
-              <Loader size="xs" />
-              <Text size="xs" c="dimmed">
-                {progress}
-              </Text>
-            </Group>
+            </Tooltip>
           )}
-          {entry.blocked_reason !== null && !active && (
-            <Text size="xs" c="dimmed">
-              {entry.blocked_reason}
-            </Text>
-          )}
-          {entry.reasons.map((text, index) => (
-            <Text key={`${index}:${text}`} size="xs" c="yellow">
-              {text}
-            </Text>
-          ))}
-          {entry.status === "failed" && entry.error !== null && (
-            <Alert color="red" p="xs" title="The images could not be made">
-              {entry.error}
-            </Alert>
-          )}
-          {entry.failed_angles.length > 0 && entry.status !== "failed" && (
-            <Text size="xs" c="red">
-              Some angles could not be made; regenerate them one by one below.
-            </Text>
-          )}
-        </Stack>
-        <Button
-          size="compact-sm"
-          variant="default"
-          loading={active}
-          disabled={!entry.can_run || busy}
-          onClick={onMake}
-          style={{ flexShrink: 0 }}
-          rightSection={<CostIcon cost={lookCost(1)} size={12} />}
-        >
-          {buttonLabel(entry)}
-        </Button>
-      </Group>
-      {showStrip && look !== null && (
-        <ReferenceStrip
-          look={look}
-          onRedo={(angle) => onRedo(look.id, angle)}
-          redoingAngle={redoingAngle}
+          {entry.needs_confirmation && <FromLibraryBadge what="drawing it again" />}
+        </>
+      }
+      progress={progress}
+      note={entry.blocked_reason !== null && !active && entry.status !== "ready" ? entry.blocked_reason : null}
+      reasons={entry.reasons}
+      failure={
+        entry.status === "failed" && entry.error !== null
+          ? { title: "The pictures could not be made", message: entry.error }
+          : entry.failed_angles.length > 0
+            ? {
+                title: entry.failed_angles.length === 1 ? "One angle could not be made" : `${entry.failed_angles.length} angles could not be made`,
+                message: "Regenerate them one by one from the angles under the name.",
+              }
+            : null
+      }
+      actions={
+        <StartButton cost={lookCost(1)} loading={active || actions.makingImages(entry.id)} disabled={!entry.can_run} onClick={() => actions.makeImages(entry)}>
+          {imagesVerb(entry)}
+        </StartButton>
+      }
+      selection={{ selection: list.selection, itemKey: entry.id, label: name }}
+      onOpen={() => opener.open(entry.id, "overview")}
+      active={opener.isActive(entry.id)}
+      focused={list.keyboard.focusedKey === entry.id}
+    >
+      {(references.length > 0 || active) && (
+        <AngleStrip
+          references={references}
+          name={name}
+          size="compact"
+          pending={active}
+          onRedo={look && look.status === "ready" ? (angle) => actions.redoAngle(look.id, angle) : undefined}
+          redoingAngle={actions.redoingAngle(look?.id ?? null)}
         />
       )}
-    </Stack>
+      {opener.inline === entry.id && <CharacterCard projectId={projectId} id={entry.id} tab="overview" />}
+    </EntityRow>
   );
 }
 
 /**
- * The Canonical Character Images stage: for each defined character, the Character Lab's look
- * pipeline runs with one candidate taken as the master, then makes the four other angles. When
- * the five pictures exist the character gets a new version and this project pins it.
- * **Generate missing** covers the characters made for this project; one chosen from the
- * library is done on its own, after the user confirms it.
+ * The Canonical Character Images stage, as the pictures' view of the characters (UX-025): one
+ * row per character with its five angles, whole and opening the Lightbox. For each defined
+ * character a look is drawn (a master picture, then four other angles); when the five exist the
+ * character gets a new version that this project pins. **Generate missing** covers the
+ * characters made for this project; one chosen from the library is drawn on its own, after its
+ * own question.
  */
 export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
-    useCharacterImages(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useCharacterImages(projectId);
   const makeAll = useMakeAllImages(projectId);
-  const makeOne = useMakeOneImages(projectId);
-  const redo = useRedoImageAngle(projectId);
-  // The character waiting for the user to agree to change its current look.
-  const [confirming, setConfirming] = useState<ImageEntry | null>(null);
-
-  const busy = makeAll.isPending || makeOne.isPending;
+  const actions = useCharacterActions(projectId);
+  const opener = useEntityOpener("character");
   const entries = data?.entries ?? [];
-  // What "Generate missing" would start: characters the pipeline made that may run and do
-  // not have up-to-date images yet.
-  const allCount = entries.filter(
-    (entry) =>
-      entry.can_run &&
-      !entry.needs_confirmation &&
-      (entry.status === "none" || entry.status === "failed" || entry.status === "out_of_date"),
-  ).length;
-  const skipped = makeAll.data?.skipped ?? [];
-  // Nothing drawn yet: "Generate all"; else the ones with no up-to-date images: "Generate missing".
-  const anyMade = entries.some((entry) => entry.look !== null || entry.status !== "none");
+  const listRef = useRef<HTMLDivElement>(null);
+  const list = useEntityList(listRef, entries, byId, (key) => opener.open(key, "overview"));
 
-  const make = (entry: ImageEntry) => {
-    if (entry.needs_confirmation) {
-      setConfirming(entry);
-    } else {
-      confirmThen(
-        {
-          title: `${entry.look !== null ? "Regenerate" : "Generate"} the images of ${entry.character_name ?? entry.name}?`,
-          body: "The model writes the look's prompt, then the remote server draws a master picture and the four other angles. Earlier looks stay in the lab.",
-          cost: lookCost(1),
-          confirmLabel: entry.look !== null ? "Regenerate" : "Generate",
-        },
-        () => makeOne.mutate({ discoveryId: entry.id, confirmOverwrite: false }),
-      );
-    }
-  };
+  const allCount = entries.filter((entry) => entry.can_run && !entry.needs_confirmation && imagesNeedWork(entry)).length;
+  const skipped = makeAll.data?.skipped ?? [];
+  const anyMade = entries.some((entry) => entry.look !== null || entry.status !== "none");
+  const bulkable = list.selected.filter((entry) => entry.can_run && !entry.needs_confirmation && entry.status !== "in_progress");
+  const failed = list.selected.filter((entry) => entry.can_run && !entry.needs_confirmation && entry.status === "failed");
 
   return (
     <Stack gap="sm">
@@ -256,11 +161,7 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
         title="Character images"
         help={stepHelp("character_images")}
         updatedAt={dataUpdatedAt}
-        blocked={
-          data && data.discovery_version === null
-            ? "Find, link and define the characters first."
-            : null
-        }
+        blocked={data && data.discovery_version === null ? "Find, link and define the characters first." : null}
         notes={skipped.map((item) => ({
           key: item.discovery_id,
           tone: "warning" as const,
@@ -270,13 +171,13 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
           <PaidButton
             cost={lookCost(allCount)}
             confirm={{
-              title: anyMade ? `Generate the ${allCount} missing character images?` : "Generate the images of all the characters?",
-              body: "For each character made for this project that has no up-to-date images, the model writes a prompt and the remote server draws five pictures. Earlier looks stay in the lab.",
+              title: anyMade ? `Generate the ${allCount} missing character pictures?` : "Generate the pictures of all the characters?",
+              body: "For each character made for this project that has no up-to-date pictures, the model writes a prompt and the remote server draws five pictures. Earlier looks stay in the lab.",
               confirmLabel: anyMade ? "Generate missing" : "Generate all",
             }}
             onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending}
-            disabled={isLoading || isError || busy || allCount === 0}
+            disabled={isLoading || isError || makeAll.isPending || allCount === 0}
           >
             {anyMade ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </PaidButton>
@@ -284,77 +185,41 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
       />
       {isLoading && <SkeletonCards count={3} cols={1} lines={2} />}
       {isError && (
-        <ErrorState
-          size="sm"
-          title="Could not load the character images"
-          error={error}
-          onRetry={refetch}
-          retrying={isRefetching}
-        />
+        <ErrorState size="sm" title="Could not load the character pictures" error={error} onRetry={refetch} retrying={isRefetching} />
       )}
+      {entries.length > 1 && <StepToolbar select={<SelectAllHeader selection={list.selection} noun="characters" />} />}
       {entries.length > 0 && (
-        <Paper withBorder p="md">
-          <Stack gap="sm">
-            {entries.map((entry) => (
-              <EntryRow
-                key={entry.id}
-                entry={entry}
-                busy={busy}
-                onMake={() => make(entry)}
-                onRedo={(lookId, angle) =>
-                  confirmThen(
-                    {
-                      title: "Regenerate this angle?",
-                      body: "The remote server draws this angle again from the master picture.",
-                      cost: ONE_ANGLE,
-                      confirmLabel: "Regenerate",
-                    },
-                    () => redo.mutate({ lookId, angle }),
-                  )
-                }
-                // Only the row and the angle being made again show it.
-                redoingAngle={
-                  redo.isPending && entry.look !== null && redo.variables?.lookId === entry.look.id
-                    ? redo.variables.angle
-                    : null
-                }
-              />
-            ))}
-          </Stack>
-        </Paper>
+        <EntityList ref={listRef} aria-label="Characters">
+          {entries.map((entry) => (
+            <ImagesRow key={entry.id} projectId={projectId} entry={entry} actions={actions} list={list} opener={opener} />
+          ))}
+        </EntityList>
       )}
-
-      <Modal
-        opened={confirming !== null}
-        onClose={() => setConfirming(null)}
-        title="Change this character's look?"
-        centered
-      >
-        {confirming && (
-          <Stack gap="md">
-            <Text size="sm">
-              {confirming.character_name ?? confirming.name} was chosen from the Character Lab.
-              Generating images for it makes a new look and sets it as the character&apos;s current
-              look. Its earlier looks stay in the lab.
-            </Text>
-            <CostLine cost={lookCost(1)} />
-            <Group justify="flex-end">
-              <Button variant="default" onClick={() => setConfirming(null)}>
-                Cancel
-              </Button>
-              <Button
-                data-autofocus
-                onClick={() => {
-                  makeOne.mutate({ discoveryId: confirming.id, confirmOverwrite: true });
-                  setConfirming(null);
-                }}
-              >
-                Generate
-              </Button>
-            </Group>
-          </Stack>
-        )}
-      </Modal>
+      <BulkActionBar
+        selection={list.selection}
+        actions={[
+          {
+            id: "retry-failed",
+            label: "Retry failed",
+            icon: Icons.retry,
+            applies: failed.length,
+            skipReason: "did not fail",
+            noneReason: "None of the selected characters' pictures failed.",
+            cost: lookCost(failed.length),
+            onRun: () => void actions.makeImagesMany(failed, true),
+          },
+          {
+            id: "make",
+            label: "Generate",
+            icon: Icons.generate,
+            applies: bulkable.length,
+            skipReason: "cannot be drawn now, or were chosen from the library (draw those one at a time)",
+            noneReason: "None of the selected characters can be drawn in bulk: they are not defined yet, are being drawn, or were chosen from the library.",
+            cost: lookCost(bulkable.length),
+            onRun: () => void actions.makeImagesMany(bulkable),
+          },
+        ]}
+      />
     </Stack>
   );
 }

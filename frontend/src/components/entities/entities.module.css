@@ -1,0 +1,160 @@
+/* The character and environment workspaces and cards (UX-025). Tokens only. */
+
+.emptyPicture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--mantine-radius-sm);
+  border: 1px dashed var(--app-border-strong);
+  background-color: var(--app-canvas);
+  color: var(--app-faint);
+}
+
+.emptyPicture[data-shape="portrait"] {
+  aspect-ratio: 2 / 3;
+}
+
+.emptyPicture[data-shape="landscape"] {
+  aspect-ratio: 16 / 9;
+}
+
+/* One section of a card in the inspector: a small heading, its status and actions, its content. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  padding-bottom: var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.section:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+  min-height: 28px;
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--app-muted);
+}
+
+/* The small status dots of a workspace row: link, definition, pictures, voice. */
+.aspects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--mantine-spacing-sm);
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-muted);
+}
+
+.aspect {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* A grid of small view pictures under a place. */
+.viewGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--mantine-spacing-xs);
+  max-width: 720px;
+}
+
+.viewGrid[data-wide] {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  max-width: none;
+}
+
+.viewCaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 22px;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-muted);
+}
+
+.viewName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--app-text);
+}
+
+/* A small round picture of a character next to its name (relations, cast). */
+.avatar {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background-color: var(--app-stage);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--app-faint);
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.avatar[data-shape="landscape"] {
+  width: 44px;
+  height: 28px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+/* The Story Bible's sections. */
+.bibleGrid {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
+  align-items: baseline;
+}
+
+.bibleLabel {
+  font-size: var(--mantine-font-size-sm);
+  color: var(--app-muted);
+}
+
+.bibleValue {
+  font-size: var(--mantine-font-size-sm);
+  color: var(--app-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.added {
+  background-color: color-mix(in srgb, var(--mantine-color-teal-filled) 16%, transparent);
+  border-radius: 2px;
+}
+
+.removed {
+  background-color: color-mix(in srgb, var(--mantine-color-red-filled) 14%, transparent);
+  text-decoration: line-through;
+  border-radius: 2px;
+}
+
+.changedMark {
+  box-shadow: inset 3px 0 0 var(--mantine-color-yellow-filled);
+  padding-left: var(--mantine-spacing-xs);
+}

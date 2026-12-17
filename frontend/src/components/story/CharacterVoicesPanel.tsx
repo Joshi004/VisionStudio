@@ -1,48 +1,39 @@
-import { useState } from "react";
-import {
-  Alert,
-  Anchor,
-  Badge,
-  Button,
-  Group,
-  Loader,
-  Modal,
-  Paper,
-  Stack,
-  Text,
-} from "@mantine/core";
-import { Link } from "react-router";
+import { useRef } from "react";
+import { Stack } from "@mantine/core";
 
-import { ErrorState } from "../../ui/ErrorState";
 import {
   useCharacterVoices,
   useMakeAllVoices,
-  useMakeOneVoice,
   useNarratorVoice,
   type VoiceEntry,
 } from "../../api/storyVoices";
-import { PaidButton } from "../../ui/PaidButton";
-import { confirmThen } from "../../ui/confirmAction";
-import { CostIcon, CostLine } from "../../ui/CostLine";
-import type { Cost } from "../../ui/cost";
-import { StatusBadge, toStatus } from "../../ui/status";
 import { panelHelp } from "../../help";
-import { SkeletonRows } from "../../ui/Skeletons";
-import { PanelHeader } from "../../ui/step";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
+import { ErrorState } from "../../ui/ErrorState";
+import { Icons } from "../../ui/icons";
 import { AudioPlayer } from "../../ui/media";
+import { PaidButton } from "../../ui/PaidButton";
+import { BulkActionBar, SelectAllHeader } from "../../ui/selection";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader, StepToolbar } from "../../ui/step";
+import { toStatus } from "../../ui/status";
+import { CharacterCard } from "../entities/CharacterCard";
+import {
+  characterName,
+  useCharacterActions,
+  voiceCost,
+  voiceNeedsWork,
+  voiceVerb,
+  type CharacterActions,
+} from "../entities/characterActions";
+import { useEntityOpener } from "../entities/entityOpener";
+import { FromLibraryBadge, StartButton } from "../entities/parts";
+import { useCharacterPicture } from "../entities/pictures";
+import { byId, useEntityList } from "../entities/useEntityList";
 
 type CharacterVoicesPanelProps = {
   projectId: number;
 };
-
-/** What making one voice starts: its description, then one sample on the remote server. */
-function voiceCost(voices: number): Cost {
-  return { paidCalls: voices, remoteJobs: voices, remoteUnit: "voice sample" };
-}
-
-function labPath(characterId: number): string {
-  return `/lab/characters?character=${characterId}`;
-}
 
 /** Where a voice that is being made stands, in words. */
 function progressText(entry: VoiceEntry): string | null {
@@ -55,131 +46,73 @@ function progressText(entry: VoiceEntry): string | null {
     case "making_sample":
       return "Making the voice sample.";
     default:
-      return null;
+      return "Being made.";
   }
 }
 
-function buttonLabel(entry: VoiceEntry): string {
-  if (entry.status === "failed") {
-    return "Retry";
-  }
-  if (entry.status === "ready" || entry.status === "out_of_date") {
-    return "Regenerate";
-  }
-  return "Generate";
-}
-
-type EntryRowProps = {
+type RowProps = {
+  projectId: number;
   entry: VoiceEntry;
-  busy: boolean;
-  onMake: () => void;
+  actions: CharacterActions;
+  list: ReturnType<typeof useEntityList<VoiceEntry>>;
+  opener: ReturnType<typeof useEntityOpener>;
 };
 
-/**
- * One character: its status, the library character and the version the project pins, how far
- * its voice has got, why it failed, the description it was designed from, the sample and the
- * button that makes it.
- */
-function EntryRow({ entry, busy, onMake }: EntryRowProps) {
-  const active = entry.status === "in_progress";
+function VoiceRow({ projectId, entry, actions, list, opener }: RowProps) {
+  const name = characterName(entry);
+  const picture = useCharacterPicture(entry.character_id, entry.pinned_version, name);
   const progress = progressText(entry);
-
+  const active = entry.status === "in_progress";
   return (
-    <Group align="flex-start" wrap="nowrap" gap="sm">
-      <Badge variant="outline" color="gray" miw={120} style={{ flexShrink: 0, textTransform: "none" }}>
-        {entry.id}
-      </Badge>
-      <Stack gap={4} style={{ flexGrow: 1 }}>
-        <Group gap="xs">
-          <Text size="sm" fw={500}>
-            {entry.name}
-          </Text>
-          <StatusBadge status={toStatus(entry.status)} detail={progress ?? undefined} />
-          {entry.character_id !== null && entry.character_name !== null && (
-            <Anchor component={Link} to={labPath(entry.character_id)} size="sm">
-              {entry.character_name}
-            </Anchor>
-          )}
-          {entry.needs_confirmation && (
-            <Badge
-              variant="light"
-              color="teal"
-              title="Chosen from the Character Lab: generating a voice asks first, because it replaces the character's voice"
-            >
-              from the library
-            </Badge>
-          )}
-          {entry.pinned_version !== null && (
-            <Badge variant="light" title="The version of the character this project uses">
-              pins v{entry.pinned_version}
-            </Badge>
-          )}
-        </Group>
-        {progress !== null && (
-          <Group gap="xs">
-            <Loader size="xs" />
-            <Text size="xs" c="dimmed">
-              {progress}
-            </Text>
-          </Group>
-        )}
-        {entry.blocked_reason !== null && !active && (
-          <Text size="xs" c="dimmed">
-            {entry.blocked_reason}
-          </Text>
-        )}
-        {entry.reasons.map((text, index) => (
-          <Text key={`${index}:${text}`} size="xs" c="yellow">
-            {text}
-          </Text>
-        ))}
-        {entry.status === "failed" && entry.error !== null && (
-          <Alert color="red" p="xs" title="The voice could not be made">
-            {entry.error}
-          </Alert>
-        )}
-        {entry.instruction !== null && (
-          <Text size="xs" c="dimmed">
-            Designed from: {entry.instruction}
-          </Text>
-        )}
-        {entry.voice !== null && (
-          <AudioPlayer src={entry.voice.url} label="The voice sample" />
-        )}
-      </Stack>
-      <Button
-        size="compact-sm"
-        variant="default"
-        loading={active}
-        disabled={!entry.can_run || busy}
-        onClick={onMake}
-        style={{ flexShrink: 0 }}
-        rightSection={<CostIcon cost={voiceCost(1)} size={12} />}
-      >
-        {buttonLabel(entry)}
-      </Button>
-    </Group>
+    <EntityRow
+      title={name}
+      subtitle={entry.id}
+      picture={picture}
+      placeholderIcon={Icons.characters}
+      status={toStatus(entry.status)}
+      statusDetail={progress ?? undefined}
+      version={entry.pinned_version}
+      badges={entry.needs_confirmation && <FromLibraryBadge what="making its voice again" />}
+      description={entry.instruction !== null ? `Designed from: ${entry.instruction}` : null}
+      progress={progress}
+      note={entry.blocked_reason !== null && !active && entry.status !== "ready" ? entry.blocked_reason : null}
+      reasons={entry.reasons}
+      failure={entry.status === "failed" && entry.error !== null ? { title: "The voice could not be made", message: entry.error } : null}
+      actions={
+        <StartButton cost={voiceCost(1)} loading={active || actions.makingVoice(entry.id)} disabled={!entry.can_run} onClick={() => actions.makeVoice(entry)}>
+          {voiceVerb(entry)}
+        </StartButton>
+      }
+      selection={{ selection: list.selection, itemKey: entry.id, label: name }}
+      onOpen={() => opener.open(entry.id, "overview")}
+      active={opener.isActive(entry.id)}
+      focused={list.keyboard.focusedKey === entry.id}
+    >
+      {entry.voice !== null && (
+        <AudioPlayer src={entry.voice.url} label={`The voice of ${name}`} duration={entry.voice.duration_s} variant="compact" />
+      )}
+      {opener.inline === entry.id && <CharacterCard projectId={projectId} id={entry.id} tab="overview" />}
+    </EntityRow>
   );
 }
 
 /**
- * The character half of the Voices stage: for each defined character, the model writes a
- * description of its voice from the definition, one sample is made from it and saved as a voice,
- * and the character gets that voice as a new version that this project pins. **Generate missing**
- * also derives the narrator's voice (below); a character chosen from the library is done
- * on its own, after the user confirms it.
+ * The character half of the Voices stage, as the voices' view of the characters (UX-025): for
+ * each defined character the model writes a description of its voice from the definition, one
+ * sample is made from it and saved as a voice, and the character gets that voice as a new
+ * version that this project pins. **Generate missing** also derives the narrator's voice; a
+ * character chosen from the library is done on its own, after its own question.
  */
 export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
-    useCharacterVoices(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useCharacterVoices(projectId);
   const makeAll = useMakeAllVoices(projectId);
-  const makeOne = useMakeOneVoice(projectId);
-  // The character waiting for the user to agree to replace its voice.
-  const [confirming, setConfirming] = useState<VoiceEntry | null>(null);
-
-  const busy = makeAll.isPending || makeOne.isPending;
+  const actions = useCharacterActions(projectId);
+  const opener = useEntityOpener("character");
   const entries = data?.entries ?? [];
+  const listRef = useRef<HTMLDivElement>(null);
+  const list = useEntityList(listRef, entries, byId, (key) => opener.open(key, "overview"));
   const narrator = useNarratorVoice(projectId).data;
+
   // What "Generate missing" would start: characters the pipeline made that may run and do not
   // have an up-to-date voice yet, and the narrator when it has none (or a derived one that is
   // out of date), never one chosen by hand.
@@ -187,40 +120,14 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
     narrator !== undefined &&
     narrator.can_run &&
     !narrator.needs_confirmation &&
-    (narrator.status === "none" ||
-      narrator.status === "failed" ||
-      narrator.status === "out_of_date")
+    (narrator.status === "none" || narrator.status === "failed" || narrator.status === "out_of_date")
       ? 1
       : 0;
   const allCount =
-    narratorCount +
-    entries.filter(
-      (entry) =>
-        entry.can_run &&
-        !entry.needs_confirmation &&
-        (entry.status === "none" || entry.status === "failed" || entry.status === "out_of_date"),
-    ).length;
+    narratorCount + entries.filter((entry) => entry.can_run && !entry.needs_confirmation && voiceNeedsWork(entry)).length;
   const skipped = makeAll.data?.skipped ?? [];
-  // Nothing made yet: "Generate all"; else the voices missing or out of date: "Generate missing".
-  const anyMade = entries.some(
-    (entry) => entry.voice !== null || entry.status === "ready" || entry.status === "out_of_date",
-  );
-
-  const make = (entry: VoiceEntry) => {
-    if (entry.needs_confirmation) {
-      setConfirming(entry);
-    } else {
-      confirmThen(
-        {
-          title: `${entry.voice !== null ? "Regenerate" : "Generate"} the voice of ${entry.character_name ?? entry.name}?`,
-          body: "The model describes the voice from the character's definition, then the remote server makes one sample and saves it as a voice. Earlier voices stay in the saved voices.",
-          cost: voiceCost(1),
-          confirmLabel: entry.voice !== null ? "Regenerate" : "Generate",
-        },
-        () => makeOne.mutate({ discoveryId: entry.id, confirmOverwrite: false }),
-      );
-    }
-  };
+  const anyMade = entries.some((entry) => entry.voice !== null || entry.status === "ready" || entry.status === "out_of_date");
+  const bulkable = list.selected.filter((entry) => entry.can_run && !entry.needs_confirmation && entry.status !== "in_progress");
 
   return (
     <Stack gap="sm">
@@ -228,11 +135,7 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
         title="Character voices"
         help={panelHelp("character_voices")}
         updatedAt={dataUpdatedAt}
-        blocked={
-          data && data.discovery_version === null
-            ? "Find, link and define the characters first."
-            : null
-        }
+        blocked={data && data.discovery_version === null ? "Find, link and define the characters first." : null}
         notes={skipped.map((item) => ({
           key: item.discovery_id,
           tone: "warning" as const,
@@ -248,7 +151,7 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
             }}
             onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending}
-            disabled={isLoading || isError || busy || allCount === 0}
+            disabled={isLoading || isError || makeAll.isPending || allCount === 0}
           >
             {anyMade ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </PaidButton>
@@ -256,55 +159,31 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
       />
       {isLoading && <SkeletonRows count={3} withLeading />}
       {isError && (
-        <ErrorState
-          size="sm"
-          title="Could not load the character voices"
-          error={error}
-          onRetry={refetch}
-          retrying={isRefetching}
-        />
+        <ErrorState size="sm" title="Could not load the character voices" error={error} onRetry={refetch} retrying={isRefetching} />
       )}
+      {entries.length > 1 && <StepToolbar select={<SelectAllHeader selection={list.selection} noun="characters" />} />}
       {entries.length > 0 && (
-        <Paper withBorder p="md">
-          <Stack gap="sm">
-            {entries.map((entry) => (
-              <EntryRow key={entry.id} entry={entry} busy={busy} onMake={() => make(entry)} />
-            ))}
-          </Stack>
-        </Paper>
+        <EntityList ref={listRef} aria-label="Character voices">
+          {entries.map((entry) => (
+            <VoiceRow key={entry.id} projectId={projectId} entry={entry} actions={actions} list={list} opener={opener} />
+          ))}
+        </EntityList>
       )}
-
-      <Modal
-        opened={confirming !== null}
-        onClose={() => setConfirming(null)}
-        title="Replace this character's voice?"
-        centered
-      >
-        {confirming && (
-          <Stack gap="md">
-            <Text size="sm">
-              {confirming.character_name ?? confirming.name} was chosen from the Character Lab.
-              Generating a voice for it replaces its voice. The earlier voice stays in the saved
-              voices and in the character&apos;s version history.
-            </Text>
-            <CostLine cost={voiceCost(1)} />
-            <Group justify="flex-end">
-              <Button variant="default" onClick={() => setConfirming(null)}>
-                Cancel
-              </Button>
-              <Button
-                data-autofocus
-                onClick={() => {
-                  makeOne.mutate({ discoveryId: confirming.id, confirmOverwrite: true });
-                  setConfirming(null);
-                }}
-              >
-                Generate
-              </Button>
-            </Group>
-          </Stack>
-        )}
-      </Modal>
+      <BulkActionBar
+        selection={list.selection}
+        actions={[
+          {
+            id: "make",
+            label: "Generate",
+            icon: Icons.generate,
+            applies: bulkable.length,
+            skipReason: "cannot be made now, or were chosen from the library (make those one at a time)",
+            noneReason: "None of the selected voices can be made in bulk: the characters are not defined yet, are being made, or were chosen from the library.",
+            cost: voiceCost(bulkable.length),
+            onRun: () => void actions.makeVoicesMany(bulkable),
+          },
+        ]}
+      />
     </Stack>
   );
 }

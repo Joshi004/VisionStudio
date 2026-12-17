@@ -1,11 +1,21 @@
-import { Paper, Stack } from "@mantine/core";
+import { Badge, Stack } from "@mantine/core";
 
 import { useProjectCast } from "../../api/projectCast";
 import { stepHelp } from "../../help";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
 import { ErrorState } from "../../ui/ErrorState";
-import { KeyValueList } from "../../ui/KeyValueList";
+import { Icons } from "../../ui/icons";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { PanelHeader } from "../../ui/step";
+import { useLibraryCharacterPicture, useLibraryEnvironmentPicture } from "../entities/pictures";
+
+function RoleBadge({ children }: { children: string }) {
+  return (
+    <Badge variant="light" color="gray" style={{ textTransform: "none" }}>
+      {children}
+    </Badge>
+  );
+}
 
 type ExplainerCastPanelProps = {
   projectId: number;
@@ -19,6 +29,8 @@ export function ExplainerCastPanel({ projectId }: ExplainerCastPanelProps) {
   const cast = useProjectCast(projectId);
   const presenter = cast.data?.characters[0];
   const set = cast.data?.environments[0];
+  const presenterPicture = useLibraryCharacterPicture(presenter?.library_id ?? null);
+  const setPicture = useLibraryEnvironmentPicture(set?.library_id ?? null);
 
   return (
     <Stack gap="sm">
@@ -34,14 +46,22 @@ export function ExplainerCastPanel({ projectId }: ExplainerCastPanelProps) {
         />
       )}
       {cast.data && (
-        <Paper withBorder p="md">
-          <KeyValueList
-            items={[
-              { label: "Presenter", value: presenter?.name ?? "None" },
-              { label: "Set", value: set?.name ?? "A studio designed from the script" },
-            ]}
+        <EntityList aria-label="Presenter and set">
+          <EntityRow
+            title={presenter?.name ?? "No presenter"}
+            badges={<RoleBadge>Presenter</RoleBadge>}
+            picture={presenterPicture}
+            placeholderIcon={Icons.characters}
+            description="Speaks on camera; the voice-over uses the same voice."
           />
-        </Paper>
+          <EntityRow
+            title={set?.name ?? "A studio designed from the script"}
+            badges={<RoleBadge>Set</RoleBadge>}
+            shape="landscape"
+            picture={setPicture}
+            placeholderIcon={Icons.environments}
+          />
+        </EntityList>
       )}
     </Stack>
   );

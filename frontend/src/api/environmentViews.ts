@@ -8,6 +8,7 @@ import { invalidateAfterJobAction } from "./jobs";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
+import type { MutationFeedbackMeta } from "../queryClient";
 
 export type EnvironmentViewsState = components["schemas"]["EnvironmentViewsOut"];
 export type EnvironmentViewsEntry = components["schemas"]["EnvironmentViewsEntryOut"];
@@ -90,10 +91,10 @@ export function usePlanAllEnvironmentViews(projectId: number) {
   });
 }
 
-export function usePlanEnvironmentViews(projectId: number) {
+export function usePlanEnvironmentViews(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not start the view planning" },
+    meta: { errorTitle: "Could not start the view planning", ...feedback },
     mutationFn: async (discoveryId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-views/{discovery_id}/run",
@@ -109,10 +110,10 @@ export function usePlanEnvironmentViews(projectId: number) {
 }
 
 /** Starts the pictures of every view of one environment's plan that has none. */
-export function useMakeViewPictures(projectId: number) {
+export function useMakeViewPictures(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not start the pictures" },
+    meta: { errorTitle: "Could not start the pictures", ...feedback },
     mutationFn: async (discoveryId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-views/{discovery_id}/pictures",
