@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Avatar, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { Alert, Avatar, Button, Group, Loader, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import {
@@ -10,6 +10,7 @@ import {
   type YouTubeChannel,
 } from "../../api/youtube";
 import { DisconnectYouTubeChannelModal } from "./DisconnectYouTubeChannelModal";
+import { FormSection } from "../../ui/forms";
 import { notify } from "../../ui/notify";
 import { StatusBadge } from "../../ui/status";
 import { TimeAgo } from "../../ui/TimeAgo";
@@ -152,26 +153,21 @@ export function YouTubeChannelsSection({
   const result = signInResult ? SIGN_IN_RESULTS[signInResult] : undefined;
 
   return (
-    <Paper withBorder p="md">
+    <FormSection
+      title="YouTube channels"
+      description="Connect each channel you publish to once."
+      info={
+        "Open the app at the same address as the redirect address in .env when you connect. " +
+        "While the Google app is in Testing, a connection stops working after 7 days: press " +
+        "**Reconnect** then."
+      }
+      actions={
+        <Button onClick={() => startSignIn.mutate()} loading={startSignIn.isPending} disabled={!ready}>
+          Connect a channel
+        </Button>
+      }
+    >
       <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Text fw={600}>YouTube channels</Text>
-            <Text size="sm" c="dimmed">
-              Connect each channel you publish to once. Open the app at the same address as the
-              redirect address in .env when you connect. While the Google app is in Testing, a
-              connection stops working after 7 days: press Reconnect then.
-            </Text>
-          </Stack>
-          <Button
-            onClick={() => startSignIn.mutate()}
-            loading={startSignIn.isPending}
-            disabled={!ready}
-          >
-            Connect a channel
-          </Button>
-        </Group>
-
         {result && (
           <Alert color={result.color} withCloseButton onClose={onDismissSignInResult}>
             {result.text}
@@ -238,6 +234,6 @@ export function YouTubeChannelsSection({
           onClose={() => setDisconnecting(null)}
         />
       )}
-    </Paper>
+    </FormSection>
   );
 }

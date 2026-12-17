@@ -1,0 +1,279 @@
+/* The Settings page (UX-028, §4.17): the group navigation on the left, one group's form on the right. */
+
+.layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--mantine-spacing-xl);
+  align-items: start;
+}
+
+.nav {
+  position: sticky;
+  top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-md));
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  max-height: calc(100vh - var(--app-shell-header-offset, 0px) - 2 * var(--mantine-spacing-md));
+  overflow-y: auto;
+}
+
+.navArea {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.navAreaLabel {
+  padding: 0 10px 4px;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--app-faint);
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--mantine-radius-md);
+  font-size: var(--mantine-font-size-sm);
+  color: var(--app-text);
+  text-decoration: none;
+  transition: background-color var(--app-motion-fast, 120ms) var(--app-ease-out, ease-out);
+}
+
+.navItem:hover {
+  background-color: var(--app-hover);
+}
+
+.navItem:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.navItem[data-active] {
+  background-color: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+  font-weight: 600;
+}
+
+.navLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.navCount {
+  flex-shrink: 0;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  color: var(--app-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.navCount[data-warning] {
+  color: var(--mantine-color-orange-text);
+}
+
+.navItem[data-active] .navCount {
+  color: inherit;
+}
+
+/* The search's results: a setting's name, where it is, and one line. */
+.hitPlace {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-muted);
+}
+
+.hitLine {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-faint);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* On the chosen result (filled with the brand colour) the two smaller lines follow its text colour. */
+[data-combobox-selected] .hitPlace,
+[data-combobox-selected] .hitLine {
+  color: inherit;
+  opacity: 0.85;
+}
+
+/* One setting: the name and one line on the left, the field on the right. Narrow columns stack. */
+.fields {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px var(--mantine-spacing-lg);
+  padding: 14px 0;
+  border-top: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-sm);
+  scroll-margin-top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-xl));
+}
+
+.row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.row:last-child {
+  padding-bottom: 0;
+}
+
+@container (min-width: 560px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+}
+
+/* A row reached from the search is tinted for a moment. */
+.row[data-flash] {
+  animation: flash 1800ms var(--app-ease-out, ease-out);
+}
+
+@keyframes flash {
+  0%,
+  40% {
+    background-color: var(--mantine-primary-color-light);
+    box-shadow: 0 0 0 8px var(--mantine-primary-color-light);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row[data-flash] {
+    animation: none;
+    outline: 2px solid var(--app-focus-ring);
+    outline-offset: 6px;
+  }
+}
+
+/* The name, the info mark and "Changed" flow as one line of text that may wrap. */
+.labelRow {
+  line-height: 22px;
+}
+
+.labelRow > * {
+  vertical-align: middle;
+}
+
+/* The name's last word and the info mark stay together. */
+.labelTail {
+  white-space: nowrap;
+}
+
+.labelTail > * {
+  vertical-align: middle;
+}
+
+.inlineMark {
+  display: inline-flex;
+  margin-left: 6px;
+}
+
+.changedBadge {
+  margin-left: 6px;
+}
+
+/* One line of description, at most two lines tall; the whole text is behind the info mark. */
+.line {
+  margin-top: 2px;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.label {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+.dirtyDot {
+  display: inline-block;
+  flex-shrink: 0;
+  margin-right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--mantine-color-yellow-filled);
+}
+
+.control {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mono input {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 13px;
+}
+
+.defaultLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-muted);
+}
+
+.defaultValue {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The settings under Advanced, in a card like the sections above. */
+.advancedCard {
+  margin-top: var(--mantine-spacing-sm);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+  padding: var(--mantine-spacing-lg);
+}
+
+/* Read-only rows (Secrets). */
+.secret {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-md);
+  padding: 12px 0;
+  border-top: 1px solid var(--app-border);
+}
+
+.secret:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.secret:last-child {
+  padding-bottom: 0;
+}
+
+.code {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 12px;
+}
