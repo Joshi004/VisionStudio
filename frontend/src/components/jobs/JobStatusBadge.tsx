@@ -139,7 +139,7 @@ export function JobStatusBadge({ job }: { job: BadgeJob }) {
   const detail = [words, phase].filter((part): part is string => part !== null && part !== "").join(" · ");
   const row = (
     <Group gap={6} wrap="nowrap">
-      <StatusBadge status={status} />
+      <StatusBadge status={status} style={{ flexShrink: 0 }} />
       {detail !== "" && (
         <Text size="xs" c="dimmed">
           {detail}
