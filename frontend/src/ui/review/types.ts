@@ -89,13 +89,16 @@ export type ReviewDecision<Item> = {
    */
   shortcut?: string;
   icon: AppIcon;
-  /** The kind's main decision: Enter, the filled button, then the next item. One per kind. */
+  /**
+   * The kind's main decision: Enter, the filled button, then the next item. One per kind. Its
+   * `shortcut`, when not "enter", is a key of its own as well (music: S and Enter, UX-022).
+   */
   main?: boolean;
   /** 1 to 9: `run(item, n)` with n from 0. `numberedLabel` names what n is ("Use try 2"). */
   numbered?: { count: (item: Item) => number; label: (item: Item, index: number) => string };
   /** Paid or remote-server work for this item: confirmed with its cost before it runs. */
   cost?: (item: Item) => Cost | undefined;
-  /** The confirmation's title and body for one item (paid decisions). */
+  /** The confirmation's title and body for one item (paid decisions, and those that `asks`). */
   confirm?: (item: Item) => { title: string; body: string; confirmLabel: string };
   /**
    * Why it cannot be decided on this item now (shown in the tooltip, the button is disabled), or
@@ -108,6 +111,11 @@ export type ReviewDecision<Item> = {
   /** The request. The promise settles once the item's data has been loaded again. */
   run?: (item: Item, context: ReviewRunContext, arg?: number) => Promise<unknown>;
   /**
+   * Changes only what the focus shows, not the item (music: 1–9 focus take n): it runs at once,
+   * with no request, pending state, toast or undo, and the decision bar is drawn again (UX-022).
+   */
+  local?: (item: Item, arg?: number) => void;
+  /**
    * A dialog that gathers what the decision needs. It calls `onRun` with the request to make
    * (the workspace then shows it as pending on the item) or `onClose` to give up.
    */
@@ -119,6 +127,22 @@ export type ReviewDecision<Item> = {
   inverse?: (before: Item, context: ReviewRunContext, arg?: number) => Promise<unknown>;
   /** The item counts as decided as soon as this runs (auto-advance, the queue's icon). */
   decides?: boolean;
+  /**
+   * Like `decides`, worked out for this item when the decision is made (evidence: accepting the
+   * last undecided piece of a claim decides the claim; accepting another one does not). When
+   * given, it is used instead of `decides`.
+   */
+  decidesWhen?: (item: Item, arg?: number) => boolean;
+  /**
+   * Ask with `confirm` before it runs even though nothing costs (footage's "Accept anyway" for
+   * file footage, deleting the owner's file).
+   */
+  asks?: (item: Item, arg?: number) => boolean;
+  /**
+   * Neither on the bar nor in its ⋯ menu: only the focus or the details run it, through
+   * `context.decide` (a switch, a trimmer, a reorder button), with the same pending state and undo.
+   */
+  offBar?: boolean;
   /** Moves on to the next item when auto-advance is on. Default: `decides`. */
   advances?: boolean;
 };
@@ -151,6 +175,11 @@ export type ReviewBulkAction<Item> = {
   inverse?: { verb: BulkVerb; run: (before: Item, context: ReviewRunContext) => Promise<unknown> };
   /** The confirmation (paid actions without a note): title, body and button. */
   confirm?: (count: number) => { title: string; body: string; confirmLabel: string };
+  /**
+   * How many run at once (default 3). One for a kind whose saves write a whole versioned record
+   * (evidence: each save writes the whole claim's review), so they never overlap.
+   */
+  concurrency?: number;
 };
 
 /** The finishing action of a kind's step, shown in the end summary ("Review done"). */
@@ -194,6 +223,10 @@ export type ReviewAdapter<Item> = {
   label: (item: Item) => string;
   /** A still for the queue row (a poster frame), or null. */
   thumbnail: (item: Item) => string | null;
+  /** The items have no still (music, sound effects): the queue's rows leave the frame out. */
+  noThumbnails?: boolean;
+  /** The queue's search box. Default "Search the spoken words". */
+  searchLabel?: string;
   /** The thumbnail's shape, for the row's frame. Default 16:9. */
   thumbnailRatio?: (item: Item) => number;
   state: (item: Item) => ReviewItemState;

@@ -57,7 +57,7 @@ export function DecisionBar<Item>({
   hasPrevious,
   hasNext,
 }: DecisionBarProps<Item>) {
-  const shown = decisions.filter((decision) => !decision.numbered && !decision.hidden?.(item));
+  const shown = decisions.filter((decision) => !decision.numbered && !decision.offBar && !decision.hidden?.(item));
   const onBar = shown.filter((decision) => !decision.inMenu);
   const inMenu = shown.filter((decision) => decision.inMenu);
 

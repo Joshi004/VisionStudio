@@ -1,54 +1,30 @@
-import {
-  Alert,
-  Badge,
-  Button,
-  Code,
-  CopyButton,
-  Group,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Alert, Badge, Button, Group, Stack, Text } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
 import {
-  useEvidence,
   useImportEvidence,
   useWriteEvidenceBrief,
   type EvidenceImport,
   type EvidenceImportClaim,
-  type EvidenceRound,
 } from "../../api/evidence";
 import type { ProjectDetail } from "../../api/projects";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { StatusBadge, researchOutcome, statusLabel, toStatus } from "../../ui/status";
-import { TimeAgo } from "../../ui/TimeAgo";
-import { EvidenceReview } from "./EvidenceReview";
-import { Disclosure } from "../../ui/Disclosure";
+import { StatusBadge, researchOutcome } from "../../ui/status";
+import { countStates, isOpen } from "../../ui/review";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { OffNotice, PanelHeader, type StepNote } from "../../ui/step";
 import { stepHelp } from "../../help";
+import { evidenceState, useEvidenceItems } from "../review/evidence/evidenceItems";
+import {
+  OpenReviewButton,
+  ResearchRoundSection,
+  ReviewStatusLine,
+  RoundBadge,
+} from "../review/research/ResearchStepParts";
 
 type EvidencePanelProps = {
   project: ProjectDetail;
 };
-
-/** A research round's status, with what it waits for on hover. */
-function RoundBadge({ round }: { round: EvidenceRound }) {
-  const status = toStatus(round.status, "round");
-  const detail =
-    round.status === "brief_written"
-      ? "The brief is written; the research has not come back yet."
-      : round.status === "imported"
-        ? "The results are imported; your review is next."
-        : undefined;
-  return (
-    <StatusBadge
-      status={status}
-      label={`Round ${round.round_no}: ${statusLabel(status).toLowerCase()}`}
-      detail={detail}
-    />
-  );
-}
 
 function claimStatusKey(claim: EvidenceImportClaim): string {
   return claim.status ?? claim.result_state;
@@ -114,9 +90,6 @@ function ImportReport({ report }: { report: EvidenceImport }) {
   return (
     <Stack gap="xs">
       <Group gap="xs">
-        <Text size="sm" fw={600}>
-          Import {report.version}
-        </Text>
         {Object.entries(report.report.by_status).map(([key, count]) => {
           const outcome = researchOutcome(key);
           return <StatusBadge key={key} status={outcome.status} label={`${outcome.label}: ${count}`} />;
@@ -132,53 +105,31 @@ function ImportReport({ report }: { report: EvidenceImport }) {
   );
 }
 
-function CopyLine({ label, value }: { label: string; value: string }) {
-  return (
-    <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
-      {/* The text takes the room left; the button keeps its own width (it was clipped). */}
-      <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-        <Text size="xs" c="dimmed">
-          {label}
-        </Text>
-        <Code block style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-          {value}
-        </Code>
-      </Stack>
-      <CopyButton value={value}>
-        {({ copied, copy }) => (
-          <Button size="xs" variant="light" onClick={copy} style={{ flexShrink: 0 }}>
-            {copied ? "Copied" : "Copy"}
-          </Button>
-        )}
-      </CopyButton>
-    </Group>
-  );
-}
-
 /**
- * The research step of the evidence layer: write the brief of the claims into the files folder,
- * then do the research outside the app (a skill in Cursor or Claude). The results are then
- * imported and checked here, and reviewed claim by claim; the pipeline waits until "Review done".
+ * The Evidence step (UX-018): the review's status with **Open review** (each claim is decided on
+ * the review screen), then the research round folded after it. A round's brief is written into
+ * the files folder, the research is done outside the app (a skill in Cursor or Claude), and its
+ * results are imported and checked here; the pipeline waits until "Review done".
  */
 export function EvidencePanel({ project }: EvidencePanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useEvidence(
-    project.id,
-  );
+  const { items, state, review } = useEvidenceItems(project.id);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = state;
   const write = useWriteEvidenceBrief(project.id);
   const importResults = useImportEvidence(project.id);
 
   const round = data?.round ?? null;
   const job = data?.job ?? null;
-  const failed = job?.status === "failed";
   const importJob = data?.import_job ?? null;
-  const importFailed = importJob?.status === "failed";
   const latestImport = data?.latest_import ?? null;
   const off = data?.wanted === false;
+  const counts = countStates(items.map(evidenceState));
+  const firstOpen = items.find((item) => isOpen(evidenceState(item))) ?? items[0];
+  const reviewing = latestImport !== null && items.length > 0;
 
   const writeButton = (
     <Button
       key="write"
-      variant={round !== null && data?.can_import === true ? "default" : "filled"}
+      variant={!reviewing && !(round !== null && data?.can_import === true) ? "filled" : "default"}
       onClick={() => write.mutate()}
       loading={write.isPending}
       disabled={isLoading || isError || data?.can_write_brief !== true}
@@ -190,28 +141,54 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
     round !== null ? (
       <Button
         key="import"
-        variant={data?.can_import === true ? "filled" : "default"}
+        variant={!reviewing && data?.can_import === true ? "filled" : "default"}
         onClick={() => importResults.mutate()}
         loading={importResults.isPending}
         disabled={data?.can_import !== true}
       >
-        {latestImport === null ? "Import evidence" : "Import"}
+        {latestImport === null ? "Import evidence" : "Import again"}
       </Button>
     ) : null;
-  // The next thing to do leads: importing once a round's research can come in, else writing.
+  const openReview = reviewing ? (
+    <OpenReviewButton
+      projectId={project.id}
+      kind="evidence"
+      open={counts.open}
+      firstKey={firstOpen?.key ?? null}
+      hint="Decide each claim's evidence with the keys"
+    />
+  ) : null;
+  // The next thing to do leads: the review once results are in, else importing, else writing.
   const importFirst = importButton !== null && data?.can_import === true;
+  const primary = openReview ?? (importFirst ? importButton : writeButton);
+  const secondary = openReview !== null ? (
+    <>
+      {importButton}
+      {writeButton}
+    </>
+  ) : importFirst ? (
+    writeButton
+  ) : (
+    (importButton ?? undefined)
+  );
 
   const notes: StepNote[] = [];
-  if (failed) {
+  if (job?.status === "failed") {
     notes.push({ tone: "warning", key: "brief", text: `The brief was not written: ${job.error ?? "the job failed."}` });
   }
-  if (importFailed) {
-    notes.push({
-      tone: "warning",
-      key: "import",
-      text: `The evidence was not imported: ${importJob.error ?? "the job failed."}`,
-    });
+  if (importJob?.status === "failed") {
+    notes.push({ tone: "warning", key: "import", text: `The evidence was not imported: ${importJob.error ?? "the job failed."}` });
   }
+
+  const roundBadges =
+    round !== null ? (
+      <Group gap={6} wrap="nowrap">
+        <RoundBadge round={round} />
+        {round.out_of_date && <StatusBadge status="out_of_date" label="New claims since this brief" />}
+        {importJob !== null && importJob.status !== "succeeded" && importJob.status !== "failed" && <JobStatusBadge job={importJob} />}
+        {job !== null && job.status !== "succeeded" && job.status !== "failed" && <JobStatusBadge job={job} />}
+      </Group>
+    ) : undefined;
 
   return (
     <Stack gap="sm">
@@ -219,20 +196,23 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
         title="Evidence"
         help={stepHelp("evidence")}
         updatedAt={dataUpdatedAt}
-        primary={off ? undefined : importFirst ? importButton : writeButton}
-        secondary={off ? undefined : importFirst ? writeButton : (importButton ?? undefined)}
+        primary={off ? undefined : primary}
+        secondary={off ? undefined : secondary}
         notes={notes}
         blocked={data?.wanted === true && data.awaiting === null ? data.blocked_reason : null}
       />
 
       {isLoading && <SkeletonRows count={4} />}
       {isError && (
+        <ErrorState size="sm" title="Could not load the evidence" error={error} onRetry={refetch} retrying={isRefetching} />
+      )}
+      {review.isError && (
         <ErrorState
           size="sm"
-          title="Could not load the evidence"
-          error={error}
-          onRetry={refetch}
-          retrying={isRefetching}
+          title="Could not load the review"
+          error={review.error}
+          onRetry={() => void review.refetch()}
+          retrying={review.isRefetching}
         />
       )}
       {off && (
@@ -245,71 +225,55 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
 
       {data?.wanted === true && (
         <>
-          <Group gap="xs">
-            <Badge variant="light">
-              {data.claims_count} {data.claims_count === 1 ? "claim counts" : "claims count"}
-            </Badge>
-            {data.reviewed_claims > 0 && (
-              <StatusBadge status="reviewed" label={`${data.reviewed_claims} reviewed`} />
-            )}
-            {data.waiting_claims > 0 && (
-              <StatusBadge status="waiting" label={`${data.waiting_claims} waiting for research`} />
-            )}
-            {round !== null && <RoundBadge round={round} />}
-            {round?.out_of_date === true && (
-              <StatusBadge status="out_of_date" label="New claims since this brief" />
-            )}
-            {importJob !== null && importJob.status !== "succeeded" && importJob.status !== "failed" && (
-              <JobStatusBadge job={importJob} />
-            )}
-            {job !== null && job.status !== "succeeded" && job.status !== "failed" && (
-              <JobStatusBadge job={job} />
-            )}
-          </Group>
-
           {data.awaiting !== null && (
             <Alert color="orange" title="Needs you">
               {data.awaiting}
             </Alert>
           )}
 
-          {round !== null && (
-            // The research round folds away once its results are in, so the review leads.
-            <Disclosure
-              key={latestImport === null ? "open" : "folded"}
-              label={`Research round ${round.round_no}`}
-              defaultOpened={latestImport === null}
-            >
-              <Stack gap="xs">
-                <Text size="sm">
-                  Round {round.round_no} carries {round.claims}{" "}
-                  {round.claims === 1 ? "claim" : "claims"} and was written{" "}
-                  <TimeAgo time={round.created_at} c="inherit" size="sm" />. Research happens
-                  outside the app: paste the prompt into Cursor or Claude, in the round's folder.
-                </Text>
-                {round.host_folder !== null ? (
-                  <CopyLine label="Folder (on your Mac)" value={round.host_folder} />
-                ) : (
-                  <Text size="sm">
-                    The folder is <Code>{round.folder}</Code> inside the files folder. Set the
-                    files folder through <Code>docker-compose.files.yml</Code> to see its path
-                    on your Mac here.
-                  </Text>
-                )}
-                <CopyLine label={`Prompt (skill: ${data.skill})`} value={data.prompt} />
-                <Text size="xs" c="dimmed">
-                  {data.can_import !== true && data.import_blocked_reason !== null
-                    ? data.import_blocked_reason
-                    : "When the agent has finished, import its results: every piece of evidence is checked, and the files that pass are copied into the app."}
-                </Text>
-              </Stack>
-            </Disclosure>
+          {reviewing ? (
+            <ReviewStatusLine
+              counts={counts}
+              noun={["claim", "claims"]}
+              done={review.data?.done === true}
+              extra={
+                data.waiting_claims > 0 ? (
+                  <StatusBadge status="waiting" label={`${data.waiting_claims} waiting for research`} />
+                ) : undefined
+              }
+            />
+          ) : (
+            <Group gap="xs">
+              <Badge variant="light">
+                {data.claims_count} {data.claims_count === 1 ? "claim counts" : "claims count"}
+              </Badge>
+              {data.reviewed_claims > 0 && <StatusBadge status="reviewed" label={`${data.reviewed_claims} reviewed`} />}
+              {data.waiting_claims > 0 && (
+                <StatusBadge status="waiting" label={`${data.waiting_claims} waiting for research`} />
+              )}
+            </Group>
           )}
-          {latestImport !== null && <EvidenceReview projectId={project.id} />}
-          {latestImport !== null && (
-            <Disclosure label={`Import ${latestImport.version} report`}>
-              <ImportReport report={latestImport} />
-            </Disclosure>
+
+          {round !== null && (
+            <ResearchRoundSection
+              round={round}
+              count={round.claims}
+              noun={["claim", "claims"]}
+              skill={data.skill}
+              prompt={data.prompt}
+              imported={latestImport !== null}
+              importNote={
+                data.can_import !== true && data.import_blocked_reason !== null
+                  ? data.import_blocked_reason
+                  : "When the agent has finished, import its results: every piece of evidence is checked, and the files that pass are copied into the app."
+              }
+              report={
+                latestImport !== null
+                  ? { label: `Import ${latestImport.version} report`, content: <ImportReport report={latestImport} /> }
+                  : undefined
+              }
+              badges={roundBadges}
+            />
           )}
         </>
       )}

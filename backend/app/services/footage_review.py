@@ -571,15 +571,16 @@ async def _agent_piece(
 
 
 async def decide_piece(
-    session: AsyncSession, project: Project, item_key: str, verdict: str
+    session: AsyncSession, project: Project, item_key: str, verdict: str | None
 ) -> None:
     """Accepts or rejects a piece of the agent. An accepted piece is shown after the mark's other
-    agent pieces and before the owner's own files; a rejected one is taken off. Commits. Raises
-    FootageReviewError, UnknownItemError."""
+    agent pieces and before the owner's own files; a rejected one is taken off. None makes it
+    undecided again (Undo) and takes it off. Commits. Raises FootageReviewError,
+    UnknownItemError."""
     ctx = await _load(session, project)
     _guard_import(ctx)
-    if verdict not in (footage_decisions.ACCEPTED, footage_decisions.REJECTED):
-        raise FootageReviewError("The verdict must be accepted or rejected.")
+    if verdict not in (footage_decisions.ACCEPTED, footage_decisions.REJECTED, None):
+        raise FootageReviewError("The verdict must be accepted, rejected or none.")
     item = await _agent_piece(
         session, project, ctx, item_key, accepting=verdict == footage_decisions.ACCEPTED
     )

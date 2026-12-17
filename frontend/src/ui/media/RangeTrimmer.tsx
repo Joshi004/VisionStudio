@@ -1,5 +1,5 @@
 import { Group, Text, useComputedColorScheme } from "@mantine/core";
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import { formatClockRange, formatClockTenths, formatSeconds } from "../../format";
 import classes from "./media.module.css";
@@ -20,6 +20,11 @@ export type RangeTrimmerProps = {
   minLength?: number;
   /** Pictures of the media in order, drawn side by side as the strip behind the handles. */
   frames?: readonly string[];
+  /**
+   * Anything else to draw behind the handles, filling the track (frames cut from one sprite, as
+   * footage stores them, UX-018). A click on it still seeks.
+   */
+  background?: ReactNode;
   /** A sound to draw as a waveform behind the handles (peaks cached per URL). */
   waveformUrl?: string;
   /** The playhead, in seconds; click on the strip seeks there. */
@@ -53,6 +58,7 @@ export function RangeTrimmer({
   minLength = 0.1,
   frames,
   waveformUrl,
+  background,
   position = null,
   onSeek,
   disabled = false,
@@ -239,6 +245,11 @@ export function RangeTrimmer({
             {frames.map((frame, index) => (
               <img key={index} src={frame} alt="" loading="lazy" draggable={false} />
             ))}
+          </div>
+        )}
+        {background !== undefined && (
+          <div className={classes.trimStrip} aria-hidden>
+            {background}
           </div>
         )}
         {waveformUrl !== undefined && <canvas ref={canvas} className={classes.waveCanvas} style={{ opacity: 0.55 }} aria-hidden />}

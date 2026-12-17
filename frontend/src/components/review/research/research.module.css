@@ -1,0 +1,180 @@
+/* The evidence and footage reviews' focus and details, and the steps' status (UX-018). Tokens only. */
+
+.wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+}
+
+.headTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-lg);
+  line-height: 24px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The claim's or the mark's words: the line the owner reads first. */
+.words {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-md);
+  line-height: 24px;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.sentence {
+  margin: 0;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 20px;
+  word-break: break-word;
+}
+
+/* The piece open: its line of facts, then the stage. */
+.piece {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-sm);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-surface);
+}
+
+.pieceHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px var(--mantine-spacing-xs);
+  min-height: 28px;
+}
+
+.pieceName {
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+}
+
+.pieceTools {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  margin-left: auto;
+}
+
+.stage {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.quote {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 20px;
+  font-style: italic;
+  word-break: break-word;
+}
+
+.problem {
+  color: var(--mantine-color-red-text);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 18px;
+}
+
+.warning {
+  color: var(--mantine-color-orange-text);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 18px;
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  padding: var(--mantine-spacing-lg);
+  border: 1px dashed var(--app-border-strong);
+  border-radius: var(--mantine-radius-md);
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  text-align: center;
+}
+
+/* One frame of a footage video's sprite, behind the trimmer's handles. */
+.spriteFrame {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  background-repeat: no-repeat;
+}
+
+/* --- Details -------------------------------------------------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.section:first-child {
+  padding-top: 0;
+}
+
+.section:last-child {
+  border-bottom: 0;
+}
+
+/* The Label role of §4.1. */
+.label {
+  color: var(--app-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* --- The steps' status ---------------------------------------------------------------------- */
+
+.status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-surface);
+}
+
+.statusCount {
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.statusProgress {
+  flex: 1 1 260px;
+  min-width: 0;
+}

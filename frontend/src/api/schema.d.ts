@@ -1238,7 +1238,8 @@ export interface paths {
         get?: never;
         /**
          * Decide Footage Piece
-         * @description Accepts or rejects a piece of the agent. An accepted piece is shown on its mark.
+         * @description Accepts or rejects a piece of the agent. An accepted piece is shown on its mark. A null
+         *     verdict makes the piece undecided again and takes it off the mark (the review's Undo).
          */
         put: operations["decide_footage_piece_api_projects__project_id__footage_review_items__item_key__put"];
         post?: never;
@@ -11225,11 +11226,8 @@ export interface components {
         };
         /** FootageReviewVerdictIn */
         FootageReviewVerdictIn: {
-            /**
-             * Verdict
-             * @enum {string}
-             */
-            verdict: "accepted" | "rejected";
+            /** Verdict */
+            verdict: ("accepted" | "rejected") | null;
         };
         /** FootageReviewWarningOut */
         FootageReviewWarningOut: {

@@ -272,19 +272,24 @@ async def set_verdict(
     project: Project,
     mark_id: str,
     item_key: str,
-    verdict: str,
+    verdict: str | None,
     *,
     before: frozenset[str] = frozenset(),
 ) -> None:
     """The owner's verdict on a piece of the agent (FTG-012). `accepted` also shows it, ahead of
     the first piece in `before` that is shown (the owner's own files), or last when none is;
-    a piece already shown keeps its place. `rejected` takes it off the mark. Commits. Nothing is
-    stored when nothing changes. The caller checks that the piece may be decided on.
+    a piece already shown keeps its place. `rejected` takes it off the mark. None makes it
+    undecided again and takes it off (the review's Undo). Commits. Nothing is stored when
+    nothing changes. The caller checks that the piece may be decided on.
     """
-    if verdict not in (ACCEPTED, REJECTED):
-        raise FootageDecisionError("The verdict must be accepted or rejected.")
+    if verdict not in (ACCEPTED, REJECTED, None):
+        raise FootageDecisionError("The verdict must be accepted, rejected or none.")
 
     def change(entry: dict[str, Any]) -> None:
+        if verdict is None:
+            entry["items"] = [item for item in entry["items"] if item["item_key"] != item_key]
+            entry["shown"] = [key for key in entry["shown"] if key != item_key]
+            return
         _set_verdict(entry, item_key, verdict)
         if verdict == ACCEPTED:
             if item_key not in entry["shown"]:

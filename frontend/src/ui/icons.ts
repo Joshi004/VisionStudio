@@ -28,6 +28,7 @@ import {
   IconCopy,
   IconDeviceDesktop,
   IconDots,
+  IconEyeOff,
   IconDownload,
   IconExternalLink,
   IconEye,
@@ -157,6 +158,10 @@ export const Icons = {
   edit: IconPencil,
   accept: IconCheck,
   reject: IconX,
+  /** Accept every piece that supports a claim (evidence review, UX-018). */
+  acceptAll: IconChecks,
+  /** Nothing shown over the words: "No proof on screen", "No footage here" (UX-018). */
+  nothingShown: IconEyeOff,
   markReviewed: IconChecks,
   useThis: IconCircleCheck,
   lock: IconLock,

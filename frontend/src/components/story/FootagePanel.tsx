@@ -1,57 +1,35 @@
-import {
-  Alert,
-  Badge,
-  Button,
-  Code,
-  CopyButton,
-  Group,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Alert, Badge, Button, Group, Menu, Stack, Text } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
 import {
   useContinueWithoutFootage,
-  useFootage,
   useImportFootage,
   useUndoNoFootage,
   useWriteFootageBrief,
   type FootageImport,
   type FootageImportMark,
   type FootageMarkState,
-  type FootageRound,
 } from "../../api/footage";
 import type { ProjectDetail } from "../../api/projects";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { StatusBadge, researchOutcome, statusLabel, toStatus } from "../../ui/status";
-import { TimeAgo } from "../../ui/TimeAgo";
-import { FootageReview } from "./FootageReview";
+import { StatusBadge, researchOutcome, toStatus } from "../../ui/status";
 import { Disclosure } from "../../ui/Disclosure";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { countStates, isOpen } from "../../ui/review";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { OffNotice, PanelHeader, type StepNote } from "../../ui/step";
 import { stepHelp } from "../../help";
+import { footageState, useFootageItems } from "../review/footage/footageItems";
+import {
+  OpenReviewButton,
+  ResearchRoundSection,
+  ReviewStatusLine,
+  RoundBadge,
+} from "../review/research/ResearchStepParts";
 
 type FootagePanelProps = {
   project: ProjectDetail;
 };
-
-/** A research round's status, with what it waits for on hover. */
-function RoundBadge({ round }: { round: FootageRound }) {
-  const status = toStatus(round.status, "round");
-  const detail =
-    round.status === "brief_written"
-      ? "The brief is written; the research has not come back yet."
-      : round.status === "imported"
-        ? "The results are imported; your review is next."
-        : undefined;
-  return (
-    <StatusBadge
-      status={status}
-      label={`Round ${round.round_no}: ${statusLabel(status).toLowerCase()}`}
-      detail={detail}
-    />
-  );
-}
 
 /** Where one footage mark stands: the owner's own file, reviewed, none wanted, or waiting. */
 function MarkStateBadge({ state }: { state: FootageMarkState["state"] }) {
@@ -132,9 +110,6 @@ function ImportReport({ report }: { report: FootageImport }) {
   return (
     <Stack gap="xs">
       <Group gap="xs">
-        <Text size="sm" fw={600}>
-          Import {report.version}
-        </Text>
         {Object.entries(report.report.by_status).map(([key, count]) => {
           const outcome = researchOutcome(key);
           return <StatusBadge key={key} status={outcome.status} label={`${outcome.label}: ${count}`} />;
@@ -150,40 +125,16 @@ function ImportReport({ report }: { report: FootageImport }) {
   );
 }
 
-function CopyLine({ label, value }: { label: string; value: string }) {
-  return (
-    <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
-      {/* The text takes the room left; the button keeps its own width (it was clipped). */}
-      <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-        <Text size="xs" c="dimmed">
-          {label}
-        </Text>
-        <Code block style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-          {value}
-        </Code>
-      </Stack>
-      <CopyButton value={value}>
-        {({ copied, copy }) => (
-          <Button size="xs" variant="light" onClick={copy} style={{ flexShrink: 0 }}>
-            {copied ? "Copied" : "Copy"}
-          </Button>
-        )}
-      </CopyButton>
-    </Group>
-  );
-}
-
 /**
- * The footage step: write the brief of the marks that have no footage yet into the files folder,
- * then do the research outside the app (a skill in Cursor or Claude). Only the full render waits
- * for it. "Continue without footage" lets the render go on with the shots already planned. When
- * the agent has finished, its results are imported and checked here; the review comes later
- * (FTG-012).
+ * The Footage step (UX-018): the review's status with **Open review** (each mark is decided on
+ * the review screen, with the cut of a video dragged on its trimmer), the marks folded, then the
+ * research round folded after it. A round's brief is written into the files folder and the
+ * research is done outside the app; only the full render waits for it. "Continue without
+ * footage" lets the render go on with the shots already planned.
  */
 export function FootagePanel({ project }: FootagePanelProps) {
-  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useFootage(
-    project.id,
-  );
+  const { items, state, review } = useFootageItems(project.id);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = state;
   const write = useWriteFootageBrief(project.id);
   const continueWithout = useContinueWithoutFootage(project.id);
   const undo = useUndoNoFootage(project.id);
@@ -191,18 +142,19 @@ export function FootagePanel({ project }: FootagePanelProps) {
 
   const round = data?.round ?? null;
   const job = data?.job ?? null;
-  const failed = job?.status === "failed";
   const importJob = data?.import_job ?? null;
-  const importFailed = importJob?.status === "failed";
   const latestImport = data?.latest_import ?? null;
   const off = data?.wanted === false;
-  // The next thing to do leads: importing once a round's research can come in, else writing.
+  const counts = countStates(items.map(footageState));
+  const firstOpen = items.find((item) => isOpen(footageState(item))) ?? items[0];
+  const reviewing = latestImport !== null && items.length > 0;
+  // The next thing to do leads: the review once results are in, else importing, else writing.
   const importFirst = round !== null && data?.can_import === true;
 
   const writeButton = (
     <Button
       key="write"
-      variant={importFirst ? "default" : "filled"}
+      variant={!reviewing && !importFirst ? "filled" : "default"}
       onClick={() => write.mutate()}
       loading={write.isPending}
       disabled={isLoading || isError || data?.can_write_brief !== true}
@@ -214,12 +166,12 @@ export function FootagePanel({ project }: FootagePanelProps) {
     round !== null ? (
       <Button
         key="import"
-        variant={importFirst ? "filled" : "default"}
+        variant={!reviewing && importFirst ? "filled" : "default"}
         onClick={() => importResults.mutate()}
         loading={importResults.isPending}
         disabled={data?.can_import !== true}
       >
-        {latestImport === null ? "Import footage" : "Import"}
+        {latestImport === null ? "Import footage" : "Import again"}
       </Button>
     ) : null;
   const continueButton = (
@@ -233,18 +185,33 @@ export function FootagePanel({ project }: FootagePanelProps) {
       Continue without footage
     </Button>
   );
+  const openReview = reviewing ? (
+    <OpenReviewButton
+      projectId={project.id}
+      kind="footage"
+      open={counts.open}
+      firstKey={firstOpen?.key ?? null}
+      hint="Decide each mark's footage with the keys, and drag the part of a video shown"
+    />
+  ) : null;
 
   const notes: StepNote[] = [];
-  if (failed) {
+  if (job?.status === "failed") {
     notes.push({ tone: "warning", key: "brief", text: `The brief was not written: ${job.error ?? "the job failed."}` });
   }
-  if (importFailed) {
-    notes.push({
-      tone: "warning",
-      key: "import",
-      text: `The footage was not imported: ${importJob.error ?? "the job failed."}`,
-    });
+  if (importJob?.status === "failed") {
+    notes.push({ tone: "warning", key: "import", text: `The footage was not imported: ${importJob.error ?? "the job failed."}` });
   }
+
+  const roundBadges =
+    round !== null ? (
+      <Group gap={6} wrap="nowrap">
+        <RoundBadge round={round} />
+        {round.out_of_date && <StatusBadge status="out_of_date" label="New marks since this brief" />}
+        {importJob !== null && importJob.status !== "succeeded" && importJob.status !== "failed" && <JobStatusBadge job={importJob} />}
+        {job !== null && job.status !== "succeeded" && job.status !== "failed" && <JobStatusBadge job={job} />}
+      </Group>
+    ) : undefined;
 
   return (
     <Stack gap="sm">
@@ -252,14 +219,30 @@ export function FootagePanel({ project }: FootagePanelProps) {
         title="Footage"
         help={stepHelp("footage")}
         updatedAt={dataUpdatedAt}
-        primary={off ? undefined : importFirst ? importButton : writeButton}
+        primary={off ? undefined : (openReview ?? (importFirst ? importButton : writeButton))}
         secondary={
-          off ? undefined : (
+          off ? undefined : openReview !== null ? (
+            <>
+              {importButton}
+              {writeButton}
+            </>
+          ) : (
             <>
               {importFirst ? writeButton : importButton}
               {continueButton}
             </>
           )
+        }
+        more={
+          !off && openReview !== null ? (
+            <Menu.Item
+              leftSection={<Icons.continue size={ICON_SIZE.inline} />}
+              disabled={isLoading || isError || data?.can_continue_without !== true}
+              onClick={() => continueWithout.mutate()}
+            >
+              Continue without footage
+            </Menu.Item>
+          ) : undefined
         }
         notes={notes}
         blocked={data?.wanted === true && data.awaiting === null ? data.blocked_reason : null}
@@ -267,12 +250,15 @@ export function FootagePanel({ project }: FootagePanelProps) {
 
       {isLoading && <SkeletonRows count={4} />}
       {isError && (
+        <ErrorState size="sm" title="Could not load the footage" error={error} onRetry={refetch} retrying={isRefetching} />
+      )}
+      {review.isError && (
         <ErrorState
           size="sm"
-          title="Could not load the footage"
-          error={error}
-          onRetry={refetch}
-          retrying={isRefetching}
+          title="Could not load the footage review"
+          error={review.error}
+          onRetry={() => void review.refetch()}
+          retrying={review.isRefetching}
         />
       )}
       {off && (
@@ -285,71 +271,35 @@ export function FootagePanel({ project }: FootagePanelProps) {
 
       {data?.wanted === true && (
         <>
-          <Group gap="xs">
-            <Badge variant="light">
-              {data.marks_count} {data.marks_count === 1 ? "mark counts" : "marks count"}
-            </Badge>
-            {data.covered_marks > 0 && (
-              <StatusBadge status="done" label={`${data.covered_marks} with footage`} />
-            )}
-            {data.skipped_marks > 0 && (
-              <StatusBadge status="off" label={`${data.skipped_marks} with no footage`} />
-            )}
-            {data.waiting_marks > 0 && (
-              <StatusBadge status="waiting" label={`${data.waiting_marks} waiting for research`} />
-            )}
-            {round !== null && <RoundBadge round={round} />}
-            {round?.out_of_date === true && (
-              <StatusBadge status="out_of_date" label="New marks since this brief" />
-            )}
-            {importJob !== null && importJob.status !== "succeeded" && importJob.status !== "failed" && (
-              <JobStatusBadge job={importJob} />
-            )}
-            {job !== null && job.status !== "succeeded" && job.status !== "failed" && (
-              <JobStatusBadge job={job} />
-            )}
-          </Group>
-
           {data.awaiting !== null && (
             <Alert color="orange" title="Needs you">
               {data.awaiting}
             </Alert>
           )}
 
-          {round !== null && (
-            // The research round folds away once its results are in, so the review leads.
-            <Disclosure
-              key={latestImport === null ? "open" : "folded"}
-              label={`Research round ${round.round_no}`}
-              defaultOpened={latestImport === null}
-            >
-              <Stack gap="xs">
-                <Text size="sm">
-                  Round {round.round_no} carries {round.marks}{" "}
-                  {round.marks === 1 ? "mark" : "marks"} and was written{" "}
-                  <TimeAgo time={round.created_at} c="inherit" size="sm" />. Research happens
-                  outside the app: paste the prompt into Cursor or Claude, in the round&apos;s
-                  folder.
-                </Text>
-                {round.host_folder !== null ? (
-                  <CopyLine label="Folder (on your Mac)" value={round.host_folder} />
-                ) : (
-                  <Text size="sm">
-                    The folder is <Code>{round.folder}</Code> inside the files folder. Set the
-                    files folder through <Code>docker-compose.files.yml</Code> to see its path on
-                    your Mac here.
-                  </Text>
-                )}
-                <CopyLine label={`Prompt (skill: ${data.skill})`} value={data.prompt} />
-                <Text size="xs" c="dimmed">
-                  {data.can_import !== true && data.import_blocked_reason !== null
-                    ? data.import_blocked_reason
-                    : "When the agent has finished, import its results: every piece of footage is checked, and the files that pass are copied into the app."}
-                </Text>
-              </Stack>
-            </Disclosure>
+          {reviewing ? (
+            <ReviewStatusLine
+              counts={counts}
+              noun={["mark", "marks"]}
+              done={review.data?.status === "reviewed"}
+              extra={
+                data.waiting_marks > 0 ? (
+                  <StatusBadge status="waiting" label={`${data.waiting_marks} waiting for research`} />
+                ) : undefined
+              }
+            />
+          ) : (
+            <Group gap="xs">
+              <Badge variant="light">
+                {data.marks_count} {data.marks_count === 1 ? "mark counts" : "marks count"}
+              </Badge>
+              {data.covered_marks > 0 && <StatusBadge status="done" label={`${data.covered_marks} with footage`} />}
+              {data.skipped_marks > 0 && <StatusBadge status="off" label={`${data.skipped_marks} with no footage`} />}
+              {data.waiting_marks > 0 && (
+                <StatusBadge status="waiting" label={`${data.waiting_marks} waiting for research`} />
+              )}
+            </Group>
           )}
-          {latestImport !== null && <FootageReview projectId={project.id} />}
 
           {data.marks.length > 0 && (
             <Disclosure
@@ -383,10 +333,27 @@ export function FootagePanel({ project }: FootagePanelProps) {
               </Stack>
             </Disclosure>
           )}
-          {latestImport !== null && (
-            <Disclosure label={`Import ${latestImport.version} report`}>
-              <ImportReport report={latestImport} />
-            </Disclosure>
+
+          {round !== null && (
+            <ResearchRoundSection
+              round={round}
+              count={round.marks}
+              noun={["mark", "marks"]}
+              skill={data.skill}
+              prompt={data.prompt}
+              imported={latestImport !== null}
+              importNote={
+                data.can_import !== true && data.import_blocked_reason !== null
+                  ? data.import_blocked_reason
+                  : "When the agent has finished, import its results: every piece of footage is checked, and the files that pass are copied into the app."
+              }
+              report={
+                latestImport !== null
+                  ? { label: `Import ${latestImport.version} report`, content: <ImportReport report={latestImport} /> }
+                  : undefined
+              }
+              badges={roundBadges}
+            />
           )}
         </>
       )}

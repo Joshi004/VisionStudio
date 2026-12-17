@@ -161,7 +161,8 @@ class FootageReviewOut(BaseModel):
 class FootageReviewVerdictIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    verdict: Verdict
+    # null takes the verdict back: the piece is undecided again (the review's Undo).
+    verdict: Verdict | None
 
 
 class FootageReviewUseIn(BaseModel):
@@ -283,7 +284,8 @@ async def get_footage_review(project_id: int, session: SessionDep) -> FootageRev
 async def decide_footage_piece(
     project_id: int, item_key: ItemKey, body: FootageReviewVerdictIn, session: SessionDep
 ) -> FootageReviewOut:
-    """Accepts or rejects a piece of the agent. An accepted piece is shown on its mark."""
+    """Accepts or rejects a piece of the agent. An accepted piece is shown on its mark. A null
+    verdict makes the piece undecided again and takes it off the mark (the review's Undo)."""
     project = await load_project(session, project_id)
     try:
         await review_service.decide_piece(session, project, item_key, body.verdict)

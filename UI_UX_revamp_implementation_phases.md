@@ -1039,6 +1039,8 @@ type ReviewAdapter<Item> = {
 
 **As built (UX-017).** The adapter above became `ReviewAdapter<Item>` in `ui/review/types.ts`, with more members: `title`, `noun`, `stepKey`, `label`, `rowDetail`, `searchText`, `bulk`, `prefetch`, `canCompare`, `useFinish` (**Review done**) and `headerExtra`; `Focus` and `Details` get `{item, context}` (decide, availability, pending, error, compare, the player the keys drive, remembered settings); `useItems` also returns `refetch` and an empty state. Decisions carry `main`, `numbered` (1–9), `cost`, `confirm`, `unavailable`, `inMenu`, `run` or a `Dialog`, `inverse` (undo), `decides` and `advances`. The UX-017 Completion notes describe the contract. Differences from the sketch above: previous and next, with "n of m", sit in the header rather than the decision bar; the details dock at 1600 px and wider and sit under the decision bar below that; X is Select (as in every list, §4.10) unless a kind's decision claims it (evidence's "Reject the rest"); Esc clears a selection first, then leaves; callout graphics stay out of the review until they have a reviewed mark and a pick.
 
+**As built (UX-022).** Four optional, additive members serve the listening kinds: a decision's `local(item, n)` changes only what the focus shows (music's 1–9 focus take n: no request, toast or undo; the bar is drawn again); a `main` decision whose `shortcut` is not Enter keeps that key too (music: S and Enter); the adapter's `noThumbnails` drops the still from the queue rows (the checkbox takes its place) and `searchLabel` names the queue's search ("Search the cues").
+
 **The kinds, and what undo means for each.**
 
 | Kind | Focus view | Main decisions | Undo |
@@ -1198,11 +1200,11 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-015 | Step anatomy on every step | frontend | builder | UX-013 | Completed |
 | UX-016 | Run, review points and out of date | frontend + backend | builder | UX-007, UX-008, UX-015 | Completed |
 | UX-017 | The review screen, with graphics | frontend | builder; **owner checkpoint** | UX-007, UX-008, UX-015 | Completed |
-| UX-018 | Evidence and footage review | frontend | builder | UX-017 | Not Started |
+| UX-018 | Evidence and footage review | frontend | builder | UX-017 | Completed |
 | UX-019 | Shots: storyboard and takes | frontend | builder | UX-017 | Completed |
 | UX-020 | Shots: one inspector | frontend | builder | UX-012, UX-019 | Not Started |
 | UX-021 | Speech and recording | frontend | builder | UX-007, UX-008, UX-015 | Completed |
-| UX-022 | Music and sound | frontend | builder | UX-017 | Not Started |
+| UX-022 | Music and sound | frontend | builder | UX-017 | Completed |
 | UX-023 | Render, thumbnail and publish | frontend | builder | UX-008, UX-012, UX-015 | Completed |
 | UX-024 | Story text and mark-up | frontend (+ optional backend) | builder | UX-007, UX-012, UX-015 | Completed |
 | UX-025 | Characters and environments | frontend | builder | UX-007, UX-008, UX-015 | Completed |
@@ -2822,7 +2824,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-018 — Evidence and footage review
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Evidence and footage are reviewed in the review screen. The research round's plumbing moves out of the way, and trimming footage becomes one drag.
 
@@ -2889,15 +2891,44 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Evidence adapter
-- [ ] Footage adapter with `RangeTrimmer`
-- [ ] `SortableList`; drag-and-drop question asked
-- [ ] Steps: compact status; research round folded
-- [ ] Bulk decisions, one claim at a time
-- [ ] `DecisionReview` and `decisionGroups` retired
-- [ ] Standard checks
+- [x] Evidence adapter
+- [x] Footage adapter with `RangeTrimmer`
+- [x] `SortableList`; drag-and-drop question asked
+- [x] Steps: compact status; research round folded
+- [x] Bulk decisions, one claim at a time
+- [x] `DecisionReview` and `decisionGroups` retired
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.** Completed 2026-12-17.
+
+- **What was built.**
+  - `components/review/evidence/`: `evidenceItems.ts` (one item per claim of the newest round, sorted by scene, then start), `claimDecision.ts` (the claim's whole decision built from the cached review, so each save is one `PUT` of the claim; `restored()` puts back only the pieces a decision touched), `evidenceAdapter.ts`, `EvidenceFocus` (words, sentence, note, a contradiction alert, a `Filmstrip` of the pieces, the open piece with Quote/Context, "Show on video", the picture in `ImageThumb`/Lightbox, the sound-bite cut panel, the preview, and the order of what is shown in a `SortableList`) and `EvidenceDetails`.
+  - `components/review/footage/`: `footageItems.ts` (one item per mark; the agent's pieces plus the owner's and older shown ones), `footageRequests.ts` (plain requests for verdict, use, no footage, framing, order, remove own file, finish), `footageAdapter.ts`, `FootageFocus` (the video with Space and ←/→ by frame, `RangeTrimmer` with the sprite frames drawn behind its handles as the scrubber, one `PUT …/use` when a drag ends, 2 to 15 s; pictures in `ImageThumb`; the file-footage warning; the preview; order; portrait framing), `FootageDetails` and `DeleteOwnFile`.
+  - `components/review/research/`: `pieceFocus.ts` (the piece open in an item, and a stash for values a number cannot carry: a cut, a range), `sceneGroups.ts` (`useSceneFinder`: a claim's or mark's scene from its start, else its sentence, else "Not in a scene"), `ResearchStepParts.tsx` (`OpenReviewButton`, `ReviewStatusLine`, `RoundBadge`, `ResearchRoundSection`).
+  - The steps: `EvidencePanel` and `FootagePanel` show "33 claims", `ReviewProgress` and Review done / not done, with **Open review · n** as the primary action, Import again and Write a new round beside it, and a folded **Research round N** section (round text, folder and prompt as `CopyField`s, the import note, the import report folded). The footage marks list stays below. `CopyLine` is gone.
+  - `ui/SortableList` (§4.15, on `/dev/ui`): a list of focusable rows, Alt+↑/↓ and small up and down buttons, a reason when it is disabled.
+  - Additive kit fields: `ReviewDecision.decidesWhen(item, arg)` (decides only for some arguments), `asks(item, arg)` (confirm without a cost), `offBar` (key- or focus-only decisions), `ReviewBulkAction.concurrency`; `RangeTrimmer` takes `background`. Icons `acceptAll`, `nothingShown`.
+  - Backend: a footage verdict may be `null` (undecided) so Undo is exact (`api/footage_review.py`, `services/footage_review.py`, `services/footage_decisions.py`; `schema.d.ts` regenerated).
+  - Removed: `story/EvidenceReview.tsx`, `story/FootageReview.tsx`, `story/DecisionReview.tsx`, `story/decisionGroups.ts`; `reviewMarks.ts` keeps only `reviewKey`. Evidence and footage are in `reviewKinds.ts`, `ReviewOfKind.tsx`, the palette and `shoot.py`.
+
+- **Owner delegated: decided …**
+  - No drag-and-drop package (Q-U11): order is Alt+↑/↓ and buttons.
+  - An item is a claim or a mark; its pieces open with 1–9 or the filmstrip, and A/R decide the open piece.
+  - Evidence keys: A, R, Shift+A, X, Alt+↑/↓; **P** (No proof on screen) sits in ⋯ with its key, so the bar stays one row at 1440.
+  - Footage marks whose words changed since the round count as decided ("Words changed since the round").
+  - Accept on file footage says "Accept anyway…" and asks. The owner's own files are read-only here apart from order and **Delete file…** (in ⋯, no undo).
+  - Undo of an evidence decision puts **Review done** back if it had been done.
+  - While reviewing, "Continue without footage" moves to the step's ⋯.
+
+- **Done differently.**
+  - Bulk works per claim or mark, not per selected piece: Accept all supporting, Reject the rest and No proof on screen (evidence); No footage here and Reject the rest (footage). The queue selects items, not pieces. They run one at a time (`concurrency: 1`).
+  - The screenshot opens in `ImageThumb`'s Lightbox; the highlight boxes are the ones already in the capture.
+  - `EvidenceClaimCard` and `FootageMarkCard` did not exist; `FootageFilesSection` stays for the mark inspector.
+
+- **Checks.**
+  - `npm run lint`, `npm run typecheck` and `vite build` (to a scratch folder) pass; `ruff check` and `ruff format --check` pass on the three backend files.
+  - On project 98 (Playwright on a Vite dev server, every write logged): evidence shows 0 to review · 33 decided, footage 5 to review · 16 decided, as the old panels did. R then U on claim c35 sent one `PUT` and then one `PUT` with the Review done `POST`, and the claim came back as it was. R then U on mark f13 sent one `PUT` each. Dragging f21's out point sent exactly one `PUT …/use`, and U one more. After the check, the evidence and footage reviews matched the snapshots taken before. With writes blocked: Alt+↓ on the last shown piece answers "Not now", and P sends one request. No console errors.
+  - Screenshots: before `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-018/before/`, after `…/shots/UX-018/after/` (both review screens at 1440 light, evidence dark, footage at 1024, both steps, the trimmer).
 
 ---
 
@@ -3994,6 +4025,8 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-024 | Completed | The story editor keeps its draft, asks before leaving and, before saving, says which steps go out of date and which graphics and marks lose their words (B-7: a read-only `POST /projects/{id}/story-preview`); the mark-up is the text with focusable marks beside a list (layer and decision filters, selection, bulk Keep and Dismiss with Undo through `kept: null`, Remove… that asks) and a mark inspector; Suggest… is a split button that states its cost; a running suggestion locks only its own layer. |
 | 2026-12-17 | UX-017 | Completed | The review screen (`/projects/:id/review/:kind`, `ui/review/`: queue with scene groups, chips, search and selection; focus; details; one-row decision bar; J/K, Space, ←/→, Enter, 1–9, N, E, C, U, X, `/`, Esc; auto-advance, prefetch, undo, end summary) with graphics as its first adapter (beats lit in the words, Compare tries in sync, the brief readable in the details, bulk Mark reviewed / Regenerate with one note / Use the newest try); the graphics and graphic briefs steps became compact lists with **Open review**; callouts stay out until they have a reviewed mark and a pick. |
 | 2026-12-17 | UX-019 | Completed | Generate the clips became a storyboard (poster tiles that play any take without using it, take switch, flags, filters, search, list view, `?scene=`, selection with bulk Regenerate and Use the newest good take) split out of `ShotTakesPanel` into `story/takes/`, with the clips review (`/projects/:id/review/clips`: heard words against the line, takes compared on one transport, Use take 1–9 / Use anyway with Undo, Regenerate, Regenerate with a note, Edit the prompt). |
+| 2026-12-17 | UX-018 | Completed | Evidence and footage are reviewed on the review screen (`/projects/:id/review/evidence` and `…/footage`): one item per claim or mark, its pieces on a filmstrip (1–9), A/R, Accept all supporting, Reject the rest, No proof / No footage here, order with `SortableList` (Alt+↑/↓, no drag package), the footage cut as one drag on `RangeTrimmer` over its frames (one request), exact Undo (backend: a footage verdict may be undecided); the steps show the status with **Open review** and a folded research round with `CopyField`s; `DecisionReview` and the old reviews are gone. |
+| 2026-12-17 | UX-022 | Completed | Music and sound effects are chosen by ear on the review screen (`/projects/:id/review/music` and `…/sounds`): a cue's takes share one transport (1–9 switch takes at the same second), its place in the story and the lines under it, S / Enter Use this, L Lock, R Reject with a note, Undo uses the previous take; the Music takes step went from 13,992 to 1,549 px as a compact cue list with "Needs a choice", Play, bulk Lock and Use the newest take; the plan and placement strips are one `MusicTimeline` with a playhead where a click hears the cue; removing a cue or its rises asks; "Use this direction" says it rewrites the Bible; prompts and "What was sent" are readable behind Details. |
 
 ---
 

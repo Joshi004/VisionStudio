@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Paper, SimpleGrid, Stack } from "@mantine/core";
+import { Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { ApiError } from "../../api/errors";
@@ -10,6 +10,7 @@ import { Icons } from "../icons";
 import { notify } from "../notify";
 import { DecisionBar, EndSummary, FoldedRow, ReviewProgress, countStates } from "../review";
 import type { ReviewDecision, ReviewItemState } from "../review";
+import { SortableList } from "../SortableList";
 import { GallerySection, Specimen } from "./GallerySection";
 
 type Piece = { id: number; name: string; reviewed: boolean };
@@ -132,6 +133,23 @@ export function ReviewSection() {
         </Specimen>
       </SimpleGrid>
 
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+        <Specimen label="SortableList (UX-018): Alt+↑ / Alt+↓ on a row, or its arrows" note="The order of what is shown over a claim or a mark.">
+          <SortableExample />
+        </Specimen>
+        <Specimen label="SortableList, disabled while a save runs">
+          <SortableList
+            items={["Reuters: the launch on stage", "Your file: the keynote"]}
+            keyOf={(name) => name}
+            label="Shown on video, in this order"
+            onMove={() => undefined}
+            render={(name) => <Text size="sm">{name}</Text>}
+            disabled
+            disabledReason="The footage is being imported. Wait for it to finish."
+          />
+        </Specimen>
+      </SimpleGrid>
+
       <Specimen label="EndSummary">
         <Paper withBorder radius="md" p="md">
           <EndSummary
@@ -150,5 +168,25 @@ export function ReviewSection() {
         </Paper>
       </Specimen>
     </GallerySection>
+  );
+}
+
+/** A list that reorders in the gallery only. */
+function SortableExample() {
+  const [names, setNames] = useState(["e1 · Hugging Face model card", "e2 · The launch post", "e3 · The index page"]);
+  return (
+    <SortableList
+      items={names}
+      keyOf={(name) => name}
+      label="Shown on video, in this order"
+      onMove={(from, to) =>
+        setNames((now) => {
+          const next = [...now];
+          [next[from], next[to]] = [next[to], next[from]];
+          return next;
+        })
+      }
+      render={(name) => <Text size="sm">{name}</Text>}
+    />
   );
 }

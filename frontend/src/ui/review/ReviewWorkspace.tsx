@@ -110,6 +110,8 @@ export function ReviewWorkspace<Item>({ adapter, projectId, exitTo }: ReviewWork
     arg?: number;
   } | null>(null);
   const [ended, setEnded] = useState(false);
+  // A local decision (focus take n) changes only what the focus shows: the bar is drawn again.
+  const [, setLocalTick] = useState(0);
 
   const keyOf = adapter.key;
   const byKey = useMemo(() => new Map(items.map((item) => [keyOf(item), item])), [items, keyOf]);
@@ -249,11 +251,12 @@ export function ReviewWorkspace<Item>({ adapter, projectId, exitTo }: ReviewWork
       const label = adapter.label(item);
       setIn(setPending, key, decision.verb.doing);
       setIn(setErrors, key, null);
-      if (decision.decides) {
+      const decides = decision.decidesWhen ? decision.decidesWhen(item, arg) : decision.decides;
+      if (decides) {
         setIn(setOverrides, key, "decided");
         setKept((now) => new Set(now).add(key));
       }
-      if (decision.advances ?? decision.decides) {
+      if (decision.advances ?? decides) {
         moveOn(key);
       }
       order.current += 1;
@@ -307,8 +310,16 @@ export function ReviewWorkspace<Item>({ adapter, projectId, exitTo }: ReviewWork
         document.activeElement.blur();
       }
       const key = keyOf(item);
-      if (pending.has(key)) return;
       const reason = decision.unavailable?.(item, arg) ?? null;
+      if (decision.local) {
+        // It only changes what is shown, so it works while a request runs on the item too.
+        if (reason === null) {
+          decision.local(item, arg);
+          setLocalTick((tick) => tick + 1);
+        }
+        return;
+      }
+      if (pending.has(key)) return;
       if (reason !== null) {
         notify.info(reason, { title: "Not now", id: "review-not-now" });
         return;
@@ -319,9 +330,9 @@ export function ReviewWorkspace<Item>({ adapter, projectId, exitTo }: ReviewWork
       }
       if (!decision.run) return;
       const cost = decision.cost?.(item);
-      if (hasCost(cost) && decision.confirm) {
+      if ((hasCost(cost) || decision.asks?.(item, arg)) && decision.confirm) {
         const words = decision.confirm(item);
-        const ok = await confirmAction({ ...words, cost });
+        const ok = await confirmAction({ ...words, cost: hasCost(cost) ? cost : undefined });
         if (!ok) return;
       }
       const run = decision.run;
@@ -487,7 +498,8 @@ export function ReviewWorkspace<Item>({ adapter, projectId, exitTo }: ReviewWork
       enabled: numbered !== undefined,
     },
   );
-  const keyed = adapter.decisions.filter((decision) => decision.shortcut && !decision.main);
+  // The main decision has Enter; a key of its own besides ("s" in music) is registered too.
+  const keyed = adapter.decisions.filter((decision) => decision.shortcut && !(decision.main && decision.shortcut === "enter"));
   return (
     <div className={classes.workspace}>
       {keyed.map((decision) => (
@@ -596,6 +608,8 @@ export function ReviewWorkspace<Item>({ adapter, projectId, exitTo }: ReviewWork
           onFilter={setFilter}
           counts={counts}
           plural={adapter.noun[1]}
+          searchLabel={adapter.searchLabel}
+          thumbnails={!adapter.noThumbnails}
         />
         <main className={classes.focus} aria-label="The item">
           {error !== null && error !== undefined && !isLoading && items.length === 0 ? (

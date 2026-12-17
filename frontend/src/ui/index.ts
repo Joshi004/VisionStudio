@@ -21,6 +21,8 @@ export { KeyValueList } from "./KeyValueList";
 export type { KeyValueItem, KeyValueListProps } from "./KeyValueList";
 export { CopyField } from "./CopyField";
 export type { CopyFieldProps } from "./CopyField";
+export { SortableList } from "./SortableList";
+export type { SortableListProps } from "./SortableList";
 export { SplitButton } from "./SplitButton";
 export type { SplitButtonItem, SplitButtonProps } from "./SplitButton";
 export { ShortcutHint } from "./ShortcutHint";

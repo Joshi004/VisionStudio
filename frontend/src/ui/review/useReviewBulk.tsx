@@ -48,6 +48,7 @@ export function useReviewBulk<Item>({
       items: targets,
       keyOf,
       labelOf,
+      concurrency: action.concurrency,
       run: async (item) => {
         const key = keyOf(item);
         onPending?.(key, action.verb.doing);
