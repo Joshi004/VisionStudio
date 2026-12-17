@@ -48,11 +48,6 @@ export function shorten(text: string, limit = 70): string {
   return text.length <= limit ? text : `${text.slice(0, limit).trimEnd()}...`;
 }
 
-export function seconds(value: number): string {
-  // Two decimals: a shot's length is one of H3's own, such as 2.33 or 3.04 s.
-  return `${value.toFixed(2)} s`;
-}
-
 /** One line about an event: its kind, who speaks it, and the start of its words. */
 export function eventText(
   event: SceneEvent,

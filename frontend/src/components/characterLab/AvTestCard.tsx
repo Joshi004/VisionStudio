@@ -3,7 +3,7 @@ import { Alert, Badge, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text }
 import { useCopyAvTest, useRenderAvTest, type AvSegment, type AvTest } from "../../api/avLab";
 import { describeError } from "../../api/errors";
 import type { JobSummary } from "../../api/jobs";
-import { formatDateTime } from "../../format";
+import { formatDateTime, formatSeconds } from "../../format";
 import type { Selection } from "../../hooks/useSelection";
 import { JobActions } from "../jobs/JobActions";
 import { elapsedText } from "../jobs/jobFormat";
@@ -14,7 +14,6 @@ import {
   AV_MARKER_LABELS,
   AV_STATUS_BADGES,
   otherMarker,
-  secondsText,
 } from "./avLabView";
 import { ORIENTATION_LABELS } from "./characterLabView";
 import { tokens } from "../../ui/theme";
@@ -61,8 +60,8 @@ function Segment({ segment }: { segment: AvSegment }) {
             Part {segment.position}
           </Text>
           <Text size="xs" c="dimmed">
-            {secondsText(segment.start_s)} to {secondsText(segment.end_s)} of the speech · clip of{" "}
-            {segment.clip_frames} frames ({secondsText(segment.clip_frames / 24)})
+            {formatSeconds(segment.start_s)} to {formatSeconds(segment.end_s)} of the speech · clip of{" "}
+            {segment.clip_frames} frames ({formatSeconds(segment.clip_frames / 24)})
             {segment.step !== null ? ` · ${segment.step} running` : ""}
           </Text>
         </Group>
@@ -93,7 +92,7 @@ function Segment({ segment }: { segment: AvSegment }) {
             />
             <Text size="xs" c="dimmed">
               Clip
-              {segment.clip_duration_s !== null ? `, ${secondsText(segment.clip_duration_s)}` : ""}
+              {segment.clip_duration_s !== null ? `, ${formatSeconds(segment.clip_duration_s)}` : ""}
               {segment.clip_has_sound === false ? " · no sound track" : ""}
             </Text>
           </Stack>
@@ -145,7 +144,7 @@ function Outputs({ test }: { test: AvTest }) {
       </SimpleGrid>
       {test.render !== null && (
         <Text size="xs" c="dimmed">
-          {test.render.frames} frames at {test.render.fps} fps ({secondsText(test.render.duration_s)}),{" "}
+          {test.render.frames} frames at {test.render.fps} fps ({formatSeconds(test.render.duration_s)}),{" "}
           {test.render.width} x {test.render.height}. Both videos have the same picture.
           {test.render.clips_without_sound.length > 0
             ? ` The clip of part ${test.render.clips_without_sound.join(", ")} has no sound track, so the mixed video is silent there.`
@@ -252,7 +251,7 @@ export function AvTestCard({
           <Stack gap={2}>
             <Text size="xs" c="dimmed">
               The whole speech
-              {test.speech_duration_s !== null ? `, ${secondsText(test.speech_duration_s)}` : ""}
+              {test.speech_duration_s !== null ? `, ${formatSeconds(test.speech_duration_s)}` : ""}
               {test.timing !== null
                 ? ` · words ${test.timing.source === "parakeet" ? "heard" : "estimated"} (${test.timing.match_percent}% matched)`
                 : ""}

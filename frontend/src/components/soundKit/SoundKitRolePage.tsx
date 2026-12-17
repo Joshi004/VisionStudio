@@ -43,6 +43,7 @@ import {
   targetText,
   type KitBatchForm,
 } from "./soundKitView";
+import { BackLink } from "../../ui/BackLink";
 
 const ENERGY_OPTIONS = [
   { value: "", label: "Not set" },
@@ -66,11 +67,7 @@ export function SoundKitRolePage({
 
   return (
     <Stack gap="md" maw={1100}>
-      <Group>
-        <Button variant="subtle" size="xs" onClick={onBack}>
-          ← All roles
-        </Button>
-      </Group>
+      <BackLink onClick={onBack}>All roles</BackLink>
       <Group justify="space-between" align="flex-start">
         <Stack gap={2}>
           <Title order={3}>{role.label}</Title>

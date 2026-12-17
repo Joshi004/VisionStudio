@@ -5,7 +5,8 @@ import { describeError } from "../../api/errors";
 import { useUpdateProject, type ProjectDetail } from "../../api/projects";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { StoryMarkup } from "./StoryMarkup";
-import { countWords, estimateSeconds, formatDuration } from "./storyLength";
+import { countWords, estimateSeconds } from "./storyLength";
+import { formatDuration } from "../../format";
 
 type DraftProps = {
   saved: string;

@@ -3,6 +3,7 @@ import { Button, Group, Paper, Slider, Stack, Switch, Text } from "@mantine/core
 import { beatFrames } from "./graphicsLabView";
 import type { SyncedVideos } from "./useSyncedVideos";
 import type { GraphicResolved } from "../../api/graphicsLab";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type GraphicsPlaybackBarProps = {
   sync: SyncedVideos;
@@ -49,6 +50,9 @@ export function GraphicsPlaybackBar({
             size="compact-sm"
             onClick={sync.playing ? sync.pause : sync.play}
             disabled={!hasVideos}
+            leftSection={
+              sync.playing ? <Icons.pause size={ICON_SIZE.inline} /> : <Icons.run size={ICON_SIZE.inline} />
+            }
           >
             {sync.playing ? "Pause" : "Play"}
           </Button>
@@ -58,8 +62,9 @@ export function GraphicsPlaybackBar({
             onClick={() => sync.step(-1)}
             disabled={!hasVideos}
             aria-label="Back one frame"
+            leftSection={<Icons.previous size={ICON_SIZE.inline} />}
           >
-            ◀ Frame
+            Frame
           </Button>
           <Button
             size="compact-sm"
@@ -67,24 +72,27 @@ export function GraphicsPlaybackBar({
             onClick={() => sync.step(1)}
             disabled={!hasVideos}
             aria-label="Forward one frame"
+            rightSection={<Icons.next size={ICON_SIZE.inline} />}
           >
-            Frame ▶
+            Frame
           </Button>
           <Button
             size="compact-sm"
             variant="default"
             onClick={() => previousBeat !== undefined && sync.seekFrame(previousBeat)}
             disabled={!hasVideos || previousBeat === undefined}
+            leftSection={<Icons.previous size={ICON_SIZE.inline} />}
           >
-            ◀ Beat
+            Beat
           </Button>
           <Button
             size="compact-sm"
             variant="default"
             onClick={() => nextBeat !== undefined && sync.seekFrame(nextBeat)}
             disabled={!hasVideos || nextBeat === undefined}
+            rightSection={<Icons.next size={ICON_SIZE.inline} />}
           >
-            Beat ▶
+            Beat
           </Button>
           <Text size="sm" data-testid="playback-position" style={{ fontVariantNumeric: "tabular-nums" }}>
             Frame {sync.frame + 1} of {frames}, {(sync.frame / fps).toFixed(2)} s

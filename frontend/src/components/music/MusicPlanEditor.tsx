@@ -28,10 +28,10 @@ import {
   RELATION_LABELS,
   START_STYLE_LABELS,
   anchorSeconds,
-  formatSeconds,
   refLabel,
   shorten,
 } from "./musicPlanView";
+import { formatClock } from "../../format";
 
 type MusicPlanEditorProps = {
   /** The newest plan; the form starts from it. */
@@ -475,7 +475,7 @@ function soundShot(timeline: MusicPlanTimeline, eventRef: string): string {
 }
 
 function buildAnchorOptions(timeline: MusicPlanTimeline) {
-  const time = (start: number) => formatSeconds(start);
+  const time = (start: number) => formatClock(start);
   const groups = [
     {
       group: "Scenes",
@@ -530,7 +530,7 @@ function AnchorField({ label, anchor, timeline, options, onChange }: AnchorField
         {seconds !== null && (
           <Text span size="xs" c="dimmed">
             {" "}
-            (about {formatSeconds(seconds)})
+            (about {formatClock(seconds)})
           </Text>
         )}
       </Text>

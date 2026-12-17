@@ -8,6 +8,7 @@ import type {
   GraphicVoiceStage,
 } from "../../api/graphicsLab";
 import { isJobActive } from "../../api/polling";
+import { formatSeconds } from "../../format";
 
 /** The longest line the lab takes. The server stays the judge; the form only says so early. */
 export const LINE_MAX_CHARS = 3000;
@@ -107,7 +108,7 @@ export const OP_LABELS: Record<GraphicBrief["derived"][number]["op"], string> = 
 
 /** A frame as seconds into the graphic, to one decimal ("2.6 s"). */
 export function secondsAt(frame: number, fps: number): string {
-  return `${(frame / fps).toFixed(1)} s`;
+  return formatSeconds(frame / fps);
 }
 
 export const TIMING_SOURCE_LABELS: Record<string, string> = {
@@ -198,13 +199,6 @@ export function beatFrames(resolved: GraphicResolved | null): number[] {
   }
   const frames = Object.values(resolved.beats).map((beat) => beat.frame);
   return [...new Set(frames)].sort((a, b) => a - b);
-}
-
-/** A size in bytes as "86 KB" or "1.2 MB". */
-export function formatBytes(bytes: number): string {
-  return bytes < 1024 * 1024
-    ? `${(bytes / 1024).toFixed(0)} KB`
-    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /** The five checks the backend makes on every video (`metrics.checks`), in this order. */

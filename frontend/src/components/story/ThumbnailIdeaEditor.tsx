@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  ActionIcon,
   Alert,
   Button,
   Group,
@@ -20,6 +19,8 @@ import type {
   ThumbnailTextArea,
 } from "../../api/thumbnails";
 import { TEXT_AREA_LABELS } from "./thumbnailLabels";
+import { IconAction } from "../../ui/IconAction";
+import { Icons } from "../../ui/icons";
 
 /** The most people the model may put on one thumbnail. */
 const MAX_PEOPLE = 1;
@@ -237,14 +238,12 @@ function PeopleEditor({ people, cast, onChange }: PeopleEditorProps) {
             value={person.look}
             onChange={(value) => value && update(at, { look: value })}
           />
-          <ActionIcon
-            variant="subtle"
-            color="red"
-            aria-label="Remove this person"
+          <IconAction
+            icon={Icons.remove}
+            label="Remove this person"
+            color="gray"
             onClick={() => onChange(people.filter((_, index) => index !== at))}
-          >
-            ×
-          </ActionIcon>
+          />
         </Group>
       ))}
     </Stack>

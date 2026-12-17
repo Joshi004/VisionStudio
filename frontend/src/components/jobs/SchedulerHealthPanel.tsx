@@ -2,9 +2,10 @@ import { Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { useJobDiagnostics } from "../../api/jobs";
 import type { SeriesStats } from "../../api/jobs";
+import { formatSeconds } from "../../format";
 
 function seconds(value: number): string {
-  return `${value.toFixed(value < 10 ? 1 : 0)} s`;
+  return formatSeconds(value, value < 10 ? 1 : 0);
 }
 
 /** "median 2.1 s, slowest 10% 5.0 s, worst 9 s", or nothing when there are no samples. */

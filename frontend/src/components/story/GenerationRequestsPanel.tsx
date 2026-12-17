@@ -26,8 +26,10 @@ import {
 } from "../../api/generationRequests";
 import { shotsNotLoaded } from "../../api/sceneQuery";
 import { PromptHoverCard } from "./PromptHoverCard";
+import { ReferencePictureCard } from "./ReferencePictureCard";
+import { pictureLabel } from "./referencePictureFormat";
 import { SceneSection } from "./SceneSection";
-import { tokens } from "../../ui/theme";
+import { formatSeconds } from "../../format";
 
 type GenerationRequestsPanelProps = {
   projectId: number;
@@ -48,28 +50,8 @@ const ROUTE_LABELS: Record<string, string> = {
   first_frame: "Continuation clip (first frame, no other pictures)",
 };
 
-function humanize(value: string): string {
-  return value.replace(/_/g, " ");
-}
-
-function seconds(value: number): string {
-  return `${value.toFixed(2)} s`;
-}
-
-/** What a picture is, in a few words: whose, which angle, which look or state. */
-function pictureLabel(picture: RequestPicture): string {
-  if (picture.kind === "anchor") {
-    return picture.subject_name;
-  }
-  const view = picture.kind === "environment" ? "place" : humanize(picture.view);
-  const variant =
-    picture.variant === "default" ? "" : `, ${humanize(picture.variant)}`;
-  return `${picture.subject_name}: ${view}${variant}`;
-}
-
 /** One picture of the request. A character is shown at 2:3 and a place at 16:9. */
 function Thumbnail({ picture }: { picture: RequestPicture }) {
-  const environment = picture.kind === "environment";
   if (picture.kind === "anchor") {
     // The last frame of the shot before: it is cut from that shot's selected take when this
     // shot is generated, so there is no picture to show yet.
@@ -79,38 +61,20 @@ function Thumbnail({ picture }: { picture: RequestPicture }) {
           Cut from the selected take when the shot is generated.
         </Text>
         <Text size="xs" style={{ wordBreak: "break-word" }}>
-          &lt;{picture.label}&gt; {pictureLabel(picture)}
+          &lt;{picture.label}&gt; {picture.subject_name}
         </Text>
       </Stack>
     );
   }
   return (
-    <Stack gap={2} w={environment ? 160 : 90}>
-      {picture.url !== null ? (
-        <PromptHoverCard imageId={picture.lab_image_id} block>
-          <img
-            src={picture.url}
-            alt={pictureLabel(picture)}
-            loading="lazy"
-            style={{
-              width: "100%",
-              aspectRatio: environment ? "16 / 9" : "2 / 3",
-              objectFit: "cover",
-              borderRadius: 4,
-              display: "block",
-              background: tokens.stage,
-            }}
-          />
-        </PromptHoverCard>
-      ) : (
-        <Text size="xs" c="red">
-          The picture no longer exists.
-        </Text>
-      )}
-      <Text size="xs" style={{ wordBreak: "break-word" }}>
-        &lt;{picture.label}&gt; {pictureLabel(picture)}
-      </Text>
-    </Stack>
+    <ReferencePictureCard
+      picture={picture}
+      caption={
+        <>
+          &lt;{picture.label}&gt; {pictureLabel(picture)}
+        </>
+      }
+    />
   );
 }
 
@@ -135,8 +99,8 @@ function AudioRow({ audio }: { audio: RequestAudio }) {
         </Badge>
       </Group>
       <Text size="xs" c="dimmed">
-        Starts {seconds(audio.starts_in_shot_seconds)} into the shot, lasts{" "}
-        {seconds(audio.duration_s)}.
+        Starts {formatSeconds(audio.starts_in_shot_seconds, 2)} into the shot, lasts{" "}
+        {formatSeconds(audio.duration_s, 2)}.
       </Text>
       {audio.url !== null ? (
         <audio controls preload="none" src={audio.url} style={{ height: 32 }} />
@@ -191,7 +155,7 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
             {request !== null && (
               <Badge variant="light" color="gray" style={{ textTransform: "none" }}>
                 {request.target_seconds} s target, {request.num_frames} frames (
-                {seconds(request.clip_seconds)}), {request.width}x
+                {formatSeconds(request.clip_seconds, 2)}), {request.width}x
                 {request.height}
               </Badge>
             )}
@@ -224,7 +188,7 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
               {request.exchange.cuts
                 .map(
                   (cut) =>
-                    `Shot ${cut.shot} at ${seconds(cut.at_s)} (Audio ${cut.audio}, ${cut.speaker_id})`,
+                    `Shot ${cut.shot} at ${formatSeconds(cut.at_s, 2)} (Audio ${cut.audio}, ${cut.speaker_id})`,
                 )
                 .join("; ")}
               .

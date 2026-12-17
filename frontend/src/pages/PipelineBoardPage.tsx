@@ -1,4 +1,4 @@
-import { Anchor, Badge, Button, Grid, Group, Loader, Stack, Text, Title } from "@mantine/core";
+import { Badge, Button, Grid, Group, Loader, Stack, Text, Title } from "@mantine/core";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/errors";
@@ -13,6 +13,7 @@ import { ProjectNotFound } from "../components/projects/ProjectNotFound";
 import { capitalise } from "../format";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { useProjectLiveUpdates } from "../hooks/useProjectLiveUpdates";
+import { BackLink } from "../ui/BackLink";
 
 /**
  * The project's default page: every step of the pipeline at once, from one small request that
@@ -60,9 +61,7 @@ export function PipelineBoardPage() {
 
   return (
     <Stack gap="md">
-      <Anchor component={Link} to="/projects" size="sm">
-        ← All projects
-      </Anchor>
+      <BackLink to="/projects">All projects</BackLink>
 
       {isLoading && <Loader size="sm" />}
 

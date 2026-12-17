@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 
+import { formatClock } from "../../format";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { askConfirm } from "../common/confirm";
+import { RECORDER_MIME_TYPES } from "./recordingFiles";
 import { DISCARD_RECORDING, RECORD_AGAIN } from "./recordingPrompts";
 
 type VoiceRecorderProps = {
@@ -13,9 +15,6 @@ type VoiceRecorderProps = {
 };
 
 type Clip = { blob: Blob; url: string };
-
-/** The formats tried in order. Chrome and Firefox record WebM, Safari records MP4. */
-const MIME_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
 
 /**
  * The raw voice: the browser must not process it (REC-001's decision), because gain control and
@@ -29,12 +28,6 @@ const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
 };
 
 const UPDATE_MS = 250;
-
-function formatTime(seconds: number): string {
-  const whole = Math.floor(seconds);
-  const minutes = Math.floor(whole / 60);
-  return `${minutes}:${String(whole % 60).padStart(2, "0")}`;
-}
 
 /**
  * Records the voice from the microphone: Record, Stop, listen back, Record again or Send
@@ -117,7 +110,7 @@ export function VoiceRecorder({ busy, onSend }: VoiceRecorderProps) {
       return;
     }
     forgetClip();
-    const mimeType = MIME_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
+    const mimeType = RECORDER_MIME_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
     let active: MediaRecorder;
     try {
       active = new MediaRecorder(media, mimeType ? { mimeType } : undefined);
@@ -179,7 +172,7 @@ export function VoiceRecorder({ busy, onSend }: VoiceRecorderProps) {
       {recording ? (
         <Group gap="sm">
           <Text size="sm" c="red" fw={600}>
-            Recording {formatTime(seconds)}
+            Recording {formatClock(Math.floor(seconds))}
           </Text>
           <Button color="red" onClick={stop}>
             Stop

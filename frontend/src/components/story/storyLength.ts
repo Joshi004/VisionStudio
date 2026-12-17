@@ -15,13 +15,3 @@ export function countWords(text: string): number {
 export function estimateSeconds(words: number, wordsPerMinute: number): number {
   return Math.round((words * SECONDS_PER_MINUTE) / wordsPerMinute);
 }
-
-/** "32 s", "3 min" or "2 min 30 s". */
-export function formatDuration(seconds: number): string {
-  if (seconds < SECONDS_PER_MINUTE) {
-    return `${seconds} s`;
-  }
-  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
-  const rest = seconds % SECONDS_PER_MINUTE;
-  return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
-}

@@ -32,13 +32,12 @@ import {
 import { BoundaryCutModal } from "./BoundaryCutModal";
 import { FullRecordingModal } from "./FullRecordingModal";
 import { PatchRecordingModal } from "./PatchRecordingModal";
+import { formatClock } from "../../format";
+import { RECORDING_ACCEPT } from "./recordingFiles";
 
 type FullRecordingPanelProps = {
   projectId: number;
 };
-
-/** The files a recording may be: the server decides by what is inside, not by the name. */
-const RECORDING_ACCEPT = ".wav,.mp3,.webm,.m4a,.mp4,audio/*";
 
 const STAGE: Record<
   FullRecordingState["stage"],
@@ -52,11 +51,6 @@ const STAGE: Record<
   split_failed: { label: "Not split", color: "red" },
   split: { label: "Split into scenes", color: "green" },
 };
-
-function formatLength(seconds: number): string {
-  const whole = Math.round(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
 
 /** "Scene 3", from the script's own numbering. */
 function sceneName(script: FullScript, sceneId: string): string {
@@ -669,7 +663,7 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
                 {STAGE[newest.stage].label}
               </Badge>
               <Text size="xs" c="dimmed">
-                Version {newest.version}, {formatLength(newest.duration_s)}
+                Version {newest.version}, {formatClock(newest.duration_s)}
               </Text>
               {newest.can_retry && (
                 <Button

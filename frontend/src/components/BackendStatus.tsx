@@ -1,6 +1,7 @@
 import { Group, Text, Tooltip } from "@mantine/core";
 
 import { useHealth } from "../api/health";
+import { ICON_SIZE, Icons } from "../ui/icons";
 
 /**
  * A small warning mark for when the status next to it is not fresh: the last poll could not
@@ -12,13 +13,11 @@ function StaleMark() {
     <Tooltip label="The server is not responding. Showing its last known status." withArrow>
       <Text
         component="span"
-        size="sm"
         c="orange"
-        fw={700}
         aria-label="The server is not responding"
-        style={{ cursor: "help" }}
+        style={{ cursor: "help", display: "inline-flex" }}
       >
-        ⚠
+        <Icons.warning size={ICON_SIZE.button} />
       </Text>
     </Tooltip>
   );

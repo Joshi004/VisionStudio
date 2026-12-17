@@ -8,8 +8,8 @@ import {
   JOIN_LABELS,
   KIND_COLORS,
   KIND_LABELS,
-  formatSeconds,
 } from "./musicPlanView";
+import { formatClock } from "../../format";
 
 type MusicPlacementStripProps = {
   content: MusicPlacementContent;
@@ -199,7 +199,7 @@ export function MusicPlacementStrip({ content }: MusicPlacementStripProps) {
             0:00
           </Text>
           <Text size="xs" c="dimmed">
-            {formatSeconds(timeline.total_s)}
+            {formatClock(timeline.total_s)}
           </Text>
         </Group>
       </Group>

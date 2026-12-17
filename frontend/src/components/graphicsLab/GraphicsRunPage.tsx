@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Badge, Button, Group, Loader, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Alert, Badge, Group, Loader, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import {
@@ -15,6 +15,7 @@ import { GraphicsPlaybackBar } from "./GraphicsPlaybackBar";
 import { GraphicsVoicePanel } from "./GraphicsVoicePanel";
 import { ORIENTATION_LABELS } from "./graphicsLabView";
 import { useSyncedVideos } from "./useSyncedVideos";
+import { BackLink } from "../../ui/BackLink";
 
 type GraphicsRunPageProps = {
   runId: number;
@@ -74,9 +75,7 @@ export function GraphicsRunPage({ runId, onBack, onOpenRun }: GraphicsRunPagePro
   return (
     <Stack gap="md">
       <Group justify="space-between">
-        <Button variant="subtle" size="compact-sm" onClick={onBack}>
-          ← All runs
-        </Button>
+        <BackLink onClick={onBack}>All runs</BackLink>
         {data && <DeleteLabSampleButton kind="graphic_run" sampleId={data.id} onDeleted={onBack} />}
       </Group>
 

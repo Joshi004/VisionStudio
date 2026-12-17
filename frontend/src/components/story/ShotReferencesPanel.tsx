@@ -27,11 +27,11 @@ import {
   type ShotReferenceEntry,
 } from "../../api/shotReferences";
 import { PromptHoverCard } from "./PromptHoverCard";
+import { ReferencePictureCard } from "./ReferencePictureCard";
 import { pictureLabel } from "./referencePictureFormat";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneSection } from "./SceneSection";
 import { ShotReferencesEditor } from "./ShotReferencesEditor";
-import { tokens } from "../../ui/theme";
 
 type ShotReferencesPanelProps = {
   projectId: number;
@@ -52,35 +52,10 @@ const FRAMING_LABELS: Record<string, string> = {
   wide: "wide",
 };
 
-/** One picture of the manifest. A character is shown at 2:3 and a place at 16:9. */
+/** One picture of the manifest, with its place in the order and why it was chosen. */
 function Thumbnail({ picture }: { picture: ReferencePicture }) {
-  const environment = picture.kind === "environment";
   return (
-    <Stack gap={2} w={environment ? 160 : 90}>
-      {picture.url !== null ? (
-        <PromptHoverCard imageId={picture.lab_image_id} block>
-          <img
-            src={picture.url}
-            alt={pictureLabel(picture)}
-            loading="lazy"
-            style={{
-              width: "100%",
-              aspectRatio: environment ? "16 / 9" : "2 / 3",
-              objectFit: "cover",
-              borderRadius: 4,
-              display: "block",
-              background: tokens.stage,
-            }}
-          />
-        </PromptHoverCard>
-      ) : (
-        <Text size="xs" c="red">
-          The picture no longer exists.
-        </Text>
-      )}
-      <Text size="xs" style={{ wordBreak: "break-word" }}>
-        {picture.order}. {pictureLabel(picture)}
-      </Text>
+    <ReferencePictureCard picture={picture} caption={`${picture.order}. ${pictureLabel(picture)}`}>
       {picture.fallback && (
         <Text size="xs" c="dimmed">
           default look (fallback)
@@ -91,7 +66,7 @@ function Thumbnail({ picture }: { picture: ReferencePicture }) {
           {picture.reason}
         </Text>
       )}
-    </Stack>
+    </ReferencePictureCard>
   );
 }
 

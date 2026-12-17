@@ -3,6 +3,7 @@ import { ActionIcon, Alert, Button, Group, Menu, Modal, ScrollArea, Stack, Text,
 
 import { useDeleteChat, useRenameChat, type ChatSummary } from "../../api/chatLab";
 import { describeError } from "../../api/errors";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type ChatListProps = {
   chats: ChatSummary[];
@@ -61,7 +62,7 @@ export function ChatList({ chats, selectedId, onSelect, onNew, onDeleted }: Chat
                       aria-label={`Options for ${chat.title}`}
                       onClick={(event) => event.stopPropagation()}
                     >
-                      ⋯
+                      <Icons.moreActions size={ICON_SIZE.button} />
                     </ActionIcon>
                   </Menu.Target>
                   <Menu.Dropdown>

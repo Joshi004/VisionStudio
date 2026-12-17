@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { describeError } from "../../api/errors";
 import { useSoundbiteTrim, type EvidenceReviewItem } from "../../api/evidence";
 import { SoundbitePlayer } from "./SoundbitePlayer";
+import { formatSeconds } from "../../format";
 
 const FIDELITY_LABEL: Record<string, string> = {
   exact: "Exact words",
@@ -55,10 +56,6 @@ const RISKY_FLAG_CODES = [
 const MIN_CLIP_S = 3;
 const MAX_CLIP_S = 15;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-\d{2}$/;
-
-function seconds(value: number): string {
-  return `${value.toFixed(2)} s`;
-}
 
 /** `2024-03-01` as `March 2024`, or the empty text when it is not a date. */
 function monthYear(recorded: string): string {
@@ -269,7 +266,7 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
           clip.channel,
           clip.upload_date !== null ? `uploaded ${clip.upload_date}` : null,
           clip.window !== null
-            ? `video ${seconds(clip.window.start_s)} to ${seconds(clip.window.end_s)}`
+            ? `video ${formatSeconds(clip.window.start_s, 2)} to ${formatSeconds(clip.window.end_s, 2)}`
             : null,
         ]
           .filter((part) => part !== null && part !== "")
@@ -402,7 +399,7 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
 
       {cut !== null && (
         <Text size="xs" c="dimmed">
-          {isBite ? "The cut" : "Proposed cut"}: {seconds(cut.in_s)} to {seconds(cut.out_s)} of the
+          {isBite ? "The cut" : "Proposed cut"}: {formatSeconds(cut.in_s, 2)} to {formatSeconds(cut.out_s, 2)} of the
           clip{length !== null ? `, ${length.toFixed(1)} s` : ""}
           {cut.in_clean && cut.out_clean ? "" : " (an edge is not in a quiet gap)"}
         </Text>

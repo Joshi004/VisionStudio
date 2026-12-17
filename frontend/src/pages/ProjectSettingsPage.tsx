@@ -1,5 +1,5 @@
-import { Anchor, Loader, Stack, Title } from "@mantine/core";
-import { Link, useParams } from "react-router";
+import { Loader, Stack, Title } from "@mantine/core";
+import { useParams } from "react-router";
 
 import { ApiError, describeError } from "../api/errors";
 import { isValidProjectId, useProject, useUpdateProject } from "../api/projects";
@@ -8,6 +8,7 @@ import { ProjectSettingsForm } from "../components/projects/ProjectSettingsForm"
 import { settingsKey } from "../components/projects/settingsDraft";
 import { ProjectNotFound } from "../components/projects/ProjectNotFound";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { BackLink } from "../ui/BackLink";
 
 export function ProjectSettingsPage() {
   const params = useParams();
@@ -26,9 +27,7 @@ export function ProjectSettingsPage() {
 
   return (
     <Stack gap="md" maw={820}>
-      <Anchor component={Link} to={`/projects/${projectId}`} size="sm">
-        ← Back to the project
-      </Anchor>
+      <BackLink to={`/projects/${projectId}`}>Back to the project</BackLink>
 
       {isLoading && <Loader size="sm" />}
 

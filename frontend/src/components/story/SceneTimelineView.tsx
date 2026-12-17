@@ -1,6 +1,7 @@
 import { Box, Group, Stack, Text } from "@mantine/core";
 
 import type { SceneTimeline } from "../../api/shotPlans";
+import { formatSeconds } from "../../format";
 
 type SceneTimelineViewProps = {
   timeline: SceneTimeline;
@@ -10,17 +11,13 @@ type SceneTimelineViewProps = {
 
 const BAR_HEIGHT = 26;
 
-function seconds(value: number): string {
-  return `${value.toFixed(2)} s`;
-}
-
 /** What a cut shot's clip is: its H3 length, and how much of its end the render trims. */
 function clipNote(frames: number | null | undefined, shotSeconds: number): string {
   if (frames == null) {
     return "";
   }
   const trimmed = Math.max(0, frames / 24 - shotSeconds);
-  return `. Clip of ${frames} frames (${seconds(frames / 24)}), the last ${seconds(trimmed)} trimmed.`;
+  return `. Clip of ${frames} frames (${formatSeconds(frames / 24, 2)}), the last ${formatSeconds(trimmed, 2)} trimmed.`;
 }
 
 function percent(value: number, total: number): string {
@@ -87,9 +84,9 @@ export function SceneTimelineView({
   return (
     <Stack gap="xs">
       <Text size="xs" c="dimmed">
-        {seconds(total)} in the scene
+        {formatSeconds(total, 2)} in the scene
         {storyStartSeconds !== null &&
-          `, starting at ${seconds(storyStartSeconds)} in the story`}
+          `, starting at ${formatSeconds(storyStartSeconds, 2)} in the story`}
       </Text>
 
       <Box>
@@ -103,8 +100,8 @@ export function SceneTimelineView({
               start={shot.start_seconds}
               end={shot.end_seconds}
               total={total}
-              label={`${shot.shot_id} \u00B7 ${seconds(shot.end_seconds - shot.start_seconds)}`}
-              title={`${shot.shot_id}: ${seconds(shot.start_seconds)} to ${seconds(shot.end_seconds)}${clipNote(shot.clip_frames, shot.end_seconds - shot.start_seconds)}`}
+              label={`${shot.shot_id} \u00B7 ${formatSeconds(shot.end_seconds - shot.start_seconds, 2)}`}
+              title={`${shot.shot_id}: ${formatSeconds(shot.start_seconds, 2)} to ${formatSeconds(shot.end_seconds, 2)}${clipNote(shot.clip_frames, shot.end_seconds - shot.start_seconds)}`}
               color={
                 timeline.problems.some(
                   (problem) =>
@@ -135,7 +132,7 @@ export function SceneTimelineView({
               end={unit.end_seconds}
               total={total}
               label={unit.unit_id}
-              title={`${unit.unit_id} (${unit.kind}): ${seconds(unit.start_seconds)} to ${seconds(unit.end_seconds)}, in ${unit.shot_ids.join(", ")}${unit.delayed ? ". Starts later than its shot: the speech before it is still playing." : ""}`}
+              title={`${unit.unit_id} (${unit.kind}): ${formatSeconds(unit.start_seconds, 2)} to ${formatSeconds(unit.end_seconds, 2)}, in ${unit.shot_ids.join(", ")}${unit.delayed ? ". Starts later than its shot: the speech before it is still playing." : ""}`}
               color={unit.kind === "narration" ? "blue" : "teal"}
               outline={unit.delayed}
             />

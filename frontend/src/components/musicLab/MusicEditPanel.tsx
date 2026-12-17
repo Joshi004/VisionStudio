@@ -18,7 +18,6 @@ import {
   editProblem,
   runNumberOf,
   savedSourceLabel,
-  secondsText,
   sourceInfoOf,
   toEditRequest,
   type MusicEditFormState,
@@ -26,6 +25,7 @@ import {
   type SourceMode,
 } from "./musicEditView";
 import { KIND_HELP, MAX_VARIANTS, emptyValues, type FieldValue } from "./musicLabView";
+import { formatSeconds } from "../../format";
 
 type MusicEditPanelProps = {
   /** The form lives in the Lab page, so changing tabs never loses what was typed. */
@@ -260,8 +260,8 @@ export function MusicEditPanel({ state, onChange, catalog }: MusicEditPanelProps
               )}
               <Text size="xs" c="dimmed">
                 {source.label}
-                {source.durationS !== null && ` · ${secondsText(source.durationS)}`}
-                {source.seamS !== null && ` · the runs meet at ${secondsText(source.seamS)}`}
+                {source.durationS !== null && ` · ${formatSeconds(source.durationS)}`}
+                {source.seamS !== null && ` · the runs meet at ${formatSeconds(source.seamS)}`}
               </Text>
             </Stack>
           )}

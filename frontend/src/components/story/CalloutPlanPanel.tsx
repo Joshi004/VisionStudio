@@ -31,7 +31,8 @@ import { CalloutGraphicsCard } from "./CalloutGraphicsCard";
 import { CalloutLookCard } from "./CalloutLookCard";
 import { CalloutPlanEditor } from "./CalloutPlanEditor";
 import { ReplaceManualModal } from "./ReplaceManualModal";
-import { ROLE_LABELS, TYPE_LABELS, formatClock, roleColour } from "./calloutPlanView";
+import { ROLE_LABELS, TYPE_LABELS, roleColour } from "./calloutPlanView";
+import { formatClock } from "../../format";
 
 type CalloutPlanPanelProps = {
   projectId: number;

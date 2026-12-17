@@ -6,6 +6,7 @@ import type {
   GraphicTrialSummary,
 } from "../../api/graphicsLab";
 import { ORIENTATION_LABELS } from "./graphicsLabView";
+import { formatSeconds } from "../../format";
 
 export const ORIENTATION_MODE_LABELS: Record<GraphicTrialOrientation, string> = {
   own: "Each excerpt's own",
@@ -45,7 +46,7 @@ const TEMPLATE_ENGINES: ReadonlyArray<string> = ["remotion_templates", "python_t
 const NONE = "-";
 
 function secondsText(seconds: number | null): string {
-  return seconds === null ? NONE : `${seconds.toFixed(1)} s`;
+  return seconds === null ? NONE : formatSeconds(seconds);
 }
 
 function verdictsText(engine: GraphicTrialEngine): string {

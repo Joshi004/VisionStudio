@@ -1,6 +1,5 @@
 import {
   Accordion,
-  ActionIcon,
   Alert,
   Anchor,
   Autocomplete,
@@ -49,6 +48,9 @@ import {
 } from "@mantine/core";
 import { useState } from "react";
 
+import { EmptyState } from "../EmptyState";
+import { IconAction } from "../IconAction";
+import { Icons } from "../icons";
 import { tokens } from "../theme/tokens";
 import { GallerySection, Specimen } from "./GallerySection";
 
@@ -107,29 +109,16 @@ export function ButtonSection() {
             </Button>
           </Group>
         </Specimen>
-        <Specimen label="Action icons" note="subtle, always with a tooltip and a label">
+        <Specimen label="Action icons" note="subtle, always with a tooltip and a label: IconAction">
           <Group gap="xs">
-            <Tooltip label="More actions">
-              <ActionIcon aria-label="More actions">
-                <Text fw={700} lh={1}>
-                  ···
-                </Text>
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label="More actions">
-              <ActionIcon aria-label="More actions" variant="default">
-                <Text fw={700} lh={1}>
-                  ···
-                </Text>
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label="Not available while a run is going">
-              <ActionIcon aria-label="More actions" disabled>
-                <Text fw={700} lh={1}>
-                  ···
-                </Text>
-              </ActionIcon>
-            </Tooltip>
+            <IconAction icon={Icons.moreActions} label="More actions" />
+            <IconAction icon={Icons.moreActions} label="More actions" variant="default" />
+            <IconAction
+              icon={Icons.moreActions}
+              label="More actions"
+              disabled
+              disabledReason="Not available while a run is going"
+            />
           </Group>
         </Specimen>
       </SimpleGrid>
@@ -447,12 +436,8 @@ export function FeedbackSection() {
           </Stack>
         </Specimen>
       </SimpleGrid>
-      <Specimen label="Empty" note="UX-004 adds EmptyState">
-        <Paper withBorder bg={tokens.canvas} p="lg" style={{ borderStyle: "dashed" }}>
-          <Text size="sm" c="dimmed" ta="center">
-            No graphics yet. Generate them from the briefs.
-          </Text>
-        </Paper>
+      <Specimen label="Empty" note="EmptyState; more under Empty states">
+        <EmptyState size="sm" icon={Icons.graphics} title="No graphics yet." description="Generate them from the briefs." />
       </Specimen>
     </GallerySection>
   );

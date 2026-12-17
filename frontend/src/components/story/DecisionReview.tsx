@@ -11,6 +11,7 @@ import {
 
 import { Highlighted } from "../common/SpokenSearch";
 import { reviewCardId, scrollToCard, type ReviewFilter } from "./reviewMarks";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 /* The folds of the evidence and footage reviews (REV-010); see `decisionGroups.ts`. */
 
@@ -78,7 +79,7 @@ type DecidedLineProps = {
   words: string[];
   /** The verdicts and what is shown, after the words. */
   detail: string;
-  /** The badge: "✓ Decided", or what a card that cannot be decided says. */
+  /** The badge: "Decided" with a check, or what a card that cannot be decided says. */
   badge?: string;
   onUnfold: () => void;
 };
@@ -106,8 +107,9 @@ export function DecidedLine({
             color={badge === undefined ? "green" : "gray"}
             variant="light"
             style={{ flexShrink: 0 }}
+            leftSection={badge === undefined ? <Icons.accepted size={ICON_SIZE.badge} /> : undefined}
           >
-            {badge ?? "✓ Decided"}
+            {badge ?? "Decided"}
           </Badge>
           <Text size="sm" fw={600} style={{ flexShrink: 0 }}>
             {label}

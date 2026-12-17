@@ -536,6 +536,21 @@ Tabler icons, with a stroke of 1.75. Sizes: 14 px inline, 16 px in buttons, 18 p
 
 Status icons are in the §4.11 table.
 
+*As built in UX-004* (`frontend/src/ui/icons.ts`): every name above is kept. Call sites use `Icons.<concept>` (`Icons.generate`, `Icons.paid`, `Icons.openReview`…), never a Tabler name, and the §4.11 status icons are there too under their keys in camel case (`Icons.done`, `Icons.needsYou`, `Icons.outOfDate`…). Concepts added for things the app already showed:
+
+| Concept | Icon | Concept | Icon |
+|---|---|---|---|
+| `info` (the ⓘ of `InfoHint`) | `IconInfoCircle` | `external` (opens in a new tab) | `IconExternalLink` |
+| `back` | `IconArrowLeft` | `arrowRight` ("becomes", in a line) | `IconArrowRight` |
+| `moveUp` / `moveDown` | `IconArrowUp` / `IconArrowDown` | `moveEarlier` / `moveLater` | `IconArrowLeft` / `IconArrowRight` |
+| `previous` / `next` (frame, beat) | `IconChevronLeft` / `IconChevronRight` | `collapsed` / `expanded` | `IconChevronRight` / `IconChevronDown` |
+| `menu` (a button that opens a menu) | `IconChevronDown` | `remove` (out of a list; never red) | `IconX` |
+| `pause` | `IconPlayerPause` | `add` | `IconPlus` |
+| `search` | `IconSearch` | `empty` (`EmptyState` default) | `IconInbox` |
+| `copied` | `IconCheck` | `remoteServer`, `paid` | as above |
+
+Sizes are `ICON_SIZE`: `badge` 12 (added: a 12 px icon in a 20 px badge), `inline` 14, `button` 16, `nav` 18, `header` 20. The stroke is set once in `ui/theme/global.css` (`.tabler-icon { stroke-width: 1.75 }`), so call sites give only the size. `.app-spin` turns the running icon (and stops under reduced motion).
+
 ### 4.4 App shell
 
 ```
@@ -1120,14 +1135,14 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 ## 5. Phase overview
 
-**Progress snapshot:** UX-001, UX-002 and UX-003 completed. Ready now: UX-004.
+**Progress snapshot:** UX-001 to UX-004 completed. Ready now: UX-005 and UX-008.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
 | UX-001 | Stop losing work | frontend | builder | none | Completed |
 | UX-002 | Live updates and page titles | frontend | builder | none | Completed |
 | UX-003 | Theme, type and dark mode | frontend + tool | builder; **owner approves the look** | none | Completed |
-| UX-004 | Icons and the UI kit | frontend | builder | UX-003 | Not Started |
+| UX-004 | Icons and the UI kit | frontend | builder | UX-003 | Completed |
 | UX-005 | Feedback, confirmations and costs | frontend | builder | UX-004 | Not Started |
 | UX-006 | One vocabulary | frontend | builder | UX-005 | Not Started |
 | UX-007 | Selection and bulk actions | frontend | builder | UX-005 | Not Started |
@@ -1502,7 +1517,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-004 — Icons and the UI kit
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** Tabler icons replace every Unicode stand-in, and the small shared parts that later phases build with exist in `frontend/src/ui/`, each one shown on `/dev/ui`.
 
@@ -1540,12 +1555,57 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Icon package, `ui/icons.ts`, 19 replacements
-- [ ] Kit parts on `/dev/ui`
-- [ ] `format.ts` time helpers; copied helpers merged
-- [ ] Standard checks
+- [x] Icon package, `ui/icons.ts`, 19 replacements
+- [x] Kit parts on `/dev/ui`
+- [x] `format.ts` time helpers; copied helpers merged
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change).*
+- **Package:** `@tabler/icons-react` ^3.59 (D-2). Named imports only, so only the icons used are bundled.
+- **Icons** (`ui/icons.ts`): `Icons` maps one Tabler icon to each concept of §4.3, plus the §4.11 status icons by key (`Icons.done`, `Icons.needsYou`…) and the concepts the app already showed (`info`, `back`, `external`, `previous`/`next`, `collapsed`/`expanded`, `menu`, `remove`, `moveUp`…; §4.3 updated). `ICON_SIZE` (`badge` 12, `inline` 14, `button` 16, `nav` 18, `header` 20), `AppIcon`, `IconConcept`. The 1.75 stroke is set once in `ui/theme/global.css` (`.tabler-icon`), with `.app-spin` for the running icon.
+- **Unicode icons replaced** (all of them, 29 spots in 24 files, the plan's 19 plus the ASCII and escaped ones found by the grep): `AppLayout` Demo (external icon), `BackendStatus` and `JobStatusBadge` (warning icon), six back links (`ProjectPage`, `PipelineBoardPage`, `ProjectSettingsPage`, `SoundKitRolePage`, `GraphicsRunPage`, `GraphicsTrialSummary` now use `BackLink`), `GraphicsPlaybackBar` (Play/Pause, frame and beat with chevrons), `GraphicsMotionEvents` (chevron, `aria-expanded`), `ChatList` (dots), the four "✓ Reviewed / Decided" badges (`GraphicBriefsPanel`, `GraphicsPanel`, `GraphicReview`, `DecisionReview`: badge icon), `ThumbnailStudio` ("4 new ideas" menu chevron), `BriefEditorModal` (move up/down), `ShotReferencesEditor` (move earlier/later, written as `\u2190`/`\u2192` escapes), `LooksAndStatesPanel` (`&rarr;`), `ThumbnailIdeaEditor` (×) and `ReferenceTray` ("x") as `IconAction` with `Icons.remove`, `SettingRow` ("i" in a serif font) as the info icon; the gallery's "···". The grep `[←→↗↑↓⚠✓✔✕✖▶►▸▾◀⋯ⓘ]`, `&rarr;` and friends and `\u219x` over `frontend/src` now finds only the arrow legends of keys in `ui/shortcuts.ts` (key caps, not icons); `×` remains only as text ("1920 × 1080", "tick ×6").
+- **Kit** in `ui/` (all exported from `ui/index.ts`, styles in `ui/kit.module.css`, tokens only):
+  - `PageHeader` (back, icon, title, badge, `info`, one-line description, actions, `loading` skeleton) and `SectionHeader` (`level` section 18/26 or card 15/22, count, badge, info, actions); `BackLink` (a link with `to` or a button with `onClick`).
+  - `InfoHint`: the info mark (an `ActionIcon` with tooltip) opening a Markdown popover; `MarkdownText` moved here from `chatLab/` with a `compact` variant.
+  - `EmptyState` (icon in a soft circle, sentence, description, action; `size` sm/md; `framed` dashed on the canvas).
+  - `IconAction`: ActionIcon + Tooltip + `aria-label` from one `label`; gray unless a colour is given; `disabledReason` (disabled is marked with `data-disabled`, so the tooltip still shows); works as a `Menu.Target`.
+  - `Disclosure`: chevron, label, count pill; 180 ms; controlled or not; disabled at count 0; `aria-expanded`/`aria-controls`.
+  - `KeyValueList` (`<dl>` grid, mono values, faint "None", `loading` skeleton rows); `CopyField` (wraps with `overflow-wrap: anywhere`, never clipped; copy icon turns to a check; `maxHeight` scroll for prompts; empty text).
+  - `SplitButton` (Button.Group, menu items with icon, description, disabled; loading and disabled lock the menu).
+  - `ShortcutHint` with `ui/shortcuts.ts` (`shortcutKeys`, `shortcutText`, `keyName`: "mod+k", "shift+?", sequences "g p"; ⌘ on a Mac, Ctrl elsewhere).
+  - `TimeAgo` (relative, exact time in a tooltip, `<time dateTime>`, `prefix`, `fallback`) on `useNow` (one shared 5 s timer through `useSyncExternalStore`).
+  - `FilterChips` (single as a radiogroup or `multiple` with `aria-pressed`; counts; `hideEmpty`, `loading`, `disabled`).
+  - `useUrlState(schema, {history})` and `useUrlParam(name, codec)` with `urlParam.string/oneOf/listOf/id/page/flag`: values equal to the default leave the address, unknown values give the default, other parameters are kept; `replace` by default, `push` per call.
+- **Gallery:** `ui/gallery/KitSections.tsx` adds Icons (every concept, sizes, in use), Headers, Hints and disclosure, Empty states, Icon actions, Facts and times (with the `format.ts` outputs) and Filters (bound to the address with `useUrlState`) to `/dev/ui`; the old action-icon and empty specimens use the kit.
+- **`format.ts`** (§4.11): `formatClock` (m:ss, h:mm:ss from an hour), `formatClockTenths` (m:ss.s), `formatClockRange` (0:12–0:17), `formatSeconds(value, digits)` ("2.33 s"), `formatDuration` ("1 min 20 s"), `formatRelative` ("just now", "40 s ago", "12 min ago", "3 h ago", "yesterday", "4 days ago", then "7 Nov"; a time up to a minute ahead is "just now"), and `formatBytes` now goes up to GB.
+- **Copied helpers merged:**
+  - m:ss: `musicPlanView.formatSeconds` (7 importers), `calloutPlanView.formatClock`, `CalloutGraphicsCard.formatClock`, `FullRecordingPanel.formatLength`, `VoiceRecorder.formatTime` → `formatClock`.
+  - seconds: `seconds()` in `SceneTimelineView`, `SoundbiteClipPanel`, `GenerationRequestsPanel`, `shotPlanFormat` (and `ShotPlanView`), `secondsText` in `avLabView` and `musicEditView` → `formatSeconds`; `graphicsTrialView`, `SchedulerHealthPanel`, `soundKitView` and `graphicsLabView.secondsAt` keep their small null or frame wrappers but call it.
+  - spans: `jobFormat.formatElapsed` and `storyLength.formatDuration` → `formatDuration`; `DatabaseSnapshotsSection.formatAge`/`formatSize` → `formatRelative`/`formatBytes`; `graphicsLabView.formatBytes` → `formatBytes`.
+  - recording file types: the three `RECORDING_ACCEPT` and `VoiceRecorder`'s MIME list → `story/recordingFiles.ts` (`RECORDING_ACCEPT`, `RECORDER_MIME_TYPES`).
+  - shot-panel thumbnails: `ShotReferencesPanel.Thumbnail`, `GenerationRequestsPanel.Thumbnail` and `ShotReferencesEditor.PictureCard` → `story/ReferencePictureCard.tsx`; `GenerationRequestsPanel`'s own `pictureLabel`/`humanize` and `PromptLegend`'s `humanize` → `referencePictureFormat`.
+
+*Planning decides, settled.*
+- Icon names: every §4.3 default kept; additions listed in §4.3.
+- Owner delegated: decided the back links become one `BackLink` (muted, arrow icon) instead of keeping the subtle buttons in the labs, so every way back looks the same; it is the part `PageHeader` uses.
+- Owner delegated: decided `IconAction` is gray by default, and the two "remove" icons (thumbnail idea person, Image lab reference) are no longer red: they remove from a list and destroy nothing (§4.11 "Remove … never red").
+- Owner delegated: decided `InfoHint` opens on click (and Enter), not on hover, so it works by keyboard and can hold links; its icon has a tooltip as §4.2 asks.
+- Owner delegated: decided the merged thumbnail is a domain part in `components/story/` for now, since UX-008's `ImageThumb` will draw the picture inside it.
+- Owner delegated: decided to keep ⌘ ⇧ ⌥ and arrow legends inside `Kbd` keys: they are what is printed on the keys, not icons.
+
+*Done differently.*
+- `useUrlState` is used only by the gallery; the existing address hooks (`useActivityFilters`, `useOpenCharacter`…) are left for the phases that rebuild those pages (out of scope: adopting the kit in panels).
+- `GenerationRequestsPanel` now names a place's other views as the references step does ("place, front view"), through the shared `pictureLabel`.
+- The `CopyLine` helpers in `EvidencePanel` and `FootagePanel` are left for UX-018, which replaces them with `CopyField`.
+
+*How it was checked.*
+- Gallery interactions (`/private/tmp/claude-501/s/529532476948/scratchpad/ux004/interact.py`, gallery only, non-GET aborted): chips write `?chips=failed&kinds=running&kinds=failed` with no history entries, survive a reload, and a bogus value falls back to All; Disclosure toggles and is disabled at 0; InfoHint opens on click and Escape closes it; an `IconAction` opens a menu; a disabled `IconAction` shows its reason; the split menu opens; `CopyField` copies the path and shows "Copied". No console errors.
+- Each kit section in light and dark: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-004/sections/`.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass; `docker compose up --build -d frontend`, every service healthy; no console errors on the after set or the extra lab pages.
+
+*Screenshots.* Before (touched pages, light and dark, 1440 × 900): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-004/before/`. After (same pages, both themes and both sizes, with `metrics.json`; plus the graphics run and sound kit role pages in `after/extra/`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-004/after/`. Checks: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-004/checks/`.
 
 ---
 
@@ -3132,6 +3192,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-001 | Completed | Leave guard (`useUnsavedChanges`), recording guards, kept review-point choices, YouTube answers per render, named delete confirmations, Stop asks, one player at a time, and three small bugs fixed. |
 | 2026-12-17 | UX-002 | Completed | `useProjectLiveUpdates` reloads the mounted project queries when the activity revision changes (2 to 8 requests per change, 7 on Clips), the 17 "Press Refresh" texts became an error with **Retry**, and every page has its own tab title (`usePageTitle`). |
 | 2026-12-17 | UX-003 | Completed | One Mantine theme in `ui/theme/` (iris, cool neutrals, Inter 14 px, 32 px controls, sentence-case badges) in light, dark and System with no flash, every hard-coded colour turned into a token, the `/dev/ui` gallery, and the read-only screenshot tool `tools/ui-screens/`. |
+| 2026-12-17 | UX-004 | Completed | Tabler icons through `ui/icons.ts` replace every Unicode stand-in, the kit (`PageHeader`, `InfoHint`, `EmptyState`, `IconAction`, `Disclosure`, `KeyValueList`, `CopyField`, `SplitButton`, `ShortcutHint`, `TimeAgo`, `FilterChips`, `useUrlState`) is on `/dev/ui`, and the copied time, file-type and thumbnail helpers exist once (`format.ts`, `recordingFiles.ts`, `ReferencePictureCard`). |
 
 ---
 

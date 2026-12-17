@@ -1,4 +1,5 @@
 import type { KitRole, KitSource, KitTake, SoundKit } from "../../api/soundKit";
+import { formatSeconds } from "../../format";
 
 /** What the generate form holds for one role. */
 export type KitBatchForm = {
@@ -78,7 +79,7 @@ export function stateBadge(take: KitTake): { label: string; color: string } {
 }
 
 export function seconds(value: number | null | undefined, digits = 2): string {
-  return value === null || value === undefined ? "?" : `${value.toFixed(digits)} s`;
+  return value === null || value === undefined ? "?" : formatSeconds(value, digits);
 }
 
 /** The measured facts of a take, in one line. */

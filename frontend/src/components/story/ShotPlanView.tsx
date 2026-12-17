@@ -4,7 +4,8 @@ import type { SceneEventsContent } from "../../api/sceneEvents";
 import type { SpeechUnitAudio } from "../../api/speechAudio";
 import type { SpeechUnitsContent } from "../../api/speechUnits";
 import type { ShotPlanContent } from "../../api/shotPlans";
-import { SHOT_TYPE, eventText, seconds, unitText } from "./shotPlanFormat";
+import { SHOT_TYPE, eventText, unitText } from "./shotPlanFormat";
+import { formatSeconds } from "../../format";
 
 type ShotPlanViewProps = {
   plan: ShotPlanContent;
@@ -65,7 +66,7 @@ export function ShotPlanView({
                 {type.label}
               </Badge>
               <Badge variant="light" color="gray" style={{ flexShrink: 0 }}>
-                {seconds(shot.target_duration)}
+                {formatSeconds(shot.target_duration, 2)}
               </Badge>
               {hiddenShotIds.includes(shot.id) && (
                 <Badge
@@ -144,7 +145,7 @@ export function ShotPlanView({
                   <Text key={unitId} size="xs" c="blue">
                     {unitId}
                     {unit ? ` \u00B7 ${unitText(unit, characterNames)}` : ""}
-                    {length !== undefined ? ` (${seconds(length)})` : ""}
+                    {length !== undefined ? ` (${formatSeconds(length, 2)})` : ""}
                     {continues ? " \u00B7 continues from the shot before" : ""}
                   </Text>
                 );

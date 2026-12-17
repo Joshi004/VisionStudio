@@ -49,6 +49,7 @@ import {
   type ReviewItem,
   type ReviewState,
 } from "./reviewMarks";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type GraphicBriefsPanelProps = {
   projectId: number;
@@ -373,8 +374,9 @@ function ShotBrief({
                   color="green"
                   variant="light"
                   title="Its graphic is marked as reviewed on the Graphics step."
+                  leftSection={<Icons.reviewed size={ICON_SIZE.badge} />}
                 >
-                  ✓ Reviewed
+                  Reviewed
                 </Badge>
               )}
               {review.lapsed && (

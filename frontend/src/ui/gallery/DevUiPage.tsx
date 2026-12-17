@@ -11,6 +11,15 @@ import {
   OverlaySection,
   SurfaceSection,
 } from "./ComponentSections";
+import {
+  ActionSection,
+  EmptySection,
+  FactsSection,
+  FilterSection,
+  HeaderSection,
+  HintSection,
+  IconSection,
+} from "./KitSections";
 import { ColourSection, ShapeSection, TypeSection } from "./ThemeSections";
 
 const CONTENTS = [
@@ -24,12 +33,20 @@ const CONTENTS = [
   { id: "cards", label: "Cards" },
   { id: "feedback", label: "Alerts and loading" },
   { id: "overlays", label: "Overlays" },
+  { id: "icons", label: "Icons" },
+  { id: "headers", label: "Headers" },
+  { id: "hints", label: "Hints and disclosure" },
+  { id: "empty", label: "Empty states" },
+  { id: "actions", label: "Icon actions" },
+  { id: "facts", label: "Facts and times" },
+  { id: "filters", label: "Filters" },
 ];
 
 /**
  * The theme and component gallery at /dev/ui (not in the sidebar). It shows the theme of
- * ui/theme/ and every Mantine component the app uses, in the theme chosen at the top. Later
- * phases add their shared components here, in their loading, empty, error and disabled states.
+ * ui/theme/, every Mantine component the app uses, and the kit of ui/ (UX-004), in the theme
+ * chosen at the top. Later phases add their shared components here, in their loading, empty,
+ * error and disabled states.
  */
 export function DevUiPage() {
   usePageTitle("UI gallery");
@@ -43,7 +60,7 @@ export function DevUiPage() {
           </Stack>
           <ColorSchemeSwitch />
         </Group>
-        <Group gap="md">
+        <Group gap="md" style={{ rowGap: 4 }}>
           {CONTENTS.map((item) => (
             <Anchor key={item.id} href={`#${item.id}`} size="sm">
               {item.label}
@@ -61,6 +78,13 @@ export function DevUiPage() {
       <SurfaceSection />
       <FeedbackSection />
       <OverlaySection />
+      <IconSection />
+      <HeaderSection />
+      <HintSection />
+      <EmptySection />
+      <ActionSection />
+      <FactsSection />
+      <FilterSection />
     </Stack>
   );
 }

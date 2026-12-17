@@ -47,6 +47,7 @@ import type {
   FactUnit,
 } from "./briefDraft";
 import { EditorActions } from "./editorParts";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 const KIND_OPTIONS = Object.entries(KIND_LABELS).map(([value, label]) => ({ value, label }));
 const UNIT_OPTIONS = Object.entries(UNIT_LABELS).map(([value, label]) => ({ value, label }));
@@ -374,16 +375,18 @@ export function BriefEditorModal({
                   aria-label={`Move the beat ${beat.id} up`}
                   disabled={index === 0}
                   onClick={() => setDraft((current) => moveBeat(current, index, -1))}
+                  px={9}
                 >
-                  ↑
+                  <Icons.moveUp size={ICON_SIZE.button} />
                 </Button>
                 <Button
                   variant="default"
                   aria-label={`Move the beat ${beat.id} down`}
                   disabled={index === draft.beats.length - 1}
                   onClick={() => setDraft((current) => moveBeat(current, index, 1))}
+                  px={9}
                 >
-                  ↓
+                  <Icons.moveDown size={ICON_SIZE.button} />
                 </Button>
               </Button.Group>
               <Button

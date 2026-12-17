@@ -27,7 +27,6 @@ import {
 } from "../../api/musicLab";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { Measurements, OutsideWindowLine, Verdict } from "./MusicRunRating";
-import { secondsText } from "./musicEditView";
 import { sentLines } from "./musicLabView";
 import {
   ANSWER_LABELS,
@@ -39,6 +38,7 @@ import {
   TRIAL_GROUPS,
 } from "./musicTrialsView";
 import { LoadError } from "../common/LoadError";
+import { formatSeconds } from "../../format";
 
 const ANSWERS: TrialAnswer[] = ["yes", "partly", "no"];
 
@@ -51,13 +51,13 @@ function SourcePlayer({ source }: { source: MusicTrialSource }) {
         {source.duration_s !== null && (
           <Text span size="xs" c="dimmed">
             {" "}
-            ({secondsText(source.duration_s)})
+            ({formatSeconds(source.duration_s)})
           </Text>
         )}
       </Text>
       {source.seam_s !== null && (
         <Text size="xs" c="dimmed">
-          The two pieces meet at {secondsText(source.seam_s)}.
+          The two pieces meet at {formatSeconds(source.seam_s)}.
         </Text>
       )}
       {source.url !== null ? (

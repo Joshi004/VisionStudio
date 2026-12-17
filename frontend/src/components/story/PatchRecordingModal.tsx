@@ -21,6 +21,7 @@ import {
 import { askConfirm } from "../common/confirm";
 import { DISCARD_RECORDING } from "./recordingPrompts";
 import { VoiceRecorder } from "./VoiceRecorder";
+import { RECORDING_ACCEPT } from "./recordingFiles";
 
 type PatchRecordingModalProps = {
   opened: boolean;
@@ -36,9 +37,6 @@ type PatchRecordingModalProps = {
   onSend: (recording: Blob) => void;
   onUpload: (file: File) => void;
 };
-
-/** The files a recording may be: the server decides by what is inside, not by the name. */
-const RECORDING_ACCEPT = ".wav,.mp3,.webm,.m4a,.mp4,audio/*";
 
 /**
  * Records one part of the whole recording again (REC-006): the words to read, highlighted in the

@@ -48,6 +48,7 @@ import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneRecordingModal } from "./SceneRecordingModal";
 import { SpeechUnitsEditor } from "./SpeechUnitsEditor";
 import { SpeechUnitsView, TimingBadge } from "./SpeechUnitsView";
+import { RECORDING_ACCEPT } from "./recordingFiles";
 
 type SpeechUnitsPanelProps = {
   projectId: number;
@@ -137,9 +138,6 @@ type TakeLineProps = {
   /** Recorded voice only: a file the person chose for this scene. */
   onUpload: (file: File | null) => void;
 };
-
-/** The files a recording may be: the server decides by what is inside, not by the name. */
-const RECORDING_ACCEPT = ".wav,.mp3,.webm,.m4a,.mp4,audio/*";
 
 /**
  * The one take of a scene of a continuous explainer (FLOW-003): its status, the presenter's

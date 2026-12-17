@@ -1,5 +1,4 @@
 import {
-  Anchor,
   Badge,
   Button,
   Group,
@@ -61,6 +60,7 @@ import { StoryPipelinePanel } from "../components/story/StoryPipelinePanel";
 import { capitalise } from "../format";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { useProjectLiveUpdates } from "../hooks/useProjectLiveUpdates";
+import { BackLink } from "../ui/BackLink";
 
 export function ProjectPage() {
   const params = useParams();
@@ -83,9 +83,7 @@ export function ProjectPage() {
   return (
     <ProjectPanelsContext.Provider value={panels}>
     <Stack gap="md" maw={820}>
-      <Anchor component={Link} to="/projects" size="sm">
-        ← All projects
-      </Anchor>
+      <BackLink to="/projects">All projects</BackLink>
 
       {isLoading && <Loader size="sm" />}
 

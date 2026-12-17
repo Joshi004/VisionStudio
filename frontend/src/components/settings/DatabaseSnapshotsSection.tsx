@@ -2,25 +2,7 @@ import { Alert, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core"
 
 import { useDbSnapshots, useMakeDbSnapshot } from "../../api/dbSnapshots";
 import { describeError } from "../../api/errors";
-
-const MB = 1024 ** 2;
-const GB = 1024 ** 3;
-
-function formatSize(bytes: number): string {
-  return bytes >= GB ? `${(bytes / GB).toFixed(2)} GB` : `${Math.round(bytes / MB)} MB`;
-}
-
-function formatAge(madeAt: string): string {
-  const minutes = Math.max(0, Math.round((Date.now() - new Date(madeAt).getTime()) / 60_000));
-  if (minutes < 60) {
-    return `${minutes} min ago`;
-  }
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) {
-    return `${hours} h ago`;
-  }
-  return `${Math.round(hours / 24)} days ago`;
-}
+import { formatBytes, formatRelative } from "../../format";
 
 /** The "Backups" tab of Settings: the database snapshot kept in the files folder (STOR-004). */
 export function DatabaseSnapshotsSection() {
@@ -49,10 +31,10 @@ export function DatabaseSnapshotsSection() {
       <Stack gap={2}>
         <Text fw={500} c={data.stale ? "orange" : "green"}>
           Last snapshot: {new Date(data.last.made_at).toLocaleString()} (
-          {formatAge(data.last.made_at)})
+          {formatRelative(data.last.made_at)})
         </Text>
         <Text size="xs" c="dimmed">
-          {data.last.name}, {formatSize(data.last.size_bytes)}
+          {data.last.name}, {formatBytes(data.last.size_bytes)}
         </Text>
       </Stack>
     );

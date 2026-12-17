@@ -37,9 +37,9 @@ import {
   START_STYLE_LABELS,
   cueTimes,
   describeAnchor,
-  formatSeconds,
   refLabel,
 } from "./musicPlanView";
+import { formatClock } from "../../format";
 
 type MusicPlanPanelProps = {
   projectId: number;
@@ -242,7 +242,7 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
           <Group gap="sm">
             <Title order={5}>The plan</Title>
             <Text size="xs" c="dimmed">
-              Version {plan.version}, {sourceLabel(plan.source)}, {formatSeconds(timeline.total_s)}{" "}
+              Version {plan.version}, {sourceLabel(plan.source)}, {formatClock(timeline.total_s)}{" "}
               of story
             </Text>
           </Group>
@@ -307,9 +307,9 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
             Score covers {facts.score_coverage_pct.toFixed(0)}% of the story, ambience beds{" "}
             {facts.bed_coverage_pct.toFixed(0)}%.
             {facts.longest_without_score
-              ? ` The longest stretch without score is ${formatSeconds(
+              ? ` The longest stretch without score is ${formatClock(
                   facts.longest_without_score.length_s,
-                )} (${formatSeconds(facts.longest_without_score.start_s)} to ${formatSeconds(
+                )} (${formatClock(facts.longest_without_score.start_s)} to ${formatClock(
                   facts.longest_without_score.end_s,
                 )}).`
               : ""}
@@ -320,7 +320,7 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
               .join(", ") || "No cues"}
             {facts.silences.length > 0
               ? `. Silences: ${facts.silences
-                  .map((item) => `${formatSeconds(item.start_s)} to ${formatSeconds(item.end_s)}`)
+                  .map((item) => `${formatClock(item.start_s)} to ${formatClock(item.end_s)}`)
                   .join(", ")}`
               : ""}
             .

@@ -1,7 +1,8 @@
 import { Box, Group, Stack, Text } from "@mantine/core";
 
 import type { MusicPlanCue, MusicPlanTimeline } from "../../api/musicPlan";
-import { KIND_COLORS, KIND_LABELS, cueSpan, formatSeconds } from "./musicPlanView";
+import { KIND_COLORS, KIND_LABELS, cueSpan } from "./musicPlanView";
+import { formatClock } from "../../format";
 
 type MusicPlanStripProps = {
   timeline: MusicPlanTimeline;
@@ -40,8 +41,8 @@ export function MusicPlanStrip({ timeline, cues }: MusicPlanStripProps) {
           start,
           end: cue.at ? start + total * 0.004 : end,
           color: KIND_COLORS[cue.kind] ?? "gray",
-          title: `${cue.id}: ${KIND_LABELS[cue.kind] ?? cue.kind}, ${formatSeconds(start)}${
-            cue.at ? "" : ` to ${formatSeconds(end)}`
+          title: `${cue.id}: ${KIND_LABELS[cue.kind] ?? cue.kind}, ${formatClock(start)}${
+            cue.at ? "" : ` to ${formatClock(end)}`
           }. ${cue.summary}`,
           text: cue.id.replace("cue_", ""),
         };
@@ -128,7 +129,7 @@ export function MusicPlanStrip({ timeline, cues }: MusicPlanStripProps) {
             0:00
           </Text>
           <Text size="xs" c="dimmed">
-            {formatSeconds(timeline.total_s)}
+            {formatClock(timeline.total_s)}
           </Text>
         </Group>
       </Group>

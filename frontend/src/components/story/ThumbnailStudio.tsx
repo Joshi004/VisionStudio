@@ -25,6 +25,7 @@ import {
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ThumbnailCard } from "./ThumbnailCard";
 import { ThumbnailIdeaCard } from "./ThumbnailIdeaCard";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 /** The longest hint the backend accepts. */
 const MAX_HINT_CHARS = 1000;
@@ -150,8 +151,12 @@ export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
             </Button>
             <Menu position="bottom-start" withinPortal>
               <Menu.Target>
-                <Button variant="subtle" disabled={disabled}>
-                  4 new ideas ▾
+                <Button
+                  variant="subtle"
+                  disabled={disabled}
+                  rightSection={<Icons.menu size={ICON_SIZE.button} />}
+                >
+                  4 new ideas
                 </Button>
               </Menu.Target>
               <Menu.Dropdown>

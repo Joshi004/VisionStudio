@@ -22,6 +22,7 @@ import {
 } from "../../api/calloutGraphics";
 import { describeError } from "../../api/errors";
 import { tokens } from "../../ui/theme";
+import { formatClock } from "../../format";
 
 type CalloutGraphicsCardProps = {
   projectId: number;
@@ -47,11 +48,6 @@ const TYPE_LABELS: Record<string, string> = {
   list: "List",
   section_title: "Section title",
 };
-
-function formatClock(seconds: number): string {
-  const whole = Math.max(0, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
 
 const CALLOUT_BADGE: Record<
   CalloutGraphic["status"],

@@ -5,7 +5,7 @@ import type { ChatMessage, ChatModel } from "../../api/chatLab";
 import { describeError } from "../../api/errors";
 import { useCancelJob } from "../../api/jobs";
 import { isJobActive } from "../../api/polling";
-import { MarkdownText } from "./MarkdownText";
+import { MarkdownText } from "../../ui/MarkdownText";
 
 type ChatMessageViewProps = {
   message: ChatMessage;

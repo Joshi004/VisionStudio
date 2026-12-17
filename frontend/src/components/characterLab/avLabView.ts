@@ -159,8 +159,3 @@ export function toAvTestIn(form: AvFormState): AvTestCreate {
     parts: form.parts,
   };
 }
-
-/** `5.2 s`: a length in seconds, rounded to a tenth. */
-export function secondsText(seconds: number): string {
-  return `${seconds.toFixed(1)} s`;
-}

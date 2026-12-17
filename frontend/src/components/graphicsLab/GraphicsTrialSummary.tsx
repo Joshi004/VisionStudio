@@ -29,6 +29,7 @@ import {
   OUTCOME_LABELS,
   trialMarkdown,
 } from "./graphicsTrialView";
+import { BackLink } from "../../ui/BackLink";
 
 type GraphicsTrialSummaryProps = {
   setNo: number;
@@ -169,9 +170,7 @@ export function GraphicsTrialSummary({
   return (
     <Stack gap="md">
       <Group justify="space-between">
-        <Button variant="subtle" size="compact-sm" onClick={onBack}>
-          ← All runs
-        </Button>
+        <BackLink onClick={onBack}>All runs</BackLink>
         {sets.length > 1 && (
           <Select
             size="xs"

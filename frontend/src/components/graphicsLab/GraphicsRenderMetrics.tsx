@@ -1,10 +1,10 @@
 import { Badge, Group, Stack, Text } from "@mantine/core";
 
 import type { GraphicRender } from "../../api/graphicsLab";
+import { formatBytes } from "../../format";
 import {
   CHECK_LABELS,
   callText,
-  formatBytes,
   readMetrics,
   repeatText,
   TIMING_SOURCE_LABELS,

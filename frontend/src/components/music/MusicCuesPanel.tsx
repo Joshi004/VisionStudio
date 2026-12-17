@@ -32,8 +32,8 @@ import {
   MAKER_LABELS,
   cueTimes,
   describeAnchor,
-  formatSeconds,
 } from "./musicPlanView";
+import { formatClock } from "../../format";
 
 type MusicCuesPanelProps = {
   projectId: number;
@@ -309,7 +309,7 @@ function CueEntry({
 }
 
 function anchorText(timeline: MusicPlanTimeline | null, anchor: MusicPlanAnchor): string {
-  const when = formatSeconds(anchor.seconds);
+  const when = formatClock(anchor.seconds);
   return timeline ? `${describeAnchor(timeline, anchor)} (${when})` : when;
 }
 

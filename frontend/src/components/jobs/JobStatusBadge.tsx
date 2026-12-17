@@ -3,6 +3,7 @@ import { Badge, Group, Progress, Stack, Text, Tooltip } from "@mantine/core";
 import type { JobSummary } from "../../api/jobs";
 import { formatBytes, formatTime } from "../../format";
 import { showsPhase, stageColor, stageLabel, statusColor } from "./jobFormat";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type BadgeJob = Pick<JobSummary, "status" | "phase"> & {
   /** Missing on the small job models that carry no stage: the badge then shows the status. */
@@ -37,13 +38,11 @@ function NotAnsweringMark({
     <Tooltip label={label} withArrow multiline w={320}>
       <Text
         component="span"
-        size="sm"
         c="orange"
-        fw={700}
         aria-label="The remote server is not answering"
-        style={{ cursor: "help" }}
+        style={{ cursor: "help", display: "inline-flex", verticalAlign: "middle" }}
       >
-        ⓘ
+        <Icons.warning size={ICON_SIZE.inline} />
       </Text>
     </Tooltip>
   );

@@ -51,11 +51,3 @@ export const ITEM_MAX_CHARS = 24;
 export const SIDE_MAX_CHARS = 24;
 export const MIN_ITEMS = 2;
 export const MAX_ITEMS = 3;
-
-/** Seconds as m:ss. */
-export function formatClock(seconds: number): string {
-  const whole = Math.max(0, Math.round(seconds));
-  const minutes = Math.floor(whole / 60);
-  const rest = String(whole % 60).padStart(2, "0");
-  return `${minutes}:${rest}`;
-}

@@ -18,8 +18,8 @@ import {
   SIDE_MAX_CHARS,
   TEXT_MAX_CHARS,
   TYPE_OPTIONS,
-  formatClock,
 } from "./calloutPlanView";
+import { formatClock } from "../../format";
 
 type ItemDraft = { text: string; phrase: string | null };
 type SideDraft = { text: string; phrase: string | null; role: CalloutRole };

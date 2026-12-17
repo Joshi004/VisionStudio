@@ -1,6 +1,5 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import {
-  ActionIcon,
   Alert,
   Badge,
   Button,
@@ -32,6 +31,8 @@ import {
 } from "./labView";
 import { LoadError } from "../common/LoadError";
 import { tokens } from "../../ui/theme";
+import { IconAction } from "../../ui/IconAction";
+import { Icons } from "../../ui/icons";
 
 export const ACCEPT = "image/png,image/jpeg,image/webp";
 
@@ -205,16 +206,15 @@ export function ReferenceTray({
                 >
                   {itemName(index + 1)}
                 </Badge>
-                <ActionIcon
+                <IconAction
+                  icon={Icons.remove}
+                  label={`Remove reference ${index + 1}`}
                   size="sm"
                   variant="filled"
-                  color="red"
-                  aria-label={`Remove reference ${index + 1}`}
+                  color="dark"
                   style={{ position: "absolute", top: 4, right: 4 }}
                   onClick={() => onChange((current) => current.filter((_, position) => position !== index))}
-                >
-                  x
-                </ActionIcon>
+                />
                 <Text size="xs" c="dimmed" lineClamp={1} title={item.label}>
                   {item.label}
                 </Text>

@@ -21,6 +21,7 @@ import {
 } from "../../api/lookStateResolution";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { PromptHoverCard } from "./PromptHoverCard";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type LooksAndStatesPanelProps = {
   projectId: number;
@@ -64,8 +65,8 @@ function ItemRow({ kind, item }: ItemRowProps) {
       <Stack gap={0} style={{ flexGrow: 1 }}>
         <Group gap="xs">
           <Text size="sm">&ldquo;{item.request}&rdquo;</Text>
-          <Text size="sm" c="dimmed">
-            &rarr;
+          <Text component="span" c="dimmed" aria-label="becomes" style={{ display: "inline-flex" }}>
+            <Icons.arrowRight size={ICON_SIZE.inline} />
           </Text>
           {item.id !== null ? (
             <Text size="sm" fw={500}>

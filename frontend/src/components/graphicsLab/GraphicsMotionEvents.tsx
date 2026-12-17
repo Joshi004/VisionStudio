@@ -16,6 +16,7 @@ import {
 } from "../../api/motionEvents";
 import { isJobActive } from "../../api/polling";
 import { secondsAt } from "./graphicsLabView";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 /** The badge colour of each family (Graphic_sound_implementation_phases.md B.6). */
 const FAMILY_COLORS: Record<MotionEventFamily, string> = {
@@ -306,8 +307,12 @@ export function GraphicsMotionEvents({
           onClick={() => setOpen((now) => !now)}
           disabled={!hasEvents}
           title="What moves on the graphic, frame by frame, read from its motion trace."
+          aria-expanded={open && hasEvents}
+          leftSection={
+            open ? <Icons.expanded size={ICON_SIZE.inline} /> : <Icons.collapsed size={ICON_SIZE.inline} />
+          }
         >
-          {open ? "▾" : "▸"} Motion events{hasEvents ? ` (${eventsCount})` : ""}
+          Motion events{hasEvents ? ` (${eventsCount})` : ""}
         </Button>
         {status}
       </Group>

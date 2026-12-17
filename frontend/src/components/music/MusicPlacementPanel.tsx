@@ -31,8 +31,8 @@ import {
   JOIN_LABELS,
   KIND_COLORS,
   KIND_LABELS,
-  formatSeconds,
 } from "./musicPlanView";
+import { formatClock } from "../../format";
 
 type MusicPlacementPanelProps = {
   projectId: number;
@@ -226,7 +226,7 @@ function MusicPlacementView({
             <Title order={5}>The placement</Title>
             <Text size="xs" c="dimmed">
               Version {placement.version}, {content.placements.length} sounds
-              placed on {formatSeconds(content.timeline.total_s)} of story
+              placed on {formatClock(content.timeline.total_s)} of story
             </Text>
           </Group>
           <MusicPlacementStrip content={content} />

@@ -1,15 +1,13 @@
 import { useState } from "react";
-import type { ReactNode } from "react";
 import { Button, Group, Stack, Text } from "@mantine/core";
 
 import type { ShotReferenceManifest } from "../../api/shotReferences";
 import { useUnsavedDraft } from "../../hooks/useUnsavedChanges";
 import { H3_MAX_REFERENCES } from "../videoLab/videoLabView";
 import { EditorActions } from "./editorParts";
-import { PromptHoverCard } from "./PromptHoverCard";
-import { pictureLabel } from "./referencePictureFormat";
+import { ReferencePictureCard } from "./ReferencePictureCard";
 import type { PictureLike } from "./referencePictureFormat";
-import { tokens } from "../../ui/theme";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type ShotReferencesEditorProps = {
   /** The shot's newest manifest: its pictures are the starting choice, its catalog the options. */
@@ -23,46 +21,6 @@ type ShotReferencesEditorProps = {
 
 /** What the editor needs of a picture, whether it was chosen or only in the catalog. */
 type Picture = PictureLike & { lab_image_id: number; url: string | null };
-
-type PictureCardProps = {
-  picture: Picture;
-  /** The buttons under the picture. */
-  children: ReactNode;
-};
-
-/** One picture with its label and buttons. A character is shown at 2:3 and a place at 16:9. */
-function PictureCard({ picture, children }: PictureCardProps) {
-  const environment = picture.kind === "environment";
-  return (
-    <Stack gap={4} w={environment ? 160 : 90}>
-      {picture.url !== null ? (
-        <PromptHoverCard imageId={picture.lab_image_id} block>
-          <img
-            src={picture.url}
-            alt={pictureLabel(picture)}
-            loading="lazy"
-            style={{
-              width: "100%",
-              aspectRatio: environment ? "16 / 9" : "2 / 3",
-              objectFit: "cover",
-              borderRadius: 4,
-              display: "block",
-              background: tokens.stage,
-            }}
-          />
-        </PromptHoverCard>
-      ) : (
-        <Text size="xs" c="red">
-          The picture no longer exists.
-        </Text>
-      )}
-      <Text size="xs" style={{ wordBreak: "break-word" }}>
-        {pictureLabel(picture)}
-      </Text>
-      {children}
-    </Stack>
-  );
-}
 
 /**
  * The pictures one shot is generated from, chosen by hand: put pictures of the shot's catalog in
@@ -121,7 +79,7 @@ export function ShotReferencesEditor({
             {chosen.map((id, index) => {
               const picture = pictures.get(id);
               return picture === undefined ? null : (
-                <PictureCard key={id} picture={picture}>
+                <ReferencePictureCard key={id} picture={picture}>
                   <Text size="xs" c="dimmed">
                     {index + 1}
                   </Text>
@@ -133,7 +91,7 @@ export function ShotReferencesEditor({
                       disabled={index === 0}
                       onClick={() => move(index, -1)}
                     >
-                      {"\u2190"}
+                      <Icons.moveEarlier size={ICON_SIZE.inline} />
                     </Button>
                     <Button
                       size="compact-xs"
@@ -142,7 +100,7 @@ export function ShotReferencesEditor({
                       disabled={index === chosen.length - 1}
                       onClick={() => move(index, 1)}
                     >
-                      {"\u2192"}
+                      <Icons.moveLater size={ICON_SIZE.inline} />
                     </Button>
                     <Button
                       size="compact-xs"
@@ -154,7 +112,7 @@ export function ShotReferencesEditor({
                       Remove
                     </Button>
                   </Group>
-                </PictureCard>
+                </ReferencePictureCard>
               );
             })}
           </Group>
@@ -172,7 +130,7 @@ export function ShotReferencesEditor({
         ) : (
           <Group gap="md" align="flex-start">
             {available.map((picture) => (
-              <PictureCard key={picture.lab_image_id} picture={picture}>
+              <ReferencePictureCard key={picture.lab_image_id} picture={picture}>
                 {!picture.is_resolved && (
                   <Text size="xs" c="dimmed">
                     default look
@@ -186,7 +144,7 @@ export function ShotReferencesEditor({
                 >
                   Add
                 </Button>
-              </PictureCard>
+              </ReferencePictureCard>
             ))}
           </Group>
         )}

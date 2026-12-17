@@ -1,0 +1,200 @@
+import {
+  IconActivity,
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconArrowDown,
+  IconArrowLeft,
+  IconArrowRight,
+  IconArrowsSort,
+  IconArrowUp,
+  IconBook2,
+  IconBrandYoutube,
+  IconChartDots3,
+  IconCheck,
+  IconChecks,
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+  IconCircleCheck,
+  IconCircleDashed,
+  IconCircleOff,
+  IconClock,
+  IconCoin,
+  IconCopy,
+  IconDots,
+  IconDownload,
+  IconExternalLink,
+  IconEye,
+  IconFilter,
+  IconFlask,
+  IconHandStop,
+  IconHelpCircle,
+  IconHistory,
+  IconHourglass,
+  IconInbox,
+  IconInfoCircle,
+  IconKeyboard,
+  IconLayoutColumns,
+  IconLayoutGrid,
+  IconListCheck,
+  IconLoader2,
+  IconLock,
+  IconLockOpen,
+  IconMapPin,
+  IconMessagePlus,
+  IconMicrophone,
+  IconMovie,
+  IconMusic,
+  IconPencil,
+  IconPhoto,
+  IconPin,
+  IconPlayerPause,
+  IconPlayerPlay,
+  IconPlayerStop,
+  IconPlayerTrackNext,
+  IconPlus,
+  IconPresentation,
+  IconRefresh,
+  IconRefreshDot,
+  IconRotateClockwise,
+  IconSearch,
+  IconServer2,
+  IconSettings,
+  IconSlideshow,
+  IconSparkles,
+  IconTrash,
+  IconUpload,
+  IconUsers,
+  IconVideo,
+  IconX,
+} from "@tabler/icons-react";
+import type { Icon } from "@tabler/icons-react";
+
+/** A Tabler icon component, as stored in `Icons`. */
+export type AppIcon = Icon;
+
+/**
+ * Icon sizes in pixels (UI/UX revamp §4.3): in a badge, inline with text, in a button, in
+ * navigation, in a page header. The stroke (1.75) is set once for every Tabler icon in `ui/theme/global.css`.
+ */
+export const ICON_SIZE = {
+  badge: 12,
+  inline: 14,
+  button: 16,
+  nav: 18,
+  header: 20,
+} as const;
+
+/**
+ * One icon per concept, everywhere (§4.3, D-2). Call sites use a concept, never a Tabler name,
+ * so changing a concept's icon is one edit here:
+ *
+ * ```tsx
+ * <Button leftSection={<Icons.generate size={ICON_SIZE.button} />}>Generate</Button>
+ * ```
+ *
+ * The status icons of §4.11 are here too, under the status key's name; `StatusBadge` (UX-006)
+ * reads them.
+ */
+export const Icons = {
+  // Places.
+  projects: IconLayoutGrid,
+  activity: IconActivity,
+  lab: IconFlask,
+  settings: IconSettings,
+  demo: IconPresentation,
+  story: IconBook2,
+  characters: IconUsers,
+  environments: IconMapPin,
+  scenes: IconSlideshow,
+  speech: IconMicrophone,
+  music: IconMusic,
+  shots: IconVideo,
+  graphics: IconChartDots3,
+  render: IconMovie,
+  thumbnail: IconPhoto,
+  publish: IconBrandYoutube,
+
+  // Verbs (§4.11).
+  generate: IconSparkles,
+  regenerate: IconRefresh,
+  regenerateWithNote: IconMessagePlus,
+  retry: IconRotateClockwise,
+  edit: IconPencil,
+  accept: IconCheck,
+  reject: IconX,
+  markReviewed: IconChecks,
+  useThis: IconCircleCheck,
+  lock: IconLock,
+  unlock: IconLockOpen,
+  delete: IconTrash,
+  run: IconPlayerPlay,
+  stop: IconPlayerStop,
+  continue: IconPlayerTrackNext,
+  pause: IconPlayerPause,
+  preview: IconEye,
+  openReview: IconListCheck,
+  compare: IconLayoutColumns,
+  upload: IconUpload,
+  download: IconDownload,
+  copy: IconCopy,
+  copied: IconCheck,
+  add: IconPlus,
+  /** Take out of a list, nothing destroyed (§4.11 "Remove"); also closes a chip or a tag. */
+  remove: IconX,
+
+  // Costs and where work runs (§4.12).
+  paid: IconCoin,
+  remoteServer: IconServer2,
+
+  // Help and the shell.
+  help: IconHelpCircle,
+  /** The info mark of `InfoHint`: more about the thing next to it. */
+  info: IconInfoCircle,
+  keyboard: IconKeyboard,
+  moreActions: IconDots,
+  filter: IconFilter,
+  sort: IconArrowsSort,
+  search: IconSearch,
+  /** A link that leaves the app (opens in a new tab). */
+  external: IconExternalLink,
+  empty: IconInbox,
+
+  // Direction and disclosure.
+  back: IconArrowLeft,
+  /** "leads to", between two things in a line. */
+  arrowRight: IconArrowRight,
+  moveUp: IconArrowUp,
+  moveDown: IconArrowDown,
+  moveEarlier: IconArrowLeft,
+  moveLater: IconArrowRight,
+  previous: IconChevronLeft,
+  next: IconChevronRight,
+  /** A folded group (`Disclosure`), and a button that opens a menu. */
+  collapsed: IconChevronRight,
+  expanded: IconChevronDown,
+  menu: IconChevronDown,
+
+  // Status (§4.11), by status key.
+  done: IconCircleCheck,
+  running: IconLoader2,
+  queued: IconClock,
+  needsYou: IconHandStop,
+  problem: IconAlertTriangle,
+  failed: IconAlertTriangle,
+  outOfDate: IconHistory,
+  ready: IconPlayerPlay,
+  waiting: IconHourglass,
+  off: IconCircleOff,
+  notStarted: IconCircleDashed,
+  toReview: IconEye,
+  accepted: IconCheck,
+  rejected: IconX,
+  reviewed: IconChecks,
+  changed: IconRefreshDot,
+  inUse: IconPin,
+  locked: IconLock,
+  warning: IconAlertCircle,
+} as const satisfies Record<string, AppIcon>;
+
+export type IconConcept = keyof typeof Icons;

@@ -6,6 +6,7 @@ import { ColorSchemeSwitch } from "../ui/ColorSchemeSwitch";
 import { BackendStatus } from "./BackendStatus";
 import { GpuBanner } from "./GpuBanner";
 import { UnsavedChangesGuard } from "./common/UnsavedChangesGuard";
+import { ICON_SIZE, Icons } from "../ui/icons";
 
 const NAV_ITEMS = [
   { label: "Projects", to: "/projects" },
@@ -52,7 +53,8 @@ export function AppLayout() {
           href={DEMO_LAB_URL}
           target="_blank"
           rel="noopener noreferrer"
-          label="Demo ↗"
+          label="Demo"
+          rightSection={<Icons.external size={ICON_SIZE.inline} aria-label="Opens in a new tab" />}
         />
       </AppShell.Navbar>
       <AppShell.Main>

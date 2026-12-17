@@ -4,14 +4,7 @@ import type {
   MusicPlanCue,
   MusicPlanTimeline,
 } from "../../api/musicPlan";
-
-/** Seconds as `m:ss`. */
-export function formatSeconds(seconds: number): string {
-  const whole = Math.max(0, Math.round(seconds));
-  const minutes = Math.floor(whole / 60);
-  const rest = whole % 60;
-  return `${minutes}:${String(rest).padStart(2, "0")}`;
-}
+import { formatClock } from "../../format";
 
 export const KIND_LABELS: Record<string, string> = {
   score: "Score",
@@ -178,5 +171,5 @@ export function cueLines(timeline: MusicPlanTimeline, cue: MusicPlanCue): CueSce
 /** The cue as one line of the plan: where it sits in time. */
 export function cueTimes(cue: MusicPlanCue): string {
   const { start, end } = cueSpan(cue);
-  return cue.at ? formatSeconds(start) : `${formatSeconds(start)} to ${formatSeconds(end)}`;
+  return cue.at ? formatClock(start) : `${formatClock(start)} to ${formatClock(end)}`;
 }

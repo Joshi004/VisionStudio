@@ -18,6 +18,7 @@ import {
   wholeNumber,
   type ModelValues,
 } from "./musicLabView";
+import { formatSeconds } from "../../format";
 
 /** Where the sound to edit comes from: an earlier run (by its number), or a saved recording or join. */
 export type SourceMode = "run" | "saved";
@@ -80,11 +81,6 @@ export type SourceInfo = {
   seamS: number | null;
 };
 
-/** The seconds as a short text, such as "12.5 s". */
-export function secondsText(seconds: number): string {
-  return `${seconds.toFixed(1)} s`;
-}
-
 /** Why the form cannot be run, or null when it can. The server checks everything again. */
 export function editProblem(
   state: MusicEditFormState,
@@ -105,7 +101,7 @@ export function editProblem(
     return "Describe what you want first.";
   }
   if (source !== null && source.durationS !== null && source.durationS > model.max_source_s) {
-    return `${model.label} edits at most ${model.max_source_s} s of sound, and this source is ${secondsText(source.durationS)}.`;
+    return `${model.label} edits at most ${model.max_source_s} s of sound, and this source is ${formatSeconds(source.durationS)}.`;
   }
   const values = { ...emptyValues(model), ...state.values };
   for (const spec of model.fields) {
@@ -174,7 +170,7 @@ export function sourceInfoOf(source: MusicSource): SourceInfo {
 
 /** The saved source's line in the picker: "Run 1 + run 2 · join · 19.5 s". */
 export function savedSourceLabel(source: MusicSource): string {
-  return `${source.label} · ${source.kind} · ${secondsText(source.duration_s)}`;
+  return `${source.label} · ${source.kind} · ${formatSeconds(source.duration_s)}`;
 }
 
 /** Where an edit's sound came from, for its card: "Edit of run 3", "Edit of the recording x". */
@@ -182,14 +178,14 @@ export function sourceLine(source: RunSource): string {
   if (source.type === "run") {
     return `Edit of run ${source.run_id}`;
   }
-  const length = source.duration_s === null ? "" : ` (${secondsText(source.duration_s)})`;
-  const seam = source.seam_s === null ? "" : `, joined at ${secondsText(source.seam_s)}`;
+  const length = source.duration_s === null ? "" : ` (${formatSeconds(source.duration_s)})`;
+  const seam = source.seam_s === null ? "" : `, joined at ${formatSeconds(source.seam_s)}`;
   return `Edit of the ${source.type === "join" ? "join" : "recording"} "${source.label}"${length}${seam}`;
 }
 
 /** Whether a repaint or an inpaint left the sound outside its window alone, as a short line. */
 export function outsideWindowLine(comparison: OutsideWindow): string {
-  const window = `${secondsText(comparison.window_start_s)} to ${secondsText(comparison.window_end_s)}`;
+  const window = `${formatSeconds(comparison.window_start_s)} to ${formatSeconds(comparison.window_end_s)}`;
   const level = `${comparison.outside_db.toFixed(0)} dB`;
   const louder = comparison.gain_db >= 0 ? "louder" : "quieter";
   const gain =
@@ -203,12 +199,12 @@ export function outsideWindowLine(comparison: OutsideWindow): string {
 
 /** What was measured in a run, as a short line for its card. */
 export function measurementLine(measurement: AudioMeasurement): string {
-  const parts = [`${secondsText(measurement.duration_s)} long`];
+  const parts = [`${formatSeconds(measurement.duration_s)} long`];
   if (measurement.leading_silence_s >= 0.1) {
-    parts.push(`${secondsText(measurement.leading_silence_s)} of silence first`);
+    parts.push(`${formatSeconds(measurement.leading_silence_s)} of silence first`);
   }
   if (measurement.loudest_moment !== null) {
-    parts.push(`loudest at ${secondsText(measurement.loudest_moment.time_s)}`);
+    parts.push(`loudest at ${formatSeconds(measurement.loudest_moment.time_s)}`);
   }
   if (measurement.ending !== null) {
     parts.push(measurement.ending.kind === "decay" ? "ends by fading" : "ends cut off");

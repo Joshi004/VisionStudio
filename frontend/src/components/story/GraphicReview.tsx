@@ -2,6 +2,7 @@ import { Badge, Button, Group, Paper, SegmentedControl, Text, UnstyledButton } f
 
 import { Highlighted } from "../common/SpokenSearch";
 import { reviewCardId, scrollToCard, type ReviewFilter } from "./reviewMarks";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 /* The parts of the reviewed marks (REV-003) that both graphics steps show; see `reviewMarks.ts`. */
 
@@ -73,8 +74,13 @@ export function ReviewedLine({ cardKey, label, text, words, detail, onUnfold }: 
         title="Reviewed. Click to open it for this visit; the mark stays."
       >
         <Group gap="xs" wrap="nowrap" align="flex-start">
-          <Badge color="green" variant="light" style={{ flexShrink: 0 }}>
-            ✓ Reviewed
+          <Badge
+            color="green"
+            variant="light"
+            style={{ flexShrink: 0 }}
+            leftSection={<Icons.reviewed size={ICON_SIZE.badge} />}
+          >
+            Reviewed
           </Badge>
           <Text size="sm" fw={600} style={{ flexShrink: 0 }}>
             {label}

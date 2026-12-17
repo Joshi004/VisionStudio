@@ -60,6 +60,7 @@ import {
   type ReviewFilter,
   type ReviewItem,
 } from "./reviewMarks";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type GraphicsPanelProps = {
   projectId: number;
@@ -585,8 +586,8 @@ function ShotGraphics({
                 {badge.label}
               </Badge>
               {shot.reviewed && (
-                <Badge color="green" variant="light">
-                  ✓ Reviewed
+                <Badge color="green" variant="light" leftSection={<Icons.reviewed size={ICON_SIZE.badge} />}>
+                  Reviewed
                 </Badge>
               )}
               {shot.review_lapsed && (

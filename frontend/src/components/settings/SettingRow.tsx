@@ -14,6 +14,7 @@ import {
 
 import { describeError } from "../../api/errors";
 import { useResetSetting, useSaveSetting, type SettingItem } from "../../api/settings";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 function SourceBadge({ setting }: { setting: SettingItem }) {
   if (setting.source === "saved") {
@@ -54,14 +55,8 @@ function InfoMark({ setting }: { setting: SettingItem }) {
   return (
     <HoverCard width={380} shadow="md" withArrow openDelay={100} position="bottom-start">
       <HoverCard.Target>
-        <ActionIcon
-          variant="default"
-          size="xs"
-          radius="xl"
-          aria-label={`About ${setting.label}`}
-          style={{ fontStyle: "italic", fontFamily: "serif" }}
-        >
-          i
+        <ActionIcon variant="transparent" color="gray" size={18} aria-label={`About ${setting.label}`}>
+          <Icons.info size={ICON_SIZE.inline} />
         </ActionIcon>
       </HoverCard.Target>
       <HoverCard.Dropdown>
