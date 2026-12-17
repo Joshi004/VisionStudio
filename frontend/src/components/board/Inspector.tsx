@@ -1,4 +1,4 @@
-import { useMemo, type ComponentType } from "react";
+import { lazy, Suspense, useMemo, type ComponentType } from "react";
 import { CloseButton, Drawer, ScrollArea, Skeleton, Stack, Tabs } from "@mantine/core";
 
 import { useJob } from "../../api/jobs";
@@ -8,6 +8,10 @@ import { EmptyState } from "../../ui/EmptyState";
 import { ErrorState } from "../../ui/ErrorState";
 import { JobData, JobSummary } from "../jobs/JobDetailDrawer";
 import { jobTypeLabel } from "../jobs/jobFormat";
+import { ReviewTargetBody, ReviewTargetTitle } from "../run/ReviewTargetInspector";
+import { markItemTitle } from "../story/markup/markModel";
+import { CharacterInspectorTitle, EnvironmentInspectorTitle } from "../entities/entityInspectorKinds";
+import { CHARACTER_TABS, ENVIRONMENT_TABS } from "../entities/entityTabs";
 import { useInspector } from "./useInspector";
 import classes from "./workspace.module.css";
 
@@ -71,8 +75,56 @@ function JobBody({ id, tab }: InspectorBodyProps) {
   return tab === "data" ? <JobData job={job} /> : <JobSummary job={job} now={now} />;
 }
 
+// --- Marks of the story (UX-024) -----------------------------------------------------------------
+
+const MarkItemBody = lazy(() =>
+  import("../story/markup/MarkInspectorItem").then((module) => ({ default: module.MarkItemBody })),
+);
+
+function MarkTitle({ id }: { id: string }) {
+  return <>{markItemTitle(id)}</>;
+}
+
+function MarkBody(props: InspectorBodyProps) {
+  return (
+    <Suspense fallback={<Skeleton height={64} radius="sm" />}>
+      <MarkItemBody {...props} />
+    </Suspense>
+  );
+}
+
+// --- Characters and places of the project (UX-025) -----------------------------------------------
+
+const CharacterInspectorBody = lazy(() =>
+  import("../entities/entityInspector").then((module) => ({ default: module.CharacterInspectorBody })),
+);
+const EnvironmentInspectorBody = lazy(() =>
+  import("../entities/entityInspector").then((module) => ({ default: module.EnvironmentInspectorBody })),
+);
+
+function CharacterBody(props: InspectorBodyProps) {
+  return (
+    <Suspense fallback={<Skeleton height={64} radius="sm" />}>
+      <CharacterInspectorBody {...props} />
+    </Suspense>
+  );
+}
+
+function EnvironmentBody(props: InspectorBodyProps) {
+  return (
+    <Suspense fallback={<Skeleton height={64} radius="sm" />}>
+      <EnvironmentInspectorBody {...props} />
+    </Suspense>
+  );
+}
+
 /** The kinds of item the inspector can show. */
 const INSPECTOR_KINDS: Record<string, InspectorKind> = {
+  mark: {
+    Title: MarkTitle,
+    tabs: [{ value: "details", label: "Details" }],
+    Body: MarkBody,
+  },
   job: {
     Title: JobTitle,
     tabs: [
@@ -81,6 +133,15 @@ const INSPECTOR_KINDS: Record<string, InspectorKind> = {
     ],
     Body: JobBody,
   },
+  // A target of a review point of the run (UX-016).
+  review: {
+    Title: ReviewTargetTitle,
+    tabs: [{ value: "details", label: "Details" }],
+    Body: ReviewTargetBody,
+  },
+  // A character or a place of the project, on one card (UX-025).
+  character: { Title: CharacterInspectorTitle, tabs: CHARACTER_TABS, Body: CharacterBody },
+  environment: { Title: EnvironmentInspectorTitle, tabs: ENVIRONMENT_TABS, Body: EnvironmentBody },
 };
 
 function parseItem(item: string): { kind: InspectorKind; id: string } | null {

@@ -450,6 +450,7 @@ class StoryPipelineHandler(JobHandler):
                 output["rejected"].get(step.key, ()),
                 remake=step.key == options.remake_from,
                 upstream=upstream if lane else None,
+                notes=output["rejected_notes"].get(step.key),
             )
             pipeline.add_warnings(output, plan.warnings)
             # A lane step is complete only when no scene is open upstream either: its stage

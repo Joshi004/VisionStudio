@@ -559,6 +559,10 @@ class Target:
     # The scene run asked for this target to be made again although it is done. Set by
     # `plan_step`, never by an adapter. Unlike `redo`, the user's consent is still needed.
     remake: bool = False
+    # The note the user wrote when rejecting it at a review point (UX-016, B-3), for a `redo`
+    # target. Set by `plan_step`, never by an adapter. A stage that takes feedback notes gets it
+    # as one (`story_pipeline_targets`); the others make it again without it.
+    note: str | None = None
 
 
 def target_scenes(target: Target) -> tuple[str, ...]:
@@ -774,6 +778,7 @@ def plan_step(
     rejected: Collection[str] = (),
     remake: bool = False,
     upstream: Open | None = None,
+    notes: Mapping[str, str] | None = None,
 ) -> StepPlan:
     """What to do now about a step. Pure.
 
@@ -795,7 +800,8 @@ def plan_step(
 
     `rejected` holds the keys of the targets the user rejected at a review point (PHASE-041).
     Such a target is not done until it has been made again: while nothing was started for it
-    (`tries` is 0), while work is in progress for it, and while its newest job failed.
+    (`tries` is 0), while work is in progress for it, and while its newest job failed. `notes`
+    holds the note the user wrote for a rejected target, by key (B-3): it is put on the target.
 
     A run of some scenes (`options.scenes`, SCN-004) looks only at the targets of those scenes
     (`in_run_scenes`). With `remake` (the step the run was told to remake from) every done
@@ -809,7 +815,8 @@ def plan_step(
         if not target.done:
             pending.append(target)
         elif target.key in rejected and again:
-            pending.append(replace(target, done=False, redo=True))
+            note = (notes or {}).get(target.key)
+            pending.append(replace(target, done=False, redo=True, note=note))
         elif remake and not is_story_wide(target) and again:
             pending.append(replace(target, done=False, remake=True))
     # The groups that already have an output (a done or an out-of-date target, or one that is
@@ -972,6 +979,10 @@ def new_output() -> dict[str, Any]:
         "reviewed": [],
         # step key -> the targets the user rejected, to be made again.
         "rejected": {},
+        # step key -> target key -> the note the user wrote when rejecting it (UX-016, B-3). Kept
+        # after the target is made again, so the review shows what was asked; replaced by the
+        # next rejection of the same target.
+        "rejected_notes": {},
         # True after Continue: the next look reads the steps that were complete again, so what
         # was edited during the pause is seen.
         "recheck": False,
@@ -1025,6 +1036,7 @@ def read_output(value: object) -> dict[str, Any]:
         if isinstance(rejected, dict)
         else {}
     )
+    output["rejected_notes"] = _notes_of(output.get("rejected_notes"))
     output["recheck"] = output.get("recheck") is True
     output["made_in"] = _scene_lists(output.get("made_in"), STEP_KEYS)
     output["scene_reviewed"] = _scene_lists(
@@ -1048,6 +1060,17 @@ def read_output(value: object) -> dict[str, Any]:
         applied if isinstance(applied, int) and not isinstance(applied, bool) else 0
     )
     return output
+
+
+def _notes_of(value: object) -> dict[str, dict[str, str]]:
+    """Stored rejection notes (step key -> target key -> note), with anything else dropped."""
+    if not isinstance(value, dict):
+        return {}
+    return {
+        step: {key: note for key, note in notes.items() if isinstance(note, str) and note}
+        for step, notes in value.items()
+        if step in STEP_KEYS and isinstance(notes, dict)
+    }
 
 
 def _scene_lists(value: object, keys: Collection[str]) -> dict[str, list[str]]:
@@ -1250,6 +1273,7 @@ async def continue_run(
     session: AsyncSession,
     project: Project,
     rejected: Mapping[str, Sequence[str]] | None = None,
+    notes: Mapping[str, Mapping[str, str]] | None = None,
 ) -> Job:
     """Lets a paused run go on, and commits. Raises StoryPipelineError when the project has no
     run, or its run is not paused.
@@ -1258,7 +1282,8 @@ async def continue_run(
     Only a run waiting at a review point takes it, and only for the steps of that point; whether
     each target exists is checked by the caller. A rejected target gets its tries back and is
     made again, and the run waits at the same review point once more. With nothing rejected the
-    review point counts as passed.
+    review point counts as passed. `notes` (B-3) maps a step key and a rejected target's key to
+    the note the user wrote for it; the target is made again with it where its stage takes notes.
 
     A run that waits for the owner's work outside it (`waiting_for`, EVD-003) goes on by itself
     once that is done; Continue makes it look again at once, and it waits again when nothing
@@ -1287,7 +1312,7 @@ async def continue_run(
             output["continued"].append(paused)
         output["paused_at"] = None
     if review is not None:
-        _leave_review(output, review, wanted)
+        _leave_review(output, review, wanted, notes)
         output["review_at"] = None
     output["recheck"] = True
     if not await store.save_progress(
@@ -1307,6 +1332,7 @@ async def answer_scene_review(
     project: Project,
     scene_id: str,
     rejected: Mapping[str, Sequence[str]] | None = None,
+    notes: Mapping[str, Mapping[str, str]] | None = None,
 ) -> Job:
     """Records the user's answer to the review a scene waits at (SCN-010), and commits. The run
     goes on while it waits, and saves its whole state at every look, so an answer written there
@@ -1314,7 +1340,8 @@ async def answer_scene_review(
     run applies it at its next look (`apply_scene_answers`).
 
     With nothing rejected the scene passes the point and goes on. Rejected targets of the
-    point's steps are made again, and the scene waits at the same point once more. Raises
+    point's steps are made again (with the user's `notes`, B-3), and the scene waits at the same
+    point once more. Raises
     StoryPipelineError when the project has no run, or the scene is not waiting at a review.
     """
     run = await active_run(session, project.id)
@@ -1336,7 +1363,7 @@ async def answer_scene_review(
     answers = stored.get("scene_answers")
     stored["scene_answers"] = [
         *(answers if isinstance(answers, list) else []),
-        {"scene": scene_id, "rejected": wanted},
+        {"scene": scene_id, "rejected": wanted, "notes": _wanted_notes(wanted, notes)},
     ]
     if not await store.update_input(session, run.id, stored):
         await session.rollback()
@@ -1370,7 +1397,11 @@ def apply_scene_answers(output: dict[str, Any], answers: object) -> bool:
         }
         del output["scene_review_at"][scene_id]
         if any(wanted.values()):
-            _reject_targets(output, {step: keys for step, keys in wanted.items() if keys})
+            _reject_targets(
+                output,
+                {step: keys for step, keys in wanted.items() if keys},
+                _notes_of(answer.get("notes")),
+            )
         else:
             passed = output["scene_reviewed"].setdefault(point.key, [])
             if scene_id not in passed:
@@ -1383,7 +1414,25 @@ def apply_scene_answers(output: dict[str, Any], answers: object) -> bool:
     return changed
 
 
-def _leave_review(output: dict[str, Any], review: str, rejected: Mapping[str, list[str]]) -> None:
+def _wanted_notes(
+    wanted: Mapping[str, list[str]], notes: Mapping[str, Mapping[str, str]] | None
+) -> dict[str, dict[str, str]]:
+    """The notes of the rejected targets only, by step and target key."""
+    found: dict[str, dict[str, str]] = {}
+    for step, keys in wanted.items():
+        given = (notes or {}).get(step, {})
+        mine = {key: given[key] for key in keys if given.get(key)}
+        if mine:
+            found[step] = mine
+    return found
+
+
+def _leave_review(
+    output: dict[str, Any],
+    review: str,
+    rejected: Mapping[str, list[str]],
+    notes: Mapping[str, Mapping[str, str]] | None = None,
+) -> None:
     """Records the user's answer at a review point in the run's output (changes it in place)."""
     point = review_rules.POINTS_BY_KEY.get(review)
     steps = point.steps if point is not None else ()
@@ -1398,17 +1447,31 @@ def _leave_review(output: dict[str, Any], review: str, rejected: Mapping[str, li
             output["reviewed"].append(review)
         return
     # The point stays unreviewed: the run waits here again once the targets are made again.
-    _reject_targets(output, rejected)
+    _reject_targets(output, rejected, notes)
 
 
-def _reject_targets(output: dict[str, Any], rejected: Mapping[str, list[str]]) -> None:
-    """Gives the rejected targets their tries back, so the run makes them again."""
+def _reject_targets(
+    output: dict[str, Any],
+    rejected: Mapping[str, list[str]],
+    notes: Mapping[str, Mapping[str, str]] | None = None,
+) -> None:
+    """Gives the rejected targets their tries back, so the run makes them again, and records the
+    note written for each (B-3). A rejection without a note forgets an earlier note.
+    """
     for step, keys in rejected.items():
         known = output["rejected"].setdefault(step, [])
         known.extend(key for key in keys if key not in known)
+        given = (notes or {}).get(step, {})
+        kept = output["rejected_notes"].setdefault(step, {})
         for key in keys:
             output["tries"][step].pop(key, None)
             output["errors"][step].pop(key, None)
+            if given.get(key):
+                kept[key] = given[key]
+            else:
+                kept.pop(key, None)
+        if not kept:
+            del output["rejected_notes"][step]
         output["steps"][step]["status"] = "running"
 
 

@@ -1201,7 +1201,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-020 | Shots: one inspector | frontend | builder | UX-012, UX-019 | Not Started |
 | UX-021 | Speech and recording | frontend | builder | UX-007, UX-008, UX-015 | Completed |
 | UX-022 | Music and sound | frontend | builder | UX-017 | Not Started |
-| UX-023 | Render, thumbnail and publish | frontend | builder | UX-008, UX-012, UX-015 | Not Started |
+| UX-023 | Render, thumbnail and publish | frontend | builder | UX-008, UX-012, UX-015 | Completed |
 | UX-024 | Story text and mark-up | frontend (+ optional backend) | builder | UX-007, UX-012, UX-015 | Not Started |
 | UX-025 | Characters and environments | frontend | builder | UX-007, UX-008, UX-015 | Not Started |
 | UX-026 | Scenes | frontend | builder | UX-012, UX-019 | Not Started |
@@ -2686,10 +2686,10 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - `RunSceneButton` is unchanged (its "Regenerate from…" already confirms with the count).
 
 *How it was checked.*
-- Backend: `ruff check`, `ruff format --check`, `pytest tests/test_review_notes.py` (8 passed); rebuilt under the lock; previews checked read-only in the container (94: character and environment pictures; 91: shot clips with posters). Frontend: `eslint` and `tsc` clean in the files of this phase (other phases' work-in-progress files had errors at the time).
+- Backend: `ruff check`, `ruff format --check`, `pytest tests/test_review_notes.py` (8 passed); rebuilt under the lock; previews checked read-only in the container (94: character and environment pictures; 91: shot clips with posters). `pytest` on the tests touching the run (27 passed). Frontend: `npm run lint`, `npm run typecheck` and `npm run build` pass; `gen:api` re-run at the end (no change: the B-3 fields were already in `schema.d.ts`).
 - In a browser on a private Vite server (port 5516), every non-GET request aborted (none was attempted): the drawer from **Run ▾** for all three kinds, scenes and "Make again from" chosen, up to **Start the run** (not pressed); on 94 Out of date lists the 5 steps' items by group (briefs 1, graphics 1, footage 3, scene renders 19, video 1); no real item is acceptable now, so two acceptable items were faked in the response and **Accept as is…** was checked up to its confirmation, for one and for the selection; **Regenerate selected** opens the drawer preset; review points with a faked `story-pipeline` response (UX-001 rule): previews, bulk Reject with a note, **Show** in the inspector and back with choices kept, **Continue…** summary ("0 approved, 3 rejected with notes"), **Stop** asks (all cancelled). No console errors.
 
-*Screenshots.* Before: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-016/before/`. After (both themes and sizes, `metrics.json`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-016/after/`. Interaction checks (drawer, out of date, accept confirmation, review point, inspector, summary, stop): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-016/checks/`.
+*Screenshots.* Before: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-016/before/`. After (both themes and sizes, `metrics.json`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-016/after/`. Project 98 retaken light/wide after the backend ran out of database connections under the parallel load (500/504 in the first set): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-016/after-p98/`. Interaction checks (drawer, out of date, accept confirmation, review point, inspector, summary, stop): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-016/checks/`.
 
 ---
 
@@ -3098,7 +3098,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-023 — Render, thumbnail and publish
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** The end of the pipeline feels like a finish line: the video large, its history compact, thumbnails as a gallery, and publishing as a guided flow with a checklist.
 
@@ -3145,12 +3145,38 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Render: stage, notes, history, scene strip
-- [ ] Thumbnail gallery with YouTube-size preview
-- [ ] Publish flow with checklist and uploads tab
-- [ ] Standard checks
+- [x] Render: stage, notes, history, scene strip
+- [x] Thumbnail gallery with YouTube-size preview
+- [x] Publish flow with checklist and uploads tab
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built.*
+- **Render the video** (`story/StoryRenderPanel.tsx`, `RenderHistory.tsx`, `renderModel.ts`, `finish.module.css`): the shown render plays at the full content width (`VideoPlayer`, at most 560 px tall) with a marker at each scene's start (`sceneMarkers`, from the takes' frame counts); a facts line (Render n, status, length, size, file size, made n ago, Download ▾ for the MP4, YTT and SRT). Failed job, plan warnings, render warnings, master and caption notes and changed scenes fold into the header's "n notes"; out of date is one `OutOfDateNotice`. "What it was made from" is behind a `Disclosure`. Earlier renders are a compact list (poster, number, status with reasons, length, size, date, download); a poster puts that render on the stage, with "Show the newest". The Publish scroll workaround is gone: **Publish to YouTube** is a header link to the step.
+- **Render the scenes** (`SceneRenderStrip.tsx`): a strip of scene tiles (poster, length, status dot, "render 1 of n") with a summary line; each tile opens Generate the clips at `?scene=` (no second set of players); the strip honours `?scene=`. `SceneRenderList.tsx` keeps only `SceneRenderStatus` and `SceneVideo` for the clips step.
+- **Thumbnail** (`ThumbnailsPanel.tsx`, `ThumbnailGallery.tsx`, `ThumbnailIdeaCard.tsx`, `ThumbnailSizes.tsx`, `thumbnailModel.ts`, `useThumbnailChoice.ts`, `useOwnPicture.tsx`, `ThumbnailOwnPicture.tsx`): "In use" with a preview at YouTube's sizes (Home and search 320, Up next 168, Playlists 120; Shorts 180 and 108) with the draft's title and the render's length; "Pictures", a gallery (chosen first) with the Lightbox, **Use this** with Undo, selection and **Compare** (2–4, at the same three sizes), and ⋯ Edit the headline… / Regenerate the picture… (asks, 1 remote job) / Adjust the crop… / Download / Stop using this; "Ideas", slim cards with the prompt and its versions behind a `Disclosure`. **New idea…** and ⋯ **4 ideas…** open a `RegenerateDialog` with the hint as the note, the presenter choice, "Draw the picture(s) too" and the cost (2 + n paid calls, n remote jobs). The owner's own picture (880a70b) is a gallery tile (choose, drop, paste anywhere) and a header button, through the same crop window.
+- **YouTube** (`YouTubePublishPanel.tsx`, `publishModel.ts`, `publish.module.css`, `YouTubeDraftEditor.tsx`, `YouTubeThumbnailsSection.tsx`, `YouTubeUploads.tsx`): tabs Publish | Uploads (`?publish=uploads`). Publish is four numbered steps on the left (1 Render, 2 Text, 3 Thumbnail, 4 Settings and upload) and a sticky summary on the right (thumbnail, title, facts, the checklist of what blocks the upload with links to its step, **Upload…**); stacked below 760 px. The checklist has the old blockers plus warnings for an out-of-date render or thumbnail. **Generate/Regenerate the draft…** asks first (unsaved edits ask before that), says it also writes four thumbnail ideas and draws them, and shows its cost. The editor is a `FormShell` with the sticky save bar; tags and hashtags are both `TagsInput`. **Upload…** confirms with every value (video, title, channel, visibility, subscribers, captions, both declarations) and then opens Uploads. The declarations stay per render (UX-001).
+- Help: the `render`, `scene_render`, `thumbnail` and `youtube` texts in `help/steps.ts`. Removed: `ThumbnailStudio.tsx`, `ThumbnailCard.tsx`, the old `SceneRenderList`/`SceneRenderRow`.
+
+*Decisions.*
+- Owner delegated: decided two columns with a sticky summary (the default), not a wizard: every step stays visible and editable.
+- Owner delegated: decided the Publish step's header has no primary; **Upload…** lives in the summary, under its checklist.
+- Owner delegated: decided the scene strip links to Generate the clips at `?scene=` until the storyboard (UX-019) exists; the clips step does not yet scroll to that scene.
+- Owner delegated: decided the address parameter is `?publish=uploads` (the inspector already uses `?tab=`).
+- Owner delegated: decided the preview sizes: 320, 168 and 120 px wide (Shorts 180 and 108).
+- Owner delegated: decided an idea's pictures live in the gallery, labelled "Idea n", and the idea card says how many it has there.
+- Owner delegated: decided **Use this** does not ask and gives Undo.
+
+*Done differently.*
+- Publish step 1 shows the render's facts and a link to Render the video instead of a poster: `YouTubeRenderOut` has no poster.
+- **Render** is unchanged (local, not paid; no confirmation added).
+
+*How it was checked.*
+- `eslint .` and `tsc -b` clean (whole frontend at the end); `npm run build` passes.
+- In a browser on a private Vite server (port 5523), every non-GET request aborted: render history and "Show the newest", the download menu; on 98 the video is on the first screen (880 × 495 at y 254); a scene tile opens the clips at its scene; on 94 the Lightbox, Compare 2, the headline window, New idea… and 4 ideas… with their counts (cancelled), own picture → crop window → **Use this thumbnail** (the upload was aborted); on 91 the checklist, **Upload…** confirmation (cancelled), declarations per render across a render switch, unsaved edits block Upload and Regenerate asks first, Enter in Tags adds a tag without a request. Nothing was rendered, generated or uploaded. Console errors in the screenshot set are the backend's connection pool running out under the parallel phases' load (500s) and other phases' hot reloads, not this phase.
+
+*Screenshots.* Before: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-023/before/`. After (both themes and sizes, `metrics.json`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-023/after/`. Interaction checks: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-023/checks/`.
 
 ---
 
@@ -3858,6 +3884,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-030 | Completed | The lab libraries share `LibraryGrid` (search, archived filter, selection, bulk Archive with Undo and Delete through `DeleteDialog`), `LibraryItemPage` (header actions and tabs in the address, Usage and versions) and `CandidatePicker` (Use this, Lightbox, Compare); Characters and Environments are one template; a new Voices tab with samples, rename and delete (B-8: `GET /voices/{id}/deletion-preview`, `DELETE /voices/{id}`, refused while a character, a narrator or a speech uses it); Sound kit takes in the gallery with bulk Keep and confirmed Drop; drawers ask before dropping edits and keep audition samples; the audio–video text asks before clearing marked parts. |
 | 2026-12-17 | UX-016 | Completed | A run starts from one drawer (Run ▾, the Run step, Out of date, the Overview): what to run, scenes and "make again from", overwrite consent as a choice, pause points grouped by stage, cost above **Start the run**. The Run step is the monitor (a line per stage, the job going on, a scene matrix, Stop that asks) and the review screen (previews, selection, bulk Approve/Reject with a note, Show in the inspector, Continue sums up). Out of date groups items by step with selection, Accept as is (asks: not undoable) and Regenerate selected. B-3: rejection notes and target previews. |
 | 2026-12-17 | UX-021 | Completed | Speech is one view per step: a scene list and the open scene (units playable as spans of the take, both takes playable for A/B with Use this and bulk switches, a word track and transcript), `Recorder` and one `RecordingWindow` for every recording (Escape keeps a held take), the whole-video panel with one parts list, sound-bite cuts with a snapping `RangeTrimmer`, A/R keys and bulk decisions, voice samples, and an editor that refuses what the server refuses; backend: a read-only words endpoint. |
+| 2026-12-17 | UX-023 | Completed | The newest render plays at full width with scene markers, notes folded and one out-of-date notice, earlier renders in a compact list and scene renders as a strip of tiles; thumbnails are a gallery (Lightbox, Compare, **Use this** with Undo, the owner's own picture as a tile) with a preview at YouTube's sizes and New idea / 4 ideas asking with their cost; YouTube is four steps beside a sticky summary with the checklist of what blocks the upload and a confirming **Upload…**, Regenerate the draft asks and says it also draws four pictures, and uploads have their own tab. |
 
 ---
 

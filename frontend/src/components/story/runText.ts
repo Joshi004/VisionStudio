@@ -15,16 +15,6 @@ export function scenesText(count: number): string {
   return `${count} ${count === 1 ? "scene" : "scenes"}`;
 }
 
-/** The question before a run starts: "Run the whole pipeline?". */
-export function runQuestion({ scope, sceneCount }: RunChoice): string {
-  if (scope === "out_of_date") {
-    return sceneCount > 0
-      ? `Regenerate what is out of date in ${scenesText(sceneCount)}?`
-      : "Regenerate what is out of date?";
-  }
-  return sceneCount > 0 ? `Run the pipeline for ${scenesText(sceneCount)}?` : "Run the whole pipeline?";
-}
-
 /** What the run does, in a sentence or two (§4.12: say what it starts). */
 export function runDescription({ scope, sceneCount, outOfDateCount, remakeStep }: RunChoice): string {
   const scenes = scenesText(sceneCount);

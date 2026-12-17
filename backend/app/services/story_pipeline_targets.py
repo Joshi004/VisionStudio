@@ -2276,6 +2276,9 @@ async def _start_shot_plans(
                 project,
                 target.ref[0],
                 confirm_replace_manual=_options_for(options, target).confirm_overwrite,
+                # B-3: a plan rejected at a review point with a note is planned again with it,
+                # as a feedback note (PHASE-038).
+                feedback=target.note if target.redo else None,
             )
         ),
     )

@@ -8,6 +8,7 @@ import { useSettings } from "../../../api/settings";
 import { buildSettingsGroups } from "../../settings/settingsLayout";
 import { ShortcutHint } from "../../../ui/ShortcutHint";
 import { Icons, type AppIcon } from "../../../ui/icons";
+import { reviewPath } from "../../../ui/review/reviewModel";
 import { StatusIcon, toStatus } from "../../../ui/status";
 import { GROUP_LABELS, WORKSPACE_ITEMS, stepPath } from "../../board/boardSteps";
 import { LAB_TABS } from "../../lab/labTabs";
@@ -37,11 +38,14 @@ const WORKSPACE_ICONS: Record<string, AppIcon> = {
   out_of_date: Icons.outOfDate,
 };
 
-/** The steps "Open review" goes to, until the review screen (UX-017) exists. */
+/**
+ * "Open review" entries. `review: true` opens the review screen (UX-017); the others open their
+ * step until their review kind exists (evidence and footage: UX-018).
+ */
 const REVIEWS = [
-  { kind: "graphics", step: "graphics" },
-  { kind: "evidence", step: "evidence" },
-  { kind: "footage", step: "footage" },
+  { kind: "graphics", step: "graphics", review: true },
+  { kind: "evidence", step: "evidence", review: false },
+  { kind: "footage", step: "footage", review: false },
 ] as const;
 
 export type PaletteContext = {
@@ -111,7 +115,7 @@ export function usePaletteEntries({ projectId, onNewProject, onSystemStatus }: P
           : `Opens the run · ${outOfDate} ${outOfDate === 1 ? "step has" : "steps have"} out-of-date work`,
       keywords: ["regenerate", "stale", "pipeline", "run"],
       icon: Icons.outOfDate,
-      run: go(`${stepPath(id, "run")}?scope=out_of_date`),
+      run: go(`${stepPath(id, "run")}?start=out_of_date`),
     });
     for (const review of REVIEWS) {
       const step = steps.find((item) => item.key === review.step);
@@ -124,7 +128,7 @@ export function usePaletteEntries({ projectId, onNewProject, onSystemStatus }: P
           keywords: ["review", "accept", "reject"],
           icon: Icons.openReview,
           right: <StatusIcon status={toStatus(step.status, "board")} />,
-          run: go(stepPath(id, step.key)),
+          run: go(review.review ? reviewPath(id, review.kind) : stepPath(id, step.key)),
         });
       }
     }

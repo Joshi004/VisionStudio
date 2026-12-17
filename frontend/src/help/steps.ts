@@ -11,7 +11,7 @@ import type { PanelHelp } from "../ui/step";
 /** The steps and project items the board knows (Appendix B.2 and B.3). */
 export const STEP_KEYS = [
   // Project items
-  "story_text", "cast", "run", "out_of_date", "thumbnail", "youtube",
+  "story_text", "cast", "characters", "environments", "run", "out_of_date", "thumbnail", "youtube",
   // Story
   "story_bible", "character_discovery", "environment_discovery", "scene_discovery", "links", "evidence_claims", "graphic_suggestions", "footage_marks", "evidence", "footage",
   // Characters
@@ -47,25 +47,35 @@ export const STEP_HELP: Record<StepKey, PanelHelp> = {
     about:
       "**A story**: choose characters and environments you already made in the lab. When the story's characters and environments are found, the model may say one of them is a cast member, and it is then linked to it instead of a new one being made.\n\n- **Use as is** keeps its definition, look and voice (or picture).\n- **Keep look, rewrite text** keeps its look and voice (or picture) and writes the text again for this story.\n\nChanging the cast makes the found characters and environments out of date, so they are found again.\n\n**An explainer**: the presenter speaks on camera, and its voice is also the narrator's, so the voice-over and the presenter sound alike. The presenter and the set were chosen when the project was created and cannot be changed.",
   },
+  characters: {
+    summary: "Every character of the story on one list: link, definition, pictures, voice and relations.",
+    about:
+      "One row per character found in the story, with its picture and where each part stands: the link to the Character Lab, the definition, the pictures and the voice. Press a row to open its card, which holds all of it on one screen, with the looks and the relations; every picture opens whole.\n\nThe character steps (links, definitions, pictures, voices) show the same characters, one part at a time.\n\nTick rows to act on several at once: **Define**, **Draw pictures**, **Make voices**, **Retry failed** and **Create in the library**. Each asks first and says what it costs. A character chosen from the library is never part of a bulk action: change it on its own card, where it asks first.",
+  },
+  environments: {
+    summary: "Every place of the story on one list: link, definition, picture, views and states.",
+    about:
+      "One row per place found in the story, with its reference picture, whole, and where each part stands: the link to the Environment library, the definition, the picture and the views. Press a row to open its card, with the views and the states.\n\nThe environment steps (links, definitions, views) show the same places, one part at a time.\n\nTick rows to act on several at once: **Define**, **Plan views**, **Draw missing views**, **Retry failed** and **Create in the library**. Each asks first and says what it costs.",
+  },
   run: {
     summary: "Takes the story from its text to a rendered video, skipping whatever is up to date.",
     about:
-      "The run goes through every stage in order, makes the same jobs the steps' own buttons make, skips whatever is already up to date, and stops when nothing can go on. A failed step is tried a few more times, the paid calls included. Earlier clips, speech and renders stay until a new one replaces them.\n\n- **Everything** makes whatever is missing or out of date.\n- **Only what is out of date** regenerates only what exists and is out of date, with what that makes necessary (and the render), and leaves everything else as it is.\n- **Choosing scenes** limits the run to them: it makes only their work (and the story-wide work that is missing), no music and no full video, and ends with a render of each scene. **Regenerate from** makes a step of those scenes again, with everything after it.\n\n**Pause after…** stops the run after the steps you tick, for this run only. **Review points** are saved with the project and stop the run so you can look, edit or reject first.",
+      "The run goes through every stage in order, makes the same jobs the steps' own buttons make, skips whatever is already up to date, and stops when nothing can go on. A failed step is tried a few more times, the paid calls included. Earlier clips, speech and renders stay until a new one replaces them.\n\n- **Everything** makes whatever is missing or out of date.\n- **Only what is out of date** regenerates only what exists and is out of date, with what that makes necessary (and the render), and leaves everything else as it is.\n- **Choosing scenes** limits the run to them: it makes only their work (and the story-wide work that is missing), no music and no full video, and ends with a render of each scene. **Regenerate from** makes a step of those scenes again, with everything after it.\n\n**Start a run…** opens the choices: what to run, the steps to pause after (for this run only) and the **review points** (saved with the project), which stop the run so you can look, edit or reject first. This page follows the run: one line per stage, the job going on now, and the scenes.",
   },
   out_of_date: {
     summary: "Everything made from inputs that changed since, by step, with the reasons.",
     about:
-      "Something is out of date when what it was made from has changed since. Each item shows why.\n\n**Accept as is** keeps an item and records that it was made from what is current now. It regenerates nothing, calls no model, and what was made from it stays as it is. Work from the top: a step that needs an earlier one to be current is refused until that one is.\n\nTo regenerate what is out of date, use **Run only what is out of date**: it opens the run with that choice, and nothing starts until you confirm.",
+      "Something is out of date when what it was made from has changed since. Each item shows why.\n\n**Accept as is** keeps an item and records that it was made from what is current now. It regenerates nothing, calls no model, and what was made from it stays as it is. Work from the top: a step that needs an earlier one to be current is refused until that one is.\n\n**Accept as is** cannot be undone, so it asks first.\n\n**Regenerate selected** opens the run with only what is out of date in the scenes of the chosen items (or in the whole story, for an item of the whole story), and nothing starts until you confirm. **Run only what is out of date** does the same for everything.",
   },
   thumbnail: {
     summary: "An optional picture for the video, from an idea or from your own picture.",
     about:
-      "Ask for an idea, with a hint if you like and with or without the presenter. Its image prompt is written next, and the picture is drawn from the prompt when you press **Generate picture** (or straight away with **Generate idea and picture**). The headline is drawn on top by the app, so the letters are always correct.\n\nOr use your own picture: upload or paste it, and the app makes it the right size. One picture is in use. Nothing is deleted when the story changes: old ideas and pictures stay and are marked out of date.",
+      "The picture in use is shown first, at the sizes YouTube shows it, with the video's title and length, so you can judge whether the headline reads small.\n\n**New idea…** asks for an idea, with a hint if you like and with or without the presenter; its image prompt is written next, and the picture is drawn from it unless you leave **Draw the picture too** off. **4 ideas…** (under ⋯) asks for four. The headline is drawn on top by the app, so the letters are always correct.\n\nEvery picture is in the gallery: press one to see it full size, tick two to four to compare them side by side, and press **Use this** to put one in use (Undo puts the one before back). Or use your own picture: upload, drop or paste it, place the crop, and the app makes it the right size. Nothing is deleted when the story changes: old ideas and pictures stay and are marked out of date.",
   },
   youtube: {
     summary: "Check the draft, answer YouTube's two questions, choose the channel and upload.",
     about:
-      "The app drafts the title, description, hashtags, tags and four thumbnails for a render, starting when Render is pressed. **Regenerate the draft…** writes a new one, with your note if you give one.\n\nYou check and edit everything, answer the two questions YouTube asks (made for kids, realistic AI content), and choose the channel and the visibility. Nothing is uploaded unless you press **Upload**, which waits for the video to be finished.",
+      "Four steps: the render, the text, the thumbnail, and the settings. The app drafts the title, description, hashtags, tags and four thumbnails for a render, starting when Render is pressed. **Regenerate the draft…** writes a new one, with your note if you give one; with no thumbnail in use it also draws four pictures, and says so.\n\nYou check and edit everything, answer the two questions YouTube asks (made for kids, realistic AI content; your answers are kept for that render), and choose the channel and the visibility. The summary on the right lists what still stops the upload. Nothing is uploaded unless you press **Upload…** and confirm. Each upload is followed on the **Uploads** tab.",
   },
   // --- Story ---
   story_bible: {
@@ -304,11 +314,11 @@ export const STEP_HELP: Record<StepKey, PanelHelp> = {
   scene_render: {
     summary: "Each scene rendered on its own, to watch it before the whole video is made.",
     about:
-      "A scene render joins the clips of one scene with its narration and music, so the scene can be checked before the whole video is rendered. A scene is rendered from its row in **Generate the clips**; shots without a clip yet get a placeholder, and the music may be placed for now on the planned times.\n\nThe newest render of each scene plays here; the older ones are kept in its list. A scene render is not the final video: Render the video makes that.",
+      "A scene render joins the clips of one scene with its narration and music, so the scene can be checked before the whole video is rendered. A scene is rendered from its row in **Generate the clips**; shots without a clip yet get a placeholder, and the music may be placed for now on the planned times.\n\nEach scene shows here with the poster, length and state of its newest render. Press a scene to open it in Generate the clips, where it plays and is rendered again. A scene render is not the final video: Render the video makes that.",
   },
   render: {
     summary: "Joins every shot, the narration and the music into the finished video.",
     about:
-      "**Render** trims the clip in use of each shot to its length on the timeline, puts the narration on top (the clips' own sound is lowered under it), mixes in the placed music and ambience, brings the finished sound to the target loudness, and joins everything into one video. Nothing starts by itself.\n\nThe newest render plays here, with why it is out of date when something changed since; the older renders are kept. An explainer's caption files can be downloaded from each render.",
+      "**Render** trims the clip in use of each shot to its length on the timeline, puts the narration on top (the clips' own sound is lowered under it), mixes in the placed music and ambience, brings the finished sound to the target loudness, and joins everything into one video. Nothing starts by itself.\n\nThe newest render plays here at full width, with a mark where each scene starts, and one notice when something it was made from changed since. The other notes fold above it. Earlier renders are listed under it: press one to watch it on the same stage. An explainer's caption files are in each render's Download menu.",
   },
 };

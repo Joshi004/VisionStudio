@@ -18,6 +18,7 @@ import { StepRail } from "../components/board/StepRail";
 import { useRailCollapsed } from "../components/board/useRailState";
 import classes from "../components/board/workspace.module.css";
 import { ProjectNotFound } from "../components/projects/ProjectNotFound";
+import { RunDrawerProvider } from "../components/run/RunDrawerProvider";
 import {
   UnsavedScopeContext,
   useNewUnsavedScope,
@@ -106,57 +107,59 @@ export function PipelineBoardPage() {
   );
 
   return (
-    <div className={classes.workspace}>
-      <ProjectBar
-        project={project}
-        board={board.data}
-        onOpenSteps={railDocked ? undefined : () => setStepsOpen(true)}
-      />
-      <div className={classes.body}>
-        {railDocked && (
-          <div className={classes.railDock} data-collapsed={railCollapsed || undefined}>
-            {rail}
-          </div>
-        )}
-        <div className={classes.content}>
-          {board.isError && (
-            <Stack mb="md">
-              <ErrorState
-                size="sm"
-                title="Could not load the steps"
-                error={board.error}
-                onRetry={board.refetch}
-                retrying={board.isRefetching}
-                extra="You can also use the classic view."
-              />
-            </Stack>
+    <RunDrawerProvider projectId={project.id}>
+      <div className={classes.workspace}>
+        <ProjectBar
+          project={project}
+          board={board.data}
+          onOpenSteps={railDocked ? undefined : () => setStepsOpen(true)}
+        />
+        <div className={classes.body}>
+          {railDocked && (
+            <div className={classes.railDock} data-collapsed={railCollapsed || undefined}>
+              {rail}
+            </div>
           )}
-          <UnsavedScopeContext.Provider value={stepScope}>
-            {selectedKey !== null ? (
-              <BoardStepDetail project={project} stepKey={selectedKey} step={selectedStep} />
-            ) : board.data ? (
-              <Overview project={project} board={board.data} />
-            ) : board.isLoading ? (
-              <SkeletonCards count={6} cols={3} lines={2} />
-            ) : null}
-          </UnsavedScopeContext.Provider>
+          <div className={classes.content}>
+            {board.isError && (
+              <Stack mb="md">
+                <ErrorState
+                  size="sm"
+                  title="Could not load the steps"
+                  error={board.error}
+                  onRetry={board.refetch}
+                  retrying={board.isRefetching}
+                  extra="You can also use the classic view."
+                />
+              </Stack>
+            )}
+            <UnsavedScopeContext.Provider value={stepScope}>
+              {selectedKey !== null ? (
+                <BoardStepDetail project={project} stepKey={selectedKey} step={selectedStep} />
+              ) : board.data ? (
+                <Overview project={project} board={board.data} />
+              ) : board.isLoading ? (
+                <SkeletonCards count={6} cols={3} lines={2} />
+              ) : null}
+            </UnsavedScopeContext.Provider>
+          </div>
+          <WorkspaceInspector docked={inspectorDocked} />
         </div>
-        <WorkspaceInspector docked={inspectorDocked} />
+        {!railDocked && (
+          <Drawer
+            opened={stepsOpen}
+            onClose={() => setStepsOpen(false)}
+            position="left"
+            size={300}
+            withCloseButton={false}
+            aria-label="Steps"
+            classNames={{ body: classes.drawerBody, content: classes.drawerContent }}
+          >
+            {rail}
+          </Drawer>
+        )}
       </div>
-      {!railDocked && (
-        <Drawer
-          opened={stepsOpen}
-          onClose={() => setStepsOpen(false)}
-          position="left"
-          size={300}
-          withCloseButton={false}
-          aria-label="Steps"
-          classNames={{ body: classes.drawerBody, content: classes.drawerContent }}
-        >
-          {rail}
-        </Drawer>
-      )}
-    </div>
+    </RunDrawerProvider>
   );
 }
 

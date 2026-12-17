@@ -18,7 +18,7 @@ import { STOP_RUN } from "../story/stopRun";
 import { stepPath } from "./boardSteps";
 import { jobItem, useInspector } from "./useInspector";
 import { boardProgress } from "./railModel";
-import { StartRunDialog, type RunKind } from "./StartRunDialog";
+import { useRunDrawer } from "../run/runDrawer";
 import classes from "./workspace.module.css";
 
 type ProjectBarProps = {
@@ -97,7 +97,7 @@ export function ProjectBar({ project, board, onOpenSteps }: ProjectBarProps) {
   const inspector = useInspector();
   const stop = useCancelJob();
   const resume = useContinueStoryPipeline(project.id);
-  const [runKind, setRunKind] = useState<RunKind | null>(null);
+  const drawer = useRunDrawer();
   const [deleting, setDeleting] = useState(false);
 
   const run = board?.run ?? null;
@@ -176,14 +176,14 @@ export function ProjectBar({ project, board, onOpenSteps }: ProjectBarProps) {
       default:
         actions = (
           <SplitButton
-            onClick={() => setRunKind("everything")}
+            onClick={() => drawer.open("everything")}
             leftSection={<Icons.run size={ICON_SIZE.button} />}
             menuLabel="More ways to run"
             items={[
               {
                 label: "Run everything",
                 description: "Every stage in order, making whatever is missing",
-                onClick: () => setRunKind("everything"),
+                onClick: () => drawer.open("everything"),
               },
               {
                 label: "Run only what is out of date",
@@ -191,12 +191,12 @@ export function ProjectBar({ project, board, onOpenSteps }: ProjectBarProps) {
                   progress !== null && progress.outOfDate > 0
                     ? `${plural(progress.outOfDate, "step is", "steps are")} out of date`
                     : "Regenerates what changed, and renders",
-                onClick: () => setRunKind("out_of_date"),
+                onClick: () => drawer.open("out_of_date"),
               },
               {
                 label: "Choose scenes…",
                 description: "Only their work, ending with a render of each",
-                onClick: () => setRunKind("scenes"),
+                onClick: () => drawer.open("scenes"),
               },
             ]}
           >
@@ -319,7 +319,6 @@ export function ProjectBar({ project, board, onOpenSteps }: ProjectBarProps) {
         </Menu>
       </div>
 
-      <StartRunDialog projectId={project.id} kind={runKind} onClose={() => setRunKind(null)} />
       <DeleteProjectModal
         project={deleting ? { id: project.id, name: project.name } : null}
         onClose={() => setDeleting(false)}

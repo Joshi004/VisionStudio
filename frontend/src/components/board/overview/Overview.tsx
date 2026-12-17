@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { Button, Tooltip } from "@mantine/core";
 import { Link } from "react-router";
 
@@ -12,7 +12,7 @@ import { StatusIcon } from "../../../ui/StatusBadge";
 import { TimeAgo } from "../../../ui/TimeAgo";
 import { overviewPath, stepPath } from "../boardSteps";
 import { boardProgress, stepStatus } from "../railModel";
-import { StartRunDialog, type RunKind } from "../StartRunDialog";
+import { useRunDrawer, type RunKind } from "../../run/runDrawer";
 import { NeedsYouCard } from "./NeedsYouCard";
 import { activityText, firstOpenStep, progressStages, stageSummary } from "./overviewModel";
 import { RecentActivity } from "./RecentActivity";
@@ -34,7 +34,7 @@ type OverviewProps = {
 export function Overview({ project, board }: OverviewProps) {
   const boardQuery = usePipelineBoard(project.id);
   const overview = useProjectOverview(project.id, board.revision);
-  const [runKind, setRunKind] = useState<RunKind | null>(null);
+  const drawer = useRunDrawer();
   const updatedAt = Math.max(boardQuery.dataUpdatedAt, overview.dataUpdatedAt);
   // The overview answer could not be had at all: the board's parts still show.
   const failed = overview.isError && overview.data === undefined;
@@ -50,7 +50,7 @@ export function Overview({ project, board }: OverviewProps) {
         )}
       </div>
 
-      <ProgressCard projectId={project.id} board={board} onRun={setRunKind} />
+      <ProgressCard projectId={project.id} board={board} onRun={(kind) => drawer.open(kind)} />
 
       {failed && (
         <div className={classes.card}>
@@ -71,7 +71,7 @@ export function Overview({ project, board }: OverviewProps) {
             board={board}
             overview={overview.data}
             loading={overview.isPending}
-            onRun={() => setRunKind("everything")}
+            onRun={() => drawer.open("everything")}
           />
           {!failed && <RecentActivity projectId={project.id} activity={overview.data?.activity} />}
         </div>
@@ -82,7 +82,6 @@ export function Overview({ project, board }: OverviewProps) {
 
       {!failed && <ScenesMatrix projectId={project.id} board={board} scenes={overview.data?.scenes} />}
 
-      <StartRunDialog projectId={project.id} kind={runKind} onClose={() => setRunKind(null)} />
     </div>
   );
 }
