@@ -1,8 +1,8 @@
-import { Alert, Badge, Group, Loader, Stack, Text } from "@mantine/core";
+import { Badge, Group, Loader, Stack, Text } from "@mantine/core";
 
 import { useEnvironmentStates } from "../../api/environmentLab";
-import { describeError } from "../../api/errors";
 import { tokens } from "../../ui/theme";
+import { ErrorState } from "../../ui/ErrorState";
 
 /**
  * The named states of one environment, such as night, read-only. A story project's resolution
@@ -22,9 +22,13 @@ export function EnvironmentStates({ environmentId }: { environmentId: number }) 
       </Text>
       {states.isLoading && <Loader size="xs" />}
       {states.isError && (
-        <Alert color="red" p="xs" title="Could not load the states">
-          {describeError(states.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the states"
+          error={states.error}
+          onRetry={() => void states.refetch()}
+          retrying={states.isRefetching}
+        />
       )}
       {states.data?.map((state) => (
         <Stack key={state.id} gap={4}>

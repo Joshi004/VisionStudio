@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Alert, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { useRef, useState } from "react";
+import { Group, Paper, Stack, Text } from "@mantine/core";
 
 import {
   activeReply,
@@ -11,10 +11,12 @@ import {
   useRetryReply,
   useSendMessage,
 } from "../../api/chatLab";
-import { describeError } from "../../api/errors";
 import { ChatComposer } from "../chatLab/ChatComposer";
 import { ChatList } from "../chatLab/ChatList";
 import { ChatThread } from "../chatLab/ChatThread";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { ErrorState } from "../../ui/ErrorState";
+import { confirmAction } from "../../ui/confirmAction";
 
 /**
  * The Text lab: a chat with a language model chosen for every message. The chats are saved on
@@ -34,15 +36,33 @@ export function ChatLabPanel() {
   const [model, setModel] = useState<string | null>(null);
   const chat = useChat(selectedId);
   const refreshChat = useRefreshChat(selectedId);
+  // Every message is one paid call. The owner is asked once per visit, not at every message.
+  const approved = useRef(false);
+
+  async function approve(): Promise<boolean> {
+    if (approved.current) {
+      return true;
+    }
+    approved.current = await confirmAction({
+      title: "Chat with a paid model?",
+      body: "Every message you send, and every retried answer, is one paid model call. You are not asked again until you leave this page.",
+      cost: { paidCalls: 1 },
+      confirmLabel: "Send",
+    });
+    return approved.current;
+  }
 
   if (models.isPending || chats.isPending) {
-    return <Loader size="sm" />;
+    return <SkeletonRows count={6} />;
   }
   if (models.isError || chats.isError) {
     return (
-      <Alert color="red" variant="light">
-        {describeError(models.error ?? chats.error)}
-      </Alert>
+      <ErrorState
+        title="Could not load the chats"
+        error={models.error ?? chats.error}
+        onRetry={() => Promise.all([models.refetch(), chats.refetch()])}
+        retrying={models.isRefetching || chats.isRefetching}
+      />
     );
   }
 
@@ -59,6 +79,10 @@ export function ChatLabPanel() {
   }
 
   async function sendMessage(content: string) {
+    if (!(await approve())) {
+      // The composer keeps the text when sending fails.
+      throw new Error("Not sent.");
+    }
     let chatId = selectedId;
     if (chatId === null) {
       const created = await createChat.mutateAsync(currentModel);
@@ -91,24 +115,29 @@ export function ChatLabPanel() {
         <Paper withBorder p="md" style={{ flex: 1, minWidth: 0 }}>
           <Stack gap="md">
             {chat.isError && selectedId !== null && (
-              <Alert color="red" variant="light">
-                {describeError(chat.error)}
-              </Alert>
+              <ErrorState
+                size="sm"
+                title="Could not load the chat"
+                error={chat.error}
+                onRetry={chat.refetch}
+                retrying={chat.isRefetching}
+              />
             )}
             <ChatThread
               chat={selectedId === null ? undefined : chat.data}
               models={modelList}
               retrying={retry.isPending}
-              onRetry={(messageId) =>
-                selectedId !== null && retry.mutate({ chatId: selectedId, messageId, model: null })
-              }
+              onRetry={(messageId) => {
+                if (selectedId === null) {
+                  return;
+                }
+                const chatId = selectedId;
+                void approve().then(
+                  (yes) => yes && retry.mutate({ chatId, messageId, model: null }),
+                );
+              }}
               onCancelled={() => void refreshChat()}
             />
-            {retry.isError && (
-              <Alert color="red" variant="light" p="xs">
-                {describeError(retry.error)}
-              </Alert>
-            )}
             <ChatComposer
               models={modelList}
               model={currentModel}

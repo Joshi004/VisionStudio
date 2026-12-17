@@ -1,9 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
-import { Alert, Button, Group, Loader, Stack, Text } from "@mantine/core";
+import { Button, Group, Loader, Stack, Text } from "@mantine/core";
 
 import { avTestIsMoving, useAvTests } from "../../api/avLab";
 import type { LibraryCharacter } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { useNow } from "../../hooks/useNow";
 import { useSelection } from "../../hooks/useSelection";
 import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
@@ -45,9 +45,13 @@ export function AudioVideoPanel({ character, form, onChange }: AudioVideoPanelPr
         </Group>
         {tests.isLoading && <Loader size="sm" />}
         {tests.isError && (
-          <Alert color="red" title="Could not load the tests">
-            {describeError(tests.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the tests"
+            error={tests.error}
+            onRetry={tests.refetch}
+            retrying={tests.isRefetching}
+          />
         )}
         {tests.data && list.length === 0 && (
           <Text size="sm" c="dimmed">

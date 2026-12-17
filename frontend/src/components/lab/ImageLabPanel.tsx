@@ -1,11 +1,11 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { Alert, Drawer, Loader, Paper, Stack, Text, Title } from "@mantine/core";
+import { Drawer, Paper, Stack, Text, Title } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   useLabRun,
   useRunLab,
   useRunQwenLab,
+  PRICE_PER_IMAGE_USD,
   type LabEngine,
   type LabImage,
   type LabRun,
@@ -15,13 +15,16 @@ import { LabHistory } from "../imageLab/LabHistory";
 import { LabRunView } from "../imageLab/LabRunView";
 import {
   addReferences,
+  expectedImages,
   referenceFromImage,
   stateFromRun,
   toQwenRequest,
   toRequest,
   type LabFormState,
 } from "../imageLab/labView";
-import { LoadError } from "../common/LoadError";
+import { ErrorState } from "../../ui/ErrorState";
+import { SkeletonMedia } from "../../ui/Skeletons";
+import { confirmThen } from "../../ui/confirmAction";
 
 type ImageLabPanelProps = {
   /** The form lives in the Lab page, so the library drawer can fill it from any tab. */
@@ -48,17 +51,41 @@ export function ImageLabPanel({ form, onFormChange: setForm }: ImageLabPanelProp
 
   function start() {
     if (form.engine === "qwen") {
-      setShown("qwen");
-      qwen.mutate(toQwenRequest(form), { onSuccess: (started) => setQwenRunId(started.id) });
-    } else {
-      setShown("seedream");
-      run.mutate(toRequest(form));
+      confirmThen(
+        {
+          title: "Make this picture with Qwen-Image?",
+          body: "Qwen-Image-2.1 makes one picture on your remote server, in a few minutes. The run is kept with its exact request.",
+          cost: { remoteJobs: 1, remoteUnit: "picture" },
+          confirmLabel: "Make the picture",
+        },
+        () => {
+          setShown("qwen");
+          qwen.mutate(toQwenRequest(form), { onSuccess: (started) => setQwenRunId(started.id) });
+        },
+      );
+      return;
     }
+    const images = expectedImages(form);
+    confirmThen(
+      {
+        title:
+          images > 1 ? "Make this image set with Seedream?" : "Make this picture with Seedream?",
+        body:
+          images > 1
+            ? `Bitdeer charges for each image it makes: up to ${images} images, about $${PRICE_PER_IMAGE_USD.toFixed(3)} each. Nothing is retried.`
+            : "Bitdeer charges for the image it makes. Nothing is retried.",
+        cost: { dollars: images * PRICE_PER_IMAGE_USD, upTo: images > 1 },
+        confirmLabel: "Make",
+      },
+      () => {
+        setShown("seedream");
+        run.mutate(toRequest(form));
+      },
+    );
   }
 
   // The Qwen run is polled by id; until the first answer, the run the start returned stands in.
   const result = shown === "qwen" ? (qwenRun.data ?? qwen.data) : run.data;
-  const startError = shown === "qwen" ? qwen.error : run.error;
 
   function addAsReference(image: LabImage) {
     setForm((current) => ({
@@ -103,12 +130,6 @@ export function ImageLabPanel({ form, onFormChange: setForm }: ImageLabPanelProp
         />
       </Paper>
 
-      {startError !== null && (
-        <Alert color="red" title="The run was not started">
-          {describeError(startError)}
-        </Alert>
-      )}
-
       {result && (
         <Paper withBorder p="md">
           <Stack gap="sm">
@@ -138,9 +159,9 @@ export function ImageLabPanel({ form, onFormChange: setForm }: ImageLabPanelProp
           </Title>
         }
       >
-        {opened.isLoading && <Loader size="sm" />}
+        {opened.isLoading && <SkeletonMedia ratio={1} />}
         {opened.isError && (
-          <LoadError
+          <ErrorState
             title="Could not load the run"
             error={opened.error}
             onRetry={opened.refetch}

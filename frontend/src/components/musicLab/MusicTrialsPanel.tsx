@@ -37,7 +37,7 @@ import {
   STATUS_LABELS,
   TRIAL_GROUPS,
 } from "./musicTrialsView";
-import { LoadError } from "../common/LoadError";
+import { ErrorState } from "../../ui/ErrorState";
 import { formatSeconds } from "../../format";
 
 const ANSWERS: TrialAnswer[] = ["yes", "partly", "no"];
@@ -292,7 +292,7 @@ export function MusicTrialsPanel() {
 
       {trials.isLoading && <Loader size="sm" />}
       {trials.isError && (
-        <LoadError
+        <ErrorState
           title="Could not load the trial cases"
           error={trials.error}
           onRetry={trials.refetch}

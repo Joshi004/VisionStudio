@@ -69,6 +69,7 @@ function refreshAfterLinkChange(queryClient: QueryClient, projectId: number) {
 export function useLinkAllEnvironments(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The environments were not linked" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-links/link-all",
@@ -87,6 +88,7 @@ export function useLinkAllEnvironments(projectId: number) {
 export function useCreateEnvironmentLink(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The environment was not created" },
     mutationFn: async (discoveryId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-links/{discovery_id}/create",
@@ -105,6 +107,7 @@ export function useCreateEnvironmentLink(projectId: number) {
 export function useMapEnvironmentLink(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The environment was not linked" },
     mutationFn: async (input: { discoveryId: string; environmentId: number }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/environment-links/{discovery_id}",
@@ -126,6 +129,7 @@ export function useMapEnvironmentLink(projectId: number) {
 export function useUnlinkEnvironment(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The link was not removed" },
     mutationFn: async (discoveryId: string) => {
       const { error, response } = await api.DELETE(
         "/api/projects/{project_id}/environment-links/{discovery_id}",
@@ -177,6 +181,7 @@ function refreshAfterAdopt(queryClient: QueryClient) {
 export function useSetEnvironmentVersion(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The version was not changed" },
     mutationFn: async (input: { discoveryId: string; version: number }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/environment-links/{discovery_id}/version",
@@ -198,6 +203,7 @@ export function useSetEnvironmentVersion(projectId: number) {
 export function useAdoptEnvironmentVersion(environmentId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The version was not adopted", errorShownInline: true },
     mutationFn: async (input: { version: number; projectIds: number[] }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/environments/{environment_id}/adopt",

@@ -15,7 +15,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useChooseMusicDirection,
   useMusicBible,
@@ -30,6 +30,10 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ReplaceManualModal } from "../story/ReplaceManualModal";
 import { MusicBibleEditor } from "./MusicBibleEditor";
 import { tokens } from "../../ui/theme";
+import { confirmThen } from "../../ui/confirmAction";
+import { PaidButton } from "../../ui/PaidButton";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 type MusicBiblePanelProps = {
   projectId: number;
@@ -37,13 +41,18 @@ type MusicBiblePanelProps = {
   hasStory: boolean;
 };
 
+/** Run / Re-run: three calls in a row (directions, the choice, the Bible). */
+const RUN_COST: Cost = { paidCalls: 3 };
+/** "Choose this direction": the Bible only. */
+const CHOOSE_COST: Cost = { paidCalls: 1 };
+
 /**
  * The Music Bible stage: four directions, the one chosen and why, and the Bible written for it.
  * Run / Re-run writes all three; "Choose this direction" on another card writes only the Bible
  * again. When music is switched off for the project, the panel only says so.
  */
 export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
-  const { data, isLoading, isError, error } = useMusicBible(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useMusicBible(projectId);
   const run = useRunMusicBible(projectId);
   const choose = useChooseMusicDirection(projectId);
   const save = useSaveMusicBible(projectId);
@@ -69,10 +78,19 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
     run.mutate({ confirmReplaceManual });
   };
 
-  const startChoose = (version: number, directionId: string) => {
-    setPicked(null);
-    choose.mutate({ version, directionId });
-  };
+  const startChoose = (version: number, directionId: string) =>
+    confirmThen(
+      {
+        title: "Write the Bible for this direction?",
+        body: "The model expands this direction into a new Music Bible version. The current version stays in the list.",
+        cost: CHOOSE_COST,
+        confirmLabel: "Choose this direction",
+      },
+      () => {
+        setPicked(null);
+        choose.mutate({ version, directionId });
+      },
+    );
 
   return (
     <Stack gap="sm">
@@ -112,15 +130,22 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
               >
                 Edit
               </Button>
-              <Button
-                onClick={() => (data?.needs_confirmation ? setConfirming(true) : startRun(false))}
+              <PaidButton
+                cost={RUN_COST}
+                confirm={{
+                  title: latest ? "Run the Music Bible again?" : "Write the Music Bible?",
+                  body: "The model writes four directions, chooses one and expands it into a new version. Earlier versions stay.",
+                  confirmLabel: latest ? "Re-run" : "Run",
+                }}
+                onConfirm={() => startRun(false)}
+                askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
                 loading={run.isPending || active}
                 disabled={
                   !hasStory || isLoading || isError || editing || musicOff || blocked !== null
                 }
               >
                 {latest ? "Re-run" : "Run"}
-              </Button>
+              </PaidButton>
             </Group>
           </Group>
 
@@ -142,19 +167,13 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the Music Bible">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the Music Bible">
-              {describeError(run.error)}
-            </Alert>
-          )}
-          {choose.isError && (
-            <Alert color="red" title="Could not choose the direction">
-              {describeError(choose.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the Music Bible"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
           {job?.status === "failed" && (
@@ -206,15 +225,20 @@ export function MusicBiblePanel({ projectId, hasStory }: MusicBiblePanelProps) {
         />
       )}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
       <ReplaceManualModal
         opened={confirming}
         title="Run the Music Bible again?"
         what="The newest Music Bible (or its chosen direction)"
         confirmLabel="Re-run"
+        cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);
@@ -304,6 +328,7 @@ function MusicBibleView({
                           variant="default"
                           size="xs"
                           disabled={busy}
+                          rightSection={<CostIcon cost={CHOOSE_COST} />}
                           onClick={() => onChoose(direction.id)}
                         >
                           Choose this direction

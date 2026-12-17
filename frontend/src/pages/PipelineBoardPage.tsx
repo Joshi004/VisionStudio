@@ -1,4 +1,4 @@
-import { Badge, Button, Grid, Group, Loader, Stack, Text, Title } from "@mantine/core";
+import { Badge, Button, Grid, Group, Skeleton, Stack, Text, Title } from "@mantine/core";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/errors";
@@ -8,7 +8,8 @@ import { BoardHeader } from "../components/board/BoardHeader";
 import { BoardStepDetail } from "../components/board/BoardStepDetail";
 import { BoardStepList } from "../components/board/BoardStepList";
 import { WORKSPACE_ITEMS, WORKSPACE_KEYS, stepPath } from "../components/board/boardSteps";
-import { LoadError } from "../components/common/LoadError";
+import { ErrorState } from "../ui/ErrorState";
+import { SkeletonCards, SkeletonRows } from "../ui/Skeletons";
 import { ProjectNotFound } from "../components/projects/ProjectNotFound";
 import { capitalise } from "../format";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -63,10 +64,16 @@ export function PipelineBoardPage() {
     <Stack gap="md">
       <BackLink to="/projects">All projects</BackLink>
 
-      {isLoading && <Loader size="sm" />}
+      {isLoading && (
+        <Stack gap={6}>
+          <Skeleton height={28} width={280} radius="md" />
+          <Skeleton height={10} width={420} radius="sm" />
+        </Stack>
+      )}
+      {(isLoading || board.isLoading) && !board.isError && <BoardSkeleton />}
 
       {isError && (
-        <LoadError
+        <ErrorState
           title="Could not load the project"
           error={error}
           onRetry={refetch}
@@ -98,7 +105,7 @@ export function PipelineBoardPage() {
           </Group>
 
           {board.isError && (
-            <LoadError
+            <ErrorState
               title="Could not load the pipeline board"
               error={board.error}
               onRetry={board.refetch}
@@ -106,7 +113,6 @@ export function PipelineBoardPage() {
               extra="You can also use the classic view."
             />
           )}
-          {board.isLoading && <Loader size="sm" />}
 
           {board.data && (
             <>
@@ -136,6 +142,23 @@ export function PipelineBoardPage() {
           )}
         </>
       )}
+    </Stack>
+  );
+}
+
+/** The board's first load: the header band, the step list on the left and a step on the right. */
+function BoardSkeleton() {
+  return (
+    <Stack gap="md">
+      <Skeleton height={56} radius="lg" />
+      <Grid gap="md">
+        <Grid.Col span={{ base: 12, lg: 5, xl: 4 }}>
+          <SkeletonRows count={10} withLeading />
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, lg: 7, xl: 8 }}>
+          <SkeletonCards count={2} cols={1} lines={4} />
+        </Grid.Col>
+      </Grid>
     </Stack>
   );
 }

@@ -1,5 +1,4 @@
 import {
-  Alert,
   Badge,
   Button,
   CopyButton,
@@ -14,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useGraphicsTrial,
   useGraphicsTrials,
@@ -186,9 +185,13 @@ export function GraphicsTrialSummary({
 
       {trial.isLoading && <Loader size="sm" />}
       {trial.isError && (
-        <Alert color="red" title="Could not load the trial">
-          {describeError(trial.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the trial"
+          error={trial.error}
+          onRetry={trial.refetch}
+          retrying={trial.isRefetching}
+        />
       )}
 
       {summary && (

@@ -88,6 +88,7 @@ export function useAvTests(characterId: number | null) {
 export function useCreateAvTest() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The test was not started" },
     mutationFn: async (input: { characterId: number; body: AvTestCreate }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/characters/{character_id}/av-tests",
@@ -109,6 +110,7 @@ export function useCreateAvTest() {
 export function useRenderAvTest() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The videos were not started" },
     mutationFn: async (testId: number) => {
       const { data, error, response } = await api.POST(
         "/api/lab/characters/av-tests/{test_id}/render",
@@ -130,6 +132,7 @@ export function useRenderAvTest() {
 export function useCopyAvTest() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The test was not copied" },
     mutationFn: async (input: { testId: number; audioMarker: AvMarker }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/characters/av-tests/{test_id}/copy",

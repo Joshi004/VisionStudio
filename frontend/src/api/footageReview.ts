@@ -86,6 +86,7 @@ function useAfterDecision(projectId: number) {
 export function useDecideFootagePiece(projectId: number) {
   const afterDecision = useAfterDecision(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not save the choice" },
     mutationFn: async (input: {
       itemKey: string;
       verdict: "accepted" | "rejected";
@@ -116,6 +117,7 @@ export function useDecideFootagePiece(projectId: number) {
 export function useSetFootageReviewUse(projectId: number) {
   const afterDecision = useAfterDecision(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not move the start and end" },
     mutationFn: async (input: {
       itemKey: string;
       startS: number;
@@ -147,6 +149,7 @@ export function useSetFootageReviewUse(projectId: number) {
 export function useSetFootageFraming(projectId: number) {
   const afterDecision = useAfterDecision(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not change the crop" },
     mutationFn: async (input: {
       markId: string;
       framing: FootageFraming | null;
@@ -177,6 +180,7 @@ export function useSetFootageFraming(projectId: number) {
 export function useSetFootageReviewNoFootage(projectId: number) {
   const afterDecision = useAfterDecision(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not save the choice" },
     mutationFn: async (input: { markId: string; noFootage: boolean }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/footage/review/marks/{mark_id}/no-footage",
@@ -204,6 +208,7 @@ export function useSetFootageReviewNoFootage(projectId: number) {
 export function useReorderFootageShown(projectId: number) {
   const afterDecision = useAfterDecision(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not change the order" },
     mutationFn: async (input: { markId: string; shown: string[] }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/footage-marks/{mark_id}/order",
@@ -231,6 +236,7 @@ export function useReorderFootageShown(projectId: number) {
 export function useRemoveOwnFootageFile(projectId: number) {
   const afterDecision = useAfterDecision(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not remove the file" },
     mutationFn: async (itemKey: string) => {
       const { data, error, response } = await api.DELETE(
         "/api/projects/{project_id}/footage-files/{item_key}",
@@ -255,6 +261,7 @@ export function useRemoveOwnFootageFile(projectId: number) {
 export function useStartFootageReviewPreview(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the preview" },
     mutationFn: async (itemKey: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/footage-files/{item_key}/preview",
@@ -285,6 +292,7 @@ export function useStartFootageReviewPreview(projectId: number) {
 export function useFinishFootageReview(projectId: number) {
   const afterDecision = useAfterDecision(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not finish the review" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/footage/review/done",

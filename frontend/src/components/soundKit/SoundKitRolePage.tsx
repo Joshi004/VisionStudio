@@ -1,10 +1,8 @@
 import { useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Group,
-  Modal,
   NumberInput,
   Paper,
   Select,
@@ -27,6 +25,8 @@ import {
   type SoundKit,
 } from "../../api/soundKit";
 import { askConfirm } from "../common/confirm";
+import { notify } from "../../ui/notify";
+import { PaidButton } from "../../ui/PaidButton";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import {
   SOURCE_STATUS,
@@ -128,18 +128,12 @@ export function SoundKitRolePage({
 
 function GenerateForm({ kit, role }: { kit: SoundKit; role: KitRole }) {
   const [form, setForm] = useState<KitBatchForm>(() => defaultForm(role));
-  const [confirming, setConfirming] = useState(false);
   const start = useStartKitBatch();
   const problem = formProblem(form, kit);
   const calls = callsText(form.calls, kit.model_label);
 
   function update(changes: Partial<KitBatchForm>) {
     setForm((current) => ({ ...current, ...changes }));
-  }
-
-  function close() {
-    setConfirming(false);
-    start.reset();
   }
 
   function begin() {
@@ -151,7 +145,12 @@ function GenerateForm({ kit, role }: { kit: SoundKit; role: KitRole }) {
         seconds: form.seconds,
         energy: form.energy === "" ? null : form.energy,
       },
-      { onSuccess: () => setConfirming(false) },
+      {
+        onSuccess: (started) =>
+          notify.started(`${started.calls} ${started.calls === 1 ? "call" : "calls"}`, {
+            detail: "Each file is cut into takes when it is ready; they appear below.",
+          }),
+      },
     );
   }
 
@@ -196,12 +195,22 @@ function GenerateForm({ kit, role }: { kit: SoundKit; role: KitRole }) {
         />
       </Group>
       <Text size="sm" fw={600}>
-        This makes {calls} on the GPU server.
+        This makes {calls} on the remote server.
       </Text>
       <Group>
-        <Button onClick={() => setConfirming(true)} disabled={problem !== null}>
+        <PaidButton
+          cost={{ remoteJobs: form.calls, remoteUnit: "call" }}
+          confirm={{
+            title: `Make ${calls}?`,
+            body: `This sends ${calls} to the remote server for the ${role.label.toLowerCase()} role, each ${form.seconds} s long. Each file is cut into takes when it is ready.`,
+            confirmLabel: "Start the calls",
+          }}
+          onConfirm={begin}
+          loading={start.isPending}
+          disabled={problem !== null}
+        >
           Generate…
-        </Button>
+        </PaidButton>
         <Button variant="subtle" size="xs" onClick={() => setForm(defaultForm(role))}>
           Back to the starting prompt
         </Button>
@@ -211,34 +220,6 @@ function GenerateForm({ kit, role }: { kit: SoundKit; role: KitRole }) {
           {problem}
         </Text>
       )}
-      {start.isSuccess && !confirming && (
-        <Alert color="green" title="Started">
-          {start.data.calls} {start.data.calls === 1 ? "call was" : "calls were"} sent. Each file
-          is cut into takes when it is ready, and they appear below. You can leave this page.
-        </Alert>
-      )}
-
-      <Modal opened={confirming} onClose={close} title={`Make ${calls}?`} centered>
-        <Stack gap="md">
-          <Text size="sm">
-            This sends {calls} to the GPU server for the {role.label.toLowerCase()} role, each{" "}
-            {form.seconds} s long. Nothing is sent until you start it.
-          </Text>
-          {start.isError && (
-            <Alert color="red" title="The batch was not started">
-              {describeError(start.error)}
-            </Alert>
-          )}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={close} disabled={start.isPending}>
-              Cancel
-            </Button>
-            <Button onClick={begin} loading={start.isPending}>
-              Start the calls
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
     </Stack>
   );
 }

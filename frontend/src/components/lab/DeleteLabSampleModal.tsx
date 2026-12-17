@@ -6,7 +6,7 @@ import {
   useLabSampleDeletionPreview,
   type LabSampleKind,
 } from "../../api/deletion";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { ServerCleanupCheckbox } from "../library/ServerCleanupCheckbox";
 
 /** What the sample is called in the title of the dialog. */
@@ -77,9 +77,13 @@ export function DeleteLabSampleModal({
       <Stack gap="md">
         {preview.isLoading && <Loader size="sm" />}
         {preview.isError && (
-          <Alert color="red" title="Could not load where it is used">
-            {describeError(preview.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load where it is used"
+            error={preview.error}
+            onRetry={preview.refetch}
+            retrying={preview.isRefetching}
+          />
         )}
 
         {data && (
@@ -131,11 +135,6 @@ export function DeleteLabSampleModal({
           </>
         )}
 
-        {remove.isError && (
-          <Alert color="red" title="It was not deleted">
-            {describeError(remove.error)}
-          </Alert>
-        )}
 
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose} disabled={remove.isPending}>
@@ -147,7 +146,7 @@ export function DeleteLabSampleModal({
             loading={remove.isPending}
             disabled={!data || blocked !== null}
           >
-            Delete
+            Delete {SAMPLE_NAMES[kind].replace(/^this /, "")}
           </Button>
         </Group>
       </Stack>

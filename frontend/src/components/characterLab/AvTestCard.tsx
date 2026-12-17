@@ -1,7 +1,6 @@
 import { Alert, Badge, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { useCopyAvTest, useRenderAvTest, type AvSegment, type AvTest } from "../../api/avLab";
-import { describeError } from "../../api/errors";
 import type { JobSummary } from "../../api/jobs";
 import { formatDateTime, formatSeconds } from "../../format";
 import type { Selection } from "../../hooks/useSelection";
@@ -217,11 +216,6 @@ export function AvTestCard({
             <DeleteLabSampleButton kind="av_test" sampleId={test.id} />
           </Group>
         </Group>
-        {copy.isError && (
-          <Alert color="red" p="xs" title="The test was not copied">
-            {describeError(copy.error)}
-          </Alert>
-        )}
 
         <AvMarkedText text={test.text} parts={test.parts} />
         <Text size="xs" c="dimmed">
@@ -282,11 +276,6 @@ export function AvTestCard({
               Nothing is paid for: the videos are made on this machine.
             </Text>
           </Group>
-        )}
-        {render.isError && (
-          <Alert color="red" p="xs" title="The videos were not started">
-            {describeError(render.error)}
-          </Alert>
         )}
 
         <Outputs test={test} />

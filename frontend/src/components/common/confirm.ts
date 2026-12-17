@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { confirmAction } from "../../ui/confirmAction";
+
 /**
  * One question to the owner before an action: what it does, and two buttons. The confirm button
  * names the action ("Delete file", "Stop the run"), never "OK". `destructive` makes it red; a
@@ -14,52 +16,11 @@ export type ConfirmOptions = {
   destructive?: boolean;
 };
 
-type ConfirmState = {
-  options: ConfirmOptions;
-  /** False while the dialog closes: the text stays until it is gone. */
-  open: boolean;
-  resolve: (confirmed: boolean) => void;
-};
-
-let state: ConfirmState | null = null;
-const listeners = new Set<() => void>();
-
-function emit() {
-  for (const listener of listeners) {
-    listener();
-  }
-}
-
-export function subscribeConfirm(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-export function confirmSnapshot(): ConfirmState | null {
-  return state;
-}
-
 /**
- * Asks the owner and resolves with true when they confirm. One question at a time: a new one
- * answers the one still open with false. The dialog is drawn by `ConfirmDialogHost`.
+ * Asks the owner and resolves with true when they confirm (UX-001). Since UX-005 it is the kit's
+ * `confirmAction` (`@mantine/modals`); new code calls `confirmAction` directly, which can also
+ * state a cost.
  */
 export function askConfirm(options: ConfirmOptions): Promise<boolean> {
-  if (state?.open) {
-    state.resolve(false);
-  }
-  return new Promise<boolean>((resolve) => {
-    state = { options, open: true, resolve };
-    emit();
-  });
-}
-
-/** Answers the open question (the host calls it). */
-export function answerConfirm(confirmed: boolean): void {
-  if (state === null || !state.open) {
-    return;
-  }
-  const { resolve } = state;
-  state = { ...state, open: false };
-  emit();
-  resolve(confirmed);
+  return confirmAction(options);
 }

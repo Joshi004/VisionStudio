@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Badge, Button, Collapse, Group, Loader, Stack, Table, Text } from "@mantine/core";
+import { Badge, Button, Collapse, Group, Loader, Stack, Table, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import { useJob } from "../../api/jobs";
@@ -17,6 +17,7 @@ import {
 import { isJobActive } from "../../api/polling";
 import { secondsAt } from "./graphicsLabView";
 import { ICON_SIZE, Icons } from "../../ui/icons";
+import { ErrorState } from "../../ui/ErrorState";
 
 /** The badge colour of each family (Graphic_sound_implementation_phases.md B.6). */
 const FAMILY_COLORS: Record<MotionEventFamily, string> = {
@@ -325,9 +326,13 @@ export function GraphicsMotionEvents({
       <Collapse expanded={open && hasEvents}>
         {events.isLoading && <Loader size="xs" />}
         {events.isError && (
-          <Alert color="red" p="xs">
-            {describeError(events.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the motion events"
+            error={events.error}
+            onRetry={() => void events.refetch()}
+            retrying={events.isRefetching}
+          />
         )}
         {events.data !== undefined && (
           <Stack gap={4}>

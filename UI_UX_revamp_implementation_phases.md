@@ -889,7 +889,7 @@ The board's backend statuses map as: `attention` to `problem`, `owner` to `needs
 - **Live updates (D-10).**
   - When the project's activity revision changes, the project's **mounted** queries reload. TanStack's `invalidateQueries` reloads only active queries by default, and every project query is keyed under `["projects", id, …]`.
   - Only the activity query is left out: it is what tells that something changed, so reloading it would loop. The board is reloaded like every other project query (`useProjectLiveUpdates`, UX-002).
-  - When a job started in this tab ends, its toast can say so ("Graphics for scene 3 are ready · Open"). Planning in UX-005 decides whether this is worth it.
+  - When a job started in this tab ends, its toast can say so ("Graphics for scene 3 are ready · Open"). UX-005 decided against it for now (see its Completion notes).
 - **Confirmations** (`@mantine/modals`, one helper):
 
   ```ts
@@ -906,6 +906,12 @@ The board's backend statuses map as: `attention` to `problem`, `owner` to `needs
   - **A paid button carries the coin icon** (and a remote-server one the server icon), with the cost in its tooltip. The confirmation states it again in words.
   - **A destructive action names its object:** "Delete 3 files", never "OK".
   - **Undo replaces confirmation** for quick, reversible decisions: accept, reject, mark reviewed, use this.
+- **As built (UX-005).**
+  - `notify.success / started / error / progress / hide` (`ui/notify.tsx`).
+  - Mutations: `meta: { errorTitle, errorShownInline?, retryable? }` on every `useMutation`; `MutationCache.onError` shows one toast per mutation with **Retry** (`mutation.execute`) unless `errorShownInline`. Hooks used both ways take a `feedback` argument.
+  - `confirmAction(options)` and `confirmThen(options, action)`; `Cost` also has `paidJobs` (a job of several calls), `remoteUnit` / `remoteUnitPlural` and `upTo`.
+  - `PaidButton` has `askInstead` for a caller whose own dialog states the cost (`ReplaceManualModal`, which, like `FeedbackModal`, takes a `cost`).
+  - A job ending does not toast (decided in UX-005); `ErrorState`, `QueryState` and the skeletons are in `ui/`.
 
 ### 4.13 Media kit
 
@@ -1135,7 +1141,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 ## 5. Phase overview
 
-**Progress snapshot:** UX-001 to UX-004 completed. Ready now: UX-005 and UX-008.
+**Progress snapshot:** UX-001 to UX-005 completed. Ready now: UX-006, UX-007, UX-008 and UX-009.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
@@ -1143,7 +1149,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-002 | Live updates and page titles | frontend | builder | none | Completed |
 | UX-003 | Theme, type and dark mode | frontend + tool | builder; **owner approves the look** | none | Completed |
 | UX-004 | Icons and the UI kit | frontend | builder | UX-003 | Completed |
-| UX-005 | Feedback, confirmations and costs | frontend | builder | UX-004 | Not Started |
+| UX-005 | Feedback, confirmations and costs | frontend | builder | UX-004 | Completed |
 | UX-006 | One vocabulary | frontend | builder | UX-005 | Not Started |
 | UX-007 | Selection and bulk actions | frontend | builder | UX-005 | Not Started |
 | UX-008 | Media kit and poster frames | frontend + backend | builder | UX-004 | Not Started |
@@ -1611,7 +1617,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-005 — Feedback, confirmations and costs
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** One way to say what happened, what failed, what is loading, and what an action will cost or destroy (§4.12), used across the whole app, labs included.
 
@@ -1660,15 +1666,54 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Packages; `notify` helpers; default mutation errors
-- [ ] `ErrorState`, `QueryState`, skeletons on the main pages
-- [ ] `confirmAction`, `CostLine`, `PaidButton`
-- [ ] Every paid and remote-server action confirmed (list in the notes)
-- [ ] Destructive and non-destructive confirmations corrected
-- [ ] Alerts that report events turned into toasts
-- [ ] Standard checks
+- [x] Packages; `notify` helpers; default mutation errors
+- [x] `ErrorState`, `QueryState`, skeletons on the main pages
+- [x] `confirmAction`, `CostLine`, `PaidButton`
+- [x] Every paid and remote-server action confirmed (list in the notes)
+- [x] Destructive and non-destructive confirmations corrected
+- [x] Alerts that report events turned into toasts
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change).*
+- **Packages:** `@mantine/notifications` and `@mantine/modals` ^9.7.0, at the core's version (D-1). `main.tsx` mounts `ModalsProvider` and `Notifications` (top right, three at most, 4 s, z-index 1100) inside the query client; `AppLayout` gives toasts the router's `navigate` (`setToastNavigator`).
+- **Toasts** (`ui/notify.tsx`, body in `ui/ToastBody.tsx`): `notify.success(message, {title, undo, action, id})` (teal, 4 s, **Undo**), `notify.started(what, {detail})` ("Started 12 clips", with an **Activity** link), `notify.error({title, message, onRetry})` (red, stays until closed, **Retry**), `notify.progress({title, message})` returning `{update, success, error}` for one toast that changes, and `notify.hide`. A toast with an id that is still shown is updated, not repeated.
+- **Default mutation errors** (`queryClient.ts`): every `useMutation` in `api/` (273 in 69 files) has `meta: { errorTitle }`; `MutationCache.onError` shows one error toast per mutation (id `mutation-error-<mutationId>`) with the backend message and **Retry**, which runs the same mutation with the same variables (`mutation.execute`). `meta.errorShownInline: true` skips the toast where the caller shows the error itself (form and editor saves, settings rows, item-level errors such as Run scene and adopt version); `meta.retryable: false` hides Retry. Shared hooks used both ways take a `feedback?: MutationFeedbackMeta` argument (`useEditCharacter`, `useEditEnvironment`, the two recording uploads). The type is registered on TanStack's `Register.mutationMeta`.
+- **Alerts:** 151 single mutation-error Alerts and every stack of them at the top of panels were removed (the toast says it once); the green "Started" Alerts (sound kit role, Video, Voice, Music, Character create, Music edit) and the "Saved." / "copied" / "Google accepted the sign-in" messages became toasts. Alerts went from 522 (396 red) to 231 (118 red); what is left is blocking or needs-action states, validation next to a form, and the per-item errors the panels show on purpose.
+- **States:** `ErrorState` (icon, title, readable message, **Retry** that spins; `sm` inside panels, `md` for pages; `role="alert"`) replaces `LoadError` in its 17 places and the query-error Alerts in 90 more (110 in all); `QueryState` (skeleton → error → empty → content, a failed reload keeps the content); `SkeletonRows`, `SkeletonCards`, `SkeletonMedia`. First loads show skeletons on Projects (`QueryState` with an empty state), the board (header, band, steps and cards), Activity, Settings, Project settings, the project page and the lab tabs (characters, environments, image history, video, voice, music, graphics, sound kit, chat).
+- **Confirmations** (`ui/confirmAction.tsx`, `ui/ConfirmBody.tsx`, `ui/cost.ts`, `ui/CostLine.tsx`, `ui/PaidButton.tsx`): `confirmAction(options): Promise<boolean>` and `confirmThen(options, action)` on `@mantine/modals` (one question at a time, z-index 1000 above the floating windows); `Cost` with `paidCalls`, `paidJobs` (a job of several calls whose number is not known ahead), `remoteJobs` + `remoteUnit`/`remoteUnitPlural`, `minutes`, `dollars`, `upTo`; `costText` ("Starts 5 paid model calls", "Starts 1 paid model call and 4 pictures on the remote server", "Costs up to about $0.14"); `CostLine` and `CostIcon` (coin for paid, server for remote only); `PaidButton` (icon at the right, cost in the tooltip, `confirm`, `onConfirm`, `askInstead` when the caller's own dialog states the cost, `disabledReason`). `askConfirm` in `components/common/confirm.ts` now calls `confirmAction`; `ConfirmDialogHost` and `LoadError` are deleted. `ReplaceManualModal` and `FeedbackModal` take a `cost` and show the cost line, so the action asks once.
+- **Gallery:** `ui/gallery/FeedbackKitSections.tsx` adds "Toasts and confirmations" (live toasts, a failing mutation sent nowhere, static toasts, cost lines, paid buttons in normal, loading and disabled states, a paid and a destructive question drawn in place and opened for real) and "Loading, errors and empty" (`QueryState` switched between its four states, `ErrorState` sm/md/retrying, the three skeletons) to `/dev/ui`.
+
+*Paid and remote-server actions, each asking once (none was run).* About 150 buttons in 66 files: 54 `PaidButton`s and 59 `confirmThen` calls, plus the dialogs that already asked (`ReplaceManualModal`, `FeedbackModal`, `RedoModal`, `RunSceneButton`, shot generation, YouTube upload). The cost each states, by area (N is the count the panel knows: scenes, shots, items still to do):
+- **Story:** Story bible, Scenes, Discovery, Callout plan, Character relations, Story bible / Scenes Run - 1 paid model call or job; Scene definitions, Scene events, Scene staging, Character definitions - all: N calls, one: 1; Environment definitions - all: 2N calls and N pictures, one: 2 calls and 1 picture, picture retry/replace: 1 call and 1 picture; Environment views - plan all N calls, plan one 1, make pictures 1 call and 1 picture per missing view, make again 1 + 1; Character images - all N calls and 5N pictures, one 1 + 5, angle redo 1 picture; Character voices - N calls and N samples ("up to" with the narrator), one 1 + 1; Narrator voice derive - 1 call and 1 sample; Looks and states resolve - 1 call; Look and state pictures - look 1 call + 5 pictures, state 1 + 1, summed for all, angle redo 1 picture; Reading text retry - 1 call; mark-up "Ask GLM" (claims, graphics, footage) - 1 call each.
+- **Shots:** Shot definitions - all N calls, scene N, one 1, continuity all N jobs, scene 1 job, fix cut 1 job, feedback 1 call; Shot plans - all N jobs, one and feedback 1; Prompts - all N, scene N, one and feedback 1 call; References - up to N, scene, one ("the rule chooses for free when the model is off"); Takes - all N clips, scene N clips, one 1 clip, silent-speech check N transcriptions, prompt feedback 1 call; Speech - all N units or scene takes, one 1; Run scene / make again from a step - 1 paid model job (count unknown ahead, said in words); Story pipeline Run / Regenerate - words, no count (the backend has none ahead); review answer that remakes rejected items - asks with the number.
+- **Graphics:** Graphic theme and Callout look - 1 call (feedback through the note form); Graphic briefs - 1 call each; Graphics make - up to N calls (engines), new try 1, redo 2 or 1; Callout graphics - up to N calls, make/ask again 1.
+- **Music and sound:** Music bible run 3 calls, choose direction 1; Music plan 1 job; Placement 1 call; Cues audit 1 call, detail N jobs, one 1 job; Themes N calls and N × candidates recordings ("up to"), regenerate version 1 recording; Takes N sets of takes, reject 1 call + 1 take; Sound effects N, one 1, reject 1 call + 1 take; Sound kit role "Make" - N calls on the remote server.
+- **Publish:** Thumbnail idea up to 3 calls, idea and draw up to 3 calls + 1 picture, 4 ideas up to 6 calls (+4 pictures); Write prompt 1 call; Draw / Make again 1 picture; YouTube draft 1 call, or up to 7 calls and 4 pictures without a thumbnail; Full recording retry and part retry - 1 transcription.
+- **Labs:** Image lab Seedream - "about $0.035" per image, "up to" the set's maximum (the one price the app knows); Image lab Qwen 1 picture; Video lab N clips (one per model) or 1 reference clip; Voice lab 1 speech; Music lab N runs, write fields N calls; Music edit N edits; Character create 1 call + the jobs the form makes; Fill from photo 1 call; Looks 1 call + 8 pictures, angle redo 1; Outfits 5 pictures; Takes run again/continue 1 step (1 call for the prompts step); Voice audition write a line 1 call, audition 3 samples; Environment reference 1 call + 4 pictures, view remake 1 picture; Graphics lab brief/ask again 1 call, make all up to 3, trial from the server's cost figures, run 1 speech when a voice is chosen; AV test 1 speech + 1 clip per part; Prompt helper 1 call; Chat - asks once per visit ("1 paid model call per message"); Jobs Resubmit - 1 remote job.
+
+*Planning decides, settled.*
+- Mechanism: per-hook `meta` (`errorTitle`, `errorShownInline`, `retryable`) read by `MutationCache.onError`; per call through `feedback` for shared hooks.
+- Owner delegated: decided a job started in this tab does **not** toast when it ends in this phase: the Started toast links to Activity, open steps already update live (UX-002), and UX-009's shell is the place for a finished-jobs signal.
+- Owner delegated: decided language-model work is called "paid model calls" whatever provider the settings choose, and remote-server work names its unit (clips, pictures, samples, transcriptions).
+- Owner delegated: decided `paidJobs` ("1 paid model job") for steps whose number of calls depends on critics and retries, and words instead of a number where the backend cannot know (pipeline run, run scene).
+- Owner delegated: decided Continue / Approve on a paused or waiting run (board header and run panel) do not ask again: the run asked when it started.
+- Owner delegated: decided the chat asks once per visit, not per message.
+- Owner delegated: decided the bulk delete result list stays in its dialog (a toast cannot list every item and reason), and the small "Saved" marks next to the story and project settings Save buttons stay as form state.
+- Owner delegated: decided overwrite questions that keep the old version (`ReplaceManualModal`, the music replace-owner dialogs, "Define and overwrite", "Make images", "Make voice", "Allow overwrite and run", "Derive a voice", sound and take reject, "Yes, accept" on a sound bite) are not red; delete buttons now name their object ("Delete chat", "Delete image run", "Delete 3 speeches", "Purge 2 jobs", "Delete outfit").
+
+*Done differently.*
+- Beyond the main pages, query errors inside step panels and lab drawers also became `ErrorState`, so no red Alert says "Could not load".
+- A note form (`FeedbackModal`) is itself the confirmation when it shows the cost, instead of a second question after it.
+- "GPU server" became "remote server" in every text this phase touched (purge, sound kit, run scene); the rest is UX-006's.
+- The "Not started / skipped" lists after a bulk start stay inline: they are results to read, not events.
+
+*How it was checked.*
+- Interaction check (`/private/tmp/claude-501/s/529532476948/scratchpad/ux005/interact.py`, non-GET requests aborted, none happened): toasts show; the paid button's tooltip says "Starts 3 paid model calls"; its question has the cost line; a destructive question starts on Cancel; `QueryState` in all four states; the story bible Re-run asks "Starts 1 paid model job" and Cancel leaves it; a failing mutation (sent nowhere) shows exactly one error toast and Retry runs it again in the same toast. No console errors, in light and dark.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass; `docker compose up --build -d frontend`, healthy.
+
+*Screenshots.* Before: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-005/before/`. After (light and dark, 1440 × 900, with `metrics.json`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-005/after/`. Checks: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-005/checks/`.
 
 ---
 
@@ -3193,6 +3238,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-002 | Completed | `useProjectLiveUpdates` reloads the mounted project queries when the activity revision changes (2 to 8 requests per change, 7 on Clips), the 17 "Press Refresh" texts became an error with **Retry**, and every page has its own tab title (`usePageTitle`). |
 | 2026-12-17 | UX-003 | Completed | One Mantine theme in `ui/theme/` (iris, cool neutrals, Inter 14 px, 32 px controls, sentence-case badges) in light, dark and System with no flash, every hard-coded colour turned into a token, the `/dev/ui` gallery, and the read-only screenshot tool `tools/ui-screens/`. |
 | 2026-12-17 | UX-004 | Completed | Tabler icons through `ui/icons.ts` replace every Unicode stand-in, the kit (`PageHeader`, `InfoHint`, `EmptyState`, `IconAction`, `Disclosure`, `KeyValueList`, `CopyField`, `SplitButton`, `ShortcutHint`, `TimeAgo`, `FilterChips`, `useUrlState`) is on `/dev/ui`, and the copied time, file-type and thumbnail helpers exist once (`format.ts`, `recordingFiles.ts`, `ReferencePictureCard`). |
+| 2026-12-17 | UX-005 | Completed | Toasts (`notify`), one error toast with Retry for every failed mutation (`meta` + `MutationCache`), `ErrorState`, `QueryState` and skeletons, and `confirmAction` / `CostLine` / `PaidButton`: about 150 paid or remote-server actions now ask once with their count (Seedream with its price), deletes name their object, and no other question is red. |
 
 ---
 

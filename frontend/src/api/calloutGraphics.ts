@@ -69,6 +69,7 @@ export function useCalloutGraphics(projectId: number) {
 export function useMakeCalloutGraphics(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not make the callout graphics" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/callout-graphics/run",
@@ -99,6 +100,7 @@ export function useMakeCalloutGraphics(projectId: number) {
 export function useMakeCalloutGraphic(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not make the callout graphic", errorShownInline: true },
     mutationFn: async (input: { calloutId: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/callout-graphics/{callout_id}/run",
@@ -129,6 +131,7 @@ export function useMakeCalloutGraphic(projectId: number) {
 export function useAskCalloutGraphicAgain(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not ask again", errorShownInline: true },
     mutationFn: async (input: { calloutId: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/callout-graphics/{callout_id}/ask-again",

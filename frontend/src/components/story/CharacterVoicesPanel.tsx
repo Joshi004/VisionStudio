@@ -15,7 +15,7 @@ import {
 } from "@mantine/core";
 import { Link } from "react-router";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useCharacterVoices,
   useMakeAllVoices,
@@ -23,10 +23,19 @@ import {
   useNarratorVoice,
   type VoiceEntry,
 } from "../../api/storyVoices";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon, CostLine } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 type CharacterVoicesPanelProps = {
   projectId: number;
 };
+
+/** What making one voice starts: its description, then one sample on the remote server. */
+function voiceCost(voices: number): Cost {
+  return { paidCalls: voices, remoteJobs: voices, remoteUnit: "voice sample" };
+}
 
 const STATUS: Record<VoiceEntry["status"], { label: string; color: string }> = {
   unavailable: { label: "Not available", color: "gray" },
@@ -154,6 +163,7 @@ function EntryRow({ entry, busy, onMake }: EntryRowProps) {
         disabled={!entry.can_run || busy}
         onClick={onMake}
         style={{ flexShrink: 0 }}
+        rightSection={<CostIcon cost={voiceCost(1)} size={12} />}
       >
         {buttonLabel(entry)}
       </Button>
@@ -169,7 +179,7 @@ function EntryRow({ entry, busy, onMake }: EntryRowProps) {
  * on its own, after the user confirms it.
  */
 export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
-  const { data, isLoading, isError, error } = useCharacterVoices(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useCharacterVoices(projectId);
   const makeAll = useMakeAllVoices(projectId);
   const makeOne = useMakeOneVoice(projectId);
   // The character waiting for the user to agree to replace its voice.
@@ -204,7 +214,15 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
     if (entry.needs_confirmation) {
       setConfirming(entry);
     } else {
-      makeOne.mutate({ discoveryId: entry.id, confirmOverwrite: false });
+      confirmThen(
+        {
+          title: `Make a voice for ${entry.character_name ?? entry.name}?`,
+          body: "The model describes the voice from the character's definition, then the remote server makes one sample and saves it as a voice. Earlier voices stay in the saved voices.",
+          cost: voiceCost(1),
+          confirmLabel: "Make voice",
+        },
+        () => makeOne.mutate({ discoveryId: entry.id, confirmOverwrite: false }),
+      );
     }
   };
 
@@ -220,30 +238,30 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
               character is saved as a new version that this project pins.
             </Text>
           </Stack>
-          <Button
-            onClick={() => makeAll.mutate()}
+          <PaidButton
+            cost={{ ...voiceCost(allCount), upTo: narratorCount > 0 }}
+            confirm={{
+              title: "Make voices for all?",
+              body: "Each character made for this project without an up-to-date voice gets one: the model describes it and the remote server makes a sample. The narrator's voice is derived too when it has none. Earlier voices stay.",
+              confirmLabel: "Make voices",
+            }}
+            onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending}
             disabled={isLoading || isError || busy || allCount === 0}
           >
             Make voices for all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the character voices">
-            {describeError(error)}
-          </Alert>
-        )}
-        {makeAll.isError && (
-          <Alert color="red" title="Could not start the voices">
-            {describeError(makeAll.error)}
-          </Alert>
-        )}
-        {makeOne.isError && (
-          <Alert color="red" title="Could not start the voice">
-            {describeError(makeOne.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the character voices"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not started">
@@ -281,12 +299,13 @@ export function CharacterVoicesPanel({ projectId }: CharacterVoicesPanelProps) {
               Making a voice for it replaces its voice. The earlier voice stays in the saved
               voices and in the character&apos;s version history.
             </Text>
+            <CostLine cost={voiceCost(1)} />
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setConfirming(null)}>
                 Cancel
               </Button>
               <Button
-                color="red"
+                data-autofocus
                 onClick={() => {
                   makeOne.mutate({ discoveryId: confirming.id, confirmOverwrite: true });
                   setConfirming(null);

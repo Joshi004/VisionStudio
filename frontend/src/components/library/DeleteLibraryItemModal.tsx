@@ -7,8 +7,8 @@ import {
   useDeleteEnvironment,
   useEnvironmentDeletionPreview,
 } from "../../api/deletion";
-import { describeError } from "../../api/errors";
 import { ServerCleanupCheckbox } from "./ServerCleanupCheckbox";
+import { ErrorState } from "../../ui/ErrorState";
 
 type DeleteLibraryItemModalProps = {
   kind: "character" | "environment";
@@ -74,9 +74,13 @@ export function DeleteLibraryItemModal({
       <Stack gap="md">
         {preview.isLoading && <Loader size="sm" />}
         {preview.isError && (
-          <Alert color="red" title="Could not load the projects that use it">
-            {describeError(preview.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the projects that use it"
+            error={preview.error}
+            onRetry={() => void preview.refetch()}
+            retrying={preview.isRefetching}
+          />
         )}
 
         {data && (
@@ -120,12 +124,6 @@ export function DeleteLibraryItemModal({
               disabled={remove.isPending}
             />
           </>
-        )}
-
-        {remove.isError && (
-          <Alert color="red" title={`The ${kind} was not deleted`}>
-            {describeError(remove.error)}
-          </Alert>
         )}
 
         <Group justify="flex-end">

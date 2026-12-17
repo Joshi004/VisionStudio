@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useChooseNarratorVoice,
   useDeriveNarratorVoice,
@@ -22,6 +22,12 @@ import {
 } from "../../api/storyVoices";
 import { useVoices } from "../../api/voiceLab";
 import { PromptHoverCard } from "./PromptHoverCard";
+import { PaidButton } from "../../ui/PaidButton";
+import { CostLine } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+
+/** Deriving a voice: the model describes it, then the remote server makes a sample. */
+const DERIVE_COST: Cost = { paidCalls: 1, remoteJobs: 1, remoteUnit: "voice sample" };
 
 type NarratorVoicePanelProps = {
   projectId: number;
@@ -58,7 +64,7 @@ function deriveLabel(narrator: NarratorVoice): string {
  * the saved voices. Deriving a voice over one chosen by hand asks first.
  */
 export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
-  const { data: narrator, isLoading, isError, error } = useNarratorVoice(projectId);
+  const { data: narrator, isLoading, isError, error, refetch, isRefetching } = useNarratorVoice(projectId);
   const voices = useVoices();
   const derive = useDeriveNarratorVoice(projectId);
   const choose = useChooseNarratorVoice(projectId);
@@ -76,14 +82,6 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
     label: voice.name,
   }));
 
-  const startDerive = () => {
-    if (narrator?.needs_confirmation) {
-      setConfirming(true);
-    } else {
-      derive.mutate({ confirmReplaceManual: false });
-    }
-  };
-
   return (
     <Paper withBorder p="md">
       <Stack gap="sm">
@@ -96,32 +94,36 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
             </Text>
           </Stack>
           {narrator && (
-            <Button
+            <PaidButton
               variant="default"
+              cost={DERIVE_COST}
+              confirm={{
+                title:
+                  narrator.version === null
+                    ? "Derive the narrator's voice?"
+                    : "Derive the narrator's voice again?",
+                body: "The model describes the voice from the Story Bible's storytelling style, then the remote server makes a sample of it. Earlier voices stay in the saved voices.",
+                confirmLabel: narrator.status === "failed" ? "Retry" : "Derive",
+              }}
+              askInstead={narrator.needs_confirmation ? () => setConfirming(true) : undefined}
+              onConfirm={() => derive.mutate({ confirmReplaceManual: false })}
               loading={active}
               disabled={!narrator.can_run || busy}
-              onClick={startDerive}
             >
               {deriveLabel(narrator)}
-            </Button>
+            </PaidButton>
           )}
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the narrator voice">
-            {describeError(error)}
-          </Alert>
-        )}
-        {derive.isError && (
-          <Alert color="red" title="Could not start the narrator voice">
-            {describeError(derive.error)}
-          </Alert>
-        )}
-        {choose.isError && (
-          <Alert color="red" title="Could not set the narrator voice">
-            {describeError(choose.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the narrator voice"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
 
         {narrator && status && (
@@ -229,12 +231,13 @@ export function NarratorVoicePanel({ projectId }: NarratorVoicePanelProps) {
             The narrator&apos;s voice was chosen by hand. Deriving one from the Story Bible
             replaces that choice. The earlier voice stays in the saved voices.
           </Text>
+          <CostLine cost={DERIVE_COST} />
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setConfirming(false)}>
               Cancel
             </Button>
             <Button
-              color="red"
+              data-autofocus
               onClick={() => {
                 derive.mutate({ confirmReplaceManual: true });
                 setConfirming(false);

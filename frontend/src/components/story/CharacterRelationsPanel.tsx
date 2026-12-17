@@ -18,11 +18,13 @@ import {
   useSaveRelations,
   type RelationInput,
 } from "../../api/characterRelations";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { ReplaceManualModal } from "./ReplaceManualModal";
+import { PaidButton } from "../../ui/PaidButton";
+import type { Cost } from "../../ui/cost";
 
 type CharacterRelationsPanelProps = {
   projectId: number;
@@ -53,6 +55,9 @@ const SAME_FACE: readonly string[] = ["younger_self", "older_self", "twin"];
 /** A relation being edited: a field is null until the user picks it. */
 type Draft = { character: string | null; kind: Kind | null; of: string | null };
 
+/** Finding the relations is one model call. */
+const FIND_COST: Cost = { paidCalls: 1 };
+
 /**
  * The Character relations stage: one model call reads the story and the characters and lists
  * how they are related (the same person at another age, twins, parents, brothers and sisters).
@@ -62,7 +67,7 @@ type Draft = { character: string | null; kind: Kind | null; of: string | null };
  * skin tone, eyes and face shape.
  */
 export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelProps) {
-  const { data, isLoading, isError, error } = useCharacterRelations(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useCharacterRelations(projectId);
   const find = useFindRelations(projectId);
   const save = useSaveRelations(projectId);
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
@@ -74,14 +79,6 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
   const nameOf = (id: string) => characters.find((item) => item.id === id)?.name ?? id;
   const options = characters.map((item) => ({ value: item.id, label: item.name }));
   const editing = drafts !== null;
-
-  const startFind = () => {
-    if (data?.needs_confirmation) {
-      setConfirming(true);
-    } else {
-      find.mutate({ confirmReplaceManual: false });
-    }
-  };
 
   const startEdit = () => {
     save.reset();
@@ -124,26 +121,32 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
               >
                 Edit
               </Button>
-              <Button
-                onClick={startFind}
+              <PaidButton
+                cost={FIND_COST}
+                confirm={{
+                  title: data?.latest ? "Find the relations again?" : "Find the relations?",
+                  body: "The model reads the characters and finds how they are related. Earlier versions stay.",
+                  confirmLabel: data?.latest ? "Find again" : "Find relations",
+                }}
+                askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+                onConfirm={() => find.mutate({ confirmReplaceManual: false })}
                 loading={find.isPending || active}
                 disabled={isLoading || isError || editing || !(data?.can_run ?? false)}
               >
                 {data?.latest ? "Find again" : "Find relations"}
-              </Button>
+              </PaidButton>
             </Group>
           </Group>
 
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the relations">
-              {describeError(error)}
-            </Alert>
-          )}
-          {find.isError && (
-            <Alert color="red" title="Could not start the relations search">
-              {describeError(find.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the relations"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {data && !data.can_run && !active && data.blocked_reason !== null && (
             <Text size="sm" c="dimmed">
@@ -211,11 +214,6 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
                 <Text size="sm" c="dimmed">
                   No relations. Add one, or save to say the characters are not related.
                 </Text>
-              )}
-              {save.isError && (
-                <Alert color="red" title="Could not save the relations">
-                  {describeError(save.error)}
-                </Alert>
               )}
               <Group>
                 <Button
@@ -295,6 +293,7 @@ export function CharacterRelationsPanel({ projectId }: CharacterRelationsPanelPr
         title="Find the relations again?"
         what="The newest relations"
         confirmLabel="Find again"
+        cost={FIND_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           find.mutate({ confirmReplaceManual: true });

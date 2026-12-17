@@ -1,8 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
-import { Alert, Button, Group, Select, Stack, Text, Textarea } from "@mantine/core";
+import { Button, Group, Select, Stack, Text, Textarea } from "@mantine/core";
 
 import type { ChatModel } from "../../api/chatLab";
-import { describeError } from "../../api/errors";
 
 type ChatComposerProps = {
   models: ChatModel[];
@@ -21,7 +20,6 @@ type ChatComposerProps = {
 export function ChatComposer({ models, model, onModelChange, busy, onSend }: ChatComposerProps) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<unknown>(null);
 
   const selected = models.find((item) => item.id === model);
   const canSend = text.trim() !== "" && !busy && !sending;
@@ -31,12 +29,11 @@ export function ChatComposer({ models, model, onModelChange, busy, onSend }: Cha
       return;
     }
     setSending(true);
-    setError(null);
     try {
       await onSend(text.trim());
       setText("");
-    } catch (caught) {
-      setError(caught);
+    } catch {
+      // The failure is an error toast; the text stays so it can be sent again.
     } finally {
       setSending(false);
     }
@@ -52,11 +49,6 @@ export function ChatComposer({ models, model, onModelChange, busy, onSend }: Cha
 
   return (
     <Stack gap="xs">
-      {error != null && (
-        <Alert color="red" variant="light" p="xs">
-          {describeError(error)}
-        </Alert>
-      )}
       <Textarea
         value={text}
         onChange={(event) => setText(event.currentTarget.value)}

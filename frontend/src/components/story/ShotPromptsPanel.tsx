@@ -14,7 +14,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { shotsNotLoaded } from "../../api/sceneQuery";
 import {
@@ -34,6 +34,9 @@ import { PromptLegend } from "./PromptLegend";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneSection } from "./SceneSection";
 import { ShotPromptEditor } from "./ShotPromptEditor";
+import { CostIcon } from "../../ui/CostLine";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
 
 type ShotPromptsPanelProps = {
   projectId: number;
@@ -193,6 +196,7 @@ function ShotRow({
             variant="default"
             disabled={!entry.can_run || busy || editing}
             onClick={onCompile}
+            rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
           >
             {compiled ? "Compile again" : "Compile"}
           </Button>
@@ -203,6 +207,7 @@ function ShotRow({
               title="Write this prompt again, with a note from you for the prompt writer"
               disabled={!entry.can_run || busy || isJobActive(job) || editing}
               onClick={onFeedback}
+              rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
             >
               Regenerate with feedback
             </Button>
@@ -314,6 +319,9 @@ function SceneRow({
           variant="default"
           disabled={busy || todo === 0}
           onClick={onCompileScene}
+          rightSection={
+            todo > 0 ? <CostIcon cost={{ paidCalls: todo }} size={12} /> : undefined
+          }
         >
           Compile scene
         </Button>
@@ -346,7 +354,7 @@ function SceneRow({
 export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
-  const { data, isLoading, isError, error } = useShotPrompts(
+  const { data, isLoading, isError, error, refetch, isRefetching } = useShotPrompts(
     projectId,
     openSceneId,
   );
@@ -394,8 +402,14 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
               its request is planned.
             </Text>
           </Stack>
-          <Button
-            onClick={() => compileAll.mutate()}
+          <PaidButton
+            cost={{ paidCalls: allCount }}
+            confirm={{
+              title: `Compile ${allCount} ${allCount === 1 ? "prompt" : "prompts"}?`,
+              body: "The model writes the prompt of each shot that is not compiled or is out of date, one call per shot. Prompts you wrote are left alone.",
+              confirmLabel: "Compile all",
+            }}
+            onConfirm={() => compileAll.mutate()}
             loading={compileAll.isPending}
             disabled={
               isLoading || isError || busy || projectBlocked || allCount === 0
@@ -403,26 +417,18 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
             style={{ flexShrink: 0 }}
           >
             Compile all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the shot prompts">
-            {describeError(error)}
-          </Alert>
-        )}
-        {[compileAll, compileScene, compileOne].map(
-          (mutation, position) =>
-            mutation.isError && (
-              <Alert
-                key={position}
-                color="red"
-                title="Could not compile the prompts"
-              >
-                {describeError(mutation.error)}
-              </Alert>
-            ),
+          <ErrorState
+            size="sm"
+            title="Could not load the shot prompts"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not compiled">
@@ -454,15 +460,34 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
               )
             }
             busy={busy}
-            onCompileScene={() => compileScene.mutate(scene.id)}
+            onCompileScene={() =>
+              confirmThen(
+                {
+                  title: `Compile the prompts of ${scene.title}?`,
+                  body: "The model writes the prompt of each shot of this scene that is not compiled or is out of date. Prompts you wrote are left alone.",
+                  cost: { paidCalls: scene.summary.todo },
+                  confirmLabel: "Compile scene",
+                },
+                () => compileScene.mutate(scene.id),
+              )
+            }
             onCompileShot={(shot) =>
               shot.needs_confirmation
                 ? setConfirming({ sceneId: scene.id, shotId: shot.shot.id })
-                : compileOne.mutate({
-                    sceneId: scene.id,
-                    shotId: shot.shot.id,
-                    confirmReplaceManual: false,
-                  })
+                : confirmThen(
+                    {
+                      title: `Compile the prompt of ${shot.shot.id}?`,
+                      body: "The model writes this shot's prompt. An earlier prompt stays in its versions.",
+                      cost: { paidCalls: 1 },
+                      confirmLabel: "Compile",
+                    },
+                    () =>
+                      compileOne.mutate({
+                        sceneId: scene.id,
+                        shotId: shot.shot.id,
+                        confirmReplaceManual: false,
+                      }),
+                  )
             }
             onFeedbackShot={(entry) =>
               setFeedbackFor({ sceneId: scene.id, entry })
@@ -486,6 +511,7 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
         initialText={feedbackFor?.entry.version?.feedback ?? ""}
         writtenByUser={feedbackFor?.entry.needs_confirmation ?? false}
         submitLabel="Write the prompt again"
+        cost={{ paidCalls: 1 }}
         onCancel={() => setFeedbackFor(null)}
         onSubmit={(text) => {
           if (feedbackFor !== null) {
@@ -504,6 +530,7 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
         title="Compile this prompt again?"
         what={`The newest prompt of ${confirming?.shotId ?? "this shot"}`}
         confirmLabel="Compile again"
+        cost={{ paidCalls: 1 }}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (confirming !== null) {

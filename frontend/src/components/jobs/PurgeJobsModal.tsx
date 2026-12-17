@@ -1,6 +1,5 @@
-import { Alert, Button, Group, List, Modal, Stack, Text } from "@mantine/core";
+import { Button, Group, List, Modal, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { usePurgeJobs, type JobPurgeResult } from "../../api/jobs";
 
 type PurgeJobsModalProps = {
@@ -15,7 +14,7 @@ function count(results: JobPurgeResult[], outcome: JobPurgeResult["outcome"]): n
 }
 
 /**
- * Asks before deleting finished jobs on the GPU server, then shows what happened to each one.
+ * Asks before deleting finished jobs on the remote server, then shows what happened to each one.
  * Nothing else in the app purges a job by itself: the server cleans up on its own schedule.
  */
 export function PurgeJobsModal({ jobIds, onClose }: PurgeJobsModalProps) {
@@ -35,7 +34,7 @@ export function PurgeJobsModal({ jobIds, onClose }: PurgeJobsModalProps) {
     <Modal
       opened={jobIds.length > 0}
       onClose={close}
-      title={`Purge ${jobIds.length} ${jobIds.length === 1 ? "job" : "jobs"} on the GPU server?`}
+      title={`Purge ${jobIds.length} ${jobIds.length === 1 ? "job" : "jobs"} on the remote server?`}
       centered
       closeOnClickOutside={!purge.isPending}
       closeOnEscape={!purge.isPending}
@@ -44,7 +43,7 @@ export function PurgeJobsModal({ jobIds, onClose }: PurgeJobsModalProps) {
         {!results && (
           <Text size="sm">
             This permanently deletes the jobs&apos; output, logs and the uploads no other job
-            uses from the GPU server. It cannot be undone. The files and results this app has
+            uses from the remote server. It cannot be undone. The files and results this app has
             stored are not touched. The server deletes old jobs by itself, so purging is only
             needed to free space or logs earlier.
           </Text>
@@ -69,11 +68,6 @@ export function PurgeJobsModal({ jobIds, onClose }: PurgeJobsModalProps) {
           </Stack>
         )}
 
-        {purge.isError && (
-          <Alert color="red" title="The jobs were not purged">
-            {describeError(purge.error)}
-          </Alert>
-        )}
 
         <Group justify="flex-end">
           {results ? (
@@ -84,7 +78,7 @@ export function PurgeJobsModal({ jobIds, onClose }: PurgeJobsModalProps) {
                 Cancel
               </Button>
               <Button color="red" onClick={() => purge.mutate(jobIds)} loading={purge.isPending}>
-                Purge
+                Purge {jobIds.length} {jobIds.length === 1 ? "job" : "jobs"}
               </Button>
             </>
           )}

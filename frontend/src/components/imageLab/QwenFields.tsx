@@ -9,6 +9,7 @@ import {
   type QwenMode,
   type QwenShape,
 } from "./labView";
+import { CostIcon } from "../../ui/CostLine";
 
 type QwenFieldsProps = {
   state: LabFormState;
@@ -89,7 +90,13 @@ export function QwenFields({ state, onChange, onRun, starting }: QwenFieldsProps
       </Group>
 
       <Group gap="sm" align="center">
-        <Button onClick={onRun} disabled={blocked !== null} loading={starting} size="md">
+        <Button
+          onClick={onRun}
+          disabled={blocked !== null}
+          loading={starting}
+          size="md"
+          rightSection={<CostIcon cost={{ remoteJobs: 1 }} />}
+        >
           Run on the remote server
         </Button>
         <Text size="sm" c="dimmed">

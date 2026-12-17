@@ -79,6 +79,7 @@ export function useShotGraphics(projectId: number) {
 export function useMakeShotGraphics(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not make the graphics" },
     mutationFn: async (input: { sceneId: string; shotId: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/run",
@@ -125,6 +126,7 @@ function askBody(input: { note?: string; fromAttempt?: number }) {
 export function useAskGraphicAgain(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start a new try" },
     mutationFn: async (input: {
       sceneId: string;
       shotId: string;
@@ -168,6 +170,7 @@ export function useAskGraphicAgain(projectId: number) {
 export function useSetGraphicChoice(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not choose what the video uses" },
     mutationFn: async (input: {
       sceneId: string;
       shotId: string;
@@ -206,6 +209,7 @@ export function useSetGraphicChoice(projectId: number) {
 export function useMakeOverlayGraphics(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not make the graphics" },
     mutationFn: async (input: { sceneId: string; overlayId: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/run",
@@ -242,6 +246,7 @@ export function useMakeOverlayGraphics(projectId: number) {
 export function useAskOverlayGraphicAgain(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start a new try" },
     mutationFn: async (input: {
       sceneId: string;
       overlayId: string;
@@ -281,6 +286,7 @@ export function useAskOverlayGraphicAgain(projectId: number) {
 export function useSetOverlayGraphicChoice(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not choose what the video uses" },
     mutationFn: async (input: {
       sceneId: string;
       overlayId: string;
@@ -322,6 +328,7 @@ export function useSetOverlayGraphicChoice(projectId: number) {
 export function useSetGraphicReviewed(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not change the reviewed mark" },
     mutationFn: async (input: { sceneId: string; shotId: string; reviewed: boolean }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/reviewed",
@@ -356,6 +363,7 @@ export function useSetGraphicReviewed(projectId: number) {
 export function useSetOverlayGraphicReviewed(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not change the reviewed mark" },
     mutationFn: async (input: { sceneId: string; overlayId: string; reviewed: boolean }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/reviewed",

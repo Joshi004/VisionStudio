@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   useRunScenes,
@@ -27,6 +27,11 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { ScenesEditor } from "./ScenesEditor";
+import { PaidButton } from "../../ui/PaidButton";
+import type { Cost } from "../../ui/cost";
+
+/** Finding the scenes is one paid model job. */
+const RUN_COST: Cost = { paidJobs: 1 };
 
 type ScenesPanelProps = {
   projectId: number;
@@ -88,7 +93,7 @@ function SceneRow({ scene }: { scene: SceneItem }) {
  * the slices of all the scenes, joined in order, are the whole story.
  */
 export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
-  const { data, isLoading, isError, error } = useScenes(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useScenes(projectId);
   const bible = useStoryBible(projectId);
   const run = useRunScenes(projectId);
   const save = useSaveScenes(projectId);
@@ -159,8 +164,17 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
               >
                 Edit
               </Button>
-              <Button
-                onClick={() => (data?.needs_confirmation ? setConfirming(true) : startRun(false))}
+              <PaidButton
+                cost={RUN_COST}
+                confirm={{
+                  title: latest ? "Find the scenes again?" : "Find the scenes?",
+                  body: latest
+                    ? "The model divides the saved story into scenes again, as a new version. Earlier versions stay."
+                    : "The model divides the saved story into its scenes.",
+                  confirmLabel: latest ? "Re-run" : "Run",
+                }}
+                askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+                onConfirm={() => startRun(false)}
                 loading={run.isPending || active}
                 disabled={
                   blocker !== null ||
@@ -172,7 +186,7 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
                 }
               >
                 {latest ? "Re-run" : "Run"}
-              </Button>
+              </PaidButton>
             </Group>
           </Group>
 
@@ -183,14 +197,13 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the scenes">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the scene search">
-              {describeError(run.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the scenes"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
           {job?.status === "failed" && (
@@ -234,15 +247,20 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
         </ArtifactViewer>
       )}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
       <ReplaceManualModal
         opened={confirming}
         title="Find the scenes again?"
         what="The newest list of scenes"
         confirmLabel="Re-run"
+        cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);

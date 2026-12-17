@@ -1,9 +1,10 @@
-import { Loader, Stack, Title } from "@mantine/core";
+import { Skeleton, Stack, Title } from "@mantine/core";
 import { useParams } from "react-router";
 
 import { ApiError, describeError } from "../api/errors";
 import { isValidProjectId, useProject, useUpdateProject } from "../api/projects";
-import { LoadError } from "../components/common/LoadError";
+import { ErrorState } from "../ui/ErrorState";
+import { SkeletonCards } from "../ui/Skeletons";
 import { ProjectSettingsForm } from "../components/projects/ProjectSettingsForm";
 import { settingsKey } from "../components/projects/settingsDraft";
 import { ProjectNotFound } from "../components/projects/ProjectNotFound";
@@ -29,10 +30,15 @@ export function ProjectSettingsPage() {
     <Stack gap="md" maw={820}>
       <BackLink to={`/projects/${projectId}`}>Back to the project</BackLink>
 
-      {isLoading && <Loader size="sm" />}
+      {isLoading && (
+        <Stack gap="md">
+          <Skeleton height={28} width={320} radius="md" />
+          <SkeletonCards count={3} cols={1} lines={4} />
+        </Stack>
+      )}
 
       {isError && (
-        <LoadError
+        <ErrorState
           title="Could not load the project"
           error={error}
           onRetry={refetch}

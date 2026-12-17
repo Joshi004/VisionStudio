@@ -4,7 +4,6 @@ import {
   Button,
   Checkbox,
   Group,
-  Loader,
   MultiSelect,
   Pagination,
   Select,
@@ -18,7 +17,10 @@ import { Link } from "react-router";
 import { useJobsPage } from "../api/jobs";
 import { isJobActive } from "../api/polling";
 import { useProjects } from "../api/projects";
-import { LoadError } from "../components/common/LoadError";
+import { ErrorState } from "../ui/ErrorState";
+import { SkeletonRows } from "../ui/Skeletons";
+import { EmptyState } from "../ui/EmptyState";
+import { Icons } from "../ui/icons";
 import { JobActions } from "../components/jobs/JobActions";
 import { JobDetailDrawer } from "../components/jobs/JobDetailDrawer";
 import { JobStatusBadge } from "../components/jobs/JobStatusBadge";
@@ -171,10 +173,10 @@ export function ActivityPage() {
       <PoolCapacityPanel />
       <SchedulerHealthPanel />
 
-      {isLoading && <Loader size="sm" />}
+      {isLoading && <SkeletonRows count={10} />}
 
       {isError && (
-        <LoadError
+        <ErrorState
           title="Could not load the jobs"
           error={error}
           onRetry={refetch}
@@ -183,7 +185,20 @@ export function ActivityPage() {
       )}
 
       {jobs && jobs.length === 0 && page === 1 && (
-        <Text c="dimmed">{hasFilters ? "No jobs match these filters." : "No jobs yet."}</Text>
+        <EmptyState
+          icon={Icons.activity}
+          title={hasFilters ? "No jobs match these filters" : "No jobs yet"}
+          description={
+            hasFilters ? "Clear the filters to see every job." : "Jobs appear here as soon as a step starts one."
+          }
+          action={
+            hasFilters ? (
+              <Button variant="default" onClick={clear}>
+                Clear filters
+              </Button>
+            ) : undefined
+          }
+        />
       )}
 
       {selectedIds.length > 0 && (
@@ -194,7 +209,7 @@ export function ActivityPage() {
             size="compact-sm"
             onClick={() => setPurgeIds(selectedIds)}
           >
-            Purge on GPU server ({selectedIds.length})
+            Purge on remote server ({selectedIds.length})
           </Button>
           <Button variant="subtle" size="compact-sm" onClick={() => select(new Set())}>
             Clear selection

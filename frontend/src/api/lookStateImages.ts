@@ -93,6 +93,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function useMakeAllLookStateImages(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the pictures" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/look-state-images/run",
@@ -114,6 +115,7 @@ export function useMakeAllLookStateImages(projectId: number) {
 export function useMakeLookImages(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the pictures" },
     mutationFn: async (recordId: number) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/look-state-images/looks/{record_id}/run",
@@ -135,6 +137,7 @@ export function useMakeLookImages(projectId: number) {
 export function useMakeStateImage(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the picture" },
     mutationFn: async (recordId: number) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/look-state-images/states/{record_id}/run",
@@ -156,6 +159,7 @@ export function useMakeStateImage(projectId: number) {
 export function useMakeViewStateImage(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the picture" },
     mutationFn: async (input: { viewId: number; stateId: number }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/look-state-images/view-states/{view_id}/{state_id}/run",
@@ -181,6 +185,7 @@ export function useMakeViewStateImage(projectId: number) {
 export function useRedoLookAngle(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The angle was not started" },
     mutationFn: async (input: { lookId: number; angle: Angle }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/characters/looks/{look_id}/angles/{angle}",

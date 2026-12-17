@@ -1,11 +1,9 @@
 import { useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Checkbox,
   Group,
-  Loader,
   Paper,
   SimpleGrid,
   Stack,
@@ -15,12 +13,13 @@ import {
 } from "@mantine/core";
 
 import { useLibraryCharacters, type LibraryCharacter } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { useSelection } from "../../hooks/useSelection";
 import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
 import { BulkDeleteLibraryItemsModal } from "../library/BulkDeleteLibraryItemsModal";
 import { characterSubtitle, frontPicture } from "./characterLabView";
 import { tokens } from "../../ui/theme";
+import { SkeletonCards } from "../../ui/Skeletons";
 
 type CharacterLibraryProps = {
   onOpen: (characterId: number) => void;
@@ -167,11 +166,14 @@ export function CharacterLibrary({ onOpen, onNew }: CharacterLibraryProps) {
         </Group>
       </Group>
 
-      {library.isLoading && <Loader size="sm" />}
+      {library.isLoading && <SkeletonCards count={8} cols={4} mediaRatio={2 / 3} lines={1} />}
       {library.isError && (
-        <Alert color="red" title="Could not load the characters">
-          {describeError(library.error)}
-        </Alert>
+        <ErrorState
+          title="Could not load the characters"
+          error={library.error}
+          onRetry={library.refetch}
+          retrying={library.isRefetching}
+        />
       )}
       {library.data && characters.length === 0 && (
         <Text size="sm" c="dimmed">

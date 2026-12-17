@@ -1,6 +1,5 @@
 import { Badge, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   useAskEngineAgain,
   useRenderGraphicAgain,
@@ -17,6 +16,7 @@ import { GraphicsSoundsSwitch } from "./GraphicsSoundsSwitch";
 import { GraphicsTemplateSpec } from "./GraphicsTemplateSpec";
 import { GraphicsVideoFrame } from "./GraphicsVideoFrame";
 import { renderState } from "./graphicsLabView";
+import { PaidButton } from "../../ui/PaidButton";
 
 /** The engines that draw from a template spec (GFX-006). They share one model call. */
 const TEMPLATE_ENGINES: ReadonlyArray<GraphicEngine["key"]> = [
@@ -179,16 +179,26 @@ export function GraphicsEngineCard({
         {engine.built && !engine.retired && (
           <Stack gap={4}>
             <Group gap="xs">
-              <Button
+              <PaidButton
                 size="compact-xs"
                 variant="default"
-                onClick={ask}
+                cost={{ paidCalls: 1 }}
+                confirm={{
+                  title: isTemplate
+                    ? "Ask again for both template cards?"
+                    : `Ask again for ${engine.label}?`,
+                  body: isTemplate
+                    ? "The model writes the input of both template engines again, and each renders it as a new attempt. Earlier attempts stay."
+                    : "The model writes this engine's input again and renders it as a new attempt. Earlier attempts stay.",
+                  confirmLabel: "Ask again",
+                }}
+                onConfirm={ask}
+                tooltip="Writes this engine's input again and renders it as a new attempt."
                 loading={askAgain.isPending}
                 disabled={working || resolved === null}
-                title="A paid model call: writes this engine's input again and renders it as a new attempt."
               >
                 {isTemplate ? "Ask again (both template cards)" : "Ask again"}
-              </Button>
+              </PaidButton>
               <Button
                 size="compact-xs"
                 variant="default"
@@ -202,16 +212,6 @@ export function GraphicsEngineCard({
                 Render again
               </Button>
             </Group>
-            {askAgain.isError && (
-              <Text size="xs" c="red">
-                {describeError(askAgain.error)}
-              </Text>
-            )}
-            {renderAgain.isError && (
-              <Text size="xs" c="red">
-                {describeError(renderAgain.error)}
-              </Text>
-            )}
           </Stack>
         )}
 

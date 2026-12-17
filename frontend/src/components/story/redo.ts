@@ -38,13 +38,6 @@ export function graphicsRefusal(shot: ShotGraphic): string | null {
   return null;
 }
 
-/** The cost line, from what is chosen. */
-export function redoCost(newBrief: boolean): string {
-  return newBrief
-    ? "2 paid model calls: the brief, then the graphic"
-    : "1 paid model call: the graphic";
-}
-
 /** Whether the graphic is being written or drawn now, so a new one cannot be started. */
 export function isGraphicBusy(shot: ShotGraphic): boolean {
   return shot.engines.some((engine) => engine.status === "writing" || engine.status === "rendering");

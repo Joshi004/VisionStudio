@@ -12,6 +12,7 @@ import {
 } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   PREVIEW_SPAN_S,
   recordingExcerptUrl,
@@ -34,6 +35,12 @@ import { FullRecordingModal } from "./FullRecordingModal";
 import { PatchRecordingModal } from "./PatchRecordingModal";
 import { formatClock } from "../../format";
 import { RECORDING_ACCEPT } from "./recordingFiles";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+
+/** Transcribing a recording again is one job on the remote server. */
+const TRANSCRIBE_COST: Cost = { remoteJobs: 1, remoteUnit: "transcription" };
 
 type FullRecordingPanelProps = {
   projectId: number;
@@ -365,6 +372,7 @@ function PartRow({
                 loading={retrying}
                 disabled={!canPatch}
                 onClick={() => onRetry(region.patch_id as number)}
+                rightSection={<CostIcon cost={TRANSCRIBE_COST} size={12} />}
               >
                 Try again
               </Button>
@@ -445,11 +453,6 @@ function TightBoundaries({ projectId, script, newest }: TightBoundariesProps) {
           </Button>
         </Group>
       )}
-      {keepAll.isError && (
-        <Alert color="red" title="Could not keep the boundaries">
-          {describeError(keepAll.error)}
-        </Alert>
-      )}
       {tight.map((boundary) => {
         const region = regionOf(newest, boundary);
         return (
@@ -495,19 +498,19 @@ function TightBoundaries({ projectId, script, newest }: TightBoundariesProps) {
                 setOpenKey(regionKey(region));
               }}
               onUpload={(file) => send(region, "upload", file)}
-              onRetry={(patchId) => retryPatch.mutate(patchId)}
+              onRetry={(patchId) =>
+                confirmThen(
+                  {
+                    title: "Transcribe this part again?",
+                    body: "The remote server transcribes the recording of this part again.",
+                    cost: TRANSCRIBE_COST,
+                    confirmLabel: "Try again",
+                  },
+                  () => retryPatch.mutate(patchId),
+                )
+              }
             />
           ))}
-          {sendFile.isError && (
-            <Alert color="red" title="Could not use the file">
-              {describeError(sendFile.error)}
-            </Alert>
-          )}
-          {retryPatch.isError && (
-            <Alert color="red" title="Could not try again">
-              {describeError(retryPatch.error)}
-            </Alert>
-          )}
           <Group gap="xs" align="center">
             <Button
               size="compact-xs"
@@ -532,11 +535,6 @@ function TightBoundaries({ projectId, script, newest }: TightBoundariesProps) {
             <Text size="xs" c="red">
               The parts could not be spliced in: {newest.splice_error}
             </Text>
-          )}
-          {splice.isError && (
-            <Alert color="red" title="Could not splice the parts">
-              {describeError(splice.error)}
-            </Alert>
           )}
         </Stack>
       )}
@@ -567,10 +565,10 @@ function TightBoundaries({ projectId, script, newest }: TightBoundariesProps) {
  * the newest full recording stands and lists the tight boundaries, to keep or to cut by hand.
  */
 export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
-  const { data, isLoading, isError, error } = useFullRecording(projectId, true);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useFullRecording(projectId, true);
   // Two mutations so that each one's error shows where the person is looking.
   const sendFile = useUploadFullRecording(projectId);
-  const sendRecording = useUploadFullRecording(projectId);
+  const sendRecording = useUploadFullRecording(projectId, { errorShownInline: true });
   const retry = useRetryFullRecording(projectId);
   const [recordingOpen, setRecordingOpen] = useState(false);
 
@@ -605,9 +603,13 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
         </Text>
         {isLoading && <Loader size="xs" />}
         {isError && (
-          <Alert color="red" title="Could not load the full recording">
-            {describeError(error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the full recording"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {script?.blocked_reason != null && (
           <Text size="xs" c="dimmed">
@@ -646,16 +648,6 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
             )}
           </FileButton>
         </Group>
-        {sendFile.isError && (
-          <Alert color="red" title="Could not use the file">
-            {describeError(sendFile.error)}
-          </Alert>
-        )}
-        {retry.isError && (
-          <Alert color="red" title="Could not try again">
-            {describeError(retry.error)}
-          </Alert>
-        )}
         {newest !== null && script !== undefined && (
           <Stack gap={4}>
             <Group gap="xs" align="center">
@@ -670,7 +662,25 @@ export function FullRecordingPanel({ projectId }: FullRecordingPanelProps) {
                   size="compact-xs"
                   variant="default"
                   loading={retry.isPending}
-                  onClick={() => retry.mutate(newest.recording_id)}
+                  onClick={() =>
+                    // Splitting runs here; transcribing again is a job on the remote server.
+                    newest.stage === "split_failed"
+                      ? retry.mutate(newest.recording_id)
+                      : confirmThen(
+                          {
+                            title: "Transcribe the recording again?",
+                            body: "The remote server transcribes the whole recording again, then it is split into its parts.",
+                            cost: TRANSCRIBE_COST,
+                            confirmLabel: "Try again",
+                          },
+                          () => retry.mutate(newest.recording_id),
+                        )
+                  }
+                  rightSection={
+                    newest.stage === "split_failed" ? undefined : (
+                      <CostIcon cost={TRANSCRIBE_COST} size={12} />
+                    )
+                  }
                 >
                   {newest.stage === "split_failed" ? "Split now" : "Try again"}
                 </Button>

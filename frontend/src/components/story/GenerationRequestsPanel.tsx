@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useGenerationRequests,
   usePlanAllRequests,
@@ -332,7 +332,7 @@ export function GenerationRequestsPanel({
 }: GenerationRequestsPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
-  const { data, isLoading, isError, error } = useGenerationRequests(
+  const { data, isLoading, isError, error, refetch, isRefetching } = useGenerationRequests(
     projectId,
     openSceneId,
   );
@@ -380,21 +380,13 @@ export function GenerationRequestsPanel({
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the generation requests">
-            {describeError(error)}
-          </Alert>
-        )}
-        {[planAll, planScene, planOne].map(
-          (mutation, position) =>
-            mutation.isError && (
-              <Alert
-                key={position}
-                color="red"
-                title="Could not plan the requests"
-              >
-                {describeError(mutation.error)}
-              </Alert>
-            ),
+          <ErrorState
+            size="sm"
+            title="Could not load the generation requests"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.some((item) => !item.reason.startsWith("Already")) && (
           <Alert color="blue" title="Not planned">

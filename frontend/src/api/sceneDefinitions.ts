@@ -69,6 +69,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function useDefineAllScenes(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the scene definitions" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/scene-definitions/run",
@@ -96,6 +97,7 @@ export function useDefineAllScenes(projectId: number) {
 export function useDefineOneScene(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the scene definition" },
     mutationFn: async (input: { sceneId: string; confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/scene-definitions/{scene_id}/run",
@@ -123,6 +125,7 @@ export function useDefineOneScene(projectId: number) {
 export function useSaveSceneDefinition(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the scene definition", errorShownInline: true },
     mutationFn: async (input: { sceneId: string; definition: SceneDefinitionInput }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/scene-definitions/{scene_id}",

@@ -1,13 +1,14 @@
 import type { Dispatch, SetStateAction } from "react";
-import { Alert, Paper, Stack, Text } from "@mantine/core";
+import { Paper, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { useCreateVoiceLabRun, useVoices, type VoiceLabRun } from "../../api/voiceLab";
 import { LicenseNotice } from "../voiceLab/LicenseNotice";
 import { VoiceLabForm } from "../voiceLab/VoiceLabForm";
 import { VoiceLabRunList } from "../voiceLab/VoiceLabRunList";
 import { VoiceLibrary } from "../voiceLab/VoiceLibrary";
 import { stateFromRun, toRequest, type VoiceLabFormState } from "../voiceLab/voiceLabView";
+import { confirmThen } from "../../ui/confirmAction";
+import { notify } from "../../ui/notify";
 
 type VoiceLabPanelProps = {
   /** The form lives in the Lab page, so the library drawer can fill it from any tab. */
@@ -45,23 +46,27 @@ export function VoiceLabPanel({ form, onFormChange }: VoiceLabPanelProps) {
         <VoiceLabForm
           state={form}
           onChange={onFormChange}
-          onRun={() => create.mutate(toRequest(form))}
+          onRun={() =>
+            confirmThen(
+              {
+                title: "Start this voice run?",
+                body: "Breeze TTS makes the speech on the remote server, in one to three minutes. The run appears below; you can leave this page.",
+                cost: { remoteJobs: 1, remoteUnit: "speech", remoteUnitPlural: "speeches" },
+                confirmLabel: "Run",
+              },
+              () =>
+                create.mutate(toRequest(form), {
+                  onSuccess: () =>
+                    notify.started("the voice run", {
+                      detail: "It waits for a free place on the remote server and appears below.",
+                    }),
+                }),
+            )
+          }
           running={create.isPending}
           voices={voices.data ?? []}
         />
       </Paper>
-
-      {create.isError && (
-        <Alert color="red" title="The run was not started">
-          {describeError(create.error)}
-        </Alert>
-      )}
-      {create.isSuccess && (
-        <Alert color="green" title="Started">
-          The run is waiting for a free place at the remote server and will appear below. You can leave this page: it
-          keeps going.
-        </Alert>
-      )}
 
       <Paper withBorder p="md">
         <VoiceLibrary />

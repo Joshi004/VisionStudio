@@ -1,6 +1,6 @@
 import { Alert, Button, Checkbox, Group, Paper, Select, Stack, Text, TextInput, Textarea } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { useJob } from "../../api/jobs";
 import type { MusicFieldSpec, MusicModel, MusicModelInfo } from "../../api/musicLab";
 import { isJobActive } from "../../api/polling";
@@ -219,9 +219,13 @@ export function MusicModelFields({
         )}
 
         {job.isError && (
-          <Alert color="red" title="Could not load the written fields">
-            {describeError(job.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the written fields"
+            error={job.error}
+            onRetry={job.refetch}
+            retrying={job.isRefetching}
+          />
         )}
 
         {info.fields.map((spec) => (

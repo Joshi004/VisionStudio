@@ -26,9 +26,26 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ThumbnailCard } from "./ThumbnailCard";
 import { ThumbnailIdeaCard } from "./ThumbnailIdeaCard";
 import { ICON_SIZE, Icons } from "../../ui/icons";
+import { CostIcon } from "../../ui/CostLine";
+import { confirmThen } from "../../ui/confirmAction";
+import type { Cost } from "../../ui/cost";
 
 /** The longest hint the backend accepts. */
 const MAX_HINT_CHARS = 1000;
+
+/**
+ * What a run of ideas starts: up to two calls for the ideas (the hooks are skipped when they are
+ * still current), one prompt call for each idea, and each picture when it goes on to draw.
+ */
+function ideasCost(count: 1 | 4, then: RunIdeasInput["then"]): Cost {
+  return {
+    paidCalls: 2 + count,
+    upTo: true,
+    ...(then === "picture"
+      ? { remoteJobs: count, remoteUnit: "picture" }
+      : {}),
+  };
+}
 
 type ThumbnailStudioProps = {
   projectId: number;
@@ -87,13 +104,32 @@ export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
 
   const start = (input: Omit<RunIdeasInput, "hint" | "presenter">) => {
     const trimmed = hint.trim();
-    run.mutate(
+    const several = input.count > 1;
+    confirmThen(
       {
-        ...input,
-        hint: trimmed === "" ? null : trimmed,
-        presenter: chosenPresenter,
+        title: several
+          ? `Write ${input.count} thumbnail ideas?`
+          : "Write a thumbnail idea?",
+        body:
+          (several
+            ? "The model writes four ideas, then a prompt for each"
+            : "The model writes one idea, then its prompt") +
+          (input.then === "picture"
+            ? ", and each prompt is drawn on the remote server."
+            : ". Nothing is drawn until you press Draw.") +
+          " Your other ideas stay.",
+        cost: ideasCost(input.count, input.then),
+        confirmLabel: input.then === "picture" ? "Write and draw" : "Write",
       },
-      { onSuccess: () => setHint("") },
+      () =>
+        run.mutate(
+          {
+            ...input,
+            hint: trimmed === "" ? null : trimmed,
+            presenter: chosenPresenter,
+          },
+          { onSuccess: () => setHint("") },
+        ),
     );
   };
   const disabled = blocked !== null || writing || run.isPending;
@@ -139,6 +175,7 @@ export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
               disabled={disabled}
               loading={run.isPending && run.variables?.then === "prompt"}
               onClick={() => start({ count: 1, then: "prompt" })}
+              rightSection={<CostIcon cost={ideasCost(1, "prompt")} />}
             >
               Generate idea
             </Button>
@@ -146,6 +183,7 @@ export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
               disabled={disabled}
               loading={run.isPending && run.variables?.then === "picture"}
               onClick={() => start({ count: 1, then: "picture" })}
+              rightSection={<CostIcon cost={ideasCost(1, "picture")} />}
             >
               Generate idea & draw
             </Button>
@@ -160,10 +198,16 @@ export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
                 </Button>
               </Menu.Target>
               <Menu.Dropdown>
-                <Menu.Item onClick={() => start({ count: 4, then: "prompt" })}>
+                <Menu.Item
+                  onClick={() => start({ count: 4, then: "prompt" })}
+                  rightSection={<CostIcon cost={ideasCost(4, "prompt")} />}
+                >
                   4 ideas with their prompts
                 </Menu.Item>
-                <Menu.Item onClick={() => start({ count: 4, then: "picture" })}>
+                <Menu.Item
+                  onClick={() => start({ count: 4, then: "picture" })}
+                  rightSection={<CostIcon cost={ideasCost(4, "picture")} />}
+                >
                   4 ideas, prompts and pictures
                 </Menu.Item>
               </Menu.Dropdown>
@@ -173,11 +217,6 @@ export function ThumbnailStudio({ projectId }: ThumbnailStudioProps) {
             Generate idea stops once the idea's prompt is written, so you can
             read it before drawing. Generate idea & draw goes on to the picture.
           </Text>
-          {run.isError && (
-            <Alert color="red" title="Could not start the thumbnail ideas">
-              {describeError(run.error)}
-            </Alert>
-          )}
         </Stack>
       )}
 

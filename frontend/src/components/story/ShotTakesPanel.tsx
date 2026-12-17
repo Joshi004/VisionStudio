@@ -15,7 +15,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   useRenderScene,
@@ -53,6 +53,9 @@ import { SceneRenderStatus, SceneVideo } from "./SceneRenderList";
 import { SceneSection } from "./SceneSection";
 import { ShotPromptEditor } from "./ShotPromptEditor";
 import { ShotPromptReview } from "./ShotPromptReview";
+import { CostIcon } from "../../ui/CostLine";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
 
 type ShotTakesPanelProps = {
   projectId: number;
@@ -804,6 +807,7 @@ function ShotRow({
                   size="compact-xs"
                   variant="default"
                   disabled={!canGenerate && !canRewrite}
+                  rightSection={<CostIcon cost={{ remoteJobs: 1, remoteUnit: "clip" }} size={12} />}
                 >
                   Regenerate
                 </Button>
@@ -834,6 +838,7 @@ function ShotRow({
               variant="default"
               disabled={!entry.can_run || busy}
               onClick={onGenerate}
+              rightSection={<CostIcon cost={{ remoteJobs: 1, remoteUnit: "clip" }} size={12} />}
             >
               Generate
             </Button>
@@ -936,6 +941,7 @@ function ShotRow({
         initialText={promptVersion?.feedback ?? ""}
         writtenByUser={promptEntry?.needs_confirmation ?? false}
         submitLabel="Write the prompt again"
+        cost={{ paidCalls: 1 }}
         onCancel={() => setFeedbackOpen(false)}
         onSubmit={(text) => {
           prompts.onFeedback(text, promptEntry?.needs_confirmation ?? false);
@@ -1075,6 +1081,12 @@ function SceneRow({
               disabled={busy}
               onClick={onCheckSilentSpeech}
               title="Listens for speech in this scene's silent clips that were made before the check existed. It is a report: no clip is changed or made again."
+              rightSection={
+                <CostIcon
+                  cost={{ remoteJobs: silentUnchecked, remoteUnit: "transcription" }}
+                  size={12}
+                />
+              }
             >
               Check silent takes ({silentUnchecked})
             </Button>
@@ -1113,6 +1125,11 @@ function SceneRow({
             disabled={busy || todo === 0}
             onClick={onGenerateScene}
             title="Generates the clips of this scene and pushes the scene to the front of the server's queue."
+            rightSection={
+              todo > 0 ? (
+                <CostIcon cost={{ remoteJobs: todo, remoteUnit: "clip" }} size={12} />
+              ) : undefined
+            }
           >
             Generate scene
           </Button>
@@ -1150,7 +1167,7 @@ function SceneRow({
 export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
-  const { data, isLoading, isError, error } = useShotTakes(
+  const { data, isLoading, isError, error, refetch, isRefetching } = useShotTakes(
     projectId,
     openSceneId,
   );
@@ -1217,6 +1234,20 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
       scene.shots.map((shot) => [`${scene.id}/${shot.shot.id}`, shot] as const),
     ),
   );
+  const retriesNote =
+    maxRetries > 0
+      ? ` A clip that fails a check is made again by itself, up to ${maxRetries} ${maxRetries === 1 ? "time" : "times"}.`
+      : "";
+  const confirmGenerateShot = (sceneId: string, shotId: string) =>
+    confirmThen(
+      {
+        title: `Generate a clip of ${shotId}?`,
+        body: `The video model makes one more take of this shot on the remote server. Earlier takes stay.${retriesNote}`,
+        cost: { remoteJobs: 1, remoteUnit: "clip" },
+        confirmLabel: "Generate",
+      },
+      () => generateOne.mutate({ sceneId, shotId }),
+    );
   const promptsOf =
     (sceneId: string) =>
     (shotId: string): ShotPromptTools => ({
@@ -1231,11 +1262,12 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
             onSuccess: () => {
               done();
               if (thenGenerate) {
-                generateOne.mutate({ sceneId, shotId });
+                confirmGenerateShot(sceneId, shotId);
               }
             },
           },
         ),
+      // The note form states the cost, so the prompt is written without asking again.
       onFeedback: (text, confirmReplaceManual) =>
         compilePrompt.mutate({
           sceneId,
@@ -1289,25 +1321,37 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
               </Button>
             )}
             {silentUnchecked > 0 && (
-              <Button
+              <PaidButton
                 variant="default"
-                onClick={() => checkSilentSpeech.mutate(null)}
+                cost={{ remoteJobs: silentUnchecked, remoteUnit: "transcription" }}
+                confirm={{
+                  title: "Check silent takes for speech?",
+                  body: "Listens for speech in the selected silent clips made before the check existed. It is a report: no clip is changed, unselected or made again.",
+                  confirmLabel: "Check",
+                }}
+                tooltip="Listens for speech in the selected silent clips made before the check existed. Each is a short transcription. It is a report: no clip is changed, unselected or made again."
+                onConfirm={() => checkSilentSpeech.mutate(null)}
                 loading={checkSilentSpeech.isPending}
                 disabled={isLoading || isError || busy}
-                title="Listens for speech in the selected silent clips made before the check existed. Each is a short GPU transcription. It is a report: no clip is changed, unselected or made again."
               >
                 Check silent takes for speech ({silentUnchecked})
-              </Button>
+              </PaidButton>
             )}
-            <Button
-              onClick={() => generateAll.mutate()}
+            <PaidButton
+              cost={{ remoteJobs: allCount, remoteUnit: "clip" }}
+              confirm={{
+                title: `Generate ${allCount} ${allCount === 1 ? "clip" : "clips"}?`,
+                body: `The video model makes a clip of each shot that has no good clip yet, on the remote server. Each clip takes minutes. Earlier takes stay.${retriesNote}`,
+                confirmLabel: "Generate all",
+              }}
+              onConfirm={() => generateAll.mutate()}
               loading={generateAll.isPending}
               disabled={
                 isLoading || isError || busy || projectBlocked || allCount === 0
               }
             >
               Generate all
-            </Button>
+            </PaidButton>
           </Group>
         </Group>
         {checkJob?.status === "failed" && (
@@ -1318,33 +1362,13 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the shot clips">
-            {describeError(error)}
-          </Alert>
-        )}
-        {[
-          generateAll,
-          generateScene,
-          generateOne,
-          selectTake,
-          setVoiceSource,
-          checkTakes,
-          rescoreDialogue,
-          checkSilentSpeech,
-          pushScene,
-          stopPush,
-          renderScene,
-        ].map(
-          (mutation, position) =>
-            mutation.isError && (
-              <Alert
-                key={position}
-                color="red"
-                title="Could not generate the clips"
-              >
-                {describeError(mutation.error)}
-              </Alert>
-            ),
+          <ErrorState
+            size="sm"
+            title="Could not load the shot clips"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {rescored !== undefined && (
           <Alert
@@ -1401,11 +1425,6 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
             </Text>
           </Alert>
         )}
-        {compilePrompt.isError && (
-          <Alert color="red" title="Could not write the prompt again">
-            {describeError(compilePrompt.error)}
-          </Alert>
-        )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not generated">
             <Stack gap={2}>
@@ -1437,8 +1456,35 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
             }
             maxRetries={maxRetries}
             busy={busy}
-            onGenerateScene={() => generateScene.mutate(scene.id)}
-            onCheckSilentSpeech={() => checkSilentSpeech.mutate(scene.id)}
+            onGenerateScene={() =>
+              confirmThen(
+                {
+                  title: `Generate the clips of ${scene.title}?`,
+                  body: `The video model makes a clip of each shot of this scene that has no good clip yet, on the remote server, and the scene moves to the front of the queue. Earlier takes stay.${retriesNote}`,
+                  cost: { remoteJobs: scene.summary.todo, remoteUnit: "clip" },
+                  confirmLabel: "Generate scene",
+                },
+                () => generateScene.mutate(scene.id),
+              )
+            }
+            onCheckSilentSpeech={() =>
+              confirmThen(
+                {
+                  title: `Check the silent takes of ${scene.title} for speech?`,
+                  body: "Listens for speech in this scene's silent clips made before the check existed. It is a report: no clip is changed or made again.",
+                  cost: {
+                    remoteJobs: scene.shots.reduce(
+                      (sum, entry) =>
+                        sum + entry.takes.filter((take) => take.can_audit_speech).length,
+                      0,
+                    ),
+                    remoteUnit: "transcription",
+                  },
+                  confirmLabel: "Check",
+                },
+                () => checkSilentSpeech.mutate(scene.id),
+              )
+            }
             pushed={scene.id === pushedSceneId}
             onPush={() => {
               stopPush.reset();
@@ -1453,9 +1499,7 @@ export function ShotTakesPanel({ projectId }: ShotTakesPanelProps) {
             renderStarting={
               renderScene.isPending && renderScene.variables === scene.id
             }
-            onGenerateShot={(shotId) =>
-              generateOne.mutate({ sceneId: scene.id, shotId })
-            }
+            onGenerateShot={(shotId) => confirmGenerateShot(scene.id, shotId)}
             promptsOf={promptsOf(scene.id)}
             onSelect={(shotId, takeId) =>
               selectTake.mutate({ sceneId: scene.id, shotId, takeId })

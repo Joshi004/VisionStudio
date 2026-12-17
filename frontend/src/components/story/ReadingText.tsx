@@ -6,6 +6,9 @@ import {
   useReadingText,
   useRetryReadingText,
 } from "../../api/voiceRecordings";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 type ReadingTextProps = {
   projectId: number;
@@ -30,6 +33,9 @@ const COMPONENTS: Components = {
     </Text>
   ),
 };
+
+/** Laying the text out again is one paid model call. */
+const RETRY_COST: Cost = { paidCalls: 1 };
 
 /**
  * One scene's text for reading aloud, laid out with line breaks at the pauses and bold on the
@@ -96,9 +102,20 @@ export function ReadingText({
               size="compact-xs"
               variant="default"
               loading={retry.isPending || reading.isFetching}
+              rightSection={
+                result?.status === "failed" ? <CostIcon cost={RETRY_COST} size={12} /> : undefined
+              }
               onClick={() => {
                 if (result?.status === "failed") {
-                  retry.mutate();
+                  confirmThen(
+                    {
+                      title: "Lay the text out again?",
+                      body: "The model lays the text out for reading again. The text itself does not change.",
+                      cost: RETRY_COST,
+                      confirmLabel: "Try again",
+                    },
+                    () => retry.mutate(),
+                  );
                 } else {
                   void reading.refetch();
                 }

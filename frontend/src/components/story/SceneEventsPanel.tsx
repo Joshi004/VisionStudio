@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   useExtractAllEvents,
@@ -30,6 +30,13 @@ import { PromptHoverCard } from "./PromptHoverCard";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneEventsEditor } from "./SceneEventsEditor";
 import { SceneEventsView } from "./SceneEventsView";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+
+/** Extracting the events of one scene is one paid model call. */
+const ONE_COST: Cost = { paidCalls: 1 };
 
 type SceneEventsPanelProps = {
   projectId: number;
@@ -180,6 +187,7 @@ function EntryRow({
             loading={active}
             disabled={!entry.can_run || busy || editing}
             onClick={onExtract}
+            rightSection={<CostIcon cost={ONE_COST} size={12} />}
           >
             {extracted ? "Re-extract" : "Extract"}
           </Button>
@@ -224,7 +232,7 @@ function EntryRow({
  * defined. **Extract all** covers every defined scene whose events are missing or out of date.
  */
 export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProps) {
-  const { data, isLoading, isError, error } = useSceneEvents(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useSceneEvents(projectId);
   const extractAll = useExtractAllEvents(projectId);
   const extractOne = useExtractOneSceneEvents(projectId);
   const save = useSaveSceneEvents(projectId);
@@ -255,32 +263,30 @@ export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProp
               the scene&apos;s text.
             </Text>
           </Stack>
-          <Button
-            onClick={() => extractAll.mutate()}
+          <PaidButton
+            cost={{ paidCalls: allCount }}
+            confirm={{
+              title: "Extract the events of all the scenes?",
+              body: "The model lists the narration and dialogue events of each scene that has none yet or is out of date. Earlier versions stay.",
+              confirmLabel: "Extract all",
+            }}
+            onConfirm={() => extractAll.mutate()}
             loading={extractAll.isPending}
-            disabled={
-              isLoading || isError || busy || projectBlocked || allCount === 0
-            }
+            disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
             Extract all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the scene events">
-            {describeError(error)}
-          </Alert>
-        )}
-        {extractAll.isError && (
-          <Alert color="red" title="Could not start the event extraction">
-            {describeError(extractAll.error)}
-          </Alert>
-        )}
-        {extractOne.isError && (
-          <Alert color="red" title="Could not start the event extraction">
-            {describeError(extractOne.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the scene events"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not started">
@@ -312,7 +318,15 @@ export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProp
             onExtract={() =>
               entry.needs_confirmation
                 ? setConfirming(entry)
-                : extractOne.mutate({ sceneId: entry.id, confirmReplaceManual: false })
+                : confirmThen(
+                    {
+                      title: entry.events !== null ? "Extract the events again?" : "Extract the events?",
+                      body: `The model lists the narration and dialogue events of “${entry.title}”. Earlier versions stay.`,
+                      cost: ONE_COST,
+                      confirmLabel: entry.events !== null ? "Re-extract" : "Extract",
+                    },
+                    () => extractOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
+                  )
             }
             saving={save.isPending}
             saveError={save.error}
@@ -328,6 +342,7 @@ export function SceneEventsPanel({ projectId, speechMode }: SceneEventsPanelProp
         title="Extract the events again?"
         what={`The newest events of ${confirming?.title ?? "this scene"}`}
         confirmLabel="Re-extract"
+        cost={ONE_COST}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (confirming !== null) {

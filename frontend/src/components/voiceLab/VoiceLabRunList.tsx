@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Checkbox, Group, Paper, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { useVoiceLabRuns, type VoiceLabRun } from "../../api/voiceLab";
 import { useNow } from "../../hooks/useNow";
@@ -14,6 +14,7 @@ import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
 import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
 import { SaveVoiceModal } from "./SaveVoiceModal";
 import { paramsLine } from "./voiceLabView";
+import { SkeletonRows } from "../../ui/Skeletons";
 
 function RunCard({
   run,
@@ -135,11 +136,14 @@ export function VoiceLabRunList({ onLoad }: VoiceLabRunListProps) {
           />
         )}
       </Group>
-      {runs.isLoading && <Loader size="sm" />}
+      {runs.isLoading && <SkeletonRows count={6} />}
       {runs.isError && (
-        <Alert color="red" title="Could not load the runs">
-          {describeError(runs.error)}
-        </Alert>
+        <ErrorState
+          title="Could not load the runs"
+          error={runs.error}
+          onRetry={runs.refetch}
+          retrying={runs.isRefetching}
+        />
       )}
       {runs.data && all.length === 0 && (
         <Text size="sm" c="dimmed">

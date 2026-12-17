@@ -15,7 +15,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   useLockSoundEffectTake,
@@ -29,6 +29,9 @@ import {
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { Measurements } from "../musicLab/MusicRunRating";
 import { tokens } from "../../ui/theme";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon, CostLine } from "../../ui/CostLine";
+import { PaidButton } from "../../ui/PaidButton";
 
 // The longest note the server accepts (`NOTE_MAX_CHARS`).
 const NOTE_MAX_CHARS = 1000;
@@ -47,7 +50,7 @@ type SoundEffectsPanelProps = {
  * the switch is off the panel only says so.
  */
 export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
-  const { data, isLoading, isError, error } = useSoundEffects(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useSoundEffects(projectId);
   const run = useRunSoundEffects(projectId);
 
   const switchedOff = data !== undefined && !data.sound_effects;
@@ -56,6 +59,17 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
   const sounds = data?.sounds ?? [];
   const anyActive = sounds.some((sound) => sound.active);
   const anyWork = sounds.some((sound) => sound.action !== null && !sound.active);
+  const toMake = sounds.filter((sound) => sound.action !== null && !sound.active).length;
+  const makeOne = (role: SoundEffect["role"]) =>
+    confirmThen(
+      {
+        title: "Make this sound again?",
+        body: "The model writes the prompt, then several takes are recorded and checked. The earlier takes stay.",
+        cost: { paidCalls: 1, remoteJobs: 1, remoteUnit: "set of takes", remoteUnitPlural: "sets of takes" },
+        confirmLabel: "Make",
+      },
+      () => run.mutate({ role }),
+    );
 
   return (
     <Stack gap="sm">
@@ -72,8 +86,19 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
                 motion, so they need nothing made here.
               </Text>
             </Stack>
-            <Button
-              onClick={() => run.mutate({})}
+            <PaidButton
+              cost={{
+                paidCalls: toMake,
+                remoteJobs: toMake,
+                remoteUnit: "set of takes",
+                remoteUnitPlural: "sets of takes",
+              }}
+              confirm={{
+                title: "Make the sound effects?",
+                body: "For each sound the model writes the prompt, then several takes are recorded and checked; the first that passes is selected.",
+                confirmLabel: "Make the sound effects",
+              }}
+              onConfirm={() => run.mutate({})}
               loading={run.isPending || anyActive}
               disabled={
                 isLoading ||
@@ -85,7 +110,7 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
               }
             >
               Make the sound effects
-            </Button>
+            </PaidButton>
           </Group>
 
           {switchedOff && (
@@ -120,14 +145,13 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the sound effects">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the sound effects">
-              {describeError(run.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the sound effects"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
         </Stack>
       </Paper>
@@ -138,7 +162,7 @@ export function SoundEffectsPanel({ projectId }: SoundEffectsPanelProps) {
             key={sound.role}
             projectId={projectId}
             sound={sound}
-            onMake={() => run.mutate({ role: sound.role })}
+            onMake={() => makeOne(sound.role)}
             making={run.isPending}
           />
         ))}
@@ -207,6 +231,7 @@ function SoundCard({ projectId, sound, onMake, making }: SoundCardProps) {
             variant="default"
             size="xs"
             onClick={onMake}
+            rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
             loading={making}
             disabled={sound.active || sound.locked || sound.blocked_reason !== null}
           >
@@ -245,16 +270,6 @@ function SoundCard({ projectId, sound, onMake, making }: SoundCardProps) {
               />
             ))}
           </SimpleGrid>
-        )}
-        {select.isError && (
-          <Alert color="red" title="Could not select the take">
-            {describeError(select.error)}
-          </Alert>
-        )}
-        {lock.isError && (
-          <Alert color="red" title="Could not change the lock">
-            {describeError(lock.error)}
-          </Alert>
         )}
 
         <RejectModal
@@ -437,6 +452,7 @@ function TakeCard({
               color="red"
               disabled={busy}
               onClick={onReject}
+              rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
             >
               Reject
             </Button>
@@ -497,7 +513,7 @@ function RejectModal({
         <Text size="sm">
           Say what is wrong with the sound. The model reads your note, the
           prompt and what was measured, writes a new prompt, and a new take is
-          made from it.
+          made from it. The rejected take stays.
         </Text>
         <Textarea
           label="What is wrong"
@@ -508,17 +524,12 @@ function RejectModal({
           minRows={3}
           data-autofocus
         />
-        {reject.isError && (
-          <Alert color="red" title="Could not reject the take">
-            {describeError(reject.error)}
-          </Alert>
-        )}
+        <CostLine cost={{ paidCalls: 1, remoteJobs: 1, remoteUnit: "set of takes", remoteUnitPlural: "sets of takes" }} />
         <Group justify="flex-end">
           <Button variant="default" onClick={close}>
             Cancel
           </Button>
           <Button
-            color="red"
             loading={reject.isPending}
             disabled={trimmed === "" || take === null}
             onClick={() => {

@@ -1,7 +1,12 @@
-import { Button, Group, Stack, Text } from "@mantine/core";
+import { Button, Group, Stack } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { useCancelJob, useResubmitJob, type JobSummary } from "../../api/jobs";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+
+/** A resubmitted job runs once more on the remote server. */
+const RESUBMIT_COST: Cost = { remoteJobs: 1 };
 
 /**
  * Cancel (a job that has not started, or one the remote server does not know) and Resubmit
@@ -15,8 +20,6 @@ export function JobActions({ job }: { job: Pick<JobSummary, "id" | "can_cancel" 
     return null;
   }
 
-  const failure = cancel.isError ? cancel.error : resubmit.isError ? resubmit.error : null;
-
   return (
     <Stack gap={4} align="flex-start">
       <Group gap="xs">
@@ -25,9 +28,18 @@ export function JobActions({ job }: { job: Pick<JobSummary, "id" | "can_cancel" 
             size="compact-xs"
             variant="light"
             loading={resubmit.isPending}
+            rightSection={<CostIcon cost={RESUBMIT_COST} size={12} />}
             onClick={(event) => {
               event.stopPropagation();
-              resubmit.mutate(job.id);
+              confirmThen(
+                {
+                  title: "Resubmit this job?",
+                  body: "The job is sent to the remote server again and runs from the start.",
+                  cost: RESUBMIT_COST,
+                  confirmLabel: "Resubmit",
+                },
+                () => resubmit.mutate(job.id),
+              );
             }}
           >
             Resubmit
@@ -48,11 +60,6 @@ export function JobActions({ job }: { job: Pick<JobSummary, "id" | "can_cancel" 
           </Button>
         )}
       </Group>
-      {failure && (
-        <Text size="xs" c="red">
-          {describeError(failure)}
-        </Text>
-      )}
     </Stack>
   );
 }

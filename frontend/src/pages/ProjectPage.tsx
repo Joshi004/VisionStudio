@@ -2,7 +2,6 @@ import {
   Badge,
   Button,
   Group,
-  Loader,
   Stack,
   Text,
   Title,
@@ -11,7 +10,8 @@ import { Link, useParams } from "react-router";
 
 import { ApiError } from "../api/errors";
 import { isValidProjectId, useProject } from "../api/projects";
-import { LoadError } from "../components/common/LoadError";
+import { ErrorState } from "../ui/ErrorState";
+import { SkeletonCards } from "../ui/Skeletons";
 import { ProjectNotFound } from "../components/projects/ProjectNotFound";
 import { CastPanel } from "../components/story/CastPanel";
 import { CollapsiblePanel } from "../components/story/CollapsiblePanel";
@@ -85,10 +85,10 @@ export function ProjectPage() {
     <Stack gap="md" maw={820}>
       <BackLink to="/projects">All projects</BackLink>
 
-      {isLoading && <Loader size="sm" />}
+      {isLoading && <SkeletonCards count={4} cols={1} lines={3} />}
 
       {isError && (
-        <LoadError
+        <ErrorState
           title="Could not load the project"
           error={error}
           onRetry={refetch}

@@ -62,6 +62,7 @@ export function useFootageMarks(projectId: number, enabled = true) {
 export function useMarkFootage(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not mark the footage" },
     mutationFn: async (body: FootageMarkInput) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/footage-marks/marks",
@@ -88,6 +89,7 @@ export function useMarkFootage(projectId: number) {
 export function useEditFootageMark(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not change the footage mark" },
     mutationFn: async (input: { markId: string; edit: FootageMarkEdit }) => {
       const { data, error, response } = await api.PATCH(
         "/api/projects/{project_id}/footage-marks/{mark_id}",
@@ -117,6 +119,7 @@ export function useEditFootageMark(projectId: number) {
 export function useRemoveFootageMark(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not remove the footage mark" },
     mutationFn: async (markId: string) => {
       const { data, error, response } = await api.DELETE(
         "/api/projects/{project_id}/footage-marks/{mark_id}",
@@ -143,6 +146,7 @@ export function useRemoveFootageMark(projectId: number) {
 export function useSuggestFootageMarks(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not ask GLM for footage" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/footage-marks/suggest",

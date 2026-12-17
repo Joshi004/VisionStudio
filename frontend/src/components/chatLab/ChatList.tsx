@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { ActionIcon, Alert, Button, Group, Menu, Modal, ScrollArea, Stack, Text, TextInput, NavLink } from "@mantine/core";
+import { ActionIcon, Button, Group, Menu, Modal, ScrollArea, Stack, Text, TextInput, NavLink } from "@mantine/core";
 
 import { useDeleteChat, useRenameChat, type ChatSummary } from "../../api/chatLab";
-import { describeError } from "../../api/errors";
 import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type ChatListProps = {
@@ -97,11 +96,6 @@ export function ChatList({ chats, selectedId, onSelect, onNew, onDeleted }: Chat
               onChange={(event) => setTitle(event.currentTarget.value)}
               data-autofocus
             />
-            {rename.isError && (
-              <Alert color="red" variant="light" p="xs">
-                {describeError(rename.error)}
-              </Alert>
-            )}
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setRenaming(null)}>
                 Cancel
@@ -114,16 +108,11 @@ export function ChatList({ chats, selectedId, onSelect, onNew, onDeleted }: Chat
         </form>
       </Modal>
 
-      <Modal opened={deleting !== null} onClose={() => setDeleting(null)} title="Delete chat">
+      <Modal opened={deleting !== null} onClose={() => setDeleting(null)} title={`Delete “${deleting?.title ?? "this chat"}”?`}>
         <Stack>
           <Text>
             Delete “{deleting?.title}” and all its messages? This cannot be undone.
           </Text>
-          {remove.isError && (
-            <Alert color="red" variant="light" p="xs">
-              {describeError(remove.error)}
-            </Alert>
-          )}
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setDeleting(null)}>
               Cancel
@@ -143,7 +132,7 @@ export function ChatList({ chats, selectedId, onSelect, onNew, onDeleted }: Chat
                 }
               }}
             >
-              Delete
+              Delete chat
             </Button>
           </Group>
         </Stack>

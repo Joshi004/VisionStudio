@@ -13,7 +13,6 @@ import {
   TextInput,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { isJobActive } from "../../api/polling";
 import {
   useChooseThumbnail,
@@ -22,6 +21,8 @@ import {
   type Thumbnail,
 } from "../../api/thumbnails";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
+import { CostIcon } from "../../ui/CostLine";
+import { confirmThen } from "../../ui/confirmAction";
 
 type ThumbnailCardProps = {
   projectId: number;
@@ -119,16 +120,6 @@ export function ThumbnailCard({
                 Redraw
               </Button>
             </Group>
-            {setHeadline.isError && (
-              <Alert color="red" title="Could not change the headline">
-                {describeError(setHeadline.error)}
-              </Alert>
-            )}
-            {choose.isError && (
-              <Alert color="red" title="Could not choose the thumbnail">
-                {describeError(choose.error)}
-              </Alert>
-            )}
           </>
         )}
 
@@ -151,8 +142,17 @@ export function ThumbnailCard({
             <Button
               variant="default"
               onClick={() =>
-                makeAgain.mutate({ ideaId, promptId: thumbnail.prompt_id })
+                confirmThen(
+                  {
+                    title: "Draw this picture again?",
+                    body: "The same prompt is drawn again on the remote server. This picture stays.",
+                    cost: { remoteJobs: 1, remoteUnit: "picture" },
+                    confirmLabel: "Draw again",
+                  },
+                  () => makeAgain.mutate({ ideaId, promptId: thumbnail.prompt_id }),
+                )
               }
+              rightSection={<CostIcon cost={{ remoteJobs: 1, remoteUnit: "picture" }} />}
               loading={makeAgain.isPending}
             >
               Make again
@@ -174,11 +174,6 @@ export function ThumbnailCard({
             </Text>
           )}
         </Group>
-        {makeAgain.isError && (
-          <Alert color="red" title="Could not make the picture again">
-            {describeError(makeAgain.error)}
-          </Alert>
-        )}
       </Stack>
     </Paper>
   );

@@ -63,6 +63,7 @@ export function useEvidenceClaims(projectId: number, enabled = true) {
 export function useMarkEvidenceClaim(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not mark the claim" },
     mutationFn: async (body: EvidenceMarkInput) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/evidence-claims/marks",
@@ -92,6 +93,7 @@ export function useMarkEvidenceClaim(projectId: number) {
 export function useEditEvidenceClaim(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not change the claim" },
     mutationFn: async (input: { claimId: string; edit: EvidenceClaimEdit }) => {
       const { data, error, response } = await api.PATCH(
         "/api/projects/{project_id}/evidence-claims/{claim_id}",
@@ -121,6 +123,7 @@ export function useEditEvidenceClaim(projectId: number) {
 export function useRemoveEvidenceClaim(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not remove the claim" },
     mutationFn: async (claimId: string) => {
       const { data, error, response } = await api.DELETE(
         "/api/projects/{project_id}/evidence-claims/{claim_id}",
@@ -147,6 +150,7 @@ export function useRemoveEvidenceClaim(projectId: number) {
 export function useSuggestEvidenceClaims(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not ask GLM for claims" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/evidence-claims/suggest",

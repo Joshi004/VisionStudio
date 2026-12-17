@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Anchor,
   Badge,
   Button,
@@ -25,7 +24,7 @@ import {
   useUnlinkEnvironment,
   type LinkedEnvironment,
 } from "../../api/environmentLinks";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { CAST_MODE_LABELS, useProjectCast, type CastMode } from "../../api/projectCast";
 
 type EnvironmentLinksPanelProps = {
@@ -162,7 +161,7 @@ function LinkedLine({
  * version is only shown, and the version picker (or **Adopt** in the lab) moves it.
  */
 export function EnvironmentLinksPanel({ projectId }: EnvironmentLinksPanelProps) {
-  const { data, isLoading, isError, error } = useEnvironmentLinks(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useEnvironmentLinks(projectId);
   const library = useLibraryEnvironments(false);
   const linkAll = useLinkAllEnvironments(projectId);
   const create = useCreateEnvironmentLink(projectId);
@@ -193,7 +192,6 @@ export function EnvironmentLinksPanel({ projectId }: EnvironmentLinksPanelProps)
     map.isPending ||
     unlink.isPending ||
     setVersion.isPending;
-  const failed = [linkAll, create, map, unlink, setVersion].find((mutation) => mutation.isError);
 
   const entries = data?.entries ?? [];
   const orphaned = data?.orphaned ?? [];
@@ -240,14 +238,13 @@ export function EnvironmentLinksPanel({ projectId }: EnvironmentLinksPanelProps)
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the links">
-            {describeError(error)}
-          </Alert>
-        )}
-        {failed && (
-          <Alert color="red" title="The change was not made">
-            {describeError(failed.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the links"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {data && data.discovery_version === null && (
           <Text size="sm" c="dimmed">

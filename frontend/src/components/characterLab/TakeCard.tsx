@@ -9,7 +9,6 @@ import {
   type CharacterTake,
   type TakeStatus,
 } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
 import { formatDateTime } from "../../format";
 import { JobActions } from "../jobs/JobActions";
 import { elapsedText } from "../jobs/jobFormat";
@@ -31,6 +30,7 @@ import {
   type StepState,
 } from "./characterLabView";
 import { tokens } from "../../ui/theme";
+import { PaidButton } from "../../ui/PaidButton";
 
 const STATUS_BADGES: Record<TakeStatus, { label: string; color: string }> = {
   running: { label: "running", color: "blue" },
@@ -177,19 +177,28 @@ function PromptEditor({ take, running }: { take: CharacterTake; running: boolean
         />
       ))}
       <Group gap="sm">
-        <Button
+        <PaidButton
           size="compact-sm"
-          loading={rerun.isPending}
-          disabled={running || problem !== null}
-          onClick={() =>
+          cost={{
+            remoteJobs: Math.max(1, Object.keys(changedPrompts(take, drafts)).length),
+            remoteUnit: "step",
+          }}
+          confirm={{
+            title: "Run this take again?",
+            body: "Each changed prompt makes its step again on the remote server, and the steps that depend on it follow. The earlier results stay in the take's history.",
+            confirmLabel: "Run again",
+          }}
+          onConfirm={() =>
             rerun.mutate(
               { takeId: take.id, body: changedPrompts(take, drafts) },
               { onSuccess: () => setEdited({}) },
             )
           }
+          loading={rerun.isPending}
+          disabled={running || problem !== null}
         >
           Run again
-        </Button>
+        </PaidButton>
         {running ? (
           <Text size="xs" c="dimmed">
             Wait for the running step to finish.
@@ -200,11 +209,6 @@ function PromptEditor({ take, running }: { take: CharacterTake; running: boolean
           </Text>
         )}
       </Group>
-      {rerun.isError && (
-        <Alert color="red" p="xs" title="Nothing was started">
-          {describeError(rerun.error)}
-        </Alert>
-      )}
     </Stack>
   );
 }
@@ -321,20 +325,33 @@ export function TakeCard({
 
         {(status === "failed" || status === "waiting") && next !== null && (
           <Stack gap={4} align="flex-start">
-            <Button size="compact-sm" loading={proceed.isPending} onClick={() => proceed.mutate(take.id)}>
-              {status === "failed" ? `Try ${STEP_LABELS[next].toLowerCase()} again` : `Continue: ${STEP_LABELS[next].toLowerCase()}`}
-            </Button>
+            <PaidButton
+              size="compact-sm"
+              cost={next === "prompts" ? { paidCalls: 1 } : { remoteJobs: 1, remoteUnit: "step" }}
+              confirm={{
+                title:
+                  status === "failed"
+                    ? `Try ${STEP_LABELS[next].toLowerCase()} again?`
+                    : `Continue with ${STEP_LABELS[next].toLowerCase()}?`,
+                body:
+                  next === "prompts"
+                    ? "The language model writes the take's prompts. The next steps start by themselves."
+                    : "The remote server makes this step. The next steps start by themselves.",
+                confirmLabel: status === "failed" ? "Try again" : "Continue",
+              }}
+              onConfirm={() => proceed.mutate(take.id)}
+              loading={proceed.isPending}
+            >
+              {status === "failed"
+                ? `Try ${STEP_LABELS[next].toLowerCase()} again`
+                : `Continue: ${STEP_LABELS[next].toLowerCase()}`}
+            </PaidButton>
             <Text size="xs" c="dimmed">
               {status === "waiting"
                 ? "Nothing is running. If the next step does not start by itself, press Continue. "
                 : ""}
               Each step is a paid call and starts only from a click.
             </Text>
-            {proceed.isError && (
-              <Alert color="red" p="xs" title="The step was not started">
-                {describeError(proceed.error)}
-              </Alert>
-            )}
           </Stack>
         )}
 

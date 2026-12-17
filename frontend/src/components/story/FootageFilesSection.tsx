@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   FileButton,
@@ -12,7 +11,6 @@ import {
   TextInput,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   FOOTAGE_CREDIT_MAX_CHARS,
   FOOTAGE_FILE_ACCEPT,
@@ -370,31 +368,6 @@ export function FootageFilesSection({ projectId, markId, files, markText }: Prop
           )}
         </FileButton>
       </Group>
-      {upload.isError && (
-        <Alert color="red" p="xs" title="The file was not added">
-          {describeError(upload.error)}
-        </Alert>
-      )}
-      {remove.isError && (
-        <Alert color="red" p="xs" title="The file was not removed">
-          {describeError(remove.error)}
-        </Alert>
-      )}
-      {reorder.isError && (
-        <Alert color="red" p="xs" title="The order was not changed">
-          {describeError(reorder.error)}
-        </Alert>
-      )}
-      {startPreview.isError && (
-        <Alert color="red" p="xs" title="The preview was not started">
-          {describeError(startPreview.error)}
-        </Alert>
-      )}
-      {setUse.isError && (
-        <Alert color="red" p="xs" title="The start and end were not changed">
-          {describeError(setUse.error)}
-        </Alert>
-      )}
     </Stack>
   );
 }

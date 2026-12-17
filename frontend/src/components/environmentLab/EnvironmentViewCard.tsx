@@ -2,6 +2,7 @@ import { Alert, Badge, Button, Group, Stack, Text } from "@mantine/core";
 
 import type { EnvironmentView } from "../../api/environmentViews";
 import { tokens } from "../../ui/theme";
+import { CostIcon } from "../../ui/CostLine";
 
 type EnvironmentViewCardProps = {
   view: EnvironmentView;
@@ -55,6 +56,7 @@ export function EnvironmentViewCard({ view, onRemake, remaking }: EnvironmentVie
             loading={remaking}
             disabled={busy}
             onClick={onRemake}
+            rightSection={<CostIcon cost={{ remoteJobs: 1 }} size={12} />}
           >
             {view.status === "ready" ? "Remake" : "Make"}
           </Button>

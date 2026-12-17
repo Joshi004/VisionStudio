@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   useEnvironmentViews,
@@ -25,10 +25,22 @@ import {
 } from "../../api/environmentViews";
 import { EnvironmentViewCard } from "../environmentLab/EnvironmentViewCard";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 type EnvironmentViewsPanelProps = {
   projectId: number;
 };
+
+/** Planning the views of one place is one model call. */
+const PLAN_ONE: Cost = { paidCalls: 1 };
+
+/** Each view picture: the model writes its edit prompt, then the remote server draws it. */
+function viewCost(views: number): Cost {
+  return { paidCalls: views, remoteJobs: views, remoteUnit: "picture" };
+}
 
 const STATUS: Record<EnvironmentViewsEntry["status"], { label: string; color: string }> = {
   not_planned: { label: "Not planned", color: "gray" },
@@ -53,6 +65,8 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
   const status = STATUS[entry.status];
   const planned = entry.status !== "not_planned";
   const reason = active ? null : entry.plan_blocked_reason;
+  const toDraw = entry.views.filter((view) => view.status === "none" || view.status === "failed");
+  const drawCost = viewCost(toDraw.length);
 
   return (
     <Stack gap={6}>
@@ -111,6 +125,7 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
             loading={active}
             disabled={!entry.can_plan || busy}
             onClick={onPlan}
+            rightSection={<CostIcon cost={PLAN_ONE} size={12} />}
           >
             {planned ? "Re-plan" : "Plan the views"}
           </Button>
@@ -119,22 +134,23 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
             variant="default"
             loading={makePictures.isPending}
             disabled={!entry.can_make_pictures || busy}
-            onClick={() => makePictures.mutate(entry.id)}
+            onClick={() =>
+              confirmThen(
+                {
+                  title: `Make the view pictures of ${entry.name}?`,
+                  body: "For each view without a picture, the model writes an edit prompt and the remote server edits the canonical picture. Views that are ready stay as they are.",
+                  cost: drawCost,
+                  confirmLabel: "Make pictures",
+                },
+                () => makePictures.mutate(entry.id),
+              )
+            }
+            rightSection={<CostIcon cost={viewCost(1)} size={12} />}
           >
             Make pictures
           </Button>
         </Group>
       </Group>
-      {makePictures.isError && (
-        <Alert color="red" p="xs" title="Could not start the pictures">
-          {describeError(makePictures.error)}
-        </Alert>
-      )}
-      {remake.isError && (
-        <Alert color="red" p="xs" title="Could not start the picture">
-          {describeError(remake.error)}
-        </Alert>
-      )}
       <Collapse expanded={open}>
         <Stack gap="sm" pl="sm">
           {entry.master !== null && (
@@ -170,7 +186,17 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
             <EnvironmentViewCard
               key={view.id}
               view={view}
-              onRemake={() => remake.mutate(view.id)}
+              onRemake={() =>
+                confirmThen(
+                  {
+                    title: "Make this view again?",
+                    body: "The model writes a new edit prompt and the remote server draws the view again. The earlier picture stays with the environment's older version.",
+                    cost: viewCost(1),
+                    confirmLabel: "Make again",
+                  },
+                  () => remake.mutate(view.id),
+                )
+              }
               remaking={remake.isPending && remake.variables === view.id}
             />
           ))}
@@ -187,7 +213,7 @@ function EntryRow({ entry, projectId, busy, onPlan }: EntryRowProps) {
  * place whose plan is missing or out of date; **Make pictures** draws the views of one plan.
  */
 export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps) {
-  const { data, isLoading, isError, error } = useEnvironmentViews(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useEnvironmentViews(projectId);
   const planAll = usePlanAllEnvironmentViews(projectId);
   const planOne = usePlanEnvironmentViews(projectId);
 
@@ -209,30 +235,30 @@ export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps)
               them do not share a wall.
             </Text>
           </Stack>
-          <Button
-            onClick={() => planAll.mutate()}
+          <PaidButton
+            cost={{ paidCalls: allCount }}
+            confirm={{
+              title: "Plan the views of all the places?",
+              body: "The model plans which views each place needs, for every place whose plan is missing or out of date. Pictures are made separately.",
+              confirmLabel: "Plan all",
+            }}
+            onConfirm={() => planAll.mutate()}
             loading={planAll.isPending}
             disabled={isLoading || isError || busy || blocked || allCount === 0}
           >
             Plan all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the environment views">
-            {describeError(error)}
-          </Alert>
-        )}
-        {planAll.isError && (
-          <Alert color="red" title="Could not start the view planning">
-            {describeError(planAll.error)}
-          </Alert>
-        )}
-        {planOne.isError && (
-          <Alert color="red" title="Could not start the view planning">
-            {describeError(planOne.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the environment views"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not started">
@@ -258,7 +284,17 @@ export function EnvironmentViewsPanel({ projectId }: EnvironmentViewsPanelProps)
             entry={entry}
             projectId={projectId}
             busy={busy}
-            onPlan={() => planOne.mutate(entry.id)}
+            onPlan={() =>
+              confirmThen(
+                {
+                  title: `Plan the views of ${entry.name}?`,
+                  body: "The model plans which views of this place its scenes need. Earlier plans stay.",
+                  cost: PLAN_ONE,
+                  confirmLabel: "Plan",
+                },
+                () => planOne.mutate(entry.id),
+              )
+            }
           />
         ))}
       </Stack>

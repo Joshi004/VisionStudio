@@ -120,6 +120,7 @@ function startError(error: unknown, status: number): ApiError {
 export function useCompileAllPrompts(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the shot prompts" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-prompts/run",
@@ -138,6 +139,7 @@ export function useCompileAllPrompts(projectId: number) {
 export function useCompileScenePrompts(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the shot prompts" },
     mutationFn: async (sceneId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-prompts/{scene_id}/run",
@@ -161,6 +163,7 @@ export function useCompileScenePrompts(projectId: number) {
 export function useCompileOnePrompt(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the shot prompt" },
     mutationFn: async (target: {
       sceneId: string;
       shotId: string;
@@ -196,6 +199,7 @@ export function useCompileOnePrompt(projectId: number) {
 export function useSaveShotPrompt(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the shot prompt", errorShownInline: true },
     mutationFn: async (input: {
       sceneId: string;
       shotId: string;

@@ -9,12 +9,12 @@ import {
   type AuditionSample,
   type LibraryCharacter,
 } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
 import { useJob } from "../../api/jobs";
 import { useVoiceLabRun, useVoices } from "../../api/voiceLab";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { LicenseNotice } from "../voiceLab/LicenseNotice";
 import { auditionProblem, LIMITS, normalizedText, voiceNameProblem } from "./characterLabView";
+import { PaidButton } from "../../ui/PaidButton";
 
 /** The line a finished "write a line" job wrote, or null while it has none. */
 function auditionLineOf(output: unknown): string | null {
@@ -110,7 +110,6 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
   const problem = auditionProblem(description, line);
   const nameProblem = voiceNameProblem(voiceName);
   const descriptionChanged = normalizedText(description) !== normalizedText(character.voice_description ?? "");
-  const failure = [setVoice, saveDescription, writeLine, auditions].find((mutation) => mutation.isError)?.error;
 
   function audition() {
     const start = () =>
@@ -209,17 +208,23 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
             minRows={2}
           />
           <Group gap="xs">
-            <Button
+            <PaidButton
               variant="default"
               size="compact-sm"
-              loading={writingLine}
-              onClick={() => {
+              cost={{ paidCalls: 1 }}
+              confirm={{
+                title: "Write a sample line?",
+                body: "The language model writes a line from the character's personality. It replaces the line in the box.",
+                confirmLabel: "Write a line",
+              }}
+              onConfirm={() => {
                 setTypedLine(null);
                 writeLine.mutate(character.id, { onSuccess: (job) => setLineJobId(job.id) });
               }}
+              loading={writingLine}
             >
               Write a line for me
-            </Button>
+            </PaidButton>
             <Text size="xs" c="dimmed">
               One call to the language model, from the character's personality.
             </Text>
@@ -231,13 +236,21 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
           )}
 
           <Stack gap={6} align="flex-start">
-            <Button
+            <PaidButton
+              cost={{ remoteJobs: 3, remoteUnit: "sample" }}
+              confirm={{
+                title: "Make 3 samples of this voice?",
+                body: descriptionChanged
+                  ? "The voice description is saved first. Then the remote server reads the line three times, one to three minutes each. The samples also appear in the Voice tab."
+                  : "The remote server reads the line three times, one to three minutes each. The samples also appear in the Voice tab.",
+                confirmLabel: "Make samples",
+              }}
+              onConfirm={audition}
               loading={auditions.isPending || saveDescription.isPending}
               disabled={problem !== null}
-              onClick={audition}
             >
               Audition: make 3 samples
-            </Button>
+            </PaidButton>
             {problem !== null && description.trim() !== "" && line.trim() !== "" && (
               <Alert color="yellow" p="xs">
                 {problem}
@@ -290,11 +303,6 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
         </Stack>
       </Paper>
 
-      {failure != null && (
-        <Alert color="red" p="xs">
-          {describeError(failure)}
-        </Alert>
-      )}
     </Stack>
   );
 }

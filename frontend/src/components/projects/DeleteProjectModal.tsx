@@ -6,7 +6,7 @@ import {
   useProjectDeletionPreview,
   type DeletionItem,
 } from "../../api/deletion";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { ServerCleanupCheckbox } from "../library/ServerCleanupCheckbox";
 
 type DeleteProjectModalProps = {
@@ -216,9 +216,13 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: DeleteProjec
       <Stack gap="md">
         {preview.isLoading && <Loader size="sm" />}
         {preview.isError && (
-          <Alert color="red" title="Could not load what the project uses">
-            {describeError(preview.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load what the project uses"
+            error={preview.error}
+            onRetry={preview.refetch}
+            retrying={preview.isRefetching}
+          />
         )}
 
         {data && (
@@ -290,11 +294,6 @@ export function DeleteProjectModal({ project, onClose, onDeleted }: DeleteProjec
           </>
         )}
 
-        {remove.isError && (
-          <Alert color="red" title="The project was not deleted">
-            {describeError(remove.error)}
-          </Alert>
-        )}
 
         <Group justify="flex-end">
           <Button variant="default" onClick={close} disabled={remove.isPending}>

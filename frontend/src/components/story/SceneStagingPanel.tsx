@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   useSaveSceneStaging,
@@ -30,6 +30,13 @@ import { PromptHoverCard } from "./PromptHoverCard";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneStagingEditor } from "./SceneStagingEditor";
 import { SceneStagingView } from "./SceneStagingView";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+
+/** Staging one scene is one paid model call. */
+const ONE_COST: Cost = { paidCalls: 1 };
 
 type SceneStagingPanelProps = {
   projectId: number;
@@ -152,6 +159,7 @@ function EntryRow({
             loading={active}
             disabled={!entry.can_run || busy || editing}
             onClick={onStage}
+            rightSection={<CostIcon cost={ONE_COST} size={12} />}
           >
             {staged ? "Re-stage" : "Stage"}
           </Button>
@@ -194,7 +202,7 @@ function EntryRow({
  * are extracted. **Stage all** covers every scene whose staging is missing or out of date.
  */
 export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
-  const { data, isLoading, isError, error } = useSceneStaging(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useSceneStaging(projectId);
   const stageAll = useStageAllScenes(projectId);
   const stageOne = useStageOneScene(projectId);
   const save = useSaveSceneStaging(projectId);
@@ -221,30 +229,30 @@ export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
               the screen they are on and what is behind them. Every shot of the scene follows it.
             </Text>
           </Stack>
-          <Button
-            onClick={() => stageAll.mutate()}
+          <PaidButton
+            cost={{ paidCalls: allCount }}
+            confirm={{
+              title: "Stage all the scenes?",
+              body: "The model stages each scene that is not staged yet or is out of date. Earlier versions stay.",
+              confirmLabel: "Stage all",
+            }}
+            onConfirm={() => stageAll.mutate()}
             loading={stageAll.isPending}
             disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
             Stage all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the scene staging">
-            {describeError(error)}
-          </Alert>
-        )}
-        {stageAll.isError && (
-          <Alert color="red" title="Could not start the scene staging">
-            {describeError(stageAll.error)}
-          </Alert>
-        )}
-        {stageOne.isError && (
-          <Alert color="red" title="Could not start the scene staging">
-            {describeError(stageOne.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the scene staging"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not started">
@@ -276,7 +284,15 @@ export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
             onStage={() =>
               entry.needs_confirmation
                 ? setConfirming(entry)
-                : stageOne.mutate({ sceneId: entry.id, confirmReplaceManual: false })
+                : confirmThen(
+                    {
+                      title: entry.staging !== null ? "Stage the scene again?" : "Stage the scene?",
+                      body: `The model writes the staging of “${entry.title}”. Earlier versions stay.`,
+                      cost: ONE_COST,
+                      confirmLabel: entry.staging !== null ? "Re-stage" : "Stage",
+                    },
+                    () => stageOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
+                  )
             }
             saving={save.isPending}
             saveError={save.error}
@@ -292,6 +308,7 @@ export function SceneStagingPanel({ projectId }: SceneStagingPanelProps) {
         title="Stage the scene again?"
         what={`The newest staging of ${confirming?.title ?? "this scene"}`}
         confirmLabel="Re-stage"
+        cost={ONE_COST}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (confirming !== null) {

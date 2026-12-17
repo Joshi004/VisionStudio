@@ -12,7 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useCalloutLook,
   useRunCalloutLook,
@@ -22,6 +22,11 @@ import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { FeedbackBadge } from "./FeedbackBadge";
 import { FeedbackModal } from "./FeedbackModal";
+import { PaidButton } from "../../ui/PaidButton";
+import type { Cost } from "../../ui/cost";
+
+/** Writing the callout look is one model call. */
+const RUN_COST: Cost = { paidCalls: 1 };
 
 type CalloutLookCardProps = {
   projectId: number;
@@ -61,7 +66,7 @@ const DENSITY_LABELS: Record<string, string> = {
  * its callouts as motion graphics.
  */
 export function CalloutLookCard({ projectId }: CalloutLookCardProps) {
-  const { data, isLoading, isError, error } = useCalloutLook(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useCalloutLook(projectId);
   const run = useRunCalloutLook(projectId);
   const [noting, setNoting] = useState(false);
 
@@ -95,13 +100,19 @@ export function CalloutLookCard({ projectId }: CalloutLookCardProps) {
             >
               Write again with a note
             </Button>
-            <Button
-              onClick={() => run.mutate({})}
+            <PaidButton
+              cost={RUN_COST}
+              confirm={{
+                title: latest ? "Write the callout look again?" : "Write the callout look?",
+                body: "The model writes the look from the graphics look and the Story Bible. Earlier versions stay.",
+                confirmLabel: latest ? "Write again" : "Run",
+              }}
+              onConfirm={() => run.mutate({})}
               loading={run.isPending || active}
               disabled={cannotRun}
             >
               {latest ? "Write again" : "Run"}
-            </Button>
+            </PaidButton>
           </Group>
         </Group>
 
@@ -112,14 +123,13 @@ export function CalloutLookCard({ projectId }: CalloutLookCardProps) {
         )}
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the callout look">
-            {describeError(error)}
-          </Alert>
-        )}
-        {run.isError && (
-          <Alert color="red" title="Could not start the callout look">
-            {describeError(run.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the callout look"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
         {job?.status === "failed" && (
@@ -161,6 +171,7 @@ export function CalloutLookCard({ projectId }: CalloutLookCardProps) {
         initialText={latest?.feedback ?? ""}
         writtenByUser={false}
         submitLabel="Write with feedback"
+        cost={RUN_COST}
         onCancel={() => setNoting(false)}
         onSubmit={(text) => {
           setNoting(false);

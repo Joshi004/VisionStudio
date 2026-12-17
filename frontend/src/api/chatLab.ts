@@ -84,6 +84,7 @@ export function useChat(chatId: number | null) {
 export function useCreateChat() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The chat was not created" },
     mutationFn: async (model: string | null) => {
       const { data, error, response } = await api.POST("/api/lab/chats", { body: { model } });
       if (!data) {
@@ -105,6 +106,7 @@ export function useCreateChat() {
 export function useSendMessage() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The message was not sent" },
     mutationFn: async (input: { chatId: number; content: string; model: string }) => {
       const { data, error, response } = await api.POST("/api/lab/chats/{chat_id}/messages", {
         params: { path: { chat_id: input.chatId } },
@@ -132,6 +134,7 @@ export function useSendMessage() {
 export function useRetryReply() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The reply was not started again" },
     mutationFn: async (input: { chatId: number; messageId: number; model: string | null }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/chats/{chat_id}/messages/{message_id}/retry",
@@ -161,6 +164,7 @@ export function useRetryReply() {
 export function useRenameChat() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The chat was not renamed" },
     mutationFn: async (input: { chatId: number; title: string }) => {
       const { data, error, response } = await api.PATCH("/api/lab/chats/{chat_id}", {
         params: { path: { chat_id: input.chatId } },
@@ -185,6 +189,7 @@ export function useRenameChat() {
 export function useDeleteChat() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The chat was not deleted" },
     mutationFn: async (chatId: number) => {
       const { error, response } = await api.DELETE("/api/lab/chats/{chat_id}", {
         params: { path: { chat_id: chatId } },

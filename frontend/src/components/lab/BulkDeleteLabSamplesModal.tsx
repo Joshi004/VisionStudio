@@ -24,6 +24,16 @@ const PLURAL_NAMES: Record<LabSampleKind, string> = {
   graphic_run: "Graphics runs",
 };
 
+/** One sample, for the button when only one is deleted. */
+const SINGULAR_NAMES: Record<LabSampleKind, string> = {
+  image_run: "image run",
+  video_run: "video run",
+  voice_run: "speech",
+  music_run: "music run",
+  av_test: "Audio video test",
+  graphic_run: "Graphics run",
+};
+
 type BulkDeleteLabSamplesModalProps = {
   kind: LabSampleKind;
   /** The ids of the samples to delete, or null while the dialog is closed. */
@@ -176,7 +186,7 @@ export function BulkDeleteLabSamplesModal({
                 loading={run.isPending}
                 disabled={loading || ready.length === 0}
               >
-                Delete {ready.length}
+                Delete {ready.length} {ready.length === 1 ? SINGULAR_NAMES[kind] : PLURAL_NAMES[kind]}
               </Button>
             </>
           )}

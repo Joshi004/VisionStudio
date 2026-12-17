@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { shotsNotLoaded } from "../../api/sceneQuery";
 import {
@@ -32,6 +32,9 @@ import { pictureLabel } from "./referencePictureFormat";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneSection } from "./SceneSection";
 import { ShotReferencesEditor } from "./ShotReferencesEditor";
+import { CostIcon } from "../../ui/CostLine";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
 
 type ShotReferencesPanelProps = {
   projectId: number;
@@ -236,6 +239,7 @@ function ShotRow({
               !entry.can_run || busy || editing || entry.status === "selected"
             }
             onClick={onSelect}
+            rightSection={<CostIcon cost={{ paidCalls: 1, upTo: true }} size={12} />}
           >
             {chosen ? "Select again" : "Select references"}
           </Button>
@@ -331,6 +335,9 @@ function SceneRow({
           variant="default"
           disabled={busy || todo === 0}
           onClick={onSelectScene}
+          rightSection={
+            todo > 0 ? <CostIcon cost={{ paidCalls: todo, upTo: true }} size={12} /> : undefined
+          }
         >
           Select references
         </Button>
@@ -363,7 +370,7 @@ function SceneRow({
 export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
-  const { data, isLoading, isError, error } = useShotReferences(
+  const { data, isLoading, isError, error, refetch, isRefetching } = useShotReferences(
     projectId,
     openSceneId,
   );
@@ -416,8 +423,14 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
               off). Done by itself when a shot is defined.
             </Text>
           </Stack>
-          <Button
-            onClick={() => selectAll.mutate()}
+          <PaidButton
+            cost={{ paidCalls: allCount, upTo: true }}
+            confirm={{
+              title: `Choose the pictures for ${allCount} ${allCount === 1 ? "shot" : "shots"}?`,
+              body: "The language model chooses the pictures of each shot that has none or is out of date, one call per shot. Choices you made are left alone. With the model turned off in the settings, the fixed rule chooses at no cost.",
+              confirmLabel: "Select all",
+            }}
+            onConfirm={() => selectAll.mutate()}
             loading={selectAll.isPending}
             disabled={
               isLoading || isError || busy || projectBlocked || allCount === 0
@@ -425,26 +438,18 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
             style={{ flexShrink: 0 }}
           >
             Select all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the shot references">
-            {describeError(error)}
-          </Alert>
-        )}
-        {[selectAll, selectScene, selectOne].map(
-          (mutation, position) =>
-            mutation.isError && (
-              <Alert
-                key={position}
-                color="red"
-                title="Could not choose the references"
-              >
-                {describeError(mutation.error)}
-              </Alert>
-            ),
+          <ErrorState
+            size="sm"
+            title="Could not load the shot references"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {(queuedCount > 0 || choosingCount > 0) && (
           <Alert color="blue" title="Choosing with the language model">
@@ -486,15 +491,34 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
               )
             }
             busy={busy}
-            onSelectScene={() => selectScene.mutate(scene.id)}
+            onSelectScene={() =>
+              confirmThen(
+                {
+                  title: `Choose the pictures for the shots of ${scene.title}?`,
+                  body: "The language model chooses the pictures of each shot of this scene that has none or is out of date. Choices you made are left alone. With the model turned off in the settings, the fixed rule chooses at no cost.",
+                  cost: { paidCalls: scene.summary.todo, upTo: true },
+                  confirmLabel: "Select references",
+                },
+                () => selectScene.mutate(scene.id),
+              )
+            }
             onSelectShot={(shot) =>
               shot.needs_confirmation
                 ? setConfirming({ sceneId: scene.id, shotId: shot.shot.id })
-                : selectOne.mutate({
-                    sceneId: scene.id,
-                    shotId: shot.shot.id,
-                    confirmReplaceManual: false,
-                  })
+                : confirmThen(
+                    {
+                      title: `Choose the pictures for ${shot.shot.id}?`,
+                      body: "The language model chooses this shot's pictures. An earlier choice stays in its versions. With the model turned off in the settings, the fixed rule chooses at no cost.",
+                      cost: { paidCalls: 1, upTo: true },
+                      confirmLabel: "Select",
+                    },
+                    () =>
+                      selectOne.mutate({
+                        sceneId: scene.id,
+                        shotId: shot.shot.id,
+                        confirmReplaceManual: false,
+                      }),
+                  )
             }
             saving={save.isPending}
             saveError={save.error}
@@ -513,6 +537,7 @@ export function ShotReferencesPanel({ projectId }: ShotReferencesPanelProps) {
         title="Choose the pictures again?"
         what={`The newest choice of pictures for ${confirming?.shotId ?? "this shot"}`}
         confirmLabel="Choose again"
+        cost={{ paidCalls: 1, upTo: true }}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (confirming !== null) {

@@ -73,6 +73,7 @@ export function useSpeechUnits(projectId: number) {
 export function usePlanAllSpeechUnits(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not plan the speech units" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/speech-units/run",
@@ -101,6 +102,7 @@ export function usePlanAllSpeechUnits(projectId: number) {
 export function usePlanOneSceneSpeechUnits(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not plan the speech units" },
     mutationFn: async (input: { sceneId: string; confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/speech-units/{scene_id}/run",
@@ -128,6 +130,7 @@ export function usePlanOneSceneSpeechUnits(projectId: number) {
 export function useSaveSpeechUnits(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the speech units", errorShownInline: true },
     mutationFn: async (input: { sceneId: string; units: SpeechUnitInput[] }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/speech-units/{scene_id}",

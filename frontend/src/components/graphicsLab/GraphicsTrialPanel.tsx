@@ -1,18 +1,16 @@
 import { useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Group,
   Loader,
-  Modal,
   SegmentedControl,
   Select,
   Stack,
   Text,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useGraphicsTrials,
   useStartGraphicsTrial,
@@ -21,6 +19,7 @@ import {
 import { useVoices } from "../../api/voiceLab";
 import { ORIENTATION_LABELS } from "./graphicsLabView";
 import { costText, ORIENTATION_MODE_LABELS } from "./graphicsTrialView";
+import { PaidButton } from "../../ui/PaidButton";
 
 type GraphicsTrialPanelProps = {
   /** Opens the summary of a trial set. */
@@ -39,25 +38,14 @@ export function GraphicsTrialPanel({ onOpenTrial }: GraphicsTrialPanelProps) {
   const voices = useVoices().data ?? [];
   const [voiceId, setVoiceId] = useState<string | null>(null);
   const [orientation, setOrientation] = useState<GraphicTrialOrientation>("own");
-  const [confirming, setConfirming] = useState(false);
 
   const data = trials.data;
   const cost = data ? (voiceId === null ? data.cost : data.cost_with_voice) : null;
 
-  function close() {
-    setConfirming(false);
-    start.reset();
-  }
-
   function begin() {
     start.mutate(
       { voice_id: voiceId === null ? null : Number(voiceId), orientation },
-      {
-        onSuccess: (started) => {
-          close();
-          onOpenTrial(started.set_no);
-        },
-      },
+      { onSuccess: (started) => onOpenTrial(started.set_no) },
     );
   }
 
@@ -73,9 +61,13 @@ export function GraphicsTrialPanel({ onOpenTrial }: GraphicsTrialPanelProps) {
 
       {trials.isLoading && <Loader size="sm" />}
       {trials.isError && (
-        <Alert color="red" title="Could not load the trial">
-          {describeError(trials.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the trial"
+          error={trials.error}
+          onRetry={trials.refetch}
+          retrying={trials.isRefetching}
+        />
       )}
 
       {data && (
@@ -134,9 +126,31 @@ export function GraphicsTrialPanel({ onOpenTrial }: GraphicsTrialPanelProps) {
           )}
 
           <Group>
-            <Button onClick={() => setConfirming(true)} disabled={cost === null}>
+            <PaidButton
+              cost={
+                cost === null
+                  ? {}
+                  : {
+                      paidCalls: cost.paid_calls,
+                      remoteJobs: cost.speeches,
+                      remoteUnit: "speech",
+                      remoteUnitPlural: "speeches",
+                    }
+              }
+              confirm={{
+                title: "Run the trial?",
+                body:
+                  cost === null
+                    ? undefined
+                    : `This makes ${costText(cost)}. Retries are paid too, and deleting the runs afterwards does not give the cost back.`,
+                confirmLabel: "Start the trial",
+              }}
+              onConfirm={begin}
+              loading={start.isPending}
+              disabled={cost === null}
+            >
               Run the trial
-            </Button>
+            </PaidButton>
           </Group>
 
           <Stack gap="xs">
@@ -166,29 +180,6 @@ export function GraphicsTrialPanel({ onOpenTrial }: GraphicsTrialPanelProps) {
         </>
       )}
 
-      <Modal opened={confirming} onClose={close} title="Run the trial?" centered>
-        <Stack gap="md">
-          {cost && (
-            <Text size="sm">
-              This starts {costText(cost)}. The model calls are paid, and so are the retries.
-              Deleting the runs afterwards does not give the cost back.
-            </Text>
-          )}
-          {start.isError && (
-            <Alert color="red" title="The trial was not started">
-              {describeError(start.error)}
-            </Alert>
-          )}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={close} disabled={start.isPending}>
-              Cancel
-            </Button>
-            <Button onClick={begin} loading={start.isPending}>
-              Start the trial
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
     </Stack>
   );
 }

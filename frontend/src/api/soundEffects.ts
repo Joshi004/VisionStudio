@@ -66,6 +66,7 @@ function useRefreshAfter(projectId: number) {
 export function useRunSoundEffects(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not start the sound effects" },
     mutationFn: async (input: { role?: SoundEffectRole }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/sound-effects/run",
@@ -95,6 +96,7 @@ export function useRunSoundEffects(projectId: number) {
 export function useSelectSoundEffectTake(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not select the take" },
     mutationFn: async (takeId: number) => {
       const { error, response } = await api.POST(
         "/api/projects/{project_id}/sound-effects/{take_id}/select",
@@ -119,6 +121,7 @@ export function useSelectSoundEffectTake(projectId: number) {
 export function useRejectSoundEffectTake(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not reject the take" },
     mutationFn: async (input: { takeId: number; note: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/sound-effects/{take_id}/reject",
@@ -146,6 +149,7 @@ export function useRejectSoundEffectTake(projectId: number) {
 export function useLockSoundEffectTake(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not change the lock" },
     mutationFn: async (input: { takeId: number; locked: boolean }) => {
       const params = { path: { project_id: projectId, take_id: input.takeId } };
       const path = "/api/projects/{project_id}/sound-effects/{take_id}/lock";

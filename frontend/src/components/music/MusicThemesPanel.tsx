@@ -15,7 +15,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useChooseThemeCandidate,
   useMusicThemes,
@@ -31,6 +31,9 @@ import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { Measurements } from "../musicLab/MusicRunRating";
 import { tokens } from "../../ui/theme";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon, CostLine } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 type MusicThemesPanelProps = {
   projectId: number;
@@ -42,7 +45,7 @@ type MusicThemesPanelProps = {
  * here or from a pipeline run. When music is switched off the panel only says so.
  */
 export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
-  const { data, isLoading, isError, error } = useMusicThemes(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useMusicThemes(projectId);
   const run = useRunMusicThemes(projectId);
   // What the confirmation is for: every theme (`all`) or one theme id. None when closed.
   const [confirming, setConfirming] = useState<{ themeId?: string } | null>(null);
@@ -56,12 +59,34 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
   const start = (themeId: string | undefined, confirmReplaceOwner: boolean) => {
     run.mutate({ themeId, confirmReplaceOwner });
   };
+  const costOf = (themeId: string | undefined): Cost => {
+    const count = themes.filter(
+      (theme) =>
+        (themeId === undefined || theme.theme_id === themeId) &&
+        theme.action !== null &&
+        !theme.active,
+    ).length;
+    return {
+      paidCalls: count,
+      remoteJobs: count * (data?.candidates_per_theme ?? 1),
+      remoteUnit: "recording",
+      upTo: true,
+    };
+  };
   const ask = (themeId: string | undefined) => {
     const targets = themes.filter((theme) => themeId === undefined || theme.theme_id === themeId);
     if (targets.some((theme) => theme.needs_confirmation)) {
       setConfirming({ themeId });
     } else {
-      start(themeId, false);
+      confirmThen(
+        {
+          title: themeId === undefined ? "Record the themes?" : "Record this theme?",
+          body: "For each theme the model writes a prompt, then the remote server records its candidates. Earlier recordings stay in the Music lab.",
+          cost: costOf(themeId),
+          confirmLabel: themeId === undefined ? "Record the themes" : "Record",
+        },
+        () => start(themeId, false),
+      );
     }
   };
 
@@ -80,6 +105,7 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
             </Stack>
             <Button
               onClick={() => ask(undefined)}
+              rightSection={<CostIcon cost={costOf(undefined)} />}
               loading={run.isPending || anyActive}
               disabled={isLoading || isError || musicOff || blocked !== null || !anyWork}
             >
@@ -107,14 +133,13 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the music themes">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the themes">
-              {describeError(run.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the music themes"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
         </Stack>
       </Paper>
@@ -141,12 +166,13 @@ export function MusicThemesPanel({ projectId }: MusicThemesPanelProps) {
             and replaces your choice once one is chosen. The earlier recordings stay in the Music
             lab.
           </Text>
+          <CostLine cost={costOf(confirming?.themeId)} />
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setConfirming(null)}>
               Cancel
             </Button>
             <Button
-              color="red"
+              data-autofocus
               onClick={() => {
                 const themeId = confirming?.themeId;
                 setConfirming(null);
@@ -238,6 +264,7 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
             variant="default"
             size="xs"
             onClick={onRecord}
+            rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
             loading={recording}
             disabled={theme.active || theme.action === null}
           >
@@ -292,11 +319,6 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
                 />
               ))}
             </SimpleGrid>
-            {choose.isError && (
-              <Alert color="red" title="Could not choose the recording">
-                {describeError(choose.error)}
-              </Alert>
-            )}
           </Stack>
         )}
 
@@ -312,7 +334,15 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
                   version={version}
                   busy={theme.active || regenerate.isPending}
                   onRegenerate={() =>
-                    regenerate.mutate({ themeId: theme.theme_id, emotion: version.emotion })
+                    confirmThen(
+                      {
+                        title: `Make the ${version.emotion} version again?`,
+                        body: "The remote server records a new take of this version. The current one stays until the new one is chosen.",
+                        cost: { remoteJobs: 1, remoteUnit: "recording" },
+                        confirmLabel: "Make it again",
+                      },
+                      () => regenerate.mutate({ themeId: theme.theme_id, emotion: version.emotion }),
+                    )
                   }
                 />
               ))}
@@ -327,11 +357,6 @@ function ThemeCard({ projectId, theme, onRecord, recording }: ThemeCardProps) {
                 </Paper>
               ))}
             </SimpleGrid>
-            {regenerate.isError && (
-              <Alert color="red" title="Could not make the version again">
-                {describeError(regenerate.error)}
-              </Alert>
-            )}
           </Stack>
         )}
       </Stack>
@@ -450,7 +475,13 @@ function VersionCard({
         <CheckLine check={version.check} />
         {version.current && (
           <Group>
-            <Button variant="default" size="xs" disabled={busy} onClick={onRegenerate}>
+            <Button
+              variant="default"
+              size="xs"
+              disabled={busy}
+              onClick={onRegenerate}
+              rightSection={<CostIcon cost={{ remoteJobs: 1 }} size={12} />}
+            >
               Make this again
             </Button>
           </Group>

@@ -60,6 +60,7 @@ type MemberInput = { kind: CastKind; libraryId: number };
 export function useSetCastMember(projectId: number) {
   const refresh = useRefreshProject(projectId);
   return useMutation({
+    meta: { errorTitle: "The cast was not changed" },
     mutationFn: async (input: MemberInput & { mode: CastMode }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/cast/{kind}/{library_id}",
@@ -83,6 +84,7 @@ export function useSetCastMember(projectId: number) {
 export function useRemoveCastMember(projectId: number) {
   const refresh = useRefreshProject(projectId);
   return useMutation({
+    meta: { errorTitle: "The item was not removed from the cast" },
     mutationFn: async (input: MemberInput) => {
       const { error, response } = await api.DELETE(
         "/api/projects/{project_id}/cast/{kind}/{library_id}",

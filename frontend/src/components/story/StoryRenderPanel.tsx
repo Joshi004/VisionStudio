@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   captionFileUrl,
@@ -270,7 +270,7 @@ export function StoryRenderPanel({
   projectId,
   isExplainer,
 }: StoryRenderPanelProps) {
-  const { data, isLoading, isError, error } = useStoryRenders(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useStoryRenders(projectId);
   const render = useRenderStory(projectId);
   const [showAll, setShowAll] = useState(false);
   const { openPanel } = useProjectPanels();
@@ -318,14 +318,13 @@ export function StoryRenderPanel({
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the story video">
-            {describeError(error)}
-          </Alert>
-        )}
-        {render.isError && (
-          <Alert color="red" title="Could not start the render">
-            {describeError(render.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the story video"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {data && !data.can_render && data.blocked_reason !== null && (
           <Text size="sm" c="dimmed">

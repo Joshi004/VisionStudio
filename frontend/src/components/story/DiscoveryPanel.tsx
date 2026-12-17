@@ -12,7 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   useDiscovery,
@@ -26,6 +26,8 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { DiscoveryListEditor } from "./DiscoveryListEditor";
 import { ReplaceManualModal } from "./ReplaceManualModal";
+import { PaidButton } from "../../ui/PaidButton";
+import type { Cost } from "../../ui/cost";
 
 type DiscoveryPanelProps = {
   projectId: number;
@@ -52,6 +54,9 @@ const TEXTS: Record<
   },
 };
 
+/** Finding the characters or the environments is one model call. */
+const RUN_COST: Cost = { paidCalls: 1 };
+
 /**
  * One discovery stage (the characters, or the environments): a Run / Re-run button, the state
  * of the job, the version picker and the list that was found. It follows the Story Bible
@@ -59,7 +64,7 @@ const TEXTS: Record<
  */
 export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProps) {
   const texts = TEXTS[kind];
-  const { data, isLoading, isError, error } = useDiscovery(projectId, kind);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useDiscovery(projectId, kind);
   const bible = useStoryBible(projectId);
   const run = useRunDiscovery(projectId, kind);
   const save = useSaveDiscovery(projectId, kind);
@@ -129,8 +134,15 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
               >
                 Edit
               </Button>
-              <Button
-                onClick={() => (data?.needs_confirmation ? setConfirming(true) : startRun(false))}
+              <PaidButton
+                cost={RUN_COST}
+                confirm={{
+                  title: latest ? `Find the ${texts.noun}s again?` : `Find the ${texts.noun}s?`,
+                  body: `The model reads the saved story and lists its ${texts.noun}s. Earlier versions stay.`,
+                  confirmLabel: latest ? "Re-run" : "Run",
+                }}
+                askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+                onConfirm={() => startRun(false)}
                 loading={run.isPending || active}
                 disabled={
                   blocker !== null ||
@@ -142,7 +154,7 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
                 }
               >
                 {latest ? "Re-run" : "Run"}
-              </Button>
+              </PaidButton>
             </Group>
           </Group>
 
@@ -153,14 +165,13 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title={`Could not load the ${kind}`}>
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title={`Could not start the ${kind} search`}>
-              {describeError(run.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title={`Could not load the ${kind}`}
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
           {job?.status === "failed" && (
@@ -222,15 +233,20 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
         </ArtifactViewer>
       )}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
       <ReplaceManualModal
         opened={confirming}
         title={`Find the ${texts.noun}s again?`}
         what={`The newest list of ${texts.noun}s`}
         confirmLabel="Re-run"
+        cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);

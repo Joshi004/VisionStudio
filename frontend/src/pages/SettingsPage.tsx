@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   Badge,
+  Skeleton,
   Group,
-  Loader,
   Paper,
   SimpleGrid,
   Stack,
@@ -13,7 +13,8 @@ import {
 import { useSearchParams } from "react-router";
 
 import { useSettings, type SettingItem } from "../api/settings";
-import { LoadError } from "../components/common/LoadError";
+import { ErrorState } from "../ui/ErrorState";
+import { SkeletonRows } from "../ui/Skeletons";
 import { ContractSection } from "../components/settings/ContractSection";
 import { DatabaseSnapshotsSection } from "../components/settings/DatabaseSnapshotsSection";
 import { GpuConnectionTest } from "../components/settings/GpuConnectionTest";
@@ -65,10 +66,15 @@ export function SettingsPage() {
     <Stack gap="lg" maw={1000}>
       <Title order={2}>Settings</Title>
 
-      {isLoading && <Loader size="sm" />}
+      {isLoading && (
+        <Stack gap="md">
+          <Skeleton height={32} width="70%" radius="md" />
+          <SkeletonRows count={6} />
+        </Stack>
+      )}
 
       {isError && (
-        <LoadError
+        <ErrorState
           title="Could not load the settings"
           error={error}
           onRetry={refetch}

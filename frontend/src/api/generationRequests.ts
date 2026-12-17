@@ -117,6 +117,7 @@ function startError(error: unknown, status: number): ApiError {
 export function usePlanAllRequests(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not plan the requests" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/generation-requests/run",
@@ -135,6 +136,7 @@ export function usePlanAllRequests(projectId: number) {
 export function usePlanSceneRequests(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not plan the requests" },
     mutationFn: async (sceneId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/generation-requests/{scene_id}/run",
@@ -153,6 +155,7 @@ export function usePlanSceneRequests(projectId: number) {
 export function usePlanOneShotRequest(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not plan the request" },
     mutationFn: async (target: { sceneId: string; shotId: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/generation-requests/{scene_id}/{shot_id}/run",

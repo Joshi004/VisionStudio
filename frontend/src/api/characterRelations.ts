@@ -82,6 +82,7 @@ function refreshDependents(queryClient: QueryClient, projectId: number) {
 export function useFindRelations(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the relations search" },
     mutationFn: async (input: { confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/character-relations/run",
@@ -112,6 +113,7 @@ export function useFindRelations(projectId: number) {
 export function useSaveRelations(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the relations" },
     mutationFn: async (relations: RelationInput[]) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/character-relations",

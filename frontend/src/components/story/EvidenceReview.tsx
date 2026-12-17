@@ -15,7 +15,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useEvidenceReview,
   useFinishEvidenceReview,
@@ -658,7 +658,7 @@ function ClaimCard({
  * at once. Everything the agent wrote is shown as plain text.
  */
 export function EvidenceReview({ projectId }: EvidenceReviewProps) {
-  const { data, isLoading, isError, error } = useEvidenceReview(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useEvidenceReview(projectId);
   const save = useSaveEvidenceClaimDecision(projectId);
   const finish = useFinishEvidenceReview(projectId);
   const preview = useStartEvidencePreview(projectId);
@@ -718,9 +718,13 @@ export function EvidenceReview({ projectId }: EvidenceReviewProps) {
 
       {isLoading && <Loader size="sm" />}
       {isError && (
-        <Alert color="red" title="Could not load the review">
-          {describeError(error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the review"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
       )}
       {data !== undefined && data.blocked_reason !== null && (
         <Alert color="gray">{data.blocked_reason}</Alert>
@@ -780,17 +784,7 @@ export function EvidenceReview({ projectId }: EvidenceReviewProps) {
           </SearchHit>
         ))}
 
-      {save.isError && (
-        <Alert color="red" title="Could not save the decision">
-          {describeError(save.error)}
-        </Alert>
-      )}
 
-      {preview.isError && (
-        <Alert color="red" title="Could not start the preview">
-          {describeError(preview.error)}
-        </Alert>
-      )}
 
       {data !== undefined && data.claims.length > 0 && (
         <Group justify="space-between" align="center">
@@ -807,11 +801,6 @@ export function EvidenceReview({ projectId }: EvidenceReviewProps) {
             Review done
           </Button>
         </Group>
-      )}
-      {finish.isError && (
-        <Alert color="red" title="Could not finish the review">
-          {describeError(finish.error)}
-        </Alert>
       )}
     </Stack>
   );

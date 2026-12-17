@@ -24,17 +24,32 @@ import {
   useRetryEnvironmentPicture,
   type EnvironmentDefinitionEntry,
 } from "../../api/environmentDefinitions";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { EnvironmentDefinitionView } from "../environmentLab/EnvironmentDefinitionView";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { tokens } from "../../ui/theme";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon, CostLine } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 type EnvironmentDefinitionsPanelProps = {
   projectId: number;
 };
+
+/**
+ * What defining environments starts: the definition and the picture's prompt (two model calls
+ * each), then the reference picture on the remote server.
+ */
+function defineCost(environments: number): Cost {
+  return { paidCalls: environments * 2, remoteJobs: environments, remoteUnit: "picture" };
+}
+
+/** Making or replacing one reference picture: its prompt, then the picture. */
+const PICTURE_COST: Cost = { paidCalls: 1, remoteJobs: 1, remoteUnit: "picture" };
 
 const STATUS: Record<EnvironmentDefinitionEntry["status"], { label: string; color: string }> = {
   unlinked: { label: "Not linked", color: "gray" },
@@ -100,7 +115,13 @@ function PictureBlock({ entry, busy, onRetry, onReplace }: PictureProps) {
       )}
       {picture.status === "ready" && entry.status === "defined" && (
         <Group gap="xs">
-          <Button size="compact-xs" variant="default" disabled={busy} onClick={onReplace}>
+          <Button
+            size="compact-xs"
+            variant="default"
+            disabled={busy}
+            onClick={onReplace}
+            rightSection={<CostIcon cost={PICTURE_COST} size={12} />}
+          >
             Replace picture
           </Button>
         </Group>
@@ -122,6 +143,7 @@ function PictureBlock({ entry, busy, onRetry, onReplace }: PictureProps) {
             variant="default"
             disabled={!picture.can_run || busy}
             onClick={onRetry}
+            rightSection={<CostIcon cost={PICTURE_COST} size={12} />}
           >
             {picture.status === "failed" ? "Retry the picture" : "Make the picture"}
           </Button>
@@ -246,6 +268,7 @@ function EntryRow({
             loading={active}
             disabled={!entry.can_run || busy}
             onClick={onDefine}
+            rightSection={<CostIcon cost={defineCost(1)} size={12} />}
           >
             {defined ? "Re-define" : "Define"}
           </Button>
@@ -277,7 +300,7 @@ function EntryRow({
  * profile will be overwritten.
  */
 export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinitionsPanelProps) {
-  const { data, isLoading, isError, error } = useEnvironmentDefinitions(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useEnvironmentDefinitions(projectId);
   const defineAll = useDefineAllEnvironments(projectId);
   const defineOne = useDefineOneEnvironment(projectId);
   const retryPicture = useRetryEnvironmentPicture(projectId);
@@ -305,7 +328,16 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
     if (entry.needs_confirmation) {
       setConfirming(entry);
     } else {
-      defineOne.mutate({ discoveryId: entry.id, confirmOverwrite: false });
+      const name = entry.environment_name ?? entry.name;
+      confirmThen(
+        {
+          title: entry.definition !== null ? `Define ${name} again?` : `Define ${name}?`,
+          body: "The model writes the environment's architecture, layout, look and mood, then its reference picture is made. Earlier versions stay in its version history.",
+          cost: defineCost(1),
+          confirmLabel: entry.definition !== null ? "Re-define" : "Define",
+        },
+        () => defineOne.mutate({ discoveryId: entry.id, confirmOverwrite: false }),
+      );
     }
   };
 
@@ -321,40 +353,30 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
               makes its reference picture.
             </Text>
           </Stack>
-          <Button
-            onClick={() => defineAll.mutate()}
+          <PaidButton
+            cost={defineCost(allCount)}
+            confirm={{
+              title: "Define all the environments?",
+              body: "The model writes each environment made for this project that is not defined yet, then its reference picture is made. Environments chosen from the library are defined one at a time. Earlier versions stay.",
+              confirmLabel: "Define all",
+            }}
+            onConfirm={() => defineAll.mutate()}
             loading={defineAll.isPending}
             disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
             Define all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the definitions">
-            {describeError(error)}
-          </Alert>
-        )}
-        {defineAll.isError && (
-          <Alert color="red" title="Could not start the definitions">
-            {describeError(defineAll.error)}
-          </Alert>
-        )}
-        {defineOne.isError && (
-          <Alert color="red" title="Could not start the definition">
-            {describeError(defineOne.error)}
-          </Alert>
-        )}
-        {retryPicture.isError && (
-          <Alert color="red" title="Could not start the picture">
-            {describeError(retryPicture.error)}
-          </Alert>
-        )}
-        {replacePicture.isError && (
-          <Alert color="red" title="Could not replace the picture">
-            {describeError(replacePicture.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the definitions"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not started">
@@ -387,7 +409,17 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
             projectBlocked={projectBlocked}
             busy={busy}
             onDefine={() => define(entry)}
-            onRetryPicture={() => retryPicture.mutate(entry.id)}
+            onRetryPicture={() =>
+              confirmThen(
+                {
+                  title: `Make the picture of ${entry.name}?`,
+                  body: "The model writes the picture's prompt and the remote server draws it.",
+                  cost: PICTURE_COST,
+                  confirmLabel: "Make the picture",
+                },
+                () => retryPicture.mutate(entry.id),
+              )
+            }
             onReplacePicture={() => setReplacing(entry)}
           />
         ))}
@@ -407,11 +439,13 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
               pictures of its states and the shots that used the old picture will read as out of
               date. Nothing is made again by itself.
             </Text>
+            <CostLine cost={PICTURE_COST} />
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setReplacing(null)}>
                 Cancel
               </Button>
               <Button
+                data-autofocus
                 onClick={() => {
                   replacePicture.mutate(replacing.id);
                   setReplacing(null);
@@ -437,12 +471,13 @@ export function EnvironmentDefinitionsPanel({ projectId }: EnvironmentDefinition
               Defining it replaces its description, atmosphere and era with the new definition, and
               adds a new version. What it has now stays readable in its version history.
             </Text>
+            <CostLine cost={defineCost(1)} />
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setConfirming(null)}>
                 Cancel
               </Button>
               <Button
-                color="red"
+                data-autofocus
                 onClick={() => {
                   defineOne.mutate({ discoveryId: confirming.id, confirmOverwrite: true });
                   setConfirming(null);

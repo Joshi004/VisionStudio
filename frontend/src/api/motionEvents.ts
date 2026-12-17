@@ -71,6 +71,7 @@ export function useMotionEvents(source: MotionEventsSource, enabled: boolean) {
 export function useTraceGraphic(source: MotionEventsSource) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The trace was not started", errorShownInline: true },
     mutationFn: async () => {
       const result =
         source.kind === "lab"
@@ -110,6 +111,7 @@ export function useRefreshTracedGraphic(source: MotionEventsSource) {
 export function useMakeSoundPreview(source: MotionEventsSource) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The sound preview was not started", errorShownInline: true },
     mutationFn: async () => {
       const result =
         source.kind === "lab"

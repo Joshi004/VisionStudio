@@ -12,7 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { useSceneEvents } from "../../api/sceneEvents";
 import type { SceneEventsContent } from "../../api/sceneEvents";
@@ -37,6 +37,9 @@ import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneTimelineView } from "./SceneTimelineView";
 import { ShotPlanEditor } from "./ShotPlanEditor";
 import { ShotPlanView } from "./ShotPlanView";
+import { CostIcon } from "../../ui/CostLine";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
 
 type ShotPlansPanelProps = {
   projectId: number;
@@ -304,6 +307,7 @@ function EntryRow({
             loading={active}
             disabled={!entry.can_run || busy || editing}
             onClick={onPlan}
+            rightSection={<CostIcon cost={{ paidJobs: 1 }} size={12} />}
           >
             {planned ? "Plan again" : "Plan"}
           </Button>
@@ -314,6 +318,7 @@ function EntryRow({
               title="Plan this scene again, with a note from you for the model"
               disabled={!entry.can_run || busy || editing}
               onClick={onFeedback}
+              rightSection={<CostIcon cost={{ paidJobs: 1 }} size={12} />}
             >
               Regenerate with feedback
             </Button>
@@ -369,7 +374,7 @@ function EntryRow({
  * measured lengths. **Plan all** covers every such scene whose plan is missing or out of date.
  */
 export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
-  const { data, isLoading, isError, error } = useShotPlans(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useShotPlans(projectId);
   const planAll = usePlanAllShots(projectId);
   const planOne = usePlanOneSceneShots(projectId);
   const save = useSaveShotPlan(projectId);
@@ -416,32 +421,32 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
                 ` Shots are asked to stay between ${data.target_min_seconds} and ${data.target_max_seconds} s. A scene whose timeline has a problem is planned again by itself, up to ${data.replan_max_tries} times.`}
             </Text>
           </Stack>
-          <Button
-            onClick={() => planAll.mutate()}
+          <PaidButton
+            cost={{ paidJobs: allCount }}
+            confirm={{
+              title: `Plan the shots of ${allCount} ${allCount === 1 ? "scene" : "scenes"}?`,
+              body: "The model plans each scene that is not planned or is out of date. A scene whose timeline has a problem is planned again by itself, a few times at most. Plans you wrote are left alone.",
+              confirmLabel: "Plan all",
+            }}
+            onConfirm={() => planAll.mutate()}
             loading={planAll.isPending}
             disabled={
               isLoading || isError || busy || projectBlocked || allCount === 0
             }
           >
             Plan all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the shot plans">
-            {describeError(error)}
-          </Alert>
-        )}
-        {planAll.isError && (
-          <Alert color="red" title="Could not start the shot planning">
-            {describeError(planAll.error)}
-          </Alert>
-        )}
-        {planOne.isError && (
-          <Alert color="red" title="Could not start the shot planning">
-            {describeError(planOne.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the shot plans"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not started">
@@ -490,7 +495,15 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
             onPlan={() =>
               entry.needs_confirmation
                 ? setConfirming(entry)
-                : planOne.mutate({ sceneId: entry.id, confirmReplaceManual: false })
+                : confirmThen(
+                    {
+                      title: `Plan the shots of ${entry.title}?`,
+                      body: "The model plans the shots of this scene. A scene whose timeline has a problem is planned again by itself, a few times at most. The earlier plan stays in its versions.",
+                      cost: { paidJobs: 1 },
+                      confirmLabel: "Plan",
+                    },
+                    () => planOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
+                  )
             }
             onFeedback={() => setFeedbackFor(entry)}
             saving={save.isPending}
@@ -509,6 +522,7 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
         initialText={feedbackFor?.version?.feedback ?? ""}
         writtenByUser={feedbackFor?.needs_confirmation ?? false}
         submitLabel="Plan with feedback"
+        cost={{ paidJobs: 1 }}
         onCancel={() => setFeedbackFor(null)}
         onSubmit={(text) => {
           if (feedbackFor !== null) {
@@ -526,6 +540,7 @@ export function ShotPlansPanel({ projectId }: ShotPlansPanelProps) {
         title="Plan this scene again?"
         what={`The newest shot plan of ${confirming?.title ?? "this scene"}`}
         confirmLabel="Plan again"
+        cost={{ paidJobs: 1 }}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (confirming !== null) {

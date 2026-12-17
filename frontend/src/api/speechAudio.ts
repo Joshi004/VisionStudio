@@ -100,6 +100,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function useMakeAllSpeech(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the speech" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/speech-audio/run",
@@ -124,6 +125,7 @@ export function useMakeAllSpeech(projectId: number) {
 export function useMakeOneSpeech(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the speech" },
     mutationFn: async (input: { sceneId: string; unitId: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/speech-audio/{scene_id}/{unit_id}/run",
@@ -156,6 +158,7 @@ export function useMakeOneSpeech(projectId: number) {
 export function useMakeSceneTake(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the take" },
     mutationFn: async (input: { sceneId: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/speech-audio/{scene_id}/take/run",
@@ -187,6 +190,7 @@ export function useMakeSceneTake(projectId: number) {
 export function useSetSceneTakeSource(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not switch the take" },
     mutationFn: async (input: {
       sceneId: string;
       source: "generated" | "recorded";

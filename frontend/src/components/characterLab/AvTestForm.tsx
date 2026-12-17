@@ -3,7 +3,6 @@ import { Alert, Button, Group, Paper, SegmentedControl, Stack, Text, Textarea } 
 
 import { useCreateAvTest } from "../../api/avLab";
 import type { LibraryCharacter } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
 import { FirstFramePicker } from "../videoLab/FirstFramePicker";
 import { AUDIO_MARKER_HINTS, ORIENTATION_LABELS } from "./characterLabView";
 import {
@@ -24,6 +23,7 @@ import {
 } from "./avLabView";
 import { AvMarkedText } from "./AvMarkedText";
 import type { AvMarker } from "../../api/avLab";
+import { PaidButton } from "../../ui/PaidButton";
 
 type AvTestFormProps = {
   character: LibraryCharacter;
@@ -83,14 +83,7 @@ export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
 
   return (
     <Paper withBorder p="md">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (problem === null && !create.isPending) {
-            create.mutate({ characterId: character.id, body: toAvTestIn(form) });
-          }
-        }}
-      >
+      <form onSubmit={(event) => event.preventDefault()}>
         <Stack gap="md">
           <Text fw={600}>New test</Text>
           <Text size="sm" c="dimmed">
@@ -213,19 +206,26 @@ export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
           />
 
           <Group gap="sm" align="center">
-            <Button type="submit" loading={create.isPending} disabled={problem !== null}>
+            <PaidButton
+              cost={{ remoteJobs: 1 + form.parts.length }}
+              confirm={{
+                title: "Make this test?",
+                body: `The remote server makes one speech and ${form.parts.length} video clip${form.parts.length === 1 ? "" : "s"}. The clips start by themselves once the speech is made and its words are timed.`,
+                confirmLabel: "Make the test",
+              }}
+              onConfirm={() =>
+                create.mutate({ characterId: character.id, body: toAvTestIn(form) })
+              }
+              loading={create.isPending}
+              disabled={problem !== null}
+            >
               Make the test
-            </Button>
+            </PaidButton>
             <Text size="xs" c="dimmed">
               {problem ??
                 `Costs one speech and ${form.parts.length} video clip${form.parts.length === 1 ? "" : "s"}. The clips start by themselves once the speech is made and its words are timed.`}
             </Text>
           </Group>
-          {create.isError && (
-            <Alert color="red" p="xs" title="Nothing was started">
-              {describeError(create.error)}
-            </Alert>
-          )}
         </Stack>
       </form>
     </Paper>

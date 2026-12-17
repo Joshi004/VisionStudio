@@ -470,7 +470,7 @@ export function SoundbiteClipPanel({ item, projectId, claim, disabled, onAccept,
                       "then decide."}
                 </Text>
                 <Group gap="xs">
-                  <Button size="compact-xs" color="red" disabled={disabled} onClick={send}>
+                  <Button size="compact-xs" disabled={disabled} onClick={send}>
                     Yes, accept
                   </Button>
                   <Button

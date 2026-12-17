@@ -69,6 +69,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function useExtractAllEvents(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the event extraction" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/scene-events/run",
@@ -96,6 +97,7 @@ export function useExtractAllEvents(projectId: number) {
 export function useExtractOneSceneEvents(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the event extraction" },
     mutationFn: async (input: { sceneId: string; confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/scene-events/{scene_id}/run",
@@ -123,6 +125,7 @@ export function useExtractOneSceneEvents(projectId: number) {
 export function useSaveSceneEvents(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the scene events", errorShownInline: true },
     mutationFn: async (input: { sceneId: string; events: SceneEventInput[] }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/scene-events/{scene_id}",

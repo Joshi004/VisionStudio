@@ -34,6 +34,7 @@ function useRefreshAfterChange() {
 export function useSaveSetting() {
   const refresh = useRefreshAfterChange();
   return useMutation({
+    meta: { errorTitle: "Could not save the setting", errorShownInline: true },
     mutationFn: async ({ key, value }: { key: string; value: string | number }) => {
       const { data, error, response } = await api.PUT("/api/settings/{key}", {
         params: { path: { key } },
@@ -54,6 +55,7 @@ export function useSaveSetting() {
 export function useResetSetting() {
   const refresh = useRefreshAfterChange();
   return useMutation({
+    meta: { errorTitle: "Could not reset the setting", errorShownInline: true },
     mutationFn: async (key: string) => {
       const { data, error, response } = await api.DELETE("/api/settings/{key}", {
         params: { path: { key } },

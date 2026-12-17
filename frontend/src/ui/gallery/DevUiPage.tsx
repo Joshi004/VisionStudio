@@ -21,6 +21,7 @@ import {
   IconSection,
 } from "./KitSections";
 import { ColourSection, ShapeSection, TypeSection } from "./ThemeSections";
+import { LoadStateSection, ToastSection } from "./FeedbackKitSections";
 
 const CONTENTS = [
   { id: "colour", label: "Colour" },
@@ -40,6 +41,8 @@ const CONTENTS = [
   { id: "actions", label: "Icon actions" },
   { id: "facts", label: "Facts and times" },
   { id: "filters", label: "Filters" },
+  { id: "toasts", label: "Toasts and confirmations" },
+  { id: "load-states", label: "Loading, errors and empty" },
 ];
 
 /**
@@ -85,6 +88,8 @@ export function DevUiPage() {
       <ActionSection />
       <FactsSection />
       <FilterSection />
+      <ToastSection />
+      <LoadStateSection />
     </Stack>
   );
 }

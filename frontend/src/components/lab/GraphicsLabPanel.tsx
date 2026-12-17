@@ -1,7 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import { Alert, Paper, Stack, Text, Title } from "@mantine/core";
+import { Paper, Stack, Text, Title } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { useCreateGraphicsRun } from "../../api/graphicsLab";
 import { GraphicsLabForm } from "../graphicsLab/GraphicsLabForm";
 import { GraphicsRunList } from "../graphicsLab/GraphicsRunList";
@@ -12,6 +11,7 @@ import { GraphicsTrialSummary } from "../graphicsLab/GraphicsTrialSummary";
 import { toRequest, type GraphicsLabFormState } from "../graphicsLab/graphicsLabView";
 import { useOpenGraphicsRun } from "../graphicsLab/useOpenGraphicsRun";
 import { useOpenGraphicsTrial } from "../graphicsLab/useOpenGraphicsTrial";
+import { confirmThen } from "../../ui/confirmAction";
 
 type GraphicsLabPanelProps = {
   /** The form lives in the Lab page, so changing tabs never loses what was typed. */
@@ -69,19 +69,29 @@ export function GraphicsLabPanel({ form, onFormChange }: GraphicsLabPanelProps) 
           state={form}
           onChange={onFormChange}
           making={create.isPending}
-          onMake={() =>
-            create.mutate(toRequest(form), {
-              onSuccess: (run) => openRun(run.id),
-            })
-          }
+          onMake={() => {
+            const make = () =>
+              create.mutate(toRequest(form), {
+                onSuccess: (run) => openRun(run.id),
+              });
+            if (form.voiceId === null) {
+              // Without a voice a run costs nothing, so it is made at once.
+              make();
+              return;
+            }
+            confirmThen(
+              {
+                title: "Make this run with a voice?",
+                body: "The saved voice reads the line on the remote server, then its words are timed. The brief is written only when you press its button.",
+                cost: { remoteJobs: 1, remoteUnit: "speech", remoteUnitPlural: "speeches" },
+                confirmLabel: "Make the run",
+              },
+              make,
+            );
+          }}
         />
       </Paper>
 
-      {create.isError && (
-        <Alert color="red" title="The run was not made">
-          {describeError(create.error)}
-        </Alert>
-      )}
 
       <Paper withBorder p="md">
         <GraphicsRunList onOpen={openRun} />

@@ -15,7 +15,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   isPoorMatch,
   measuredSeconds,
@@ -49,6 +49,9 @@ import { SceneRecordingModal } from "./SceneRecordingModal";
 import { SpeechUnitsEditor } from "./SpeechUnitsEditor";
 import { SpeechUnitsView, TimingBadge } from "./SpeechUnitsView";
 import { RECORDING_ACCEPT } from "./recordingFiles";
+import { CostIcon } from "../../ui/CostLine";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
 
 type SpeechUnitsPanelProps = {
   projectId: number;
@@ -233,6 +236,9 @@ function TakeLine({
               : !take.can_run || busy
           }
           onClick={onMake}
+          rightSection={
+            <CostIcon cost={{ remoteJobs: 1, remoteUnit: "scene take" }} size={12} />
+          }
           title={
             recorded && generatedTake?.blocked_reason
               ? generatedTake.blocked_reason
@@ -611,7 +617,7 @@ function scenesToGenerate(scene: SpeechSceneAudio): number {
  * units are missing or out of date.
  */
 export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
-  const { data, isLoading, isError, error } = useSpeechUnits(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useSpeechUnits(projectId);
   const planAll = usePlanAllSpeechUnits(projectId);
   const planOne = usePlanOneSceneSpeechUnits(projectId);
   const save = useSaveSpeechUnits(projectId);
@@ -625,7 +631,7 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
   // Recorded voice (REC-003): a file the person chose, and a recording made in the modal. They
   // are two mutations so that each one's error shows where the person is looking.
   const sendFile = useUploadSceneRecording(projectId);
-  const sendRecording = useUploadSceneRecording(projectId);
+  const sendRecording = useUploadSceneRecording(projectId, { errorShownInline: true });
 
   const busy = planAll.isPending || planOne.isPending;
   const entries = data?.entries ?? [];
@@ -671,6 +677,10 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
           ).length),
     0,
   );
+  const speechCost =
+    recorded || continuous
+      ? { remoteJobs: speechCount, remoteUnit: "scene take" }
+      : { remoteJobs: speechCount, remoteUnit: "speech unit" };
   // The units "Make all" left alone, one line for each reason.
   const leftAlone = new Map<string, number>();
   for (const item of makeAll.data?.skipped ?? []) {
@@ -711,9 +721,19 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
             >
               Plan all
             </Button>
-            <Button
+            <PaidButton
               variant="default"
-              onClick={() => makeAll.mutate()}
+              cost={speechCost}
+              confirm={{
+                title: recorded
+                  ? `Generate the speech of ${speechCount} ${speechCount === 1 ? "scene" : "scenes"}?`
+                  : `Make ${speechCount} ${speechCount === 1 ? "speech" : "speeches"}?`,
+                body: recorded
+                  ? "The speech model speaks each scene that has no usable recording, in the presenter's voice, on the remote server, and switches those scenes to it. Your recordings are kept."
+                  : "The speech model speaks each item that has no current speech, on the remote server. Earlier speech stays.",
+                confirmLabel: recorded ? "Generate" : "Make all",
+              }}
+              onConfirm={() => makeAll.mutate()}
               loading={makeAll.isPending}
               disabled={
                 audio.isLoading ||
@@ -722,62 +742,35 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
                 projectBlocked ||
                 speechCount === 0
               }
-              title={
+              tooltip={
                 recorded
                   ? "Make the speech of every scene that has no usable recording, and switch those scenes to it"
                   : "Speak every unit (or every scene, for a continuous explainer) that has no current speech"
               }
             >
               {recorded ? "Generate missing scenes" : "Make all speech"}
-            </Button>
+            </PaidButton>
           </Group>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the speech units">
-            {describeError(error)}
-          </Alert>
-        )}
-        {planAll.isError && (
-          <Alert color="red" title="Could not plan the speech units">
-            {describeError(planAll.error)}
-          </Alert>
-        )}
-        {planOne.isError && (
-          <Alert color="red" title="Could not plan the speech units">
-            {describeError(planOne.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the speech units"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {audio.isError && (
-          <Alert color="red" title="Could not load the speech audio">
-            {describeError(audio.error)}
-          </Alert>
-        )}
-        {makeAll.isError && (
-          <Alert color="red" title="Could not make the speech">
-            {describeError(makeAll.error)}
-          </Alert>
-        )}
-        {makeTake.isError && (
-          <Alert color="red" title="Could not make the take">
-            {describeError(makeTake.error)}
-          </Alert>
-        )}
-        {switchTake.isError && (
-          <Alert color="red" title="Could not switch the take">
-            {describeError(switchTake.error)}
-          </Alert>
-        )}
-        {sendFile.isError && (
-          <Alert color="red" title="Could not use the file">
-            {describeError(sendFile.error)}
-          </Alert>
-        )}
-        {makeOne.isError && (
-          <Alert color="red" title="Could not make the speech">
-            {describeError(makeOne.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the speech audio"
+            error={audio.error}
+            onRetry={audio.refetch}
+            retrying={audio.isRefetching}
+          />
         )}
         {makeAll.data !== undefined && leftAlone.size > 0 && (
           <Alert
@@ -838,8 +831,30 @@ export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
             }
             sceneAudio={audioByScene[entry.id]}
             speechBusy={speechBusy}
-            onMake={(unitId) => makeOne.mutate({ sceneId: entry.id, unitId })}
-            onMakeTake={() => makeTake.mutate({ sceneId: entry.id })}
+            onMake={(unitId) =>
+              confirmThen(
+                {
+                  title: "Speak this unit?",
+                  body: "The speech model speaks this unit in its voice, on the remote server. Earlier speech stays.",
+                  cost: { remoteJobs: 1, remoteUnit: "speech unit" },
+                  confirmLabel: "Make",
+                },
+                () => makeOne.mutate({ sceneId: entry.id, unitId }),
+              )
+            }
+            onMakeTake={() =>
+              confirmThen(
+                {
+                  title: `Make the take of ${entry.title}?`,
+                  body: recorded
+                    ? "The speech model speaks this scene in the presenter's voice, on the remote server. Your recording is kept, and you can switch back to it at any time."
+                    : "The speech model speaks this scene as one take, on the remote server. The earlier take stays.",
+                  cost: { remoteJobs: 1, remoteUnit: "scene take" },
+                  confirmLabel: "Make",
+                },
+                () => makeTake.mutate({ sceneId: entry.id }),
+              )
+            }
             onSwitchTake={(source) =>
               switchTake.mutate({ sceneId: entry.id, source })
             }

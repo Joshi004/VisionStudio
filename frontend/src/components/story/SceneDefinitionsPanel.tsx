@@ -14,7 +14,7 @@ import {
 } from "@mantine/core";
 
 import { useDiscovery, type DiscoveryItem } from "../../api/discovery";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   useDefineAllScenes,
@@ -30,6 +30,13 @@ import { PromptHoverCard } from "./PromptHoverCard";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneDefinitionEditor } from "./SceneDefinitionEditor";
 import { SceneDefinitionView } from "./SceneDefinitionView";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+
+/** Defining one scene is one paid model call. */
+const ONE_COST: Cost = { paidCalls: 1 };
 
 type SceneDefinitionsPanelProps = {
   projectId: number;
@@ -161,6 +168,7 @@ function EntryRow({
             loading={active}
             disabled={!entry.can_run || busy || editing}
             onClick={onDefine}
+            rightSection={<CostIcon cost={ONE_COST} size={12} />}
           >
             {defined ? "Re-define" : "Define"}
           </Button>
@@ -205,7 +213,7 @@ function EntryRow({
 export function SceneDefinitionsPanel({
   projectId,
 }: SceneDefinitionsPanelProps) {
-  const { data, isLoading, isError, error } = useSceneDefinitions(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useSceneDefinitions(projectId);
   const defineAll = useDefineAllScenes(projectId);
   const defineOne = useDefineOneScene(projectId);
   const save = useSaveSceneDefinition(projectId);
@@ -235,32 +243,30 @@ export function SceneDefinitionsPanel({
               later.
             </Text>
           </Stack>
-          <Button
-            onClick={() => defineAll.mutate()}
+          <PaidButton
+            cost={{ paidCalls: allCount }}
+            confirm={{
+              title: "Define all the scenes?",
+              body: "The model writes a definition for each scene that is not defined or is out of date. Earlier versions stay.",
+              confirmLabel: "Define all",
+            }}
+            onConfirm={() => defineAll.mutate()}
             loading={defineAll.isPending}
-            disabled={
-              isLoading || isError || busy || projectBlocked || allCount === 0
-            }
+            disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
             Define all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the scene definitions">
-            {describeError(error)}
-          </Alert>
-        )}
-        {defineAll.isError && (
-          <Alert color="red" title="Could not start the scene definitions">
-            {describeError(defineAll.error)}
-          </Alert>
-        )}
-        {defineOne.isError && (
-          <Alert color="red" title="Could not start the scene definition">
-            {describeError(defineOne.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the scene definitions"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not started">
@@ -289,7 +295,15 @@ export function SceneDefinitionsPanel({
             onDefine={() =>
               entry.needs_confirmation
                 ? setConfirming(entry)
-                : defineOne.mutate({ sceneId: entry.id, confirmReplaceManual: false })
+                : confirmThen(
+                    {
+                      title: entry.definition !== null ? "Define this scene again?" : "Define this scene?",
+                      body: `The model writes the definition of “${entry.title}”. Earlier versions stay.`,
+                      cost: ONE_COST,
+                      confirmLabel: entry.definition !== null ? "Re-define" : "Define",
+                    },
+                    () => defineOne.mutate({ sceneId: entry.id, confirmReplaceManual: false }),
+                  )
             }
             characters={characters}
             environments={environments}
@@ -307,6 +321,7 @@ export function SceneDefinitionsPanel({
         title="Define this scene again?"
         what={`The newest definition of ${confirming?.title ?? "this scene"}`}
         confirmLabel="Re-define"
+        cost={ONE_COST}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (confirming !== null) {

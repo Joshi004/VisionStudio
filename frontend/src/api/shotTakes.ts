@@ -100,6 +100,7 @@ function startError(error: unknown, status: number): ApiError {
 export function useGenerateAllShots(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the clips" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-takes/run",
@@ -118,6 +119,7 @@ export function useGenerateAllShots(projectId: number) {
 export function useGenerateSceneShots(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the clips" },
     mutationFn: async (sceneId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-takes/{scene_id}/run",
@@ -141,6 +143,7 @@ export type PushScene = components["schemas"]["PushSceneOut"];
 export function usePushScene(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not push the scene to the front" },
     mutationFn: async (sceneId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-takes/{scene_id}/push",
@@ -165,6 +168,7 @@ export function usePushScene(projectId: number) {
 export function useStopPush(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not stop pushing the scene" },
     mutationFn: async () => {
       const { data, error, response } = await api.DELETE(
         "/api/projects/{project_id}/shot-takes/push",
@@ -189,6 +193,7 @@ export function useStopPush(projectId: number) {
 export function useGenerateOneShot(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the clip" },
     mutationFn: async (target: { sceneId: string; shotId: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-takes/{scene_id}/{shot_id}/run",
@@ -218,6 +223,7 @@ export function useGenerateOneShot(projectId: number) {
 export function useSelectTake(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not select the take" },
     mutationFn: async (target: {
       sceneId: string;
       shotId: string;
@@ -259,6 +265,7 @@ export function useSelectTake(projectId: number) {
 export function useSetVoiceSource(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not change the voice of the shot" },
     mutationFn: async (target: {
       sceneId: string;
       shotId: string;
@@ -305,6 +312,7 @@ export type RescoreDialogue = components["schemas"]["RescoreDialogueOut"];
 export function useRescoreDialogue(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not score the dialogue again" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-takes/rescore-dialogue",
@@ -333,6 +341,7 @@ export function useRescoreDialogue(projectId: number) {
 export function useCheckSilentSpeech(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the speech check" },
     mutationFn: async (sceneId: string | null) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-takes/check-silent-speech",
@@ -359,6 +368,7 @@ export function useCheckSilentSpeech(projectId: number) {
 export function useCheckShotTakes(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the check of the clips" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-takes/check",

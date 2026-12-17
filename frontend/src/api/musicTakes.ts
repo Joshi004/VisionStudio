@@ -71,6 +71,7 @@ function useRefreshAfter(projectId: number) {
 export function useRunMusicTakes(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not start the takes" },
     mutationFn: async (input: {
       itemId?: string;
       confirmReplaceOwner: boolean;
@@ -104,6 +105,7 @@ export function useRunMusicTakes(projectId: number) {
 export function useSelectMusicTake(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not select the take" },
     mutationFn: async (takeId: number) => {
       const { error, response } = await api.POST(
         "/api/projects/{project_id}/music-takes/{take_id}/select",
@@ -128,6 +130,7 @@ export function useSelectMusicTake(projectId: number) {
 export function useRejectMusicTake(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not reject the take" },
     mutationFn: async (input: { takeId: number; note: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/music-takes/{take_id}/reject",
@@ -155,6 +158,7 @@ export function useRejectMusicTake(projectId: number) {
 export function useLockMusicTake(projectId: number) {
   const refresh = useRefreshAfter(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not change the lock" },
     mutationFn: async (input: { takeId: number; locked: boolean }) => {
       const params = { path: { project_id: projectId, take_id: input.takeId } };
       const path = "/api/projects/{project_id}/music-takes/{take_id}/lock";

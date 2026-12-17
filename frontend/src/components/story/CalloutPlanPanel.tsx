@@ -24,7 +24,7 @@ import {
   type CalloutRole,
   type CalloutScriptLine,
 } from "../../api/calloutPlan";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { CalloutGraphicsCard } from "./CalloutGraphicsCard";
@@ -33,6 +33,11 @@ import { CalloutPlanEditor } from "./CalloutPlanEditor";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { ROLE_LABELS, TYPE_LABELS, roleColour } from "./calloutPlanView";
 import { formatClock } from "../../format";
+import { PaidButton } from "../../ui/PaidButton";
+import type { Cost } from "../../ui/cost";
+
+/** Writing the callout plan is one model call. */
+const RUN_COST: Cost = { paidCalls: 1 };
 
 type CalloutPlanPanelProps = {
   projectId: number;
@@ -45,7 +50,7 @@ type CalloutPlanPanelProps = {
  * off). Only the callouts that are on go to the render.
  */
 export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
-  const { data, isLoading, isError, error } = useCalloutPlan(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useCalloutPlan(projectId);
   const run = useRunCalloutPlan(projectId);
   const save = useSaveCalloutPlan(projectId);
   const [editing, setEditing] = useState(false);
@@ -116,13 +121,20 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
               >
                 Edit
               </Button>
-              <Button
-                onClick={() => (data?.needs_confirmation ? setConfirming(true) : startRun(false))}
+              <PaidButton
+                cost={RUN_COST}
+                confirm={{
+                  title: latest ? "Write the callout plan again?" : "Write the callout plan?",
+                  body: "The model suggests the callouts from the script. Earlier versions stay.",
+                  confirmLabel: latest ? "Re-run" : "Run",
+                }}
+                askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+                onConfirm={() => startRun(false)}
                 loading={run.isPending || active}
                 disabled={isLoading || isError || editing || notWanted || blocked !== null}
               >
                 {latest ? "Re-run" : "Run"}
-              </Button>
+              </PaidButton>
             </Group>
           </Group>
 
@@ -133,14 +145,13 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the callout plan">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the callout plan">
-              {describeError(run.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the callout plan"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
           {job?.status === "failed" && (
@@ -185,15 +196,20 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
       )}
       {shown && !editing && <CalloutPlanView plan={shown} script={data?.script ?? []} />}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
       <ReplaceManualModal
         opened={confirming}
         title="Run the callout plan again?"
         what="The newest callout plan"
         confirmLabel="Re-run"
+        cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);

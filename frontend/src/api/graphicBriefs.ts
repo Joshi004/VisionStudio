@@ -89,6 +89,7 @@ function afterRun(queryClient: ReturnType<typeof useQueryClient>, projectId: num
 export function useRunGraphicBrief(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the graphic brief" },
     mutationFn: async (input: {
       sceneId: string;
       shotId: string;
@@ -128,6 +129,7 @@ export function useRunGraphicBrief(projectId: number) {
 export function useRunOverlayBrief(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the graphic brief" },
     mutationFn: async (input: {
       sceneId: string;
       overlayId: string;
@@ -212,6 +214,7 @@ async function saveManualBrief(projectId: number, input: ManualBriefInput) {
 export function useSaveManualBrief(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the brief", errorShownInline: true },
     mutationFn: (input: ManualBriefInput) => saveManualBrief(projectId, input),
     onSuccess: (_data, input) =>
       Promise.all([

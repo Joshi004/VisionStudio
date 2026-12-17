@@ -82,6 +82,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function useDefineAll(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the definitions" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/character-definitions/run",
@@ -106,6 +107,7 @@ export function useDefineAll(projectId: number) {
 export function useDefineOne(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the definition" },
     mutationFn: async (input: { discoveryId: string; confirmOverwrite: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/character-definitions/{discovery_id}/run",

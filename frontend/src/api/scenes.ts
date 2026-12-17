@@ -79,6 +79,7 @@ export function useSceneVersion(projectId: number, version: number | null) {
 export function useRunScenes(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the scene search" },
     mutationFn: async (input: { confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST("/api/projects/{project_id}/scenes/run", {
         params: { path: { project_id: projectId } },
@@ -107,6 +108,7 @@ export function useRunScenes(projectId: number) {
 export function useSaveScenes(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the scenes", errorShownInline: true },
     mutationFn: async (scenes: SceneInput[]) => {
       const { data, error, response } = await api.PUT("/api/projects/{project_id}/scenes", {
         params: { path: { project_id: projectId } },

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Alert, Anchor, Badge, Button, Group, Loader, Stack, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Group, Loader, Stack, Text } from "@mantine/core";
 import { Link } from "react-router";
 
 import { useAdoptCharacterVersion, useCharacterProjects } from "../../api/characterLinks";
-import { describeError } from "../../api/errors";
 import { AdoptVersionDialog } from "./AdoptVersionDialog";
+import { ErrorState } from "../../ui/ErrorState";
 
 /**
  * The story projects that use one character, each with the version it pins. A pin never moves
@@ -46,9 +46,13 @@ export function UsedByProjects({ characterId, name }: { characterId: number; nam
       )}
       {usage.isLoading && <Loader size="xs" />}
       {usage.isError && (
-        <Alert color="red" p="xs" title="Could not load the projects">
-          {describeError(usage.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the projects"
+          error={usage.error}
+          onRetry={() => void usage.refetch()}
+          retrying={usage.isRefetching}
+        />
       )}
       {usage.data?.length === 0 && (
         <Text size="xs" c="dimmed">

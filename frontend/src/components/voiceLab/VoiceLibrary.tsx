@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import {
-  Alert,
   Button,
   FileButton,
   Group,
@@ -13,7 +12,7 @@ import {
   Textarea,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useUpdateVoice,
   useUploadVoice,
@@ -76,11 +75,6 @@ function AddVoiceModal({ opened, onClose }: { opened: boolean; onClose: () => vo
           autosize
           minRows={3}
         />
-        {upload.isError && (
-          <Alert color="red" title="The voice was not saved">
-            {describeError(upload.error)}
-          </Alert>
-        )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Cancel
@@ -137,11 +131,6 @@ function EditVoiceModal({ voice, onClose }: { voice: Voice; onClose: () => void 
           autosize
           minRows={3}
         />
-        {update.isError && (
-          <Alert color="red" title="The voice was not saved">
-            {describeError(update.error)}
-          </Alert>
-        )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Cancel
@@ -182,9 +171,13 @@ export function VoiceLibrary() {
       </Group>
       {voices.isLoading && <Loader size="sm" />}
       {voices.isError && (
-        <Alert color="red" title="Could not load the voices">
-          {describeError(voices.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the voices"
+          error={voices.error}
+          onRetry={voices.refetch}
+          retrying={voices.isRefetching}
+        />
       )}
       {voices.data && voices.data.length === 0 && (
         <Text size="sm" c="dimmed">

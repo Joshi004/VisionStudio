@@ -59,6 +59,7 @@ export function useGraphicProposals(projectId: number, enabled = true) {
 export function useDecideGraphicProposal(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not change the graphic proposal" },
     mutationFn: async (input: { proposalId: string; kept: boolean }) => {
       const { data, error, response } = await api.PATCH(
         "/api/projects/{project_id}/graphic-proposals/{proposal_id}",
@@ -92,6 +93,7 @@ export function useDecideGraphicProposal(projectId: number) {
 export function useSuggestGraphicProposals(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not ask GLM for graphics" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/graphic-proposals/suggest",

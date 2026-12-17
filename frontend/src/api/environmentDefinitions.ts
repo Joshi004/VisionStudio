@@ -90,6 +90,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function useDefineAllEnvironments(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the definitions" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-definitions/run",
@@ -114,6 +115,7 @@ export function useDefineAllEnvironments(projectId: number) {
 export function useDefineOneEnvironment(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the definition" },
     mutationFn: async (input: { discoveryId: string; confirmOverwrite: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-definitions/{discovery_id}/run",
@@ -141,6 +143,7 @@ export function useDefineOneEnvironment(projectId: number) {
 export function useReplaceEnvironmentPicture(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not replace the picture" },
     mutationFn: async (discoveryId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-definitions/{discovery_id}/replace-picture",
@@ -167,6 +170,7 @@ export function useReplaceEnvironmentPicture(projectId: number) {
 export function useRetryEnvironmentPicture(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the picture" },
     mutationFn: async (discoveryId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-definitions/{discovery_id}/picture",

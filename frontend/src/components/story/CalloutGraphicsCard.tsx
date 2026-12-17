@@ -21,8 +21,16 @@ import {
   type CalloutGraphicEngine,
 } from "../../api/calloutGraphics";
 import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { tokens } from "../../ui/theme";
 import { formatClock } from "../../format";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+
+/** Making or asking again for one version of a callout is one model call. */
+const ONE_CALL: Cost = { paidCalls: 1 };
 
 type CalloutGraphicsCardProps = {
   projectId: number;
@@ -82,7 +90,7 @@ function usedText(callout: CalloutGraphic): string {
  * as motion graphics.
  */
 export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
-  const { data, isLoading, isError, error } = useCalloutGraphics(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useCalloutGraphics(projectId);
   const makeAll = useMakeCalloutGraphics(projectId);
 
   if (data !== undefined && !data.wanted) {
@@ -93,6 +101,7 @@ export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
   const working =
     data?.callouts.some((callout) => callout.status === "working") ?? false;
   const cannotRun = isLoading || isError || blocked !== null;
+  const toMake = data?.callouts.filter((callout) => callout.engines.length > 0).length ?? 0;
 
   return (
     <Paper withBorder p="md">
@@ -105,13 +114,19 @@ export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
               callout look, with a preview. Every callout costs one model call.
             </Text>
           </Stack>
-          <Button
-            onClick={() => makeAll.mutate()}
+          <PaidButton
+            cost={{ paidCalls: toMake, upTo: true }}
+            confirm={{
+              title: "Make the callout graphics?",
+              body: "The model writes a component for each callout that is turned on, then each is drawn as a preview. Graphics that are ready stay as they are.",
+              confirmLabel: "Make graphics",
+            }}
+            onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending || working}
             disabled={cannotRun}
           >
             Make callout graphics
-          </Button>
+          </PaidButton>
         </Group>
 
         {blocked !== null && (
@@ -121,14 +136,13 @@ export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
         )}
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the callout graphics">
-            {describeError(error)}
-          </Alert>
-        )}
-        {makeAll.isError && (
-          <Alert color="red" title="Could not make the callout graphics">
-            {describeError(makeAll.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the callout graphics"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
 
         {data?.callouts.map((callout) => (
@@ -345,9 +359,20 @@ function VersionCard({
           {idle && (
             <Button
               size="compact-xs"
-              onClick={() => make.mutate({ calloutId: callout.id })}
+              onClick={() =>
+                confirmThen(
+                  {
+                    title: "Make this callout graphic?",
+                    body: `The model writes the ${engine.label} version of this callout, then it is drawn as a preview.`,
+                    cost: ONE_CALL,
+                    confirmLabel: "Make",
+                  },
+                  () => make.mutate({ calloutId: callout.id }),
+                )
+              }
               loading={make.isPending}
               disabled={busy || blocked}
+              rightSection={<CostIcon cost={ONE_CALL} size={12} />}
             >
               Make
             </Button>
@@ -355,10 +380,20 @@ function VersionCard({
           <Button
             size="compact-xs"
             variant="default"
-            onClick={() => askAgain.mutate({ calloutId: callout.id })}
+            onClick={() =>
+              confirmThen(
+                {
+                  title: "Ask for this graphic again?",
+                  body: "The model makes the graphic again as a new attempt. Earlier attempts stay.",
+                  cost: ONE_CALL,
+                  confirmLabel: "Ask again",
+                },
+                () => askAgain.mutate({ calloutId: callout.id }),
+              )
+            }
             loading={askAgain.isPending}
             disabled={busy || blocked}
-            title="A paid model call: makes the graphic again as a new attempt."
+            rightSection={<CostIcon cost={ONE_CALL} size={12} />}
           >
             Ask again
           </Button>

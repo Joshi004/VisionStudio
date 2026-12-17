@@ -75,6 +75,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function usePlanAllEnvironmentViews(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the view planning" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-views/run",
@@ -92,6 +93,7 @@ export function usePlanAllEnvironmentViews(projectId: number) {
 export function usePlanEnvironmentViews(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the view planning" },
     mutationFn: async (discoveryId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-views/{discovery_id}/run",
@@ -110,6 +112,7 @@ export function usePlanEnvironmentViews(projectId: number) {
 export function useMakeViewPictures(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the pictures" },
     mutationFn: async (discoveryId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-views/{discovery_id}/pictures",
@@ -128,6 +131,7 @@ export function useMakeViewPictures(projectId: number) {
 export function useRemakeProjectView(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the picture" },
     mutationFn: async (viewId: number) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-views/views/{view_id}/remake",
@@ -173,6 +177,7 @@ export function useLabEnvironmentViews(environmentId: number | null) {
 export function useRemakeLabView(environmentId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the picture" },
     mutationFn: async (viewId: number) => {
       const { data, error, response } = await api.POST(
         "/api/lab/environments/{environment_id}/views/{view_id}/remake",

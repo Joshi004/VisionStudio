@@ -79,6 +79,7 @@ export function useFootageFiles(projectId: number, enabled = true) {
 export function useUploadFootageFile(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not add the file" },
     mutationFn: async (input: { markId: string; file: File; credit: string }) => {
       const kind = footageKindOf(input.file);
       if (kind === null) {
@@ -122,6 +123,7 @@ export function useUploadFootageFile(projectId: number) {
 export function useRemoveFootageFile(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not remove the file" },
     mutationFn: async (itemKey: string) => {
       const { data, error, response } = await api.DELETE(
         "/api/projects/{project_id}/footage-files/{item_key}",
@@ -146,6 +148,7 @@ export function useRemoveFootageFile(projectId: number) {
 export function useReorderFootageFiles(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not change the order" },
     mutationFn: async (input: { markId: string; shown: string[] }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/footage-marks/{mark_id}/order",
@@ -172,6 +175,7 @@ export function useReorderFootageFiles(projectId: number) {
 export function useSetFootageUse(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not move the start and end" },
     mutationFn: async (input: { itemKey: string; startS: number; endS: number }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/footage-files/{item_key}/use",
@@ -198,6 +202,7 @@ export function useSetFootageUse(projectId: number) {
 export function useStartFootagePreview(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the preview" },
     mutationFn: async (itemKey: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/footage-files/{item_key}/preview",

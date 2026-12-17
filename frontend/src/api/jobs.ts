@@ -190,6 +190,7 @@ export function useJob(jobId: number | null) {
 export function useCancelJob() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not cancel the job" },
     mutationFn: async (jobId: number) => {
       const { data, error, response } = await api.POST("/api/jobs/{job_id}/cancel", {
         params: { path: { job_id: jobId } },
@@ -209,6 +210,7 @@ export function useCancelJob() {
 export function useResubmitJob() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not submit the job again" },
     mutationFn: async (jobId: number) => {
       const { data, error, response } = await api.POST("/api/jobs/{job_id}/resubmit", {
         params: { path: { job_id: jobId } },
@@ -232,6 +234,7 @@ export function useResubmitJob() {
 export function usePurgeJobs() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not purge the jobs" },
     mutationFn: async (jobIds: number[]) => {
       const { data, error, response } = await api.POST("/api/jobs/purge", {
         body: { job_ids: jobIds },

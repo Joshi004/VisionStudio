@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Alert, Button, Group, Loader, Paper, Select, Stack, Text, Title } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   useRunStoryBible,
@@ -13,6 +13,11 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { StoryBibleEditor } from "./StoryBibleEditor";
+import { PaidButton } from "../../ui/PaidButton";
+import type { Cost } from "../../ui/cost";
+
+/** Writing the Story Bible is one paid model job. */
+const RUN_COST: Cost = { paidJobs: 1 };
 
 type StoryBiblePanelProps = {
   projectId: number;
@@ -25,7 +30,7 @@ type StoryBiblePanelProps = {
  * the bible itself. This is the pattern every later story stage follows.
  */
 export function StoryBiblePanel({ projectId, hasStory }: StoryBiblePanelProps) {
-  const { data, isLoading, isError, error } = useStoryBible(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useStoryBible(projectId);
   const run = useRunStoryBible(projectId);
   const save = useSaveStoryBible(projectId);
   const [editing, setEditing] = useState(false);
@@ -84,13 +89,22 @@ export function StoryBiblePanel({ projectId, hasStory }: StoryBiblePanelProps) {
               >
                 Edit
               </Button>
-              <Button
-                onClick={() => (data?.needs_confirmation ? setConfirming(true) : startRun(false))}
+              <PaidButton
+                cost={RUN_COST}
+                confirm={{
+                  title: latest ? "Write the Story Bible again?" : "Write the Story Bible?",
+                  body: latest
+                    ? "The model writes a new version from the saved story. Earlier versions stay."
+                    : "The model writes the Story Bible from the saved story.",
+                  confirmLabel: latest ? "Re-run" : "Run",
+                }}
+                askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+                onConfirm={() => startRun(false)}
                 loading={run.isPending || active}
                 disabled={!hasStory || isLoading || isError || editing}
               >
                 {latest ? "Re-run" : "Run"}
-              </Button>
+              </PaidButton>
             </Group>
           </Group>
 
@@ -101,14 +115,13 @@ export function StoryBiblePanel({ projectId, hasStory }: StoryBiblePanelProps) {
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the Story Bible">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the Story Bible">
-              {describeError(run.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the Story Bible"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
           {job?.status === "failed" && (
@@ -147,15 +160,20 @@ export function StoryBiblePanel({ projectId, hasStory }: StoryBiblePanelProps) {
         />
       )}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
       <ReplaceManualModal
         opened={confirming}
         title="Run the Story Bible again?"
         what="The newest Story Bible"
         confirmLabel="Re-run"
+        cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);

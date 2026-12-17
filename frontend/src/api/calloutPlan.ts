@@ -82,6 +82,7 @@ export function useCalloutPlanVersion(projectId: number, version: number | null)
 export function useRunCalloutPlan(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the callout plan" },
     mutationFn: async (input: { confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/callout-plan/run",
@@ -110,6 +111,7 @@ export function useRunCalloutPlan(projectId: number) {
 export function useSaveCalloutPlan(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the callout plan", errorShownInline: true },
     mutationFn: async (content: CalloutPlanInput) => {
       const { data, error, response } = await api.PUT("/api/projects/{project_id}/callout-plan", {
         params: { path: { project_id: projectId } },

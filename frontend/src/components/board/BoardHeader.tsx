@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { Alert, Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { describeError } from "../../api/errors";
 import { useCancelJob } from "../../api/jobs";
 import { pipelineBoardKey, type PipelineBoard } from "../../api/pipelineBoard";
 import { useContinueStoryPipeline } from "../../api/storyPipeline";
@@ -91,7 +90,10 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
       headline = `Paused after ${run?.paused_at != null ? labelOf(run.paused_at) : "a step"}`;
       actions = (
         <Group gap="xs">
-          <Button onClick={() => resume.mutate([], { onSettled: refreshBoard })} loading={resume.isPending}>
+          <Button
+            onClick={() => resume.mutate([], { onSettled: refreshBoard })}
+            loading={resume.isPending}
+          >
             Continue
           </Button>
           <Button color="red" variant="light" onClick={() => void stopRun()} loading={stop.isPending}>
@@ -180,16 +182,6 @@ export function BoardHeader({ projectId, board, onOpenStep }: BoardHeaderProps) 
           </Stack>
           {actions}
         </Group>
-        {stop.isError && (
-          <Alert color="red" title="Could not stop the pipeline">
-            {describeError(stop.error)}
-          </Alert>
-        )}
-        {resume.isError && (
-          <Alert color="red" title="Could not continue the pipeline">
-            {describeError(resume.error)}
-          </Alert>
-        )}
       </Stack>
     </Paper>
   );

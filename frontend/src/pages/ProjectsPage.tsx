@@ -4,11 +4,9 @@ import {
   Button,
   Checkbox,
   Group,
-  Loader,
   Pagination,
   Stack,
   Table,
-  Text,
   Title,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
@@ -16,7 +14,10 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import { useProjectsPage } from "../api/projects";
-import { LoadError } from "../components/common/LoadError";
+import { EmptyState } from "../ui/EmptyState";
+import { ICON_SIZE, Icons } from "../ui/icons";
+import { QueryState } from "../ui/QueryState";
+import { SkeletonRows } from "../ui/Skeletons";
 import { BulkSelectionBar } from "../components/bulk/BulkSelectionBar";
 import { useSelection } from "../hooks/useSelection";
 import { BulkDeleteProjectsModal } from "../components/projects/BulkDeleteProjectsModal";
@@ -29,10 +30,8 @@ const PAGE_SIZE = 20;
 
 export function ProjectsPage() {
   const [page, setPage] = useState(1);
-  const { data, isLoading, isError, error, refetch, isRefetching } = useProjectsPage(
-    page,
-    PAGE_SIZE,
-  );
+  const projectsPage = useProjectsPage(page, PAGE_SIZE);
+  const { data } = projectsPage;
   usePageTitle("Projects");
   const projects = data?.projects;
   const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
@@ -69,84 +68,90 @@ export function ProjectsPage() {
         </Group>
       </Group>
 
-      {isLoading && <Loader size="sm" />}
-
-      {isError && (
-        <LoadError
-          title="Could not load the projects"
-          error={error}
-          onRetry={refetch}
-          retrying={isRefetching}
-        />
-      )}
-
-      {projects && projects.length === 0 && page === 1 && <Text c="dimmed">No projects yet.</Text>}
-
-      {projects && projects.length > 0 && (
-        <Table verticalSpacing="sm" highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              {selection.selecting && (
-                <Table.Th w={40}>
-                  <Checkbox
-                    aria-label="Select every project on this page"
-                    checked={projects.every((project) => selection.selected.has(project.id))}
-                    indeterminate={
-                      projects.some((project) => selection.selected.has(project.id)) &&
-                      !projects.every((project) => selection.selected.has(project.id))
-                    }
-                    onChange={(event) =>
-                      selection.set(
-                        event.currentTarget.checked ? projects.map((project) => project.id) : [],
-                      )
-                    }
-                  />
-                </Table.Th>
-              )}
-              <Table.Th>Name</Table.Th>
-              <Table.Th>Orientation</Table.Th>
-              <Table.Th>Created</Table.Th>
-              <Table.Th>Story</Table.Th>
-              <Table.Th />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {projects.map((project) => (
-              <Table.Tr key={project.id}>
+      <QueryState
+        query={projectsPage}
+        errorTitle="Could not load the projects"
+        skeleton={<SkeletonRows count={8} />}
+        isEmpty={(loaded) => loaded.projects.length === 0 && page === 1}
+        empty={
+          <EmptyState
+            icon={Icons.projects}
+            title="No projects yet"
+            description="A project holds one video: its story, its steps and everything made for it."
+            action={
+              <Button leftSection={<Icons.add size={ICON_SIZE.button} />} onClick={modal.open}>
+                New project
+              </Button>
+            }
+          />
+        }
+      >
+        {({ projects }) => (
+          <Table verticalSpacing="sm" highlightOnHover>
+            <Table.Thead>
+              <Table.Tr>
                 {selection.selecting && (
-                  <Table.Td>
+                  <Table.Th w={40}>
                     <Checkbox
-                      aria-label={`Select ${project.name}`}
-                      checked={selection.selected.has(project.id)}
-                      onChange={() => selection.toggle(project.id)}
+                      aria-label="Select every project on this page"
+                      checked={projects.every((project) => selection.selected.has(project.id))}
+                      indeterminate={
+                        projects.some((project) => selection.selected.has(project.id)) &&
+                        !projects.every((project) => selection.selected.has(project.id))
+                      }
+                      onChange={(event) =>
+                        selection.set(
+                          event.currentTarget.checked ? projects.map((project) => project.id) : [],
+                        )
+                      }
                     />
-                  </Table.Td>
+                  </Table.Th>
                 )}
-                <Table.Td>
-                  <Anchor component={Link} to={`/projects/${project.id}`}>
-                    {project.name}
-                  </Anchor>
-                </Table.Td>
-                <Table.Td>
-                  <Badge variant="light">{capitalise(project.orientation)}</Badge>
-                </Table.Td>
-                <Table.Td>{new Date(project.created_at).toLocaleString()}</Table.Td>
-                <Table.Td>{project.has_script ? "Yes" : "No"}</Table.Td>
-                <Table.Td>
-                  <Button
-                    variant="subtle"
-                    color="red"
-                    size="compact-sm"
-                    onClick={() => setToDelete({ id: project.id, name: project.name })}
-                  >
-                    Delete
-                  </Button>
-                </Table.Td>
+                <Table.Th>Name</Table.Th>
+                <Table.Th>Orientation</Table.Th>
+                <Table.Th>Created</Table.Th>
+                <Table.Th>Story</Table.Th>
+                <Table.Th />
               </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      )}
+            </Table.Thead>
+            <Table.Tbody>
+              {projects.map((project) => (
+                <Table.Tr key={project.id}>
+                  {selection.selecting && (
+                    <Table.Td>
+                      <Checkbox
+                        aria-label={`Select ${project.name}`}
+                        checked={selection.selected.has(project.id)}
+                        onChange={() => selection.toggle(project.id)}
+                      />
+                    </Table.Td>
+                  )}
+                  <Table.Td>
+                    <Anchor component={Link} to={`/projects/${project.id}`}>
+                      {project.name}
+                    </Anchor>
+                  </Table.Td>
+                  <Table.Td>
+                    <Badge variant="light">{capitalise(project.orientation)}</Badge>
+                  </Table.Td>
+                  <Table.Td>{new Date(project.created_at).toLocaleString()}</Table.Td>
+                  <Table.Td>{project.has_script ? "Yes" : "No"}</Table.Td>
+                  <Table.Td>
+                    <Button
+                      variant="subtle"
+                      color="red"
+                      size="compact-sm"
+                      onClick={() => setToDelete({ id: project.id, name: project.name })}
+                    >
+                      Delete
+                    </Button>
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        )}
+      </QueryState>
 
       {pageCount > 1 && (
         <Group justify="center">

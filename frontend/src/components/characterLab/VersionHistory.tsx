@@ -1,7 +1,6 @@
-import { Accordion, Alert, Badge, Group, Loader, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Accordion, Badge, Group, Loader, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { useCharacterVersions, type CharacterVersion } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
 import { formatDateTime } from "../../format";
 import {
   ANGLE_LABELS,
@@ -11,6 +10,7 @@ import {
 } from "./characterLabView";
 import { CharacterDefinitionView } from "./CharacterDefinitionView";
 import { tokens } from "../../ui/theme";
+import { ErrorState } from "../../ui/ErrorState";
 
 const PICTURE_STYLE = {
   width: "100%",
@@ -145,9 +145,13 @@ export function VersionHistory({ characterId }: { characterId: number }) {
       </Text>
       {versions.isLoading && <Loader size="xs" />}
       {versions.isError && (
-        <Alert color="red" p="xs" title="Could not load the versions">
-          {describeError(versions.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the versions"
+          error={versions.error}
+          onRetry={() => void versions.refetch()}
+          retrying={versions.isRefetching}
+        />
       )}
       {versions.data?.length === 0 && (
         <Text size="xs" c="dimmed">

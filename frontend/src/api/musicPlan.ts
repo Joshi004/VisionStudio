@@ -84,6 +84,7 @@ export function useMusicPlanVersion(projectId: number, version: number | null) {
 export function useRunMusicPlan(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the music plan" },
     mutationFn: async (input: { confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/music-plan/run",
@@ -112,6 +113,7 @@ export function useRunMusicPlan(projectId: number) {
 export function useSaveMusicPlan(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the music plan", errorShownInline: true },
     mutationFn: async (content: MusicPlanInput) => {
       const { data, error, response } = await api.PUT("/api/projects/{project_id}/music-plan", {
         params: { path: { project_id: projectId } },

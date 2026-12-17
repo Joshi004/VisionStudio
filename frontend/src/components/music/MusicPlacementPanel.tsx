@@ -3,7 +3,6 @@ import { Link } from "react-router";
 import {
   Alert,
   Badge,
-  Button,
   Group,
   List,
   Loader,
@@ -14,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useMusicPlacement,
   useMusicPlacementVersion,
@@ -33,6 +32,7 @@ import {
   KIND_LABELS,
 } from "./musicPlanView";
 import { formatClock } from "../../format";
+import { PaidButton } from "../../ui/PaidButton";
 
 type MusicPlacementPanelProps = {
   projectId: number;
@@ -62,7 +62,7 @@ function exact(seconds: number): string {
  * music again. Nothing here is edited by hand. When music is switched off, the panel only says so.
  */
 export function MusicPlacementPanel({ projectId }: MusicPlacementPanelProps) {
-  const { data, isLoading, isError, error } = useMusicPlacement(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useMusicPlacement(projectId);
   const run = useRunMusicPlacement(projectId);
   // The version the user picked. Until they pick one, the newest is shown.
   const [picked, setPicked] = useState<number | null>(null);
@@ -117,8 +117,14 @@ export function MusicPlacementPanel({ projectId }: MusicPlacementPanelProps) {
                   }
                 />
               )}
-              <Button
-                onClick={startRun}
+              <PaidButton
+                cost={{ paidCalls: 1 }}
+                confirm={{
+                  title: latest ? "Place the music again?" : "Place the music?",
+                  body: "The model places every anchor of the plan on the real moments of the video, in one call. Earlier versions stay.",
+                  confirmLabel: latest ? "Re-run" : "Run",
+                }}
+                onConfirm={startRun}
                 loading={run.isPending || active}
                 disabled={
                   isLoading ||
@@ -129,7 +135,7 @@ export function MusicPlacementPanel({ projectId }: MusicPlacementPanelProps) {
                 }
               >
                 {latest ? "Re-run" : "Run"}
-              </Button>
+              </PaidButton>
             </Group>
           </Group>
 
@@ -156,14 +162,13 @@ export function MusicPlacementPanel({ projectId }: MusicPlacementPanelProps) {
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the music placement">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the music placement">
-              {describeError(run.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the music placement"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
           {job?.status === "failed" && (
@@ -195,9 +200,13 @@ export function MusicPlacementPanel({ projectId }: MusicPlacementPanelProps) {
         <MusicPlacementView projectId={projectId} placement={shown} />
       )}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
     </Stack>
   );

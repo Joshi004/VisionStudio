@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Alert, Badge, Button, Group, NumberInput, SegmentedControl, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useNewestGraphicsTestCard,
   useRenderGraphicsTestCard,
@@ -108,15 +108,14 @@ export function GraphicsTestCardPanel() {
         </Button>
       </Group>
 
-      {render.isError && (
-        <Alert color="red" title="The test card was not started">
-          {describeError(render.error)}
-        </Alert>
-      )}
       {newest.isError && (
-        <Alert color="red" title="Could not load the test card">
-          {describeError(newest.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the test card"
+          error={newest.error}
+          onRetry={newest.refetch}
+          retrying={newest.isRefetching}
+        />
       )}
       {active && job !== null && (
         <Text size="sm" c="dimmed">

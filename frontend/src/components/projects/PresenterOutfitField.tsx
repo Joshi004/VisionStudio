@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Alert, Select, Stack, Textarea } from "@mantine/core";
+import { Select, Stack, Textarea } from "@mantine/core";
 
 import { useCharacterOutfits } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
 import { OUTFIT_MAX_CHARS } from "./projectKinds";
+import { ErrorState } from "../../ui/ErrorState";
 
 const DEFAULT_CHOICE = "default";
 const NEW_CHOICE = "new";
@@ -74,7 +74,15 @@ export function PresenterOutfitField({
         disabled={characterId === null}
         placeholder={characterId === null ? "Choose a presenter first" : undefined}
       />
-      {outfits.isError && <Alert color="red">{describeError(outfits.error)}</Alert>}
+      {outfits.isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the outfits"
+          error={outfits.error}
+          onRetry={() => void outfits.refetch()}
+          retrying={outfits.isRefetching}
+        />
+      )}
       {choice === NEW_CHOICE && (
         <Textarea
           aria-label="New outfit"

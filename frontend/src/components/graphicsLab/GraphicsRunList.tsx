@@ -1,11 +1,12 @@
-import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { Badge, Button, Checkbox, Group, Paper, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { useGraphicsRuns } from "../../api/graphicsLab";
 import { useSelection } from "../../hooks/useSelection";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
 import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
 import { ORIENTATION_LABELS, snippet, stateText } from "./graphicsLabView";
+import { SkeletonRows } from "../../ui/Skeletons";
 
 /**
  * The runs, newest first. A run stays until it is deleted. Each shows its line, its orientation
@@ -30,11 +31,14 @@ export function GraphicsRunList({ onOpen }: { onOpen: (runId: number) => void })
           />
         )}
       </Group>
-      {runs.isLoading && <Loader size="sm" />}
+      {runs.isLoading && <SkeletonRows count={6} />}
       {runs.isError && (
-        <Alert color="red" title="Could not load the runs">
-          {describeError(runs.error)}
-        </Alert>
+        <ErrorState
+          title="Could not load the runs"
+          error={runs.error}
+          onRetry={runs.refetch}
+          retrying={runs.isRefetching}
+        />
       )}
       {runs.data && all.length === 0 && (
         <Text size="sm" c="dimmed">

@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
+import type { MutationFeedbackMeta } from "../queryClient";
 import { LAB_KEY } from "./imageLab";
 import { invalidateAfterJobAction, type JobSummary } from "./jobs";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
@@ -190,6 +191,7 @@ export function useLibraryCharacter(characterId: number | null) {
 export function useCreateCharacter() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The character was not saved", errorShownInline: true },
     mutationFn: async (body: CharacterIn) => {
       const { data, error, response } = await api.POST("/api/lab/characters", { body });
       if (!data) {
@@ -202,9 +204,10 @@ export function useCreateCharacter() {
 }
 
 /** Changes the profile, archives or unarchives a character, or both at once. */
-export function useEditCharacter() {
+export function useEditCharacter(feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The character was not saved", ...feedback },
     mutationFn: async (input: { characterId: number; body: CharacterPatch }) => {
       const { data, error, response } = await api.PATCH("/api/lab/characters/{character_id}", {
         params: { path: { character_id: input.characterId } },
@@ -264,6 +267,7 @@ export function useCharacterLooks(characterId: number | null) {
 export function useStartLook() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The look was not started" },
     mutationFn: async (characterId: number) => {
       const { data, error, response } = await api.POST("/api/lab/characters/{character_id}/looks", {
         params: { path: { character_id: characterId } },
@@ -284,6 +288,7 @@ export function useStartLook() {
 export function useStartLookFromPicture() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The look was not started" },
     mutationFn: async (input: { characterId: number; imageId: number }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/characters/{character_id}/looks/from-picture",
@@ -305,6 +310,7 @@ export function useStartLookFromPicture() {
 export function useChooseMaster() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The master was not chosen" },
     mutationFn: async (input: { lookId: number; candidateId: number }) => {
       const { data, error, response } = await api.POST("/api/lab/characters/looks/{look_id}/master", {
         params: { path: { look_id: input.lookId } },
@@ -323,6 +329,7 @@ export function useChooseMaster() {
 export function useRedoAngle() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The angle was not started" },
     mutationFn: async (input: { lookId: number; angle: Angle }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/characters/looks/{look_id}/angles/{angle}",
@@ -341,6 +348,7 @@ export function useRedoAngle() {
 export function useSetCurrentLook() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The look was not changed" },
     mutationFn: async (input: { characterId: number; lookId: number }) => {
       const { data, error, response } = await api.PUT(
         "/api/lab/characters/{character_id}/current-look",
@@ -416,6 +424,7 @@ export function useCharacterOutfits(characterId: number | null) {
 export function useCreateOutfit() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The outfit was not saved", errorShownInline: true },
     mutationFn: async (input: { characterId: number; body: OutfitIn }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/characters/{character_id}/outfits",
@@ -434,6 +443,7 @@ export function useCreateOutfit() {
 export function useEditOutfit() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The outfit was not saved", errorShownInline: true },
     mutationFn: async (input: { outfitId: number; body: OutfitPatch }) => {
       const { data, error, response } = await api.PATCH("/api/lab/outfits/{outfit_id}", {
         params: { path: { outfit_id: input.outfitId } },
@@ -452,6 +462,7 @@ export function useEditOutfit() {
 export function useDeleteOutfit() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The outfit was not deleted" },
     mutationFn: async (outfitId: number) => {
       const { error, response } = await api.DELETE("/api/lab/outfits/{outfit_id}", {
         params: { path: { outfit_id: outfitId } },
@@ -472,6 +483,7 @@ export function useDeleteOutfit() {
 export function useMakeOutfitDefault() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The default outfit was not changed" },
     mutationFn: async (outfitId: number) => {
       const { data, error, response } = await api.POST("/api/lab/outfits/{outfit_id}/make-default", {
         params: { path: { outfit_id: outfitId } },
@@ -489,6 +501,7 @@ export function useMakeOutfitDefault() {
 export function useMakeOutfitPictures() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The pictures were not started" },
     mutationFn: async (outfitId: number) => {
       const { data, error, response } = await api.POST("/api/lab/outfits/{outfit_id}/pictures", {
         params: { path: { outfit_id: outfitId } },
@@ -514,6 +527,7 @@ export type PhotoMode = "character" | "outfit";
 export function useDescribePhoto() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The photo was not read" },
     mutationFn: async (input: { imageId: number; mode: PhotoMode }) => {
       const { data, error, response } = await api.POST("/api/lab/photos/{lab_image_id}/describe", {
         params: { path: { lab_image_id: input.imageId } },
@@ -534,6 +548,7 @@ export function useDescribePhoto() {
 export function useSetVoiceDescription() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The voice description was not saved" },
     mutationFn: async (input: { characterId: number; voiceDescription: string | null }) => {
       const { data, error, response } = await api.PUT(
         "/api/lab/characters/{character_id}/voice/description",
@@ -559,6 +574,7 @@ export function useSetVoiceDescription() {
 export function useStartAuditionLine() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The line was not started" },
     mutationFn: async (characterId: number) => {
       const { data, error, response } = await api.POST(
         "/api/lab/characters/{character_id}/voice/audition-line",
@@ -581,6 +597,7 @@ export function useStartAuditionLine() {
 export function useStartAuditions() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The auditions were not started" },
     mutationFn: async (input: { characterId: number; line: string }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/characters/{character_id}/voice/auditions",
@@ -602,6 +619,7 @@ export function useStartAuditions() {
 export function useSetVoice() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The voice was not saved" },
     mutationFn: async (input: { characterId: number; choice: VoiceChoice }) => {
       const { data, error, response } = await api.PUT("/api/lab/characters/{character_id}/voice", {
         params: { path: { character_id: input.characterId } },
@@ -663,6 +681,7 @@ export function useCharacterTakes(characterId: number | null) {
 export function useCreateTake() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The take was not started" },
     mutationFn: async (input: { characterId: number; body: TakeCreate }) => {
       const { data, error, response } = await api.POST("/api/lab/characters/{character_id}/takes", {
         params: { path: { character_id: input.characterId } },
@@ -681,6 +700,7 @@ export function useCreateTake() {
 export function useContinueTake() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The step was not started" },
     mutationFn: async (takeId: number) => {
       const { data, error, response } = await api.POST(
         "/api/lab/characters/takes/{take_id}/continue",
@@ -699,6 +719,7 @@ export function useContinueTake() {
 export function useRerunTake() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The take was not run again" },
     mutationFn: async (input: { takeId: number; body: TakeRerun }) => {
       const { data, error, response } = await api.POST("/api/lab/characters/takes/{take_id}/rerun", {
         params: { path: { take_id: input.takeId } },

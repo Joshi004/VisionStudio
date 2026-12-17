@@ -13,7 +13,7 @@ import {
   TextInput,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useEditEvidenceClaim,
   useEvidenceClaims,
@@ -64,6 +64,8 @@ import {
   useStorySelection,
   type LayeredSegment,
 } from "./storyMarks";
+import { PaidButton } from "../../ui/PaidButton";
+import type { Cost } from "../../ui/cost";
 
 /** Words of the story, as the backend wants them: positions in code points and the text. */
 type Range = { start: number; end: number; text: string };
@@ -81,6 +83,9 @@ function suggestionInput(
 type Active = { kind: "claim" | "graphic" | "footage" | "proposal"; id: string } | null;
 
 type Filter = "all" | "evidence" | "graphics" | "footage" | "decide";
+
+/** Each "Ask GLM" is one paid model call. */
+const SUGGEST_COST: Cost = { paidCalls: 1 };
 
 const OVERLAPS_OWN_CLAIM = "These words overlap a claim you already marked.";
 const OVERLAPS_OWN_FOOTAGE = "These words overlap footage you already marked.";
@@ -794,7 +799,7 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
       }
       clear();
     } catch {
-      // The error is shown from the request that failed.
+      // The failure is an error toast, from the request that failed.
       if (evidenceSaved) {
         setPartial(true);
         clear();
@@ -1066,62 +1071,80 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
               {askGlm && canEvidence && (
                 <>
                   {claimsQuery.isLoading && <Loader size="xs" />}
-                  <Button
+                  <PaidButton
                     size="compact-sm"
                     variant="default"
-                    onClick={() => suggest.mutate()}
+                    cost={SUGGEST_COST}
+                    confirm={{
+                      title: "Ask GLM for evidence claims?",
+                      body: "GLM reads the story and suggests claims to back with evidence. It replaces only the suggestions you have not decided on.",
+                      confirmLabel: "Ask GLM",
+                    }}
+                    onConfirm={() => suggest.mutate()}
                     loading={suggest.isPending || asking}
                     disabled={
                       claimsQuery.isLoading ||
                       claimsQuery.isError ||
                       claimsQuery.data?.wanted === false
                     }
-                    title="A paid call. It replaces only the proposals you have not decided on."
+                    tooltip="It replaces only the proposals you have not decided on."
                   >
                     {claimsQuery.data?.has_ai_version ? "Ask GLM again" : "Ask GLM for more claims"}
-                  </Button>
+                  </PaidButton>
                 </>
               )}
               {askGlm && canGraphic && (
                 <>
                   {proposalsQuery.isLoading && <Loader size="xs" />}
-                  <Button
+                  <PaidButton
                     size="compact-sm"
                     variant="default"
-                    onClick={() => suggestGraphics.mutate()}
+                    cost={SUGGEST_COST}
+                    confirm={{
+                      title: "Ask GLM for graphic suggestions?",
+                      body: "GLM reads the story and suggests graphics. It replaces only the suggestions you have not decided on.",
+                      confirmLabel: "Ask GLM",
+                    }}
+                    onConfirm={() => suggestGraphics.mutate()}
                     loading={suggestGraphics.isPending || askingGraphics}
                     disabled={
                       proposalsQuery.isLoading ||
                       proposalsQuery.isError ||
                       proposalsQuery.data?.wanted === false
                     }
-                    title="A paid call. It replaces only the proposals you have not decided on."
+                    tooltip="It replaces only the proposals you have not decided on."
                   >
                     {proposalsQuery.data?.has_ai_version
                       ? "Ask GLM again for graphics"
                       : "Ask GLM for graphics"}
-                  </Button>
+                  </PaidButton>
                 </>
               )}
               {askGlm && canFootage && (
                 <>
                   {footageQuery.isLoading && <Loader size="xs" />}
-                  <Button
+                  <PaidButton
                     size="compact-sm"
                     variant="default"
-                    onClick={() => suggestFootage.mutate()}
+                    cost={SUGGEST_COST}
+                    confirm={{
+                      title: "Ask GLM for footage marks?",
+                      body: "GLM reads the story and suggests footage to show. It replaces only the suggestions you have not decided on.",
+                      confirmLabel: "Ask GLM",
+                    }}
+                    onConfirm={() => suggestFootage.mutate()}
                     loading={suggestFootage.isPending || askingFootage}
                     disabled={
                       footageQuery.isLoading ||
                       footageQuery.isError ||
                       footageQuery.data?.wanted === false
                     }
-                    title="A paid call. It replaces only the proposals you have not decided on."
+                    tooltip="It replaces only the proposals you have not decided on."
                   >
                     {footageQuery.data?.has_ai_version
                       ? "Ask GLM again for footage"
                       : "Ask GLM for footage"}
-                  </Button>
+                  </PaidButton>
                 </>
               )}
             </Group>
@@ -1385,19 +1408,13 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
         </Alert>
       )}
       {proposalsQuery.isError && (
-        <Alert color="red" title="Could not load the graphic proposals">
-          {describeError(proposalsQuery.error)}
-        </Alert>
-      )}
-      {suggestGraphics.isError && (
-        <Alert color="red" title="Could not ask GLM for graphics">
-          {describeError(suggestGraphics.error)}
-        </Alert>
-      )}
-      {decideProposal.isError && (
-        <Alert color="red" title="The graphic proposal was not changed">
-          {describeError(decideProposal.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the graphic proposals"
+          error={proposalsQuery.error}
+          onRetry={proposalsQuery.refetch}
+          retrying={proposalsQuery.isRefetching}
+        />
       )}
       {footageJob && footageJob.status !== "succeeded" && (askGlm || askingFootage) && (
         <JobStatusBadge job={footageJob} />
@@ -1408,69 +1425,36 @@ export function StoryMarkup({ project, hasUnsavedStory, onGoToWrite }: Props) {
         </Alert>
       )}
       {footageQuery.isError && (
-        <Alert color="red" title="Could not load the footage marks">
-          {describeError(footageQuery.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the footage marks"
+          error={footageQuery.error}
+          onRetry={footageQuery.refetch}
+          retrying={footageQuery.isRefetching}
+        />
       )}
       {filesQuery.isError && (
-        <Alert color="red" title="Could not load your footage files">
-          {describeError(filesQuery.error)}
-        </Alert>
-      )}
-      {suggestFootage.isError && (
-        <Alert color="red" title="Could not ask GLM for footage">
-          {describeError(suggestFootage.error)}
-        </Alert>
-      )}
-      {markFootage.isError && (
-        <Alert color="red" title="The footage was not marked">
-          {describeError(markFootage.error)}
-        </Alert>
-      )}
-      {editFootage.isError && (
-        <Alert color="red" title="The footage mark was not changed">
-          {describeError(editFootage.error)}
-        </Alert>
-      )}
-      {removeFootage.isError && (
-        <Alert color="red" title="The footage mark was not removed">
-          {describeError(removeFootage.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load your footage files"
+          error={filesQuery.error}
+          onRetry={filesQuery.refetch}
+          retrying={filesQuery.isRefetching}
+        />
       )}
       {claimsQuery.isError && (
-        <Alert color="red" title="Could not load the claims">
-          {describeError(claimsQuery.error)}
-        </Alert>
-      )}
-      {suggest.isError && (
-        <Alert color="red" title="Could not ask GLM">
-          {describeError(suggest.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the claims"
+          error={claimsQuery.error}
+          onRetry={claimsQuery.refetch}
+          retrying={claimsQuery.isRefetching}
+        />
       )}
       {partial && (
         <Alert color="yellow" title="Only the evidence was marked">
           The words are marked as evidence, but the graphic was not saved. Open the mark and use
           Also suggest a graphic to try again.
-        </Alert>
-      )}
-      {mark.isError && (
-        <Alert color="red" title="The claim was not marked">
-          {describeError(mark.error)}
-        </Alert>
-      )}
-      {edit.isError && (
-        <Alert color="red" title="The claim was not changed">
-          {describeError(edit.error)}
-        </Alert>
-      )}
-      {remove.isError && (
-        <Alert color="red" title="The claim was not removed">
-          {describeError(remove.error)}
-        </Alert>
-      )}
-      {saveGraphics.isError && (
-        <Alert color="red" title="The graphics were not saved">
-          {describeError(saveGraphics.error)}
         </Alert>
       )}
 

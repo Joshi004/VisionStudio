@@ -56,6 +56,7 @@ function useRefreshAfter() {
 export function useStartKitBatch() {
   const refresh = useRefreshAfter();
   return useMutation({
+    meta: { errorTitle: "The batch was not started" },
     mutationFn: async (body: KitBatchRequest) => {
       const { data, error, response } = await api.POST("/api/lab/sound-kit/batches", { body });
       if (!data) {
@@ -74,6 +75,7 @@ export function useStartKitBatch() {
 export function useCopyAppTakes() {
   const refresh = useRefreshAfter();
   return useMutation({
+    meta: { errorTitle: "The sounds were not copied", errorShownInline: true },
     mutationFn: async () => {
       const { data, error, response } = await api.POST("/api/lab/sound-kit/app-takes");
       if (!data) {
@@ -95,6 +97,7 @@ export type KitSettableState = Exclude<KitTakeState, "dropped">;
 export function useSetKitTakeState() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The take was not changed", errorShownInline: true },
     mutationFn: async (input: { takeId: number; state: KitSettableState }) => {
       const { error, response } = await api.PATCH("/api/lab/sound-kit/takes/{take_id}", {
         params: { path: { take_id: input.takeId } },
@@ -115,6 +118,7 @@ export function useSetKitTakeState() {
 export function useDeleteKitTake() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The take was not deleted", errorShownInline: true },
     mutationFn: async (takeId: number) => {
       const { error, response } = await api.DELETE("/api/lab/sound-kit/takes/{take_id}", {
         params: { path: { take_id: takeId } },

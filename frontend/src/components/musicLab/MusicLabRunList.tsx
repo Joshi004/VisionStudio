@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { useMusicCatalog, useMusicLabRuns, type LabMusicRun, type MusicCatalog } from "../../api/musicLab";
 import { isJobActive } from "../../api/polling";
@@ -13,7 +13,8 @@ import { LicenseBadge } from "./MusicLicense";
 import { Measurements, OutsideWindowLine, Verdict } from "./MusicRunRating";
 import { sourceLine } from "./musicEditView";
 import { groupRuns, paramsLine, sentLines, stateFromRun, type MusicLabFormState } from "./musicLabView";
-import { LoadError } from "../common/LoadError";
+import { ErrorState } from "../../ui/ErrorState";
+import { SkeletonCards } from "../../ui/Skeletons";
 
 type RunCardProps = {
   run: LabMusicRun;
@@ -167,9 +168,9 @@ export function MusicLabRunList({
           />
         )}
       </Group>
-      {runs.isLoading && <Loader size="sm" />}
+      {runs.isLoading && <SkeletonCards count={4} cols={2} />}
       {runs.isError && (
-        <LoadError
+        <ErrorState
           title="Could not load the runs"
           error={runs.error}
           onRetry={runs.refetch}

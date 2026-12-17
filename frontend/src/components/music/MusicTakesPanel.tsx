@@ -16,7 +16,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import type { LabMusicRun } from "../../api/musicLab";
 import {
   useLockMusicTake,
@@ -38,6 +38,9 @@ import { Measurements } from "../musicLab/MusicRunRating";
 import { MusicPreviewPlayer } from "./MusicPreviewPlayer";
 import { cueLines, cueTimes } from "./musicPlanView";
 import { tokens } from "../../ui/theme";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon, CostLine } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 // The longest note the server accepts (`NOTE_MAX_CHARS`).
 const NOTE_MAX_CHARS = 1000;
@@ -54,7 +57,7 @@ type MusicTakesPanelProps = {
  * says so.
  */
 export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
-  const { data, isLoading, isError, error } = useMusicTakes(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useMusicTakes(projectId);
   const run = useRunMusicTakes(projectId);
   const plan = useMusicPlan(projectId);
   // The plan's cues and timeline give the script lines of each cue. They are used only when
@@ -77,6 +80,16 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
   const start = (itemId: string | undefined, confirmReplaceOwner: boolean) => {
     run.mutate({ itemId, confirmReplaceOwner });
   };
+  const costOf = (itemId: string | undefined): Cost => ({
+    remoteJobs: items.filter(
+      (item) =>
+        (itemId === undefined || item.id === itemId) &&
+        item.action !== null &&
+        !item.active,
+    ).length,
+    remoteUnit: "set of takes",
+    remoteUnitPlural: "sets of takes",
+  });
   const ask = (itemId: string | undefined) => {
     const targets = items.filter(
       (item) => itemId === undefined || item.id === itemId,
@@ -84,7 +97,15 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
     if (targets.some((item) => item.needs_confirmation)) {
       setConfirming({ itemId });
     } else {
-      start(itemId, false);
+      confirmThen(
+        {
+          title: itemId === undefined ? "Make the music?" : "Make this music again?",
+          body: "Each cue and hit is recorded once for every prompt wording, and every take is checked. A take that fails its check is made again, up to the limit in the settings.",
+          cost: costOf(itemId),
+          confirmLabel: itemId === undefined ? "Make the music" : "Make",
+        },
+        () => start(itemId, false),
+      );
     }
   };
 
@@ -104,6 +125,7 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
             </Stack>
             <Button
               onClick={() => ask(undefined)}
+              rightSection={<CostIcon cost={{ remoteJobs: 1 }} />}
               loading={run.isPending || anyActive}
               disabled={
                 isLoading || isError || musicOff || blocked !== null || !anyWork
@@ -138,14 +160,13 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the music takes">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the takes">
-              {describeError(run.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the music takes"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
         </Stack>
       </Paper>
@@ -178,12 +199,13 @@ export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
             records new takes, and a new take that passes its checks replaces
             your choice. The earlier takes stay in the Music lab.
           </Text>
+          <CostLine cost={costOf(confirming?.itemId)} />
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setConfirming(null)}>
               Cancel
             </Button>
             <Button
-              color="red"
+              data-autofocus
               onClick={() => {
                 const itemId = confirming?.itemId;
                 setConfirming(null);
@@ -316,6 +338,7 @@ function ItemCard({ projectId, item, cue, timeline, onMake, making }: ItemCardPr
             variant="default"
             size="xs"
             onClick={onMake}
+            rightSection={<CostIcon cost={{ remoteJobs: 1 }} size={12} />}
             loading={making}
             disabled={item.active || item.action === null}
           >
@@ -369,16 +392,6 @@ function ItemCard({ projectId, item, cue, timeline, onMake, making }: ItemCardPr
               />
             ))}
           </SimpleGrid>
-        )}
-        {select.isError && (
-          <Alert color="red" title="Could not select the take">
-            {describeError(select.error)}
-          </Alert>
-        )}
-        {lock.isError && (
-          <Alert color="red" title="Could not change the lock">
-            {describeError(lock.error)}
-          </Alert>
         )}
 
         <RejectModal
@@ -586,6 +599,7 @@ function TakeCard({
               color="red"
               disabled={busy}
               onClick={onReject}
+              rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
             >
               Reject
             </Button>
@@ -646,7 +660,7 @@ function RejectModal({
         <Text size="sm">
           Say what is wrong with the sound. The model reads your note, the
           prompt and what was measured, writes a new prompt, and a new take is
-          made from it.
+          made from it. The rejected take stays in the Music lab.
         </Text>
         <Textarea
           label="What is wrong"
@@ -657,17 +671,12 @@ function RejectModal({
           minRows={3}
           data-autofocus
         />
-        {reject.isError && (
-          <Alert color="red" title="Could not reject the take">
-            {describeError(reject.error)}
-          </Alert>
-        )}
+        <CostLine cost={{ paidCalls: 1, remoteJobs: 1, remoteUnit: "take" }} />
         <Group justify="flex-end">
           <Button variant="default" onClick={close}>
             Cancel
           </Button>
           <Button
-            color="red"
             loading={reject.isPending}
             disabled={trimmed === "" || take === null}
             onClick={() => {

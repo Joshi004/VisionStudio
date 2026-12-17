@@ -14,6 +14,7 @@ import {
 } from "./labView";
 import { QwenFields } from "./QwenFields";
 import { ReferenceTray } from "./ReferenceTray";
+import { CostIcon } from "../../ui/CostLine";
 
 type LabFormProps = {
   state: LabFormState;
@@ -217,7 +218,13 @@ function SeedreamFields({ state, onChange, onRun, running }: SeedreamFieldsProps
       />
 
       <Group gap="sm" align="center">
-        <Button onClick={onRun} disabled={blocked !== null} loading={running} size="md">
+        <Button
+          onClick={onRun}
+          disabled={blocked !== null}
+          loading={running}
+          size="md"
+          rightSection={<CostIcon cost={{ dollars: 1 }} />}
+        >
           Run ({costText(state)})
         </Button>
         {running ? (

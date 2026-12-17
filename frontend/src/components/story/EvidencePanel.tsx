@@ -12,7 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useEvidence,
   useImportEvidence,
@@ -151,7 +151,7 @@ function CopyLine({ label, value }: { label: string; value: string }) {
  * imported and checked here, and reviewed claim by claim; the pipeline waits until "Review done".
  */
 export function EvidencePanel({ project }: EvidencePanelProps) {
-  const { data, isLoading, isError, error } = useEvidence(project.id);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useEvidence(project.id);
   const write = useWriteEvidenceBrief(project.id);
   const importResults = useImportEvidence(project.id);
 
@@ -183,9 +183,13 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the evidence">
-            {describeError(error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the evidence"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {data?.wanted === false && (
           <Alert color="gray" title="No evidence for this project">
@@ -283,20 +287,10 @@ export function EvidencePanel({ project }: EvidencePanelProps) {
             {importJob.error ?? "The job failed."}
           </Alert>
         )}
-        {importResults.isError && (
-          <Alert color="red" title="Could not import the evidence">
-            {describeError(importResults.error)}
-          </Alert>
-        )}
         {job !== null && job.status !== "succeeded" && <JobStatusBadge job={job} />}
         {failed && (
           <Alert color="red" title="The brief was not written">
             {job.error ?? "The job failed."}
-          </Alert>
-        )}
-        {write.isError && (
-          <Alert color="red" title="Could not write the brief">
-            {describeError(write.error)}
           </Alert>
         )}
       </Stack>

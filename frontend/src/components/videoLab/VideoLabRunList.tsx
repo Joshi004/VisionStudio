@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { isJobActive } from "../../api/polling";
 import { useLabVideoRuns, type LabVideoRun } from "../../api/videoLab";
@@ -20,8 +20,9 @@ import {
   referenceSummary,
   runStats,
 } from "./videoLabView";
-import { LoadError } from "../common/LoadError";
+import { ErrorState } from "../../ui/ErrorState";
 import { tokens } from "../../ui/theme";
+import { SkeletonCards } from "../../ui/Skeletons";
 
 /** The badge colour of each model, so a group's runs can be told apart at a glance. */
 function modelColor(model: LabVideoRun["video_model"]): string {
@@ -196,9 +197,9 @@ export function VideoLabRunList({ onLoad }: VideoLabRunListProps) {
           />
         )}
       </Group>
-      {runs.isLoading && <Loader size="sm" />}
+      {runs.isLoading && <SkeletonCards count={4} cols={2} mediaRatio={16 / 9} />}
       {runs.isError && (
-        <LoadError
+        <ErrorState
           title="Could not load the runs"
           error={runs.error}
           onRetry={runs.refetch}

@@ -22,6 +22,7 @@ import {
 import { Link } from "react-router";
 
 import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { isThumbnailWorkActive, useThumbnails } from "../../api/thumbnails";
 import {
@@ -44,6 +45,9 @@ import { askConfirm, type ConfirmOptions } from "../common/confirm";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { YouTubeDraftEditor } from "./YouTubeDraftEditor";
 import { YouTubeThumbnailsSection } from "./YouTubeThumbnailsSection";
+import { CostIcon, CostLine } from "../../ui/CostLine";
+import { confirmAction } from "../../ui/confirmAction";
+import type { Cost } from "../../ui/cost";
 
 type YouTubePublishPanelProps = {
   projectId: number;
@@ -104,7 +108,7 @@ const RENDERING_VALUE = "rendering";
  */
 export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
   const [renderNumber, setRenderNumber] = useState<number | null>(null);
-  const { data, isLoading, isError, error } = useYouTubePanel(
+  const { data, isLoading, isError, error, refetch, isRefetching } = useYouTubePanel(
     projectId,
     renderNumber,
   );
@@ -177,17 +181,35 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
       { onSuccess: () => setNote("") },
     );
   };
+  // The draft is one model call. With no current thumbnail it also makes one: four ideas, their
+  // prompts and their pictures (or only what the current ideas still lack), so those are a most.
+  const makesThumbnail =
+    data !== undefined &&
+    data.thumbnail.status !== "ready" &&
+    data.thumbnail.status !== "making";
+  const draftCost: Cost = makesThumbnail
+    ? { paidCalls: 7, remoteJobs: 4, remoteUnit: "picture", upTo: true }
+    : { paidCalls: 1 };
   const pressDraft = async () => {
     if (dirty) {
       // The new version replaces the editor's content: ask before edits are thrown away.
-      if (await askConfirm(DRAFT_AGAIN_UNSAVED)) {
+      if (await confirmAction({ ...DRAFT_AGAIN_UNSAVED, cost: draftCost })) {
         startDraft();
       }
       return;
     }
     if (draft?.source === "manual") {
       setConfirmOwn(true);
-    } else {
+    } else if (
+      await confirmAction({
+        title: draft ? "Draft again?" : "Draft for YouTube?",
+        body: makesThumbnail
+          ? "The model writes the title, description, hashtags and tags from the story. There is no current thumbnail, so four ideas are written and drawn too, and the first picture to finish is chosen."
+          : "The model writes the title, description, hashtags and tags from the story. Earlier drafts stay in the history.",
+        cost: draftCost,
+        confirmLabel: draft ? "Draft again" : "Draft",
+      })
+    ) {
       startDraft();
     }
   };
@@ -274,9 +296,13 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
           </Stack>
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the YouTube draft">
-              {describeError(error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the YouTube draft"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {blocked !== null && (
             <Text size="sm" c="dimmed">
@@ -398,17 +424,13 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
             <Group>
               <Button
                 onClick={() => void pressDraft()}
+                rightSection={<CostIcon cost={draftCost} />}
                 loading={draftRun.isPending || writing}
                 disabled={isLoading || isError || blocked !== null}
               >
                 {draft ? "Draft again" : "Draft for YouTube"}
               </Button>
             </Group>
-            {draftRun.isError && (
-              <Alert color="red" title="Could not start the draft">
-                {describeError(draftRun.error)}
-              </Alert>
-            )}
             {draftRun.data?.thumbnail_note != null && (
               <Alert color="yellow" title="The thumbnail was not started">
                 {draftRun.data.thumbnail_note}
@@ -556,11 +578,6 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
                 </Text>
               ))}
             </Stack>
-            {upload.isError && (
-              <Alert color="red" title="The upload was not started">
-                {describeError(upload.error)}
-              </Alert>
-            )}
           </Stack>
         </Paper>
       )}
@@ -633,6 +650,7 @@ export function YouTubePublishPanel({ projectId }: YouTubePublishPanelProps) {
             version from the story, with your note if you gave one. Your version
             stays in the history.
           </Text>
+          <CostLine cost={draftCost} />
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setConfirmOwn(false)}>
               Cancel

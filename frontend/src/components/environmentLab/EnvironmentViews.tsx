@@ -1,8 +1,9 @@
-import { Alert, Loader, Stack, Text } from "@mantine/core";
+import { Loader, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { useLabEnvironmentViews, useRemakeLabView } from "../../api/environmentViews";
 import { EnvironmentViewCard } from "./EnvironmentViewCard";
+import { confirmThen } from "../../ui/confirmAction";
+import { ErrorState } from "../../ui/ErrorState";
 
 /**
  * The views of one environment: the place seen from other directions than its canonical picture.
@@ -23,20 +24,32 @@ export function EnvironmentViews({ environmentId }: { environmentId: number }) {
       </Text>
       {views.isLoading && <Loader size="xs" />}
       {views.isError && (
-        <Alert color="red" p="xs" title="Could not load the views">
-          {describeError(views.error)}
-        </Alert>
-      )}
-      {remake.isError && (
-        <Alert color="red" p="xs" title="Could not start the picture">
-          {describeError(remake.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the views"
+          error={views.error}
+          onRetry={() => void views.refetch()}
+          retrying={views.isRefetching}
+        />
       )}
       {views.data?.map((view) => (
         <EnvironmentViewCard
           key={view.id}
           view={view}
-          onRemake={() => remake.mutate(view.id)}
+          onRemake={() =>
+            confirmThen(
+              {
+                title:
+                  view.status === "ready"
+                    ? `Remake the view ${view.name}?`
+                    : `Make the view ${view.name}?`,
+                body: "The remote server edits the newest canonical picture to look this way. Earlier pictures are kept.",
+                cost: { remoteJobs: 1, remoteUnit: "picture" },
+                confirmLabel: view.status === "ready" ? "Remake" : "Make",
+              },
+              () => remake.mutate(view.id),
+            )
+          }
           remaking={remake.isPending && remake.variables === view.id}
         />
       ))}

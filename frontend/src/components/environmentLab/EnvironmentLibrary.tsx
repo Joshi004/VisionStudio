@@ -1,11 +1,9 @@
 import { useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Checkbox,
   Group,
-  Loader,
   Paper,
   SimpleGrid,
   Stack,
@@ -15,12 +13,13 @@ import {
 } from "@mantine/core";
 
 import { useLibraryEnvironments, type LibraryEnvironment } from "../../api/environmentLab";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { useSelection } from "../../hooks/useSelection";
 import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
 import { BulkDeleteLibraryItemsModal } from "../library/BulkDeleteLibraryItemsModal";
 import { eraText } from "./environmentLabView";
 import { tokens } from "../../ui/theme";
+import { SkeletonCards } from "../../ui/Skeletons";
 
 type EnvironmentLibraryProps = {
   onOpen: (environmentId: number) => void;
@@ -162,11 +161,14 @@ export function EnvironmentLibrary({ onOpen, onNew }: EnvironmentLibraryProps) {
         </Group>
       </Group>
 
-      {library.isLoading && <Loader size="sm" />}
+      {library.isLoading && <SkeletonCards count={6} cols={3} mediaRatio={16 / 9} lines={1} />}
       {library.isError && (
-        <Alert color="red" title="Could not load the environments">
-          {describeError(library.error)}
-        </Alert>
+        <ErrorState
+          title="Could not load the environments"
+          error={library.error}
+          onRetry={library.refetch}
+          retrying={library.isRefetching}
+        />
       )}
       {library.data && environments.length === 0 && (
         <Text size="sm" c="dimmed">

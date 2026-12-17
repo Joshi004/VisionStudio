@@ -282,11 +282,6 @@ export function CharacterPage({ characterId, onBack, onEdit }: CharacterPageProp
                   Delete
                 </Button>
               </Group>
-              {edit.isError && (
-                <Alert color="red" p="xs">
-                  {describeError(edit.error)}
-                </Alert>
-              )}
 
               {lookInProgress && (
                 <Alert color="blue" p="xs" title="A new look is being made">

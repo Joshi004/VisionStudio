@@ -18,6 +18,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 
 import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { useCancelJob } from "../../api/jobs";
 import { isJobActive } from "../../api/polling";
 import {
@@ -28,6 +29,7 @@ import {
   useStoryPipeline,
   type PipelineScope,
   type PipelineStepProgress,
+  type RejectedTarget,
   type ReviewPointKey,
 } from "../../api/storyPipeline";
 import { useProject, useUpdateProject } from "../../api/projects";
@@ -40,6 +42,8 @@ import { PipelineLaneList } from "./PipelineLaneList";
 import { ReviewPointPanel } from "./ReviewPointPanel";
 import { reviewChoicesKey } from "./reviewChoices";
 import { STOP_RUN } from "./stopRun";
+import { CostIcon } from "../../ui/CostLine";
+import { confirmAction } from "../../ui/confirmAction";
 
 type StoryPipelinePanelProps = {
   projectId: number;
@@ -92,7 +96,7 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
     }),
     [sceneIds, remakeFrom],
   );
-  const { data, isLoading, isError, error } = useStoryPipeline(
+  const { data, isLoading, isError, error, refetch, isRefetching } = useStoryPipeline(
     projectId,
     selection,
   );
@@ -136,6 +140,56 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
       ? (data?.steps.find((step) => step.key === run.waiting_for)?.label ??
         run.waiting_for)
       : null;
+
+  /**
+   * Asks before a run starts (§4.12). The number of paid calls and clips is not known before the
+   * run: it depends on what is missing, so the question says so in words instead of a count.
+   */
+  async function askThenStart() {
+    const remakeStep =
+      selection.remakeFrom !== null
+        ? (data?.remake_steps.find((step) => step.key === selection.remakeFrom)?.label ??
+          selection.remakeFrom)
+        : null;
+    const remakeText =
+      remakeStep !== null
+        ? ` It makes ${remakeStep.toLowerCase()} again for every target of these scenes, and everything after it that this makes out of date.`
+        : "";
+    const what = regenerating
+      ? outOfDateCount === 0
+        ? `It looks at ${sceneText}.`
+        : `It makes again the ${outOfDateCount} out-of-date ${outOfDateCount === 1 ? "item" : "items"}${sceneRun ? ` of ${sceneText}` : ""}, with what that makes necessary, and renders.`
+      : sceneRun
+        ? `It makes the missing work of ${sceneText} (and the story-wide work that is missing), then renders each scene.`
+        : "It runs every stage in order and makes whatever is missing, up to the rendered video.";
+    const confirmed = await confirmAction({
+      title: regenerating
+        ? "Regenerate what is out of date?"
+        : sceneRun
+          ? `Run the pipeline for ${sceneText}?`
+          : "Run the whole pipeline?",
+      body: `${what}${remakeText} This starts paid model calls and clips, speech and pictures on the remote server; how many depends on what is missing, and a failed step is tried up to ${data?.max_tries ?? 3} times. You can stop the run at any time.`,
+      confirmLabel: "Start the run",
+    });
+    if (confirmed) {
+      startRun();
+    }
+  }
+
+  /** A review answer that rejects targets makes them again: that is new paid work, so it asks. */
+  async function continueReview(rejected: RejectedTarget[], send: () => void) {
+    if (
+      rejected.length > 0 &&
+      !(await confirmAction({
+        title: `Remake ${rejected.length} rejected ${rejected.length === 1 ? "item" : "items"}?`,
+        body: "Each rejected item is made again, which starts paid model calls or work on the remote server, and the run waits here again for your review. What you approved is kept.",
+        confirmLabel: "Remake",
+      }))
+    ) {
+      return;
+    }
+    send();
+  }
 
   function startRun() {
     start.mutate(
@@ -207,7 +261,8 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
           </Stack>
           {!active && (
             <Button
-              onClick={startRun}
+              onClick={() => void askThenStart()}
+              rightSection={<CostIcon cost={{ paidJobs: 1, remoteJobs: 1 }} />}
               loading={start.isPending}
               disabled={
                 isLoading ||
@@ -242,24 +297,13 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the pipeline">
-            {describeError(error)}
-          </Alert>
-        )}
-        {start.isError && (
-          <Alert color="red" title="Could not start the pipeline">
-            {describeError(start.error)}
-          </Alert>
-        )}
-        {resume.isError && (
-          <Alert color="red" title="Could not continue the pipeline">
-            {describeError(resume.error)}
-          </Alert>
-        )}
-        {stop.isError && (
-          <Alert color="red" title="Could not stop the pipeline">
-            {describeError(stop.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the pipeline"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
 
         {data && !active && !data.can_start && data.start_block !== null && (
@@ -495,7 +539,9 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
                 choicesKey={reviewChoicesKey(projectId, run.job_id, data.review.key)}
                 isPending={resume.isPending}
                 onContinue={(rejected, done) =>
-                  resume.mutate(rejected, { onSuccess: done })
+                  void continueReview(rejected, () =>
+                    resume.mutate(rejected, { onSuccess: done }),
+                  )
                 }
               />
             )}
@@ -508,9 +554,11 @@ export function StoryPipelinePanel({ projectId }: StoryPipelinePanelProps) {
                 sceneLabel={`${item.scene.index !== null ? `scene ${item.scene.index}: ` : ""}${item.scene.title}`}
                 isPending={answerScene.isPending}
                 onContinue={(rejected, done) =>
-                  answerScene.mutate(
-                    { sceneId: item.scene.id, rejected },
-                    { onSuccess: done },
+                  void continueReview(rejected, () =>
+                    answerScene.mutate(
+                      { sceneId: item.scene.id, rejected },
+                      { onSuccess: done },
+                    ),
                   )
                 }
               />

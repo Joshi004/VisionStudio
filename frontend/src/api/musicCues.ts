@@ -67,6 +67,7 @@ export function useMusicCues(projectId: number) {
 export function useRunMusicCues(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the cue details" },
     mutationFn: async (input: { cueId?: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/music-cues/run",
@@ -97,6 +98,7 @@ export function useRunMusicCues(projectId: number) {
 export function useAuditMusicCues(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the audit" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/music-cues/audit",

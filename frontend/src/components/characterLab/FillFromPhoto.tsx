@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Button, FileButton, Group, Loader, Text } from "@mantine/core";
 
 import { useDescribePhoto, type PhotoMode } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
 import { LAB_UPLOAD_MAX_MB, useLabUpload } from "../../api/imageLab";
 import { useJob } from "../../api/jobs";
 import { ACCEPT } from "../imageLab/ReferenceTray";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 /** The text a finished `describe_photo` job wrote, or null while it has none. */
 function fieldsOf(output: unknown): Record<string, string> | null {
@@ -24,6 +26,8 @@ function fieldsOf(output: unknown): Record<string, string> | null {
   }
   return found;
 }
+
+const PHOTO_COST: Cost = { paidCalls: 1 };
 
 type FillFromPhotoProps = {
   mode: PhotoMode;
@@ -64,24 +68,37 @@ export function FillFromPhoto({ mode, onFilled, onPhoto }: FillFromPhotoProps) {
     if (file === null) {
       return;
     }
-    upload.mutate(file, {
-      onSuccess: (image) => {
-        onPhoto?.(image.id);
-        describe.mutate(
-          { imageId: image.id, mode },
-          { onSuccess: (started) => setJobId(started.id) },
-        );
+    confirmThen(
+      {
+        title: "Fill the boxes from this photo?",
+        body: "The vision model reads the photo and writes the empty boxes. Nothing is saved: you can change the text before saving.",
+        cost: PHOTO_COST,
+        confirmLabel: "Read the photo",
       },
-    });
+      () =>
+        upload.mutate(file, {
+          onSuccess: (image) => {
+            onPhoto?.(image.id);
+            describe.mutate(
+              { imageId: image.id, mode },
+              { onSuccess: (started) => setJobId(started.id) },
+            );
+          },
+        }),
+    );
   }
-
-  const error = upload.isError ? upload.error : describe.isError ? describe.error : null;
 
   return (
     <Group gap="xs" align="center">
       <FileButton resetRef={resetFileButton} onChange={choose} accept={ACCEPT}>
         {(props) => (
-          <Button {...props} size="compact-sm" variant="light" disabled={working}>
+          <Button
+            {...props}
+            size="compact-sm"
+            variant="light"
+            disabled={working}
+            rightSection={<CostIcon cost={PHOTO_COST} size={12} />}
+          >
             Fill from photo
           </Button>
         )}
@@ -92,11 +109,6 @@ export function FillFromPhoto({ mode, onFilled, onPhoto }: FillFromPhotoProps) {
           ? "Reading the photo..."
           : `Optional. A photo (up to ${LAB_UPLOAD_MAX_MB} MB) fills the empty boxes; you can change the text. One call to the vision model.`}
       </Text>
-      {error !== null && (
-        <Alert color="red" p="xs" style={{ width: "100%" }}>
-          {describeError(error)}
-        </Alert>
-      )}
       {failed && (
         <Alert color="red" p="xs" style={{ width: "100%" }}>
           {job.data?.error ?? "The photo could not be read."}

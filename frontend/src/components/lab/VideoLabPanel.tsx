@@ -1,7 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import { Alert, Paper, Stack, Text } from "@mantine/core";
+import { Paper, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   useCreateH3ReferenceRun,
   useCreateLabVideoRuns,
@@ -10,11 +9,15 @@ import {
 import { VideoLabForm } from "../videoLab/VideoLabForm";
 import { VideoLabRunList } from "../videoLab/VideoLabRunList";
 import {
+  costText,
+  referenceCostText,
   stateFromRuns,
   toReferenceRequest,
   toRequest,
   type VideoLabFormState,
 } from "../videoLab/videoLabView";
+import { confirmThen } from "../../ui/confirmAction";
+import { notify } from "../../ui/notify";
 
 type VideoLabPanelProps = {
   /** The form lives in the Lab page, so the library drawer can fill it from any tab. */
@@ -33,7 +36,7 @@ type VideoLabPanelProps = {
 export function VideoLabPanel({ form, onFormChange }: VideoLabPanelProps) {
   const create = useCreateLabVideoRuns();
   const createReference = useCreateH3ReferenceRun();
-  // The two modes start runs differently; the page shows what the mode in the form did last.
+  // The two modes start runs differently; the button follows the mode in the form.
   const started = form.kind === "h3_reference" ? createReference : create;
 
   function loadIntoForm(runs: LabVideoRun[]) {
@@ -41,11 +44,31 @@ export function VideoLabPanel({ form, onFormChange }: VideoLabPanelProps) {
   }
 
   function run() {
-    if (form.kind === "h3_reference") {
-      createReference.mutate(toReferenceRequest(form));
-    } else {
-      create.mutate(toRequest(form));
-    }
+    const reference = form.kind === "h3_reference";
+    const count = reference ? 1 : form.models.length;
+    const onSuccess = (made: { runs: unknown[] }) =>
+      notify.started(made.runs.length === 1 ? "1 video run" : `${made.runs.length} video runs`, {
+        detail: "They wait for a free place on the remote server and appear below.",
+      });
+    confirmThen(
+      {
+        title: reference
+          ? "Run the MiniMax H3 reference clip?"
+          : count === 1
+            ? "Start this video run?"
+            : `Start ${count} video runs?`,
+        body: reference ? referenceCostText() : costText(form.models),
+        cost: { remoteJobs: count, remoteUnit: "clip" },
+        confirmLabel: "Run",
+      },
+      () => {
+        if (reference) {
+          createReference.mutate(toReferenceRequest(form), { onSuccess });
+        } else {
+          create.mutate(toRequest(form), { onSuccess });
+        }
+      },
+    );
   }
 
   return (
@@ -67,19 +90,6 @@ export function VideoLabPanel({ form, onFormChange }: VideoLabPanelProps) {
           running={started.isPending}
         />
       </Paper>
-
-      {started.isError && (
-        <Alert color="red" title="The runs were not started">
-          {describeError(started.error)}
-        </Alert>
-      )}
-      {started.isSuccess && (
-        <Alert color="green" title="Started">
-          {started.data.runs.length === 1 ? "The run is" : `${started.data.runs.length} runs are`}{" "}
-          waiting for a free place at the remote server and will appear below. You can leave this page: they keep
-          going.
-        </Alert>
-      )}
 
       <Paper withBorder p="md">
         <VideoLabRunList onLoad={loadIntoForm} />

@@ -883,7 +883,6 @@ export function FootageReview({ projectId }: FootageReviewProps) {
   const toDecide = data.marks.filter((mark) => !foldsAway(mark)).length;
   // The search counts the cards the switch lists.
   const listed = items.filter((entry) => filter === "all" || !entry.review.reviewed);
-  const failed = mutations.find((mutation) => mutation.isError);
 
   const renderMark = (mark: FootageReviewMark, onFold?: () => void) => (
     <MarkReview
@@ -1003,16 +1002,6 @@ export function FootageReview({ projectId }: FootageReviewProps) {
         </SearchHit>
       ))}
 
-      {failed?.isError === true && (
-        <Alert color="red" title="The change was not saved">
-          {describeError(failed.error)}
-        </Alert>
-      )}
-      {startPreview.isError && (
-        <Alert color="red" title="The preview was not started">
-          {describeError(startPreview.error)}
-        </Alert>
-      )}
 
       <Modal
         opened={confirming !== null}

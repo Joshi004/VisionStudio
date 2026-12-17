@@ -136,6 +136,7 @@ export function useProjectFrames(projectId: number | null) {
 export function useRunLab() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The run was not made" },
     mutationFn: async (body: LabRunRequest) => {
       const { data, error, response } = await api.POST("/api/lab/images/runs", { body });
       if (!data) {
@@ -161,6 +162,7 @@ export function useRunLab() {
 export function useRunQwenLab() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The run was not started" },
     mutationFn: async (body: QwenLabRunRequest) => {
       const { data, error, response } = await api.POST("/api/lab/images/qwen-runs", { body });
       if (!data) {
@@ -184,6 +186,7 @@ export function useRunQwenLab() {
 export function useLabUpload() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not upload the picture" },
     mutationFn: async (file: File) => {
       if (file.size > LAB_UPLOAD_MAX_MB * 1024 * 1024) {
         throw new ApiError(`The file is larger than ${LAB_UPLOAD_MAX_MB} MB.`, 413);

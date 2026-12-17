@@ -12,7 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useAuditMusicCues,
   useMusicCues,
@@ -34,6 +34,9 @@ import {
   describeAnchor,
 } from "./musicPlanView";
 import { formatClock } from "../../format";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
 
 type MusicCuesPanelProps = {
   projectId: number;
@@ -53,7 +56,7 @@ const TEXT_FIELDS = ["caption", "prompt"];
  * panel only says so.
  */
 export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
-  const { data, isLoading, isError, error } = useMusicCues(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useMusicCues(projectId);
   const plan = useMusicPlan(projectId);
   const run = useRunMusicCues(projectId);
   const audit = useAuditMusicCues(projectId);
@@ -67,6 +70,7 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
   const needsRun = cues.some((entry) => entry.makes_audio && !entry.done);
   const everyCueDetailed = cues.every((entry) => !entry.makes_audio || (entry.done && entry.row));
   const objections = cues.filter((entry) => entry.waiting_for_revision);
+  const toDetail = cues.filter((entry) => entry.makes_audio && !entry.done).length;
 
   return (
     <Stack gap="sm">
@@ -82,9 +86,15 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
               </Text>
             </Stack>
             <Group gap="sm">
-              <Button
+              <PaidButton
                 variant="default"
-                onClick={() => audit.mutate()}
+                cost={{ paidCalls: 1 }}
+                confirm={{
+                  title: data?.audit ? "Audit the cues again?" : "Audit the cues?",
+                  body: "The model reads every cue's prompt together against the Music Bible, in one call.",
+                  confirmLabel: data?.audit ? "Audit again" : "Audit",
+                }}
+                onConfirm={() => audit.mutate()}
                 loading={audit.isPending || (data?.audit_active ?? false)}
                 disabled={
                   isLoading ||
@@ -98,14 +108,20 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
                 }
               >
                 {data?.audit ? "Audit again" : "Audit"}
-              </Button>
-              <Button
-                onClick={() => run.mutate({})}
+              </PaidButton>
+              <PaidButton
+                cost={{ paidJobs: toDetail }}
+                confirm={{
+                  title: `Detail ${toDetail === 1 ? "1 cue" : `${toDetail} cues`}?`,
+                  body: "For each cue the model writes its details, then a prompt for the cue and for each of its hits: a few calls per cue.",
+                  confirmLabel: `Detail ${toDetail === 1 ? "1 cue" : `${toDetail} cues`}`,
+                }}
+                onConfirm={() => run.mutate({})}
                 loading={run.isPending || anyRunning}
                 disabled={isLoading || isError || musicOff || blocked !== null || !needsRun}
               >
                 {cues.some((entry) => entry.row) ? "Detail the rest" : "Detail the cues"}
-              </Button>
+              </PaidButton>
             </Group>
           </Group>
 
@@ -122,19 +138,13 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the music cues">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the cue details">
-              {describeError(run.error)}
-            </Alert>
-          )}
-          {audit.isError && (
-            <Alert color="red" title="Could not start the audit">
-              {describeError(audit.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the music cues"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {data?.audit_job && data.audit_job.status !== "succeeded" && (
             <Group gap="xs">
@@ -172,7 +182,17 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
                 entry={entry}
                 timeline={timeline}
                 running={run.isPending || busy}
-                onRun={() => run.mutate({ cueId: entry.cue.id })}
+                onRun={() =>
+                  confirmThen(
+                    {
+                      title: entry.row ? "Detail this cue again?" : "Detail this cue?",
+                      body: "The model writes the cue's details, then a prompt for the cue and for each of its hits. The earlier details stay.",
+                      cost: { paidJobs: 1 },
+                      confirmLabel: entry.row ? "Detail again" : "Detail",
+                    },
+                    () => run.mutate({ cueId: entry.cue.id }),
+                  )
+                }
               />
             ))}
           </Stack>
@@ -255,7 +275,13 @@ function CueEntry({
             {status.label}
           </Badge>
           {entry.makes_audio && (
-            <Button size="compact-xs" variant="default" disabled={running} onClick={onRun}>
+            <Button
+              size="compact-xs"
+              variant="default"
+              disabled={running}
+              onClick={onRun}
+              rightSection={<CostIcon cost={{ paidJobs: 1 }} size={12} />}
+            >
               {row ? "Detail again" : "Detail"}
             </Button>
           )}

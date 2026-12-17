@@ -13,7 +13,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { useGraphicBriefs, useRunGraphicBrief, useRunOverlayBrief } from "../../api/graphicBriefs";
 import {
   useAskGraphicAgain,
@@ -61,6 +61,9 @@ import {
   type ReviewItem,
 } from "./reviewMarks";
 import { ICON_SIZE, Icons } from "../../ui/icons";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 type GraphicsPanelProps = {
   projectId: number;
@@ -122,7 +125,7 @@ function sceneItems(scene: ShotGraphicScene, words: string[]): ReviewItem<Graphi
  * One playback bar plays it with the voice take, so it is judged against what is said.
  */
 export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
-  const { data, isLoading, isError, error } = useShotGraphics(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useShotGraphics(projectId);
   const make = useMakeShotGraphics(projectId);
   const askAgain = useAskGraphicAgain(projectId);
   const writeBrief = useRunGraphicBrief(projectId);
@@ -156,28 +159,6 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
   const listed = items.filter((entry) => filter === "all" || !entry.review.reviewed);
   const total = listed.length;
   const matched = listed.filter((entry) => entry.matches).length;
-  // The mutations of graphic shots and of overlays share their alerts.
-  const makeError = make.isError ? make.error : makeOverlay.isError ? makeOverlay.error : null;
-  const askError = askAgain.isError
-    ? askAgain.error
-    : askOverlayAgain.isError
-      ? askOverlayAgain.error
-      : null;
-  const briefError = writeBrief.isError
-    ? writeBrief.error
-    : writeOverlayBrief.isError
-      ? writeOverlayBrief.error
-      : null;
-  const choiceError = setChoice.isError
-    ? setChoice.error
-    : setOverlayChoice.isError
-      ? setOverlayChoice.error
-      : null;
-  const reviewedError = setReviewed.isError
-    ? setReviewed.error
-    : setOverlayReviewed.isError
-      ? setOverlayReviewed.error
-      : null;
   const reviewBusy = setReviewed.isPending || setOverlayReviewed.isPending;
   const busy =
     make.isPending ||
@@ -202,34 +183,13 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
           </Text>
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the graphics">
-              {describeError(error)}
-            </Alert>
-          )}
-          {makeError !== null && (
-            <Alert color="red" title="Could not make the graphics">
-              {describeError(makeError)}
-            </Alert>
-          )}
-          {askError !== null && (
-            <Alert color="red" title="Could not start a new try">
-              {describeError(askError)}
-            </Alert>
-          )}
-          {briefError !== null && (
-            <Alert color="red" title="Could not start the graphic brief">
-              {describeError(briefError)}
-            </Alert>
-          )}
-          {choiceError !== null && (
-            <Alert color="red" title="Could not change the pick">
-              {describeError(choiceError)}
-            </Alert>
-          )}
-          {reviewedError !== null && (
-            <Alert color="red" title="Could not change the reviewed mark">
-              {describeError(reviewedError)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the graphics"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {data?.blocked_reason && (
             <Text size="sm" c="dimmed">
@@ -271,9 +231,12 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
           editOptions={editOptions}
           onEditBrief={setEditing}
           shotHandlers={{
-            onMake: (shot) => make.mutate({ sceneId: scene.id, shotId: shot.id }),
+            onMake: (shot) =>
+              confirmMake(shot, () => make.mutate({ sceneId: scene.id, shotId: shot.id })),
             onAskAgain: (shot, note, fromAttempt) =>
-              askAgain.mutate({ sceneId: scene.id, shotId: shot.id, note, fromAttempt }),
+              confirmNewTry(note, () =>
+                askAgain.mutate({ sceneId: scene.id, shotId: shot.id, note, fromAttempt }),
+              ),
             onRedo: (shot, request, fromAttempt) =>
               (request.newBrief
                 ? writeBrief.mutateAsync({
@@ -297,14 +260,19 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
             },
           }}
           overlayHandlers={{
-            onMake: (shot) => makeOverlay.mutate({ sceneId: scene.id, overlayId: shot.id }),
+            onMake: (shot) =>
+              confirmMake(shot, () =>
+                makeOverlay.mutate({ sceneId: scene.id, overlayId: shot.id }),
+              ),
             onAskAgain: (shot, note, fromAttempt) =>
-              askOverlayAgain.mutate({
-                sceneId: scene.id,
-                overlayId: shot.id,
-                note,
-                fromAttempt,
-              }),
+              confirmNewTry(note, () =>
+                askOverlayAgain.mutate({
+                  sceneId: scene.id,
+                  overlayId: shot.id,
+                  note,
+                  fromAttempt,
+                }),
+              ),
             onRedo: (shot, request, fromAttempt) =>
               (request.newBrief
                 ? writeOverlayBrief.mutateAsync({
@@ -334,6 +302,45 @@ export function GraphicsPanel({ projectId }: GraphicsPanelProps) {
         <BriefEditing projectId={projectId} target={editing} onClose={() => setEditing(null)} />
       )}
     </Stack>
+  );
+}
+
+/** One new try of a graphic is one paid model call. */
+const NEW_TRY_COST: Cost = { paidCalls: 1 };
+
+/** What "Make the graphics" may start: one paid model call for each engine, at most. */
+function makeCost(shot: ShotGraphic): Cost {
+  return { paidCalls: Math.max(shot.engines.length, 1), upTo: true };
+}
+
+/** Asks before the missing graphics of one shot are made. */
+function confirmMake(shot: ShotGraphic, start: () => void) {
+  confirmThen(
+    {
+      title: "Make the graphics?",
+      body: "The model writes only what is missing for the newest brief. Nothing is asked again when a video is current.",
+      cost: makeCost(shot),
+      confirmLabel: "Make",
+    },
+    start,
+  );
+}
+
+/** Asks before a new try of one graphic is written. */
+function confirmNewTry(note: string | undefined, start: () => void) {
+  // The note form already states the cost, so a try with a note starts without asking again.
+  if (note !== undefined) {
+    start();
+    return;
+  }
+  confirmThen(
+    {
+      title: "Make a new try?",
+      body: "The model writes this graphic again from the same brief. The earlier tries stay.",
+      cost: NEW_TRY_COST,
+      confirmLabel: "New try",
+    },
+    start,
   );
 }
 
@@ -642,6 +649,7 @@ function ShotGraphics({
               disabled={busy || shot.brief_status === "writing"}
               onClick={() => setRedoing(true)}
               title={REDO_HOVER}
+              rightSection={<CostIcon cost={NEW_TRY_COST} size={12} />}
             >
               Redo…
             </Button>
@@ -670,6 +678,7 @@ function ShotGraphics({
                 loading={working || busy}
                 disabled={!shot.can_run}
                 onClick={() => onMake(shot)}
+                rightSection={<CostIcon cost={makeCost(shot)} size={12} />}
                 title="Makes only what is missing for the newest brief. Nothing is asked again when a video is current."
               >
                 Make the graphics
@@ -1116,6 +1125,7 @@ function VersionCard({
             variant="default"
             onClick={() => onAskAgain()}
             disabled={askingDisabled}
+            rightSection={<CostIcon cost={NEW_TRY_COST} size={12} />}
             title="One paid model call: the model writes this graphic again from the same brief. The earlier tries stay."
           >
             New try
@@ -1125,6 +1135,7 @@ function VersionCard({
             variant="default"
             onClick={() => setNoting(true)}
             disabled={askingDisabled}
+            rightSection={<CostIcon cost={NEW_TRY_COST} size={12} />}
             title="One paid model call: the model writes this graphic again from the same brief, reading your note with the try you see. The earlier tries stay."
           >
             New try with a note…
@@ -1137,6 +1148,7 @@ function VersionCard({
           initialText={lastNote}
           writtenByUser={false}
           submitLabel="New try"
+          cost={NEW_TRY_COST}
           onCancel={() => setNoting(false)}
           onSubmit={(text) => {
             onAskAgain(text, attempt?.id);

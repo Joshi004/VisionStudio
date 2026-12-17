@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Button,
   Group,
   Modal,
@@ -631,7 +630,6 @@ function CreateProjectForm({ onClose }: { onClose: () => void }) {
           </>
         )}
 
-        {create.isError && <Alert color="red">{describeError(create.error)}</Alert>}
 
         <Group justify="space-between">
           <Button

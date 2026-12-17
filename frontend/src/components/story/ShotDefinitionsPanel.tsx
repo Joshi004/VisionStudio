@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { useSceneDefinitions } from "../../api/sceneDefinitions";
 import { useSceneEvents } from "../../api/sceneEvents";
@@ -46,6 +46,9 @@ import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneSection } from "./SceneSection";
 import { ShotDefinitionEditor } from "./ShotDefinitionEditor";
 import { ShotDefinitionView } from "./ShotDefinitionView";
+import { CostIcon } from "../../ui/CostLine";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
 
 type ShotDefinitionsPanelProps = {
   projectId: number;
@@ -219,6 +222,7 @@ function ShotRow({
             loading={active}
             disabled={!entry.can_run || busy || editing}
             onClick={onDefine}
+            rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
           >
             {defined ? "Define again" : "Define"}
           </Button>
@@ -229,6 +233,7 @@ function ShotRow({
               title="Define this shot again, with a note from you for the model"
               disabled={!entry.can_run || busy || editing}
               onClick={onFeedback}
+              rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
             >
               Regenerate with feedback
             </Button>
@@ -344,6 +349,7 @@ function ContinuityLine({
           loading={running}
           disabled={!continuity.can_run || busy}
           onClick={onCheck}
+          rightSection={<CostIcon cost={{ paidJobs: 1 }} size={12} />}
         >
           Check continuity
         </Button>
@@ -398,6 +404,7 @@ function CutRow({ mismatch, busy, onRepair }: CutRowProps) {
             loading={active}
             disabled={!mismatch.can_repair || busy}
             onClick={onRepair}
+            rightSection={<CostIcon cost={{ paidJobs: 1 }} size={12} />}
           >
             Fix this cut
           </Button>
@@ -518,6 +525,9 @@ function SceneRow({
           loading={active > 0}
           disabled={!scene.can_run || busy || todo === 0}
           onClick={onDefineScene}
+          rightSection={
+            todo > 0 ? <CostIcon cost={{ paidCalls: todo }} size={12} /> : undefined
+          }
         >
           Define shots
         </Button>
@@ -565,7 +575,7 @@ function SceneRow({
 export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
-  const { data, isLoading, isError, error } = useShotDefinitions(
+  const { data, isLoading, isError, error, refetch, isRefetching } = useShotDefinitions(
     projectId,
     openSceneId,
   );
@@ -658,9 +668,15 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
             </Text>
           </Stack>
           <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-            <Button
+            <PaidButton
               variant="default"
-              onClick={() => checkAll.mutate()}
+              cost={{ paidJobs: checkAllCount }}
+              confirm={{
+                title: `Check the continuity of ${checkAllCount} ${checkAllCount === 1 ? "scene" : "scenes"}?`,
+                body: "The model checks that each shot starts where the one before it ends. A scene with cuts that do not line up is repaired in a few rounds at most.",
+                confirmLabel: "Check",
+              }}
+              onConfirm={() => checkAll.mutate()}
               loading={checkAll.isPending}
               disabled={
                 isLoading ||
@@ -671,48 +687,34 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
               }
             >
               Check all continuity
-            </Button>
-            <Button
-              onClick={() => defineAll.mutate()}
+            </PaidButton>
+            <PaidButton
+              cost={{ paidCalls: allCount }}
+              confirm={{
+                title: `Define ${allCount} ${allCount === 1 ? "shot" : "shots"}?`,
+                body: "The model describes each shot that is not defined or is out of date. Shots you wrote are left alone. Once a scene's shots are all defined, its continuity is checked, which adds calls.",
+                confirmLabel: "Define all",
+              }}
+              onConfirm={() => defineAll.mutate()}
               loading={defineAll.isPending}
               disabled={
                 isLoading || isError || busy || projectBlocked || allCount === 0
               }
             >
               Define all
-            </Button>
+            </PaidButton>
           </Group>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the shot definitions">
-            {describeError(error)}
-          </Alert>
-        )}
-        {[defineAll, defineScene, defineOne].map(
-          (mutation, position) =>
-            mutation.isError && (
-              <Alert
-                key={position}
-                color="red"
-                title="Could not start the shot definition"
-              >
-                {describeError(mutation.error)}
-              </Alert>
-            ),
-        )}
-        {[checkAll, checkScene, repairCut].map(
-          (mutation, position) =>
-            mutation.isError && (
-              <Alert
-                key={position}
-                color="red"
-                title="Could not start the continuity check or repair"
-              >
-                {describeError(mutation.error)}
-              </Alert>
-            ),
+          <ErrorState
+            size="sm"
+            title="Could not load the shot definitions"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {checkSkipped.length > 0 && (
           <Alert color="blue" title="Continuity not checked">
@@ -763,21 +765,50 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
             characterNames={characterNames}
             projectBlocked={projectBlocked}
             busy={busy}
-            onDefineScene={() => defineScene.mutate(scene.id)}
+            onDefineScene={() =>
+              confirmThen(
+                {
+                  title: `Define the shots of ${scene.title}?`,
+                  body: "The model describes each shot of this scene that is not defined or is out of date. Shots you wrote are left alone.",
+                  cost: { paidCalls: scene.summary.todo },
+                  confirmLabel: "Define shots",
+                },
+                () => defineScene.mutate(scene.id),
+              )
+            }
             onDefineShot={(shotId) =>
               scene.shots.find((shot) => shot.shot.id === shotId)
                 ?.needs_confirmation
                 ? setConfirming({ kind: "define", sceneId: scene.id, shotId })
-                : defineOne.mutate({
-                    sceneId: scene.id,
-                    shotId,
-                    confirmReplaceManual: false,
-                  })
+                : confirmThen(
+                    {
+                      title: `Define ${shotId}?`,
+                      body: "The model describes this shot. An earlier definition stays in its versions.",
+                      cost: { paidCalls: 1 },
+                      confirmLabel: "Define",
+                    },
+                    () =>
+                      defineOne.mutate({
+                        sceneId: scene.id,
+                        shotId,
+                        confirmReplaceManual: false,
+                      }),
+                  )
             }
             onFeedbackShot={(entry) =>
               setFeedbackFor({ sceneId: scene.id, entry })
             }
-            onCheckContinuity={() => checkScene.mutate(scene.id)}
+            onCheckContinuity={() =>
+              confirmThen(
+                {
+                  title: `Check the continuity of ${scene.title}?`,
+                  body: "The model checks that each shot starts where the one before it ends. Cuts that do not line up are repaired in a few rounds at most.",
+                  cost: { paidJobs: 1 },
+                  confirmLabel: "Check",
+                },
+                () => checkScene.mutate(scene.id),
+              )
+            }
             onRepairCut={(mismatch) =>
               mismatch.needs_confirmation
                 ? setConfirming({
@@ -786,11 +817,20 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
                     boundaryId: mismatch.id,
                     label: `${boundaryName(mismatch.before)} to ${boundaryName(mismatch.after)}`,
                   })
-                : repairCut.mutate({
-                    sceneId: scene.id,
-                    boundaryId: mismatch.id,
-                    confirmReplaceManual: false,
-                  })
+                : confirmThen(
+                    {
+                      title: "Fix this cut?",
+                      body: `The model sees the shots at the cut ${boundaryName(mismatch.before)} to ${boundaryName(mismatch.after)} and changes the one that needs it, in a few rounds at most.`,
+                      cost: { paidJobs: 1 },
+                      confirmLabel: "Fix the cut",
+                    },
+                    () =>
+                      repairCut.mutate({
+                        sceneId: scene.id,
+                        boundaryId: mismatch.id,
+                        confirmReplaceManual: false,
+                      }),
+                  )
             }
             sceneCharacterIds={
               sceneDefinitions?.entries.find((item) => item.id === scene.id)
@@ -815,6 +855,7 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
         initialText={feedbackFor?.entry.version?.feedback ?? ""}
         writtenByUser={feedbackFor?.entry.needs_confirmation ?? false}
         submitLabel="Define with feedback"
+        cost={{ paidCalls: 1 }}
         onCancel={() => setFeedbackFor(null)}
         onSubmit={(text) => {
           if (feedbackFor !== null) {
@@ -841,6 +882,7 @@ export function ShotDefinitionsPanel({ projectId }: ShotDefinitionsPanelProps) {
             : `The newest definition of ${confirming?.shotId ?? "this shot"}`
         }
         confirmLabel={confirming?.kind === "repair" ? "Fix the cut" : "Define again"}
+        cost={confirming?.kind === "repair" ? { paidJobs: 1 } : { paidCalls: 1 }}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (confirming?.kind === "define") {

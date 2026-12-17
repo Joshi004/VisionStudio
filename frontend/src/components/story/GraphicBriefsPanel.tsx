@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useGraphicBriefs,
   useRunGraphicBrief,
@@ -50,6 +50,9 @@ import {
   type ReviewState,
 } from "./reviewMarks";
 import { ICON_SIZE, Icons } from "../../ui/icons";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 type GraphicBriefsPanelProps = {
   projectId: number;
@@ -112,13 +115,16 @@ function sceneItems(
 /** The note being written: which shot, or which overlay, it is on. */
 type Noting = { sceneId: string; shot: GraphicShot; overlay: boolean };
 
+/** Writing one brief is one paid model call. */
+const ONE_COST: Cost = { paidCalls: 1 };
+
 /**
  * The graphic briefs stage of a continuous explainer: for each graphic shot the cut planner
  * chose, one brief written from the shot's words and the sentences around them. A number on a
  * graphic must be said in those sentences; each part of it appears on a word of the shot.
  */
 export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
-  const { data, isLoading, isError, error } = useGraphicBriefs(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useGraphicBriefs(projectId);
   const run = useRunGraphicBrief(projectId);
   const runOverlay = useRunOverlayBrief(projectId);
   const [noting, setNoting] = useState<Noting | null>(null);
@@ -146,11 +152,28 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
   const total = listed.length;
   const matched = listed.filter((entry) => entry.matches).length;
 
-  const startRun = (sceneId: string, shot: GraphicShot, overlay: boolean, feedback?: string) =>
-    overlay
-      ? runOverlay.mutate({ sceneId, overlayId: shot.id, feedback })
-      : run.mutate({ sceneId, shotId: shot.id, feedback });
-  const startError = run.isError ? run.error : runOverlay.isError ? runOverlay.error : null;
+  const startRun = (sceneId: string, shot: GraphicShot, overlay: boolean, feedback?: string) => {
+    const start = () =>
+      overlay
+        ? runOverlay.mutate({ sceneId, overlayId: shot.id, feedback })
+        : run.mutate({ sceneId, shotId: shot.id, feedback });
+    // The note form already states the cost, so a rewrite with a note starts without asking again.
+    if (feedback !== undefined) {
+      start();
+      return;
+    }
+    confirmThen(
+      {
+        title: shot.brief ? "Rewrite the brief?" : "Write the brief?",
+        body: shot.brief
+          ? "The model writes a new version of this brief from the shot's words. The graphics of the earlier brief stay."
+          : "The model writes the brief of this graphic from the shot's words.",
+        cost: ONE_COST,
+        confirmLabel: shot.brief ? "Rewrite" : "Write",
+      },
+      start,
+    );
+  };
 
   return (
     <Stack gap="sm">
@@ -164,14 +187,13 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
           </Text>
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the graphic briefs">
-              {describeError(error)}
-            </Alert>
-          )}
-          {startError !== null && (
-            <Alert color="red" title="Could not start the graphic brief">
-              {describeError(startError)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the graphic briefs"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {data?.blocked_reason && (
             <Text size="sm" c="dimmed">
@@ -226,6 +248,7 @@ export function GraphicBriefsPanel({ projectId }: GraphicBriefsPanelProps) {
         initialText={noting?.shot.brief?.feedback ?? ""}
         writtenByUser={false}
         submitLabel="Write with feedback"
+        cost={ONE_COST}
         onCancel={() => setNoting(null)}
         onSubmit={(text) => {
           if (noting !== null) {
@@ -418,6 +441,7 @@ function ShotBrief({
                 variant="default"
                 disabled={!shot.can_run || active || starting}
                 onClick={() => onNote(shot)}
+                rightSection={<CostIcon cost={ONE_COST} size={12} />}
                 title="One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; make the graphics again from the Graphics step or with Redo. You write what should be different."
               >
                 Rewrite with a note…
@@ -439,6 +463,7 @@ function ShotBrief({
               loading={active || starting}
               disabled={!shot.can_run}
               onClick={() => onRun(shot)}
+              rightSection={<CostIcon cost={ONE_COST} size={12} />}
               title={
                 hasBrief
                   ? "One paid model call: writes a new version of this brief from the shot's words. The graphics of the earlier brief stay and can still be used; make the graphics again from the Graphics step or with Redo."

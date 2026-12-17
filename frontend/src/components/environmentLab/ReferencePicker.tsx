@@ -19,10 +19,11 @@ import {
   type LibraryEnvironment,
   type ReferenceCandidate,
 } from "../../api/environmentLab";
-import { describeError } from "../../api/errors";
 import { formatDateTime } from "../../format";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { tokens } from "../../ui/theme";
+import { ErrorState } from "../../ui/ErrorState";
+import { PaidButton } from "../../ui/PaidButton";
 
 const PICTURE_STYLE = {
   width: "100%",
@@ -194,14 +195,23 @@ export function ReferencePicker({ environment }: { environment: LibraryEnvironme
         <Text size="sm" fw={600}>
           Reference picture
         </Text>
-        <Button
+        <PaidButton
           size="compact-sm"
+          cost={{ paidCalls: 1, remoteJobs: 4, remoteUnit: "picture" }}
+          confirm={{
+            title:
+              environment.image === null
+                ? "Make the reference picture?"
+                : "Make a new reference picture?",
+            body: "The model writes the prompt and the remote server draws four wide pictures to choose from. Earlier attempts are kept.",
+            confirmLabel: "Make pictures",
+          }}
+          onConfirm={() => start.mutate(environment.id)}
           loading={start.isPending}
           disabled={environment.archived || environment.picture_locked || writingPrompt}
-          onClick={() => start.mutate(environment.id)}
         >
           {environment.image === null ? "Make the picture" : "Make a new picture"}
-        </Button>
+        </PaidButton>
       </Group>
       <Text size="xs" c="dimmed">
         For version {environment.version ?? "?"}. A wide, empty view of the place, with four to
@@ -219,21 +229,15 @@ export function ReferencePicker({ environment }: { environment: LibraryEnvironme
           be replaced. Edit the environment to make a new version, and make its picture here.
         </Alert>
       )}
-      {start.isError && (
-        <Alert color="red" p="xs" title="The picture could not be started">
-          {describeError(start.error)}
-        </Alert>
-      )}
-      {choose.isError && (
-        <Alert color="red" p="xs" title="The picture was not chosen">
-          {describeError(choose.error)}
-        </Alert>
-      )}
       {references.isLoading && <Loader size="xs" />}
       {references.isError && (
-        <Alert color="red" p="xs" title="Could not load the pictures">
-          {describeError(references.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the pictures"
+          error={references.error}
+          onRetry={() => void references.refetch()}
+          retrying={references.isRefetching}
+        />
       )}
       {references.data && attempts.length === 0 && (
         <Text size="xs" c="dimmed">

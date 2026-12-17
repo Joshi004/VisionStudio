@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Divider,
@@ -17,7 +16,7 @@ import { useLibraryCharacters } from "../../api/characterLab";
 import { useCharacterLinks } from "../../api/characterLinks";
 import { useEnvironmentLinks } from "../../api/environmentLinks";
 import { useLibraryEnvironments } from "../../api/environmentLab";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   CAST_MODE_LABELS,
   useProjectCast,
@@ -160,7 +159,7 @@ function CastSection({
  * again for this story.
  */
 export function CastPanel({ projectId }: CastPanelProps) {
-  const { data, isLoading, isError, error } = useProjectCast(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useProjectCast(projectId);
   const characterLibrary = useLibraryCharacters(false);
   const environmentLibrary = useLibraryEnvironments(false);
   const characterLinks = useCharacterLinks(projectId);
@@ -185,7 +184,6 @@ export function CastPanel({ projectId }: CastPanelProps) {
   }, [environmentNext, fetchMoreEnvironments]);
 
   const busy = setMember.isPending || removeMember.isPending;
-  const failed = [setMember, removeMember].find((mutation) => mutation.isError);
 
   const characters = data?.characters ?? [];
   const environments = data?.environments ?? [];
@@ -234,14 +232,13 @@ export function CastPanel({ projectId }: CastPanelProps) {
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the cast">
-            {describeError(error)}
-          </Alert>
-        )}
-        {failed && (
-          <Alert color="red" title="The cast was not changed">
-            {describeError(failed.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the cast"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
 
         {data && (

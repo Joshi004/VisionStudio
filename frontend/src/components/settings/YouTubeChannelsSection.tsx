@@ -10,6 +10,7 @@ import {
   type YouTubeChannel,
 } from "../../api/youtube";
 import { DisconnectYouTubeChannelModal } from "./DisconnectYouTubeChannelModal";
+import { notify } from "../../ui/notify";
 
 /** What the sign-in came back with (`?youtube=` on the Settings address), in words. */
 const SIGN_IN_RESULTS: Record<string, { color: string; text: string }> = {
@@ -85,7 +86,15 @@ function ChannelRow({
           <Button
             variant="default"
             size="xs"
-            onClick={() => check.mutate(channel.id)}
+            onClick={() =>
+              check.mutate(channel.id, {
+                onSuccess: (result) => {
+                  if (result.status === "connected") {
+                    notify.success("Google accepted the sign-in.", { title: channel.title });
+                  }
+                },
+              })
+            }
             loading={check.isPending}
           >
             Check
@@ -107,11 +116,6 @@ function ChannelRow({
       {check.isError && (
         <Text c="red" size="sm">
           Could not check the channel: {describeError(check.error)}
-        </Text>
-      )}
-      {check.isSuccess && check.data.status === "connected" && (
-        <Text c="green" size="sm">
-          Google accepted the sign-in.
         </Text>
       )}
       {check.isSuccess && check.data.status === "needs_reconnect" && (

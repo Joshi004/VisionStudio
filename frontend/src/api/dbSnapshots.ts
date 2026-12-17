@@ -32,6 +32,7 @@ export function useDbSnapshots() {
 export function useMakeDbSnapshot() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the snapshot", errorShownInline: true },
     mutationFn: async () => {
       const { data, error, response } = await api.POST("/api/db-snapshots");
       if (!data) {

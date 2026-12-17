@@ -29,6 +29,7 @@ import {
   type ProfileFormState,
 } from "./characterLabView";
 import { FillFromPhoto } from "./FillFromPhoto";
+import { notify } from "../../ui/notify";
 
 type ProfileFormProps = {
   /** The character to edit, or null to make a new one. */
@@ -52,22 +53,19 @@ export function ProfileForm({ character, onSaved, onPhoto }: ProfileFormProps) {
   const [form, setForm] = useState<ProfileFormState>(() =>
     character === null ? DEFAULT_PROFILE : profileFromCharacter(character),
   );
-  const [saved, setSaved] = useState(false);
   const options = useCharacterOptions();
   const create = useCreateCharacter();
-  const edit = useEditCharacter();
+  const edit = useEditCharacter({ errorShownInline: true });
   const saving = create.isPending || edit.isPending;
   const failure = create.isError ? create.error : edit.isError ? edit.error : null;
   const problem = profileProblem(form);
 
   function update(changes: Partial<ProfileFormState>) {
-    setSaved(false);
     setForm((current) => ({ ...current, ...changes }));
   }
 
   /** Puts what the model read from a photo in the boxes that are still empty. */
   function fillFromPhoto(fields: Record<string, string>) {
-    setSaved(false);
     setForm((current) => ({
       ...current,
       appearance: current.appearance.trim() === "" ? (fields.appearance ?? "") : current.appearance,
@@ -86,7 +84,7 @@ export function ProfileForm({ character, onSaved, onPhoto }: ProfileFormProps) {
         { characterId: character.id, body },
         {
           onSuccess: (changed) => {
-            setSaved(true);
+            notify.success("Character saved.");
             onSaved(changed, false);
           },
         },
@@ -232,11 +230,6 @@ export function ProfileForm({ character, onSaved, onPhoto }: ProfileFormProps) {
           {failure !== null && (
             <Alert color="red" p="xs" title="The character was not saved">
               {describeError(failure)}
-            </Alert>
-          )}
-          {saved && (
-            <Alert color="green" p="xs">
-              Saved.
             </Alert>
           )}
         </Stack>

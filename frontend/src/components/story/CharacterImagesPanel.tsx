@@ -23,14 +23,26 @@ import {
   type ImageEntry,
 } from "../../api/characterImages";
 import type { Angle } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { ReferenceStrip } from "../characterLab/LookPicker";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon, CostLine } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 type CharacterImagesPanelProps = {
   projectId: number;
 };
 
 const ANGLE_COUNT = 5;
+
+/** What making one character's images starts: its prompt, then the master and four angles. */
+function lookCost(characters: number): Cost {
+  return { paidCalls: characters, remoteJobs: characters * ANGLE_COUNT, remoteUnit: "picture" };
+}
+
+/** Making one angle again is one picture. */
+const ONE_ANGLE: Cost = { remoteJobs: 1, remoteUnit: "picture" };
 
 const STATUS: Record<ImageEntry["status"], { label: string; color: string }> = {
   unavailable: { label: "Not available", color: "gray" },
@@ -186,6 +198,7 @@ function EntryRow({ entry, busy, onMake, onRedo, redoingAngle }: EntryRowProps) 
           disabled={!entry.can_run || busy}
           onClick={onMake}
           style={{ flexShrink: 0 }}
+          rightSection={<CostIcon cost={lookCost(1)} size={12} />}
         >
           {buttonLabel(entry)}
         </Button>
@@ -209,7 +222,7 @@ function EntryRow({ entry, busy, onMake, onRedo, redoingAngle }: EntryRowProps) 
  * library is done on its own, after the user confirms it.
  */
 export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
-  const { data, isLoading, isError, error } = useCharacterImages(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useCharacterImages(projectId);
   const makeAll = useMakeAllImages(projectId);
   const makeOne = useMakeOneImages(projectId);
   const redo = useRedoImageAngle(projectId);
@@ -232,7 +245,15 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
     if (entry.needs_confirmation) {
       setConfirming(entry);
     } else {
-      makeOne.mutate({ discoveryId: entry.id, confirmOverwrite: false });
+      confirmThen(
+        {
+          title: `Make images for ${entry.character_name ?? entry.name}?`,
+          body: "The model writes the look's prompt, then the remote server draws a master picture and the four other angles. Earlier looks stay in the lab.",
+          cost: lookCost(1),
+          confirmLabel: "Make images",
+        },
+        () => makeOne.mutate({ discoveryId: entry.id, confirmOverwrite: false }),
+      );
     }
   };
 
@@ -248,35 +269,30 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
               saved to its Character Lab character as a new version that this project pins.
             </Text>
           </Stack>
-          <Button
-            onClick={() => makeAll.mutate()}
+          <PaidButton
+            cost={lookCost(allCount)}
+            confirm={{
+              title: "Make images for all the characters?",
+              body: "For each character made for this project that has no up-to-date images, the model writes a prompt and the remote server draws five pictures. Earlier looks stay in the lab.",
+              confirmLabel: "Make images",
+            }}
+            onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending}
             disabled={isLoading || isError || busy || allCount === 0}
           >
             Make images for all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the character images">
-            {describeError(error)}
-          </Alert>
-        )}
-        {makeAll.isError && (
-          <Alert color="red" title="Could not start the images">
-            {describeError(makeAll.error)}
-          </Alert>
-        )}
-        {makeOne.isError && (
-          <Alert color="red" title="Could not start the images">
-            {describeError(makeOne.error)}
-          </Alert>
-        )}
-        {redo.isError && (
-          <Alert color="red" title="Could not make the angle again">
-            {describeError(redo.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the character images"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not started">
@@ -302,7 +318,17 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
             entry={entry}
             busy={busy}
             onMake={() => make(entry)}
-            onRedo={(lookId, angle) => redo.mutate({ lookId, angle })}
+            onRedo={(lookId, angle) =>
+              confirmThen(
+                {
+                  title: "Make this angle again?",
+                  body: "The remote server draws this angle again from the master picture.",
+                  cost: ONE_ANGLE,
+                  confirmLabel: "Make again",
+                },
+                () => redo.mutate({ lookId, angle }),
+              )
+            }
             // Only the row and the angle being made again show it.
             redoingAngle={
               redo.isPending && entry.look !== null && redo.variables?.lookId === entry.look.id
@@ -326,12 +352,13 @@ export function CharacterImagesPanel({ projectId }: CharacterImagesPanelProps) {
               Making images for it makes a new look and sets it as the character&apos;s current
               look. Its earlier looks stay in the lab.
             </Text>
+            <CostLine cost={lookCost(1)} />
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setConfirming(null)}>
                 Cancel
               </Button>
               <Button
-                color="red"
+                data-autofocus
                 onClick={() => {
                   makeOne.mutate({ discoveryId: confirming.id, confirmOverwrite: true });
                   setConfirming(null);

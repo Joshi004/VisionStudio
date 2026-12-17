@@ -14,7 +14,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useMusicPlan,
   useMusicPlanVersion,
@@ -40,6 +40,7 @@ import {
   refLabel,
 } from "./musicPlanView";
 import { formatClock } from "../../format";
+import { PaidButton } from "../../ui/PaidButton";
 
 type MusicPlanPanelProps = {
   projectId: number;
@@ -63,7 +64,7 @@ const LENS_LABELS: Record<string, string> = {
  * the model; Edit saves one written by you. When music is switched off, the panel only says so.
  */
 export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
-  const { data, isLoading, isError, error } = useMusicPlan(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useMusicPlan(projectId);
   const run = useRunMusicPlan(projectId);
   const save = useSaveMusicPlan(projectId);
   const [editing, setEditing] = useState(false);
@@ -132,13 +133,20 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
               >
                 Edit
               </Button>
-              <Button
-                onClick={() => (data?.needs_confirmation ? setConfirming(true) : startRun(false))}
+              <PaidButton
+                cost={{ paidJobs: 1 }}
+                confirm={{
+                  title: latest ? "Write the music plan again?" : "Write the music plan?",
+                  body: "The model writes the plan, then critics review it in rounds and a reviser improves it: several calls. Earlier versions stay.",
+                  confirmLabel: latest ? "Re-run" : "Run",
+                }}
+                askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+                onConfirm={() => startRun(false)}
                 loading={run.isPending || active}
                 disabled={isLoading || isError || editing || musicOff || blocked !== null}
               >
                 {latest ? "Re-run" : "Run"}
-              </Button>
+              </PaidButton>
             </Group>
           </Group>
 
@@ -155,14 +163,13 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the music plan">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the music plan">
-              {describeError(run.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the music plan"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
           {job?.status === "failed" && (
@@ -206,15 +213,20 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
       )}
       {shown && !editing && <MusicPlanView plan={shown} />}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
       <ReplaceManualModal
         opened={confirming}
         title="Run the music plan again?"
         what="The newest music plan"
         confirmLabel="Re-run"
+        cost={{ paidJobs: 1 }}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);

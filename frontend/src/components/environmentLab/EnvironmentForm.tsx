@@ -38,7 +38,7 @@ export function EnvironmentForm({ environment, onSaved }: EnvironmentFormProps) 
     environment === null ? DEFAULT_FORM : formFromEnvironment(environment),
   );
   const create = useCreateEnvironment();
-  const edit = useEditEnvironment();
+  const edit = useEditEnvironment({ errorShownInline: true });
   const saving = create.isPending || edit.isPending;
   const failure = create.isError ? create.error : edit.isError ? edit.error : null;
   const problem = formProblem(form);

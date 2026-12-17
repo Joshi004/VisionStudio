@@ -83,6 +83,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function usePlanAllShots(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the shot planning" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-plans/run",
@@ -111,6 +112,7 @@ export function usePlanAllShots(projectId: number) {
 export function usePlanOneSceneShots(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the shot planning" },
     mutationFn: async (input: {
       sceneId: string;
       confirmReplaceManual: boolean;
@@ -145,6 +147,7 @@ export function usePlanOneSceneShots(projectId: number) {
 export function useSaveShotPlan(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the shot plan", errorShownInline: true },
     mutationFn: async (input: { sceneId: string; plan: ShotPlanInput }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/shot-plans/{scene_id}",

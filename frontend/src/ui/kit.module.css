@@ -360,3 +360,130 @@
 .chip[data-empty]:not([data-selected]) {
   color: var(--app-muted);
 }
+
+/* --- Feedback: cost, confirmations, toasts (UX-005) --------------------------------------- */
+
+.costLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-canvas);
+  border: 1px solid var(--app-border);
+  color: var(--app-text);
+}
+
+.costIcon {
+  flex-shrink: 0;
+  color: var(--app-muted);
+}
+
+.confirmTitle {
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* A disabled button gets no pointer events, so its tooltip needs a wrapper that does. */
+.tooltipWrap {
+  display: inline-block;
+  cursor: not-allowed;
+}
+
+.toastMessage {
+  color: var(--app-muted);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.toastActions {
+  margin-left: -8px;
+}
+
+/* --- ErrorState ---------------------------------------------------------------------------- */
+
+.errorState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: var(--mantine-spacing-xl) var(--mantine-spacing-lg);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+}
+
+.errorState[data-size="sm"] {
+  flex-direction: row;
+  align-items: flex-start;
+  text-align: left;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.errorIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background-color: var(--mantine-color-red-light);
+  color: var(--mantine-color-red-light-color);
+}
+
+.errorState[data-size="sm"] .errorIcon {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 0;
+}
+
+.errorText {
+  min-width: 0;
+  flex: 1;
+}
+
+.errorMessage {
+  max-width: 520px;
+  color: var(--app-muted);
+  overflow-wrap: anywhere;
+}
+
+.errorState:not([data-size="sm"]) .errorMessage {
+  margin-inline: auto;
+}
+
+/* --- Skeletons ----------------------------------------------------------------------------- */
+
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.skeletonRow:last-child {
+  border-bottom: none;
+}
+
+.skeletonRows {
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+  overflow: hidden;
+}
+
+.skeletonCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+}

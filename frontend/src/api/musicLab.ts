@@ -91,6 +91,7 @@ export function useMusicLabRuns() {
 export function useCreateMusicPromptDraft() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The prompt was not started" },
     mutationFn: async (body: MusicPromptDraftCreate) => {
       const { data, error, response } = await api.POST("/api/lab/music/prompt-drafts", { body });
       if (!data) {
@@ -109,6 +110,7 @@ export function useCreateMusicPromptDraft() {
 export function useCreateMusicLabRuns() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The runs were not started" },
     mutationFn: async (body: LabMusicRunCreate) => {
       const { data, error, response } = await api.POST("/api/lab/music/runs", { body });
       if (!data) {
@@ -132,6 +134,7 @@ export function useCreateMusicLabRuns() {
 export function useUpdateMusicRun() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The verdict was not saved", errorShownInline: true },
     mutationFn: async (input: {
       runId: number;
       body: { verdict?: MusicVerdict | null; note?: string | null };
@@ -180,6 +183,7 @@ export function useMusicSources() {
 export function useUploadMusicSource() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not upload the music", errorShownInline: true },
     mutationFn: async (input: { file: File; name: string }) => {
       if (input.file.size > SOURCE_UPLOAD_MAX_MB * 1024 * 1024) {
         throw new ApiError(`The recording is larger than ${SOURCE_UPLOAD_MAX_MB} MB.`, 413);
@@ -203,6 +207,7 @@ export function useUploadMusicSource() {
 export function useJoinMusicSources() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The runs were not joined", errorShownInline: true },
     mutationFn: async (body: MusicSourceJoin) => {
       const { data, error, response } = await api.POST("/api/lab/music/sources/join", { body });
       if (!data) {
@@ -221,6 +226,7 @@ export function useJoinMusicSources() {
 export function useCreateMusicEdits() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The edit was not started" },
     mutationFn: async (body: MusicEditCreate) => {
       const { data, error, response } = await api.POST("/api/lab/music/edits", { body });
       if (!data) {
@@ -318,6 +324,7 @@ export function useMusicTrials() {
 export function useUpdateMusicTrial() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The answer was not saved", errorShownInline: true },
     mutationFn: async (input: {
       caseId: string;
       body: { answer?: TrialAnswer | null; answer_note?: string | null };

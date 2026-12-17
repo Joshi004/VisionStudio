@@ -1,6 +1,5 @@
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   isPreviewOf,
   useMusicPreview,
@@ -52,11 +51,6 @@ export function MusicPreviewPlayer({
           </Text>
         )}
       </Group>
-      {start.isError && (
-        <Alert color="red" title="Could not start the preview">
-          {describeError(start.error)}
-        </Alert>
-      )}
       {mine?.status === "failed" && !start.isPending && (
         <Alert color="red" title="The preview failed">
           {mine.error ?? "The job failed."}

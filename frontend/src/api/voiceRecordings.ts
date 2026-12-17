@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
+import type { MutationFeedbackMeta } from "../queryClient";
 import { invalidateAfterJobAction } from "./jobs";
 import { ACTIVE_POLL_MS } from "./polling";
 import { isValidProjectId, uploadError } from "./projects";
@@ -24,9 +25,10 @@ export type RecordingOrigin = "browser" | "upload";
  * person was shown, so a scene whose text changed in the meantime is refused. The server checks
  * the size and the type; it stays the judge.
  */
-export function useUploadSceneRecording(projectId: number) {
+export function useUploadSceneRecording(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not upload the recording", ...feedback },
     mutationFn: async (input: {
       sceneId: string;
       unitsVersion: number;
@@ -111,9 +113,10 @@ export function useFullRecording(projectId: number, enabled: boolean) {
  * person was shown, so a script that changed in the meantime is refused. The recording is
  * transcribed by a job afterwards; the server checks the size and the type and stays the judge.
  */
-export function useUploadFullRecording(projectId: number) {
+export function useUploadFullRecording(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not upload the recording", ...feedback },
     mutationFn: async (input: {
       scriptKey: string;
       origin: RecordingOrigin;
@@ -149,6 +152,7 @@ export function useUploadFullRecording(projectId: number) {
 export function useRetryFullRecording(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not try again" },
     mutationFn: async (recordingId: number) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/voice-recordings/full/{recording_id}/retry",
@@ -236,6 +240,7 @@ export function useReadingText(
 export function useRetryReadingText(projectId: number, sceneId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not lay out the text for reading", errorShownInline: true },
     mutationFn: () => postReadingText(projectId, sceneId, true),
     onSuccess: (data) => {
       queryClient.setQueryData(readingTextKey(projectId, sceneId), data);
@@ -261,6 +266,7 @@ export type BoundaryDecisionInput =
 export function useDecideBoundary(projectId: number, recordingId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the decision", errorShownInline: true },
     mutationFn: async (input: BoundaryDecisionInput) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/voice-recordings/full/{recording_id}/boundaries",
@@ -299,6 +305,7 @@ export function useDecideBoundary(projectId: number, recordingId: number) {
 export function useKeepAllBoundaries(projectId: number, recordingId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not keep the boundaries" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/voice-recordings/full/{recording_id}/boundaries/keep-all",
@@ -357,6 +364,7 @@ export const PREVIEW_SPAN_S = 2;
 export function useUploadPatch(projectId: number, recordingId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not upload the patch", errorShownInline: true },
     mutationFn: async (input: {
       firstWord: number;
       lastWord: number;
@@ -394,6 +402,7 @@ export function useUploadPatch(projectId: number, recordingId: number) {
 export function useSplicePatches(projectId: number, recordingId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not splice the patches" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/voice-recordings/full/{recording_id}/patches/splice",
@@ -426,6 +435,7 @@ export function useSplicePatches(projectId: number, recordingId: number) {
 export function useRetryPatch(projectId: number, recordingId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not try again" },
     mutationFn: async (patchId: number) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/voice-recordings/full/{recording_id}/patches/{patch_id}/retry",

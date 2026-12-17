@@ -61,6 +61,7 @@ export function useEvidence(projectId: number, enabled = true) {
 export function useWriteEvidenceBrief(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not write the brief" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/evidence/brief",
@@ -86,6 +87,7 @@ export function useWriteEvidenceBrief(projectId: number) {
 export function useImportEvidence(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not import the evidence" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/evidence/import",
@@ -190,6 +192,7 @@ export function useSoundbiteTrim(
 export function useStartEvidencePreview(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the preview" },
     mutationFn: async (itemKey: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/evidence/review/items/{item_key}/preview",
@@ -227,6 +230,7 @@ function useAfterReviewChange(projectId: number) {
 export function useSaveEvidenceClaimDecision(projectId: number) {
   const afterChange = useAfterReviewChange(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not save the decision" },
     mutationFn: async (input: { claimId: string; decision: EvidenceClaimDecision }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/evidence/review/claims/{claim_id}",
@@ -251,6 +255,7 @@ export function useSaveEvidenceClaimDecision(projectId: number) {
 export function useFinishEvidenceReview(projectId: number) {
   const afterChange = useAfterReviewChange(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not finish the review" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/evidence/review/done",

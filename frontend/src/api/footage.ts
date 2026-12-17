@@ -54,6 +54,7 @@ export function useFootage(projectId: number, enabled = true) {
 export function useWriteFootageBrief(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not write the brief" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/footage/brief",
@@ -79,6 +80,7 @@ export function useWriteFootageBrief(projectId: number) {
 export function useImportFootage(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not import the footage" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/footage/import",
@@ -114,6 +116,7 @@ function useAfterChoice(projectId: number) {
 export function useContinueWithoutFootage(projectId: number) {
   const afterChoice = useAfterChoice(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not continue without footage" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/footage/continue-without",
@@ -135,6 +138,7 @@ export function useContinueWithoutFootage(projectId: number) {
 export function useUndoNoFootage(projectId: number) {
   const afterChoice = useAfterChoice(projectId);
   return useMutation({
+    meta: { errorTitle: "Could not undo the choice" },
     mutationFn: async (markId: string) => {
       const { data, error, response } = await api.DELETE(
         "/api/projects/{project_id}/footage/marks/{mark_id}/no-footage",

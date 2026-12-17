@@ -1,6 +1,6 @@
-import { Alert, Badge, Button, Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
+import { Badge, Button, Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useAcceptAsIs,
   useStaleness,
@@ -47,7 +47,7 @@ function itemKey(item: StalenessItem): string {
  * panel.
  */
 export function StalenessPanel({ projectId }: StalenessPanelProps) {
-  const { data, isLoading, isError, error } = useStaleness(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useStaleness(projectId);
   const accept = useAcceptAsIs(projectId);
 
   function acceptItem(item: StalenessItem) {
@@ -82,14 +82,13 @@ export function StalenessPanel({ projectId }: StalenessPanelProps) {
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load what is out of date">
-            {describeError(error)}
-          </Alert>
-        )}
-        {accept.isError && (
-          <Alert color="red" title="Could not accept it as it is">
-            {describeError(accept.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load what is out of date"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
 
         {data?.groups.map((group) => (

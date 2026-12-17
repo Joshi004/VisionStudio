@@ -12,7 +12,7 @@ import {
 } from "@mantine/core";
 
 import type { Angle } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useLookStateImages,
   useMakeAllLookStateImages,
@@ -25,12 +25,46 @@ import {
 import { ReferenceStrip } from "../characterLab/LookPicker";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { tokens } from "../../ui/theme";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 type LookStateImagesPanelProps = {
   projectId: number;
 };
 
 const ANGLE_COUNT = 5;
+
+/**
+ * What making one item's pictures starts: a new look is one model call for the edit, then its
+ * angles on the remote server; a new state or view in a state is one call and one picture.
+ */
+function itemCost(item: LookStateImageItem): Cost {
+  return {
+    paidCalls: 1,
+    remoteJobs: item.kind === "look" ? ANGLE_COUNT : 1,
+    remoteUnit: "picture",
+  };
+}
+
+/** The costs of several items, added up. */
+function totalCost(items: LookStateImageItem[]): Cost {
+  return items.reduce<Cost>(
+    (sum, item) => {
+      const one = itemCost(item);
+      return {
+        paidCalls: (sum.paidCalls ?? 0) + (one.paidCalls ?? 0),
+        remoteJobs: (sum.remoteJobs ?? 0) + (one.remoteJobs ?? 0),
+        remoteUnit: "picture",
+      };
+    },
+    { paidCalls: 0, remoteJobs: 0, remoteUnit: "picture" },
+  );
+}
+
+/** Making one angle again is one picture on the remote server. */
+const REDO_COST: Cost = { remoteJobs: 1, remoteUnit: "picture" };
 
 const STATUS: Record<LookStateImageItem["status"], { label: string; color: string }> = {
   unavailable: { label: "Not available", color: "gray" },
@@ -164,6 +198,7 @@ function ItemRow({ item, busy, onMake, onRedo, redoingAngle }: ItemRowProps) {
             loading={active}
             disabled={!item.can_run || busy}
             onClick={onMake}
+            rightSection={<CostIcon cost={itemCost(item)} size={12} />}
             style={{ flexShrink: 0 }}
           >
             {buttonLabel(item)}
@@ -208,7 +243,7 @@ function ItemRow({ item, busy, onMake, onRedo, redoingAngle }: ItemRowProps) {
  * a new version of the character or environment that this project pins.
  */
 export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
-  const { data, isLoading, isError, error } = useLookStateImages(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useLookStateImages(projectId);
   const makeAll = useMakeAllLookStateImages(projectId);
   const makeLook = useMakeLookImages(projectId);
   const makeState = useMakeStateImage(projectId);
@@ -233,45 +268,30 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
               condition a scene needs. Only the new ones are made, once each.
             </Text>
           </Stack>
-          <Button
-            onClick={() => makeAll.mutate()}
+          <PaidButton
+            cost={totalCost(items.filter((item) => item.can_run))}
+            confirm={{
+              title: "Make the pictures of all the new looks and states?",
+              body: "Each new look and state that has no pictures yet is drawn once. Pictures already made stay.",
+              confirmLabel: "Make pictures",
+            }}
+            onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending}
             disabled={isLoading || isError || busy || allCount === 0}
           >
             Make pictures for all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the pictures of the new looks and states">
-            {describeError(error)}
-          </Alert>
-        )}
-        {makeAll.isError && (
-          <Alert color="red" title="Could not start the pictures">
-            {describeError(makeAll.error)}
-          </Alert>
-        )}
-        {makeLook.isError && (
-          <Alert color="red" title="Could not start the pictures">
-            {describeError(makeLook.error)}
-          </Alert>
-        )}
-        {makeViewState.isError && (
-          <Alert color="red" title="Could not start the picture">
-            {describeError(makeViewState.error)}
-          </Alert>
-        )}
-        {makeState.isError && (
-          <Alert color="red" title="Could not start the picture">
-            {describeError(makeState.error)}
-          </Alert>
-        )}
-        {redo.isError && (
-          <Alert color="red" title="Could not make the angle again">
-            {describeError(redo.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the pictures of the new looks and states"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not started">
@@ -301,16 +321,43 @@ export function LookStateImagesPanel({ projectId }: LookStateImagesPanelProps) {
             key={`${item.kind}-${item.id}-${item.view_id ?? 0}-${item.state_id ?? 0}`}
             item={item}
             busy={busy}
-            onMake={() => {
-              if (item.kind === "look") {
-                makeLook.mutate(item.id);
-              } else if (item.kind === "view_state" && item.view_id !== null && item.state_id !== null) {
-                makeViewState.mutate({ viewId: item.view_id, stateId: item.state_id });
-              } else {
-                makeState.mutate(item.id);
-              }
-            }}
-            onRedo={(lookId, angle) => redo.mutate({ lookId, angle })}
+            onMake={() =>
+              confirmThen(
+                {
+                  title: `Make the pictures of ${item.name}?`,
+                  body:
+                    item.kind === "look"
+                      ? `The canonical picture of ${item.subject_name} is edited into this look, then turned to the other angles.`
+                      : `The canonical picture of ${item.subject_name} is edited into this condition.`,
+                  cost: itemCost(item),
+                  confirmLabel: buttonLabel(item),
+                },
+                () => {
+                  if (item.kind === "look") {
+                    makeLook.mutate(item.id);
+                  } else if (
+                    item.kind === "view_state" &&
+                    item.view_id !== null &&
+                    item.state_id !== null
+                  ) {
+                    makeViewState.mutate({ viewId: item.view_id, stateId: item.state_id });
+                  } else {
+                    makeState.mutate(item.id);
+                  }
+                },
+              )
+            }
+            onRedo={(lookId, angle) =>
+              confirmThen(
+                {
+                  title: "Make this angle again?",
+                  body: "The remote server draws this angle again. The other angles stay.",
+                  cost: REDO_COST,
+                  confirmLabel: "Make again",
+                },
+                () => redo.mutate({ lookId, angle }),
+              )
+            }
             // Only the row and the angle being made again show it.
             redoingAngle={
               redo.isPending && item.look !== null && redo.variables?.lookId === item.look.id

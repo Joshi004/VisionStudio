@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { Alert, Button, FileInput, Group, Select, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Textarea } from "@mantine/core";
+import { Button, FileInput, Group, Select, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Textarea } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import {
@@ -26,6 +26,8 @@ import {
 } from "./musicEditView";
 import { KIND_HELP, MAX_VARIANTS, emptyValues, type FieldValue } from "./musicLabView";
 import { formatSeconds } from "../../format";
+import { notify } from "../../ui/notify";
+import { PaidButton } from "../../ui/PaidButton";
 
 type MusicEditPanelProps = {
   /** The form lives in the Lab page, so changing tabs never loses what was typed. */
@@ -178,17 +180,11 @@ export function MusicEditPanel({ state, onChange, catalog }: MusicEditPanelProps
   }
 
   const problem = editProblem(state, catalog, source);
+  const variants = Math.max(1, Math.floor(Number(state.variants)) || 1);
   const values = model === null ? {} : { ...emptyValues(model), ...state.values };
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (problem === null) {
-          create.mutate(toEditRequest(state, catalog));
-        }
-      }}
-    >
+    <form onSubmit={(event) => event.preventDefault()}>
       <Stack gap="md">
         <Stack gap={2}>
           <Text size="sm" fw={600}>
@@ -358,9 +354,26 @@ export function MusicEditPanel({ state, onChange, catalog }: MusicEditPanelProps
         </Group>
 
         <Stack gap={4} align="flex-start">
-          <Button type="submit" loading={create.isPending} disabled={problem !== null}>
+          <PaidButton
+            cost={{ remoteJobs: variants, remoteUnit: "edit" }}
+            confirm={{
+              title: variants === 1 ? "Make this edit?" : `Make ${variants} variants of this edit?`,
+              body: "Each variant waits for a free place on the remote server and appears in the runs below. The source is not changed.",
+              confirmLabel: "Make the edit",
+            }}
+            onConfirm={() =>
+              create.mutate(toEditRequest(state, catalog), {
+                onSuccess: (made) =>
+                  notify.started(made.length === 1 ? "1 edit" : `${made.length} edits`, {
+                    detail: "They appear in the runs below as they finish.",
+                  }),
+              })
+            }
+            loading={create.isPending}
+            disabled={problem !== null}
+          >
             Make the edit
-          </Button>
+          </PaidButton>
           {problem !== null && (
             <Text size="xs" c="dimmed">
               {problem}
@@ -368,17 +381,6 @@ export function MusicEditPanel({ state, onChange, catalog }: MusicEditPanelProps
           )}
         </Stack>
 
-        {create.isError && (
-          <Alert color="red" title="The edit was not started">
-            {describeError(create.error)}
-          </Alert>
-        )}
-        {create.isSuccess && (
-          <Alert color="green" title="Started">
-            {create.data.length === 1 ? "The edit is" : `${create.data.length} edits are`} waiting
-            for a free place at the remote server and will appear below. You can leave this page: it keeps going.
-          </Alert>
-        )}
       </Stack>
     </form>
   );

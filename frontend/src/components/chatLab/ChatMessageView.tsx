@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Alert, Badge, Button, Collapse, Group, Loader, Paper, Stack, Text } from "@mantine/core";
 
 import type { ChatMessage, ChatModel } from "../../api/chatLab";
-import { describeError } from "../../api/errors";
 import { useCancelJob } from "../../api/jobs";
 import { isJobActive } from "../../api/polling";
 import { MarkdownText } from "../../ui/MarkdownText";
@@ -161,11 +160,6 @@ function AssistantMessage({
             </Text>
           )}
         </Group>
-        {cancel.isError && (
-          <Text size="xs" c="red">
-            {describeError(cancel.error)}
-          </Text>
-        )}
       </Stack>
     </Paper>
   );

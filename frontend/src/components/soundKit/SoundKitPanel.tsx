@@ -1,10 +1,13 @@
-import { Alert, Badge, Button, Group, Loader, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Badge, Button, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import { useCopyAppTakes, useSoundKit, type KitRole, type SoundKit } from "../../api/soundKit";
 import { SoundKitRolePage } from "./SoundKitRolePage";
 import { kindText, targetColor, targetText, workingCount } from "./soundKitView";
 import { useOpenKitRole } from "./useOpenKitRole";
+import { SkeletonCards } from "../../ui/Skeletons";
+import { ErrorState } from "../../ui/ErrorState";
+import { notify } from "../../ui/notify";
 
 /**
  * The Sound kit tab (SND-004): one library of short sounds for the graphics of every video. Each
@@ -16,13 +19,16 @@ export function SoundKitPanel() {
   const [openName, openRole] = useOpenKitRole();
 
   if (kit.isPending) {
-    return <Loader size="sm" />;
+    return <SkeletonCards count={6} cols={3} />;
   }
   if (kit.isError) {
     return (
-      <Alert color="red" title="The sound kit could not be loaded">
-        {describeError(kit.error)}
-      </Alert>
+      <ErrorState
+        title="Could not load the sound kit"
+        error={kit.error}
+        onRetry={kit.refetch}
+        retrying={kit.isRefetching}
+      />
     );
   }
 
@@ -104,23 +110,25 @@ function CopyAppTakes() {
         <Button
           size="xs"
           variant="default"
-          onClick={() => copy.mutate()}
+          onClick={() =>
+            copy.mutate(undefined, {
+              onSuccess: (result) =>
+                notify.success(
+                  result.copied > 0
+                    ? `${result.copied} copied. They are being cut into takes.`
+                    : "There was nothing new to copy.",
+                ),
+            })
+          }
           loading={copy.isPending}
         >
           Copy the app's graphic whooshes into Swish
         </Button>
         <Text size="xs" c="dimmed">
           Every graphic sound effect the projects made, passed and not rejected, becomes a swish
-          candidate. No GPU call.
+          candidate. Nothing runs on the remote server.
         </Text>
       </Group>
-      {copy.isSuccess && (
-        <Text size="sm" c={copy.data.copied > 0 ? "green" : "dimmed"}>
-          {copy.data.copied > 0
-            ? `${copy.data.copied} copied. They are being cut into takes.`
-            : "There was nothing new to copy."}
-        </Text>
-      )}
       {copy.isError && (
         <Text size="sm" c="red">
           {describeError(copy.error)}

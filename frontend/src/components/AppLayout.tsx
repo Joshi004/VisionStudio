@@ -1,5 +1,6 @@
 import { AppShell, Button, Group, NavLink, Title } from "@mantine/core";
-import { Link, Outlet, useLocation } from "react-router";
+import { useEffect } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
 
 import { useRefreshAll } from "../hooks/useRefreshAll";
 import { ColorSchemeSwitch } from "../ui/ColorSchemeSwitch";
@@ -7,6 +8,7 @@ import { BackendStatus } from "./BackendStatus";
 import { GpuBanner } from "./GpuBanner";
 import { UnsavedChangesGuard } from "./common/UnsavedChangesGuard";
 import { ICON_SIZE, Icons } from "../ui/icons";
+import { setToastNavigator } from "../ui/notify";
 
 const NAV_ITEMS = [
   { label: "Projects", to: "/projects" },
@@ -23,6 +25,13 @@ const DEMO_LAB_URL = `${window.location.protocol}//${window.location.hostname}:$
 export function AppLayout() {
   const location = useLocation();
   const { refresh, isRefreshing } = useRefreshAll();
+  const navigate = useNavigate();
+
+  // Toasts are drawn outside the router; their links ("Activity") move inside the app.
+  useEffect(() => {
+    setToastNavigator((to) => void navigate(to));
+    return () => setToastNavigator(null);
+  }, [navigate]);
 
   return (
     <AppShell header={{ height: 60 }} navbar={{ width: 220, breakpoint: "sm" }} padding="md">

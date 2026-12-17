@@ -12,7 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useContinueWithoutFootage,
   useFootage,
@@ -170,7 +170,7 @@ function CopyLine({ label, value }: { label: string; value: string }) {
  * (FTG-012).
  */
 export function FootagePanel({ project }: FootagePanelProps) {
-  const { data, isLoading, isError, error } = useFootage(project.id);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useFootage(project.id);
   const write = useWriteFootageBrief(project.id);
   const continueWithout = useContinueWithoutFootage(project.id);
   const undo = useUndoNoFootage(project.id);
@@ -215,9 +215,13 @@ export function FootagePanel({ project }: FootagePanelProps) {
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the footage">
-            {describeError(error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the footage"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {data?.wanted === false && (
           <Alert color="gray" title="No footage for this project">
@@ -348,30 +352,10 @@ export function FootagePanel({ project }: FootagePanelProps) {
             {importJob.error ?? "The job failed."}
           </Alert>
         )}
-        {importResults.isError && (
-          <Alert color="red" title="Could not import the footage">
-            {describeError(importResults.error)}
-          </Alert>
-        )}
         {job !== null && job.status !== "succeeded" && <JobStatusBadge job={job} />}
         {failed && (
           <Alert color="red" title="The brief was not written">
             {job.error ?? "The job failed."}
-          </Alert>
-        )}
-        {write.isError && (
-          <Alert color="red" title="Could not write the brief">
-            {describeError(write.error)}
-          </Alert>
-        )}
-        {continueWithout.isError && (
-          <Alert color="red" title="Could not continue without footage">
-            {describeError(continueWithout.error)}
-          </Alert>
-        )}
-        {undo.isError && (
-          <Alert color="red" title="Could not undo the choice">
-            {describeError(undo.error)}
           </Alert>
         )}
       </Stack>

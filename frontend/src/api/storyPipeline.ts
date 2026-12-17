@@ -216,6 +216,7 @@ async function postRun(projectId: number, options: StartOptions) {
 export function useStartStoryPipeline(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the pipeline" },
     mutationFn: (options: StartOptions) => postRun(projectId, options),
     // A refusal can mean something changed, so the state and the jobs are loaded again.
     onSettled: () =>
@@ -241,6 +242,7 @@ type RunSceneOptions = {
 export function useRunScene(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not run the scene", errorShownInline: true },
     mutationFn: (options: RunSceneOptions) =>
       postRun(projectId, {
         pauseAfter: [],
@@ -264,6 +266,7 @@ export function useRunScene(projectId: number) {
 export function useContinueStoryPipeline(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not continue the pipeline" },
     mutationFn: async (rejected: RejectedTarget[] = []) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/story-pipeline/continue",
@@ -299,6 +302,7 @@ export function useContinueStoryPipeline(projectId: number) {
 export function useAnswerSceneReview(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not answer the review", errorShownInline: true },
     mutationFn: async (answer: {
       sceneId: string;
       rejected: RejectedTarget[];

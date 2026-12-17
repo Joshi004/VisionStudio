@@ -84,6 +84,7 @@ export function useVoiceLabRun(runId: number | null) {
 export function useCreateVoiceLabRun() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The run was not started" },
     mutationFn: async (body: VoiceLabRunCreate) => {
       const { data, error, response } = await api.POST("/api/lab/voices/runs", { body });
       if (!data) {
@@ -123,6 +124,7 @@ export function useVoices() {
 export function useUploadVoice() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not upload the voice" },
     mutationFn: async (input: { file: File; name: string; transcript: string }) => {
       if (input.file.size > VOICE_UPLOAD_MAX_MB * 1024 * 1024) {
         throw new ApiError(`The recording is larger than ${VOICE_UPLOAD_MAX_MB} MB.`, 413);
@@ -146,6 +148,7 @@ export function useUploadVoice() {
 export function useSaveRunAsVoice() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The voice was not saved" },
     mutationFn: async (input: { runId: number; name: string; transcript: string }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/voices/runs/{run_id}/save-voice",
@@ -170,6 +173,7 @@ export function useSaveRunAsVoice() {
 export function useUpdateVoice() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The voice was not saved" },
     mutationFn: async (input: { voiceId: number; body: VoiceUpdate }) => {
       const { data, error, response } = await api.PATCH("/api/voices/{voice_id}", {
         params: { path: { voice_id: input.voiceId } },

@@ -58,6 +58,7 @@ export function useSceneRenders(projectId: number) {
 export function useRenderScene(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the scene render" },
     mutationFn: async (sceneId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/scene-renders/{scene_id}/run",

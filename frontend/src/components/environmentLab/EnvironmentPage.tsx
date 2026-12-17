@@ -183,11 +183,6 @@ export function EnvironmentPage({ environmentId, onBack, onEdit }: EnvironmentPa
                   Delete
                 </Button>
               </Group>
-              {edit.isError && (
-                <Alert color="red" p="xs">
-                  {describeError(edit.error)}
-                </Alert>
-              )}
 
               <Stack gap={4}>
                 <Detail label="Description" value={data.description} />

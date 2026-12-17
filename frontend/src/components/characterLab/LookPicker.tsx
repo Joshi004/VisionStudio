@@ -25,13 +25,17 @@ import {
   type LibraryCharacter,
   type LookCandidate,
 } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { LAB_UPLOAD_MAX_MB, useLabUpload } from "../../api/imageLab";
 import { ACCEPT } from "../imageLab/ReferenceTray";
 import { PromptHoverCard } from "../story/PromptHoverCard";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ANGLE_LABELS, ANGLES, referencePicture } from "./characterLabView";
 import { tokens } from "../../ui/theme";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+import { PaidButton } from "../../ui/PaidButton";
 
 const PICTURE_STYLE = {
   width: "100%",
@@ -90,6 +94,15 @@ function CandidateTile({
  * The five angle pictures of a look. Without `onRedo` there are no Redo buttons (the story
  * workspace shows the strip with its own).
  */
+/** One new picture of one angle, on the remote server. */
+const ANGLE_COST: Cost = { remoteJobs: 1, remoteUnit: "picture" };
+
+/** A new look: one call for the prompts, four candidates now and four angles once one is chosen. */
+const LOOK_COST: Cost = { paidCalls: 1, remoteJobs: 8, remoteUnit: "picture" };
+
+const LOOK_BODY =
+  "The model writes the prompts, the remote server makes four candidates, and four more pictures for the angles once you choose one. Earlier looks are kept.";
+
 export function ReferenceStrip({
   look,
   onRedo,
@@ -143,6 +156,7 @@ export function ReferenceStrip({
                   variant="default"
                   loading={redoingAngle === angle}
                   onClick={() => onRedo(angle)}
+                  rightSection={<CostIcon cost={ANGLE_COST} size={12} />}
                 >
                   Redo
                 </Button>
@@ -217,26 +231,23 @@ export function LookPicker({
   const earlierLooks = (looks.data ?? []).filter(
     (look) => look.status === "ready" && look.id !== character.current_look?.id,
   );
-  const failure = start.isError
-    ? start.error
-    : upload.isError
-      ? upload.error
-      : startFromPicture.isError
-        ? startFromPicture.error
-        : choose.isError
-          ? choose.error
-          : redo.isError
-            ? redo.error
-            : setCurrent.isError
-              ? setCurrent.error
-              : null;
 
   function chooseFile(file: File | null) {
     resetFileButton.current?.();
     if (file) {
-      upload.mutate(file, {
-        onSuccess: (image) => startFromPicture.mutate({ characterId: character.id, imageId: image.id }),
-      });
+      confirmThen(
+        {
+          title: "Generate looks from this picture?",
+          body: `The four candidates keep the picture's face, hair and build. ${LOOK_BODY}`,
+          cost: LOOK_COST,
+          confirmLabel: "Generate",
+        },
+        () =>
+          upload.mutate(file, {
+            onSuccess: (image) =>
+              startFromPicture.mutate({ characterId: character.id, imageId: image.id }),
+          }),
+      );
     }
   }
 
@@ -249,9 +260,13 @@ export function LookPicker({
 
       {looks.isLoading && <Loader size="sm" />}
       {looks.isError && (
-        <Alert color="red" title="Could not load the looks">
-          {describeError(looks.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the looks"
+          error={looks.error}
+          onRetry={looks.refetch}
+          retrying={looks.isRefetching}
+        />
       )}
 
       {latest !== null &&
@@ -330,7 +345,17 @@ export function LookPicker({
           <ReferenceStrip
             look={latest}
             redoingAngle={redo.isPending ? (redo.variables?.angle ?? null) : null}
-            onRedo={(angle) => redo.mutate({ lookId: latest.id, angle })}
+            onRedo={(angle) =>
+              confirmThen(
+                {
+                  title: "Make this angle again?",
+                  body: "The remote server makes a new picture for this angle.",
+                  cost: ANGLE_COST,
+                  confirmLabel: "Make again",
+                },
+                () => redo.mutate({ lookId: latest.id, angle }),
+              )
+            }
           />
         </Stack>
       )}
@@ -367,21 +392,21 @@ export function LookPicker({
         </Stack>
       )}
 
-      {failure !== null && (
-        <Alert color="red" p="xs">
-          {describeError(failure)}
-        </Alert>
-      )}
-
       <Stack gap={4} align="flex-start">
         <Group gap="sm">
-          <Button
+          <PaidButton
+            cost={LOOK_COST}
+            confirm={{
+              title: latest === null ? "Generate looks?" : "Generate new looks?",
+              body: LOOK_BODY,
+              confirmLabel: "Generate",
+            }}
+            onConfirm={() => start.mutate(character.id)}
             loading={start.isPending}
             disabled={busy || pictureBusy}
-            onClick={() => start.mutate(character.id)}
           >
             {latest === null ? "Generate looks" : "Generate new looks"}
-          </Button>
+          </PaidButton>
           <FileButton resetRef={resetFileButton} onChange={chooseFile} accept={ACCEPT}>
             {(props) => (
               <Button
@@ -389,22 +414,29 @@ export function LookPicker({
                 variant="default"
                 loading={pictureBusy}
                 disabled={busy || start.isPending}
+                rightSection={<CostIcon cost={LOOK_COST} />}
               >
                 Generate from my picture
               </Button>
             )}
           </FileButton>
           {photoImageId !== null && (
-            <Button
+            <PaidButton
               variant="default"
-              loading={startFromPicture.isPending}
-              disabled={busy || start.isPending || pictureBusy}
-              onClick={() =>
+              cost={LOOK_COST}
+              confirm={{
+                title: "Generate looks from this photo?",
+                body: `The four candidates keep the photo's face, hair and build. ${LOOK_BODY}`,
+                confirmLabel: "Generate",
+              }}
+              onConfirm={() =>
                 startFromPicture.mutate({ characterId: character.id, imageId: photoImageId })
               }
+              loading={startFromPicture.isPending}
+              disabled={busy || start.isPending || pictureBusy}
             >
               Use this photo for the look
-            </Button>
+            </PaidButton>
           )}
         </Group>
         <Text size="xs" c="dimmed">

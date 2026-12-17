@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Alert, Button, Group, Paper, SegmentedControl, Select, Stack, Text, Textarea } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { useJob } from "../../api/jobs";
 import { isJobActive } from "../../api/polling";
 import { useCreatePromptDraft } from "../../api/videoLab";
@@ -11,6 +10,7 @@ import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { H3_MAX_SHOTS, H3_MIN_SHOTS, MAX_SHOTS, MIN_SHOTS } from "./labPromptHints";
 import { tokens } from "../../ui/theme";
+import { PaidButton } from "../../ui/PaidButton";
 
 type PromptFormat = "ltx" | "h3";
 
@@ -166,9 +166,19 @@ export function PromptHelper({ durationS, hasFirstFrame, models, onUse }: Prompt
           )}
         </Group>
         <Group gap="sm">
-          <Button onClick={write} disabled={!canWrite} loading={draft.isPending}>
+          <PaidButton
+            cost={{ paidCalls: 1 }}
+            confirm={{
+              title: "Write the prompt with AI?",
+              body: "The language model writes the prompt from your idea. It shows here, and you choose whether to use it.",
+              confirmLabel: "Write the prompt",
+            }}
+            onConfirm={write}
+            disabled={!canWrite}
+            loading={draft.isPending}
+          >
             Write the prompt
-          </Button>
+          </PaidButton>
           {current && (
             <Group gap="xs">
               <JobStatusBadge job={current} />
@@ -179,11 +189,6 @@ export function PromptHelper({ durationS, hasFirstFrame, models, onUse }: Prompt
           )}
         </Group>
 
-        {draft.isError && (
-          <Alert color="red" title="The prompt was not started">
-            {describeError(draft.error)}
-          </Alert>
-        )}
         {current?.status === "failed" && current.error && (
           <Alert color="red" title="The prompt could not be written">
             <Text size="sm" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>

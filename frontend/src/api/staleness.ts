@@ -83,6 +83,7 @@ type AcceptInput = {
 export function useAcceptAsIs(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not accept it as it is" },
     mutationFn: async (input: AcceptInput) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/staleness/accept",

@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Alert, Button, Group, Modal, Radio, Stack, Text, Textarea } from "@mantine/core";
+import { Button, Group, Modal, Radio, Stack, Text, Textarea } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import type { ShotGraphic } from "../../api/shotGraphics";
-import { graphicsRefusal, isGraphicBusy, lastNote, redoCost, type RedoRequest } from "./redo";
+import { graphicsRefusal, isGraphicBusy, lastNote, type RedoRequest } from "./redo";
+import { CostLine } from "../../ui/CostLine";
 
 /** The longest note the server accepts (`user_feedback.MAX_CHARS`). */
 const NOTE_MAX_CHARS = 2000;
@@ -15,7 +15,7 @@ type RedoModalProps = {
   /** "this graphic shot" or "this graphic", for the title. */
   label: string;
   onClose: () => void;
-  /** Starts what was asked; rejects with the error to show, and the dialog stays open. */
+  /** Starts what was asked; on a rejection the dialog stays open (the error is a toast). */
   onRedo: (request: RedoRequest) => Promise<void>;
 };
 
@@ -32,16 +32,15 @@ export function RedoModal({ shot, label, onClose, onRedo }: RedoModalProps) {
   const busy = isGraphicBusy(shot);
   const [text, setText] = useState(() => lastNote(shot));
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<unknown>(null);
   const newBrief = what === "brief";
   const note = text.trim();
 
   const submit = () => {
     setSending(true);
-    setError(null);
+    // A failure shows as an error toast (the mutation's own); the dialog stays open.
     onRedo({ newBrief, note: note === "" ? undefined : note })
       .then(onClose)
-      .catch((exc: unknown) => setError(exc))
+      .catch(() => undefined)
       .finally(() => setSending(false));
   };
 
@@ -85,18 +84,17 @@ export function RedoModal({ shot, label, onClose, onRedo }: RedoModalProps) {
           </Text>
         )}
 
-        <Text size="sm" fw={600}>
-          {busy ? "The graphic is being made. Wait for it to finish." : redoCost(newBrief)}
-        </Text>
-        <Text size="xs" c="dimmed">
-          The earlier graphics stay on the card and can still be used.
-        </Text>
-
-        {error !== null && (
-          <Alert color="red" title="Could not redo the graphic">
-            {describeError(error)}
-          </Alert>
+        {busy ? (
+          <Text size="sm" fw={600}>
+            The graphic is being made. Wait for it to finish.
+          </Text>
+        ) : (
+          <CostLine cost={{ paidCalls: newBrief ? 2 : 1 }} />
         )}
+        <Text size="xs" c="dimmed">
+          {newBrief ? "One call writes the brief, the other the graphic. " : ""}The earlier graphics
+          stay on the card and can still be used.
+        </Text>
 
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>

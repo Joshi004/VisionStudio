@@ -1,6 +1,5 @@
 import { Alert, Button, Group, Modal, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { useDisconnectYouTubeChannel, type YouTubeChannel } from "../../api/youtube";
 
 type DisconnectYouTubeChannelModalProps = {
@@ -49,11 +48,6 @@ export function DisconnectYouTubeChannelModal({
           </Alert>
         )}
 
-        {disconnect.isError && (
-          <Alert color="red" title="It was not disconnected">
-            {describeError(disconnect.error)}
-          </Alert>
-        )}
 
         <Group justify="flex-end">
           {disconnect.isSuccess ? (

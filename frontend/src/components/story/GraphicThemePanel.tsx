@@ -14,7 +14,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useGraphicTheme,
   useGraphicThemeVersion,
@@ -26,6 +26,12 @@ import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { FeedbackBadge } from "./FeedbackBadge";
 import { FeedbackModal } from "./FeedbackModal";
+import { PaidButton } from "../../ui/PaidButton";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+
+/** Writing the graphics look is one paid model call. */
+const RUN_COST: Cost = { paidCalls: 1 };
 
 type GraphicThemePanelProps = {
   projectId: number;
@@ -61,7 +67,7 @@ const MOTION_LABELS: Record<string, string> = {
  * new version, and Write again with a note gives the model what to change.
  */
 export function GraphicThemePanel({ projectId }: GraphicThemePanelProps) {
-  const { data, isLoading, isError, error } = useGraphicTheme(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useGraphicTheme(projectId);
   const run = useRunGraphicTheme(projectId);
   const [noting, setNoting] = useState(false);
   // The version the user picked. Until they pick one, the newest is shown.
@@ -116,16 +122,25 @@ export function GraphicThemePanel({ projectId }: GraphicThemePanelProps) {
                 variant="default"
                 onClick={() => setNoting(true)}
                 disabled={cannotRun || latest === null || active}
+                rightSection={<CostIcon cost={RUN_COST} />}
               >
                 Write again with a note
               </Button>
-              <Button
-                onClick={() => startRun()}
+              <PaidButton
+                cost={RUN_COST}
+                confirm={{
+                  title: latest ? "Write the graphics look again?" : "Write the graphics look?",
+                  body: latest
+                    ? "The model writes a new version from the Story Bible. Earlier versions stay."
+                    : "The model writes the graphics look from the Story Bible.",
+                  confirmLabel: latest ? "Write again" : "Run",
+                }}
+                onConfirm={() => startRun()}
                 loading={run.isPending || active}
                 disabled={cannotRun}
               >
                 {latest ? "Write again" : "Run"}
-              </Button>
+              </PaidButton>
             </Group>
           </Group>
 
@@ -136,14 +151,13 @@ export function GraphicThemePanel({ projectId }: GraphicThemePanelProps) {
           )}
           {isLoading && <Loader size="sm" />}
           {isError && (
-            <Alert color="red" title="Could not load the graphics look">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the graphics look">
-              {describeError(run.error)}
-            </Alert>
+            <ErrorState
+              size="sm"
+              title="Could not load the graphics look"
+              error={error}
+              onRetry={refetch}
+              retrying={isRefetching}
+            />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
           {job?.status === "failed" && (
@@ -173,9 +187,13 @@ export function GraphicThemePanel({ projectId }: GraphicThemePanelProps) {
 
       {shown && <GraphicThemeView theme={shown} />}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
 
       <FeedbackModal
@@ -185,6 +203,7 @@ export function GraphicThemePanel({ projectId }: GraphicThemePanelProps) {
         initialText={latest?.feedback ?? ""}
         writtenByUser={false}
         submitLabel="Write with feedback"
+        cost={RUN_COST}
         onCancel={() => setNoting(false)}
         onSubmit={(text) => {
           setNoting(false);

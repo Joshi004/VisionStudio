@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Alert, Badge, Group, Loader, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Badge, Group, Loader, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useGraphicsRun,
   type GraphicEngine,
@@ -81,9 +81,13 @@ export function GraphicsRunPage({ runId, onBack, onOpenRun }: GraphicsRunPagePro
 
       {run.isLoading && <Loader size="sm" />}
       {run.isError && (
-        <Alert color="red" title="Could not load the run">
-          {describeError(run.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the run"
+          error={run.error}
+          onRetry={run.refetch}
+          retrying={run.isRefetching}
+        />
       )}
 
       {data && (

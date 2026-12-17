@@ -1,7 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { Alert, Loader, Paper, SegmentedControl, Stack, Text } from "@mantine/core";
+import { Paper, SegmentedControl, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   useCreateMusicLabRuns,
   useCreateMusicPromptDraft,
@@ -15,6 +14,10 @@ import { MusicLabRunList } from "../musicLab/MusicLabRunList";
 import { MusicTrialsPanel } from "../musicLab/MusicTrialsPanel";
 import type { MusicEditFormState } from "../musicLab/musicEditView";
 import { briefRequest, selectedModels, toRequest, type MusicLabFormState } from "../musicLab/musicLabView";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { confirmThen } from "../../ui/confirmAction";
+import { ErrorState } from "../../ui/ErrorState";
+import { notify } from "../../ui/notify";
 
 type MusicLabPanelProps = {
   /** The form lives in the Lab page, so changing tabs never loses what was typed. */
@@ -36,9 +39,24 @@ export function MusicLabPanel({ form, onFormChange, editForm, onEditFormChange }
   const create = useCreateMusicLabRuns();
   const draft = useCreateMusicPromptDraft();
   const [starting, setStarting] = useState<MusicModel[]>([]);
-  const [draftError, setDraftError] = useState<string | null>(null);
   // "make": the forms and the runs. "trials": the round-2 review screen.
   const [view, setView] = useState<"make" | "trials">("make");
+
+  /** Asks once, then has the language model write the fields of each of these models. */
+  function askWriteFields(models: MusicModel[]) {
+    confirmThen(
+      {
+        title:
+          models.length === 1
+            ? "Write this model's fields from the brief?"
+            : `Write the fields of ${models.length} models from the brief?`,
+        body: "The language model writes each model's fields the way that model reads them. You can edit them before you run.",
+        cost: { paidCalls: models.length },
+        confirmLabel: "Write the fields",
+      },
+      () => void writeFields(models),
+    );
+  }
 
   /** Has the language model write the fields of each of these models from the brief. */
   async function writeFields(models: MusicModel[]) {
@@ -46,7 +64,6 @@ export function MusicLabPanel({ form, onFormChange, editForm, onEditFormChange }
       return;
     }
     const brief = briefRequest(form.kind, form.brief);
-    setDraftError(null);
     setStarting((current) => [...current, ...models]);
     // One job a model, started one after the other so each shows as soon as it exists.
     for (const model of models) {
@@ -56,8 +73,8 @@ export function MusicLabPanel({ form, onFormChange, editForm, onEditFormChange }
           ...current,
           promptJobIds: { ...current.promptJobIds, [model]: job.id },
         }));
-      } catch (error) {
-        setDraftError(describeError(error));
+      } catch {
+        // The failure is an error toast (the mutation's own); the next model still starts.
       } finally {
         setStarting((current) => current.filter((entry) => entry !== model));
       }
@@ -78,13 +95,17 @@ export function MusicLabPanel({ form, onFormChange, editForm, onEditFormChange }
   }
 
   if (catalog.isLoading) {
-    return <Loader size="sm" />;
+    return <SkeletonRows count={6} />;
   }
   if (catalog.data === undefined) {
     return (
-      <Alert color="red" title="Could not load the music models">
-        {catalog.error ? describeError(catalog.error) : "The server did not answer."}
-      </Alert>
+      <ErrorState
+        title="Could not load the music models"
+        error={catalog.error}
+        message={catalog.error ? undefined : "The server did not answer."}
+        onRetry={() => void catalog.refetch()}
+        retrying={catalog.isRefetching}
+      />
     );
   }
 
@@ -118,29 +139,28 @@ export function MusicLabPanel({ form, onFormChange, editForm, onEditFormChange }
               state={form}
               onChange={onFormChange}
               catalog={catalog.data}
-              onRun={() => create.mutate(toRequest(form, catalog.data))}
+              onRun={() =>
+                confirmThen(
+                  {
+                    title: count === 1 ? "Start this music run?" : `Start ${count} music runs?`,
+                    body: "Each run waits for a free place on the remote server and appears below. You can leave this page: it keeps going.",
+                    cost: { remoteJobs: count, remoteUnit: "run" },
+                    confirmLabel: "Start",
+                  },
+                  () =>
+                    create.mutate(toRequest(form, catalog.data), {
+                      onSuccess: () =>
+                        notify.started(count === 1 ? "1 music run" : `${count} music runs`, {
+                          detail: "They appear below as they finish.",
+                        }),
+                    }),
+                )
+              }
               running={create.isPending}
-              onWrite={(models) => void writeFields(models)}
+              onWrite={askWriteFields}
               starting={starting}
             />
           </Paper>
-
-          {draftError !== null && (
-            <Alert color="red" title="The prompt was not started">
-              {draftError}
-            </Alert>
-          )}
-          {create.isError && (
-            <Alert color="red" title="The runs were not started">
-              {describeError(create.error)}
-            </Alert>
-          )}
-          {create.isSuccess && (
-            <Alert color="green" title="Started">
-              {count === 1 ? "The run is" : `${count} runs are`} waiting for a free place at the remote server and will
-              appear below. You can leave this page: it keeps going.
-            </Alert>
-          )}
 
           <Paper withBorder p="md" id="music-edit">
             <MusicEditPanel state={editForm} onChange={onEditFormChange} catalog={catalog.data} />

@@ -9,7 +9,7 @@ import { useNow } from "../../hooks/useNow";
 import { elapsedText, jobTypeLabel, labPathFor } from "./jobFormat";
 import { JobActions } from "./JobActions";
 import { JobStatusBadge } from "./JobStatusBadge";
-import { LoadError } from "../common/LoadError";
+import { ErrorState } from "../../ui/ErrorState";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -102,7 +102,7 @@ export function JobDetailDrawer({ jobId, onClose }: { jobId: number | null; onCl
     >
       {isLoading && <Loader size="sm" />}
       {isError && (
-        <LoadError
+        <ErrorState
           title="Could not load the job"
           error={error}
           onRetry={refetch}

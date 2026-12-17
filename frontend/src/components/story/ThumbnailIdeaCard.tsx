@@ -16,7 +16,6 @@ import {
   Tooltip,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { isJobActive } from "../../api/polling";
 import {
   useDrawThumbnail,
@@ -33,6 +32,8 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ThumbnailCard } from "./ThumbnailCard";
 import { ThumbnailIdeaEditor } from "./ThumbnailIdeaEditor";
 import { strategyLabel, TEXT_AREA_LABELS } from "./thumbnailLabels";
+import { CostIcon } from "../../ui/CostLine";
+import { confirmThen } from "../../ui/confirmAction";
 
 /** The longest image prompt the backend accepts. */
 const MAX_PROMPT_CHARS = 1200;
@@ -91,14 +92,25 @@ export function ThumbnailIdeaCard({
 
   const askForPrompt = (andDraw: boolean) => {
     const trimmed = note.trim();
-    runPrompt.mutate(
-      { ideaId: idea.id, note: trimmed === "" ? null : trimmed, draw: andDraw },
+    confirmThen(
       {
-        onSuccess: () => {
-          setNote("");
-          setShownPromptId(null);
-        },
+        title: andDraw ? "Write a new prompt and draw it?" : "Write a new prompt?",
+        body: andDraw
+          ? "The model writes the idea's next prompt, then it is drawn on the remote server. Earlier prompts and pictures stay."
+          : "The model writes the idea's next prompt. Earlier prompts stay. Nothing is drawn until you press Draw.",
+        cost: andDraw ? { paidCalls: 1, remoteJobs: 1, remoteUnit: "picture" } : { paidCalls: 1 },
+        confirmLabel: andDraw ? "Write and draw" : "Write",
       },
+      () =>
+        runPrompt.mutate(
+          { ideaId: idea.id, note: trimmed === "" ? null : trimmed, draw: andDraw },
+          {
+            onSuccess: () => {
+              setNote("");
+              setShownPromptId(null);
+            },
+          },
+        ),
     );
   };
 
@@ -150,11 +162,6 @@ export function ThumbnailIdeaCard({
             {idea.hidden ? "Show" : "Hide"}
           </Button>
         </Group>
-        {hide.isError && (
-          <Alert color="red" title="Could not hide the idea">
-            {describeError(hide.error)}
-          </Alert>
-        )}
 
         {/* 1. The idea */}
         {editingIdea ? (
@@ -242,11 +249,6 @@ export function ThumbnailIdeaCard({
                 value={promptText}
                 onChange={(event) => setPromptText(event.currentTarget.value)}
               />
-              {savePrompt.isError && (
-                <Alert color="red" title="Could not save the prompt">
-                  {describeError(savePrompt.error)}
-                </Alert>
-              )}
               <Group gap="xs">
                 <Button
                   size="compact-sm"
@@ -329,6 +331,7 @@ export function ThumbnailIdeaCard({
               loading={runPrompt.isPending && !runPrompt.variables?.draw}
               disabled={writingPrompt || runPrompt.isPending}
               onClick={() => askForPrompt(false)}
+              rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
             >
               {idea.prompts.length > 0 ? "New prompt" : "Write prompt"}
             </Button>
@@ -338,17 +341,15 @@ export function ThumbnailIdeaCard({
               loading={runPrompt.isPending && runPrompt.variables?.draw}
               disabled={writingPrompt || runPrompt.isPending}
               onClick={() => askForPrompt(true)}
+              rightSection={
+                <CostIcon cost={{ paidCalls: 1, remoteJobs: 1 }} size={12} />
+              }
             >
               {idea.prompts.length > 0
                 ? "New prompt & draw"
                 : "Write prompt & draw"}
             </Button>
           </Group>
-          {runPrompt.isError && (
-            <Alert color="red" title="Could not start the prompt">
-              {describeError(runPrompt.error)}
-            </Alert>
-          )}
         </Stack>
 
         {/* 3. The pictures */}
@@ -360,8 +361,17 @@ export function ThumbnailIdeaCard({
               loading={draw.isPending}
               onClick={() =>
                 shownPrompt &&
-                draw.mutate({ ideaId: idea.id, promptId: shownPrompt.id })
+                confirmThen(
+                  {
+                    title: pictures.length > 0 ? "Draw this prompt again?" : "Draw this prompt?",
+                    body: "The picture is drawn on the remote server. Earlier pictures stay.",
+                    cost: { remoteJobs: 1, remoteUnit: "picture" },
+                    confirmLabel: "Draw",
+                  },
+                  () => draw.mutate({ ideaId: idea.id, promptId: shownPrompt.id }),
+                )
               }
+              rightSection={<CostIcon cost={{ remoteJobs: 1, remoteUnit: "picture" }} />}
             >
               {pictures.length > 0 ? "Draw again" : "Draw"}
               {shownPrompt && idea.prompts.length > 1
@@ -374,11 +384,6 @@ export function ThumbnailIdeaCard({
               </Text>
             )}
           </Group>
-          {draw.isError && (
-            <Alert color="red" title="Could not start the picture">
-              {describeError(draw.error)}
-            </Alert>
-          )}
           {pictures.length > 0 && (
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
               {pictures.map((picture) => (

@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, Group, Loader, Stack, Table, Text, Title } from "@mantine/core";
+import { Badge, Button, Checkbox, Group, Stack, Table, Text, Title } from "@mantine/core";
 
 import { useLabRuns } from "../../api/imageLab";
 import { formatDateTime } from "../../format";
@@ -6,7 +6,8 @@ import { useSelection } from "../../hooks/useSelection";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
 import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
 import { engineText, runStatusColor, sizeText } from "./labView";
-import { LoadError } from "../common/LoadError";
+import { ErrorState } from "../../ui/ErrorState";
+import { SkeletonRows } from "../../ui/Skeletons";
 
 /**
  * Every run, newest first, so results can be compared later. A run opens in a drawer. Reads
@@ -30,9 +31,9 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
           />
         )}
       </Group>
-      {runs.isLoading && <Loader size="sm" />}
+      {runs.isLoading && <SkeletonRows count={6} withLeading />}
       {runs.isError && (
-        <LoadError
+        <ErrorState
           title="Could not load the history"
           error={runs.error}
           onRetry={runs.refetch}

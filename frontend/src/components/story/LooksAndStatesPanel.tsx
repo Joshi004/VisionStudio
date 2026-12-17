@@ -1,7 +1,6 @@
 import {
   Alert,
   Badge,
-  Button,
   Divider,
   Group,
   Loader,
@@ -11,7 +10,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   useLookStateResolution,
@@ -22,6 +21,7 @@ import {
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { PromptHoverCard } from "./PromptHoverCard";
 import { ICON_SIZE, Icons } from "../../ui/icons";
+import { PaidButton } from "../../ui/PaidButton";
 
 type LooksAndStatesPanelProps = {
   projectId: number;
@@ -137,7 +137,7 @@ function SceneRow({ scene }: { scene: LookStateScene }) {
  * new entry that scenes with the same need share. Pictures for the new ones are made later.
  */
 export function LooksAndStatesPanel({ projectId }: LooksAndStatesPanelProps) {
-  const { data, isLoading, isError, error } = useLookStateResolution(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useLookStateResolution(projectId);
   const resolve = useResolveLooksAndStates(projectId);
 
   const job = data?.job ?? null;
@@ -166,26 +166,34 @@ export function LooksAndStatesPanel({ projectId }: LooksAndStatesPanelProps) {
                 </Badge>
               </PromptHoverCard>
             )}
-            <Button
-              onClick={() => resolve.mutate()}
+            <PaidButton
+              cost={{ paidCalls: 1 }}
+              confirm={{
+                title:
+                  version !== null
+                    ? "Resolve the looks and states again?"
+                    : "Resolve the looks and states?",
+                body: "The model settles the looks and environment states every scene asked for. Earlier versions stay.",
+                confirmLabel: version !== null ? "Resolve again" : "Resolve",
+              }}
+              onConfirm={() => resolve.mutate()}
               loading={resolve.isPending || active}
               disabled={isLoading || isError || !(data?.can_run ?? false)}
             >
               {version !== null ? "Resolve again" : "Resolve looks and states"}
-            </Button>
+            </PaidButton>
           </Group>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the looks and states">
-            {describeError(error)}
-          </Alert>
-        )}
-        {resolve.isError && (
-          <Alert color="red" title="Could not start the resolution">
-            {describeError(resolve.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the looks and states"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {job !== null && job.status !== "succeeded" && (
           <Group gap="xs">

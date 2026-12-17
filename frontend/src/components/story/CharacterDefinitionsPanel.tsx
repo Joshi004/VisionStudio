@@ -22,15 +22,22 @@ import {
   useDefineOne,
   type DefinitionEntry,
 } from "../../api/characterDefinitions";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { CharacterDefinitionView } from "../characterLab/CharacterDefinitionView";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon, CostLine } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
 
 type CharacterDefinitionsPanelProps = {
   projectId: number;
 };
+
+/** Defining one character is one model call. */
+const ONE_CALL: Cost = { paidCalls: 1 };
 
 const STATUS: Record<DefinitionEntry["status"], { label: string; color: string }> = {
   unlinked: { label: "Not linked", color: "gray" },
@@ -136,6 +143,7 @@ function EntryRow({ entry, projectBlocked, busy, onDefine }: EntryRowProps) {
             loading={active}
             disabled={!entry.can_run || busy}
             onClick={onDefine}
+            rightSection={<CostIcon cost={ONE_CALL} size={12} />}
           >
             {defined ? "Re-define" : "Define"}
           </Button>
@@ -166,7 +174,7 @@ function EntryRow({ entry, projectBlocked, busy, onDefine }: EntryRowProps) {
  * the user confirms that its profile will be overwritten.
  */
 export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPanelProps) {
-  const { data, isLoading, isError, error } = useCharacterDefinitions(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching } = useCharacterDefinitions(projectId);
   const defineAll = useDefineAll(projectId);
   const defineOne = useDefineOne(projectId);
   // The character waiting for the user to agree to overwrite its profile.
@@ -183,7 +191,16 @@ export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPan
     if (entry.needs_confirmation) {
       setConfirming(entry);
     } else {
-      defineOne.mutate({ discoveryId: entry.id, confirmOverwrite: false });
+      const name = entry.character_name ?? entry.name;
+      confirmThen(
+        {
+          title: entry.definition !== null ? `Define ${name} again?` : `Define ${name}?`,
+          body: "The model writes the character's looks, default clothes, voice and behaviour. Earlier versions stay in its version history.",
+          cost: ONE_CALL,
+          confirmLabel: entry.definition !== null ? "Re-define" : "Define",
+        },
+        () => defineOne.mutate({ discoveryId: entry.id, confirmOverwrite: false }),
+      );
     }
   };
 
@@ -198,30 +215,30 @@ export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPan
               them to its Character Lab character as a new version that this project pins.
             </Text>
           </Stack>
-          <Button
-            onClick={() => defineAll.mutate()}
+          <PaidButton
+            cost={{ paidCalls: allCount }}
+            confirm={{
+              title: "Define all the characters?",
+              body: "The model writes each character made for this project. Characters chosen from the library are defined one at a time. Earlier versions stay.",
+              confirmLabel: "Define all",
+            }}
+            onConfirm={() => defineAll.mutate()}
             loading={defineAll.isPending}
             disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
             Define all
-          </Button>
+          </PaidButton>
         </Group>
 
         {isLoading && <Loader size="sm" />}
         {isError && (
-          <Alert color="red" title="Could not load the definitions">
-            {describeError(error)}
-          </Alert>
-        )}
-        {defineAll.isError && (
-          <Alert color="red" title="Could not start the definitions">
-            {describeError(defineAll.error)}
-          </Alert>
-        )}
-        {defineOne.isError && (
-          <Alert color="red" title="Could not start the definition">
-            {describeError(defineOne.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the definitions"
+            error={error}
+            onRetry={refetch}
+            retrying={isRefetching}
+          />
         )}
         {skipped.length > 0 && (
           <Alert color="blue" title="Not started">
@@ -272,12 +289,13 @@ export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPan
               voice description and era with the new definition. What it has now stays readable in
               its version history.
             </Text>
+            <CostLine cost={ONE_CALL} />
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setConfirming(null)}>
                 Cancel
               </Button>
               <Button
-                color="red"
+                data-autofocus
                 onClick={() => {
                   defineOne.mutate({ discoveryId: confirming.id, confirmOverwrite: true });
                   setConfirming(null);

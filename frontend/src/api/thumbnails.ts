@@ -151,6 +151,7 @@ export type RunIdeasInput = {
 export function useRunThumbnailIdeas(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the thumbnail ideas" },
     mutationFn: async (input: RunIdeasInput) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/thumbnail-ideas/run",
@@ -169,6 +170,7 @@ export function useRunThumbnailIdeas(projectId: number) {
 export function useSaveThumbnailIdea(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the idea", errorShownInline: true },
     mutationFn: async (input: {
       ideaId: number;
       content: ThumbnailIdeaInput;
@@ -193,6 +195,7 @@ export function useSaveThumbnailIdea(projectId: number) {
 export function useHideThumbnailIdea(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not hide the idea" },
     mutationFn: async (input: { ideaId: number; hidden: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/hidden",
@@ -214,6 +217,7 @@ export function useHideThumbnailIdea(projectId: number) {
 export function useRunThumbnailPrompt(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the prompt" },
     mutationFn: async (input: {
       ideaId: number;
       note: string | null;
@@ -239,6 +243,7 @@ export function useRunThumbnailPrompt(projectId: number) {
 export function useSaveThumbnailPrompt(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the prompt" },
     mutationFn: async (input: { ideaId: number; prompt: string }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/prompt",
@@ -260,6 +265,7 @@ export function useSaveThumbnailPrompt(projectId: number) {
 export function useDrawThumbnail(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the picture" },
     mutationFn: async (input: { ideaId: number; promptId: number | null }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/pictures",
@@ -281,6 +287,7 @@ export function useDrawThumbnail(projectId: number) {
 export function useSetThumbnailHeadline(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not change the headline" },
     mutationFn: async (input: { thumbnailId: number; headline: string }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/thumbnails/{thumbnail_id}/headline",
@@ -310,6 +317,7 @@ export function useSetThumbnailHeadline(projectId: number) {
 export function useChooseThumbnail(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not choose the thumbnail" },
     mutationFn: async (input: { thumbnailId: number; chosen: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/thumbnails/{thumbnail_id}/choose",

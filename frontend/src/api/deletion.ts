@@ -106,6 +106,7 @@ export async function requestDeleteProject(projectId: number, input: ProjectDele
 export function useDeleteProject(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The project was not deleted" },
     mutationFn: (input: ProjectDeleteInput) => requestDeleteProject(projectId, input),
     // What is stored for the project is gone: forget it instead of loading it again.
     onSuccess: () => queryClient.removeQueries({ queryKey: [...PROJECTS_KEY, projectId] }),
@@ -163,6 +164,7 @@ export async function requestDeleteCharacter(characterId: number, purgeServer: b
 export function useDeleteCharacter() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The character was not deleted" },
     mutationFn: (input: { characterId: number; purgeServer: boolean }) =>
       requestDeleteCharacter(input.characterId, input.purgeServer),
     // Not awaited: the page of the deleted item is left as soon as the answer comes, before the
@@ -217,6 +219,7 @@ export async function requestDeleteEnvironment(environmentId: number, purgeServe
 export function useDeleteEnvironment() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The environment was not deleted" },
     mutationFn: (input: { environmentId: number; purgeServer: boolean }) =>
       requestDeleteEnvironment(input.environmentId, input.purgeServer),
     // Not awaited: the page of the deleted item is left as soon as the answer comes, before the
@@ -281,6 +284,7 @@ export async function requestDeleteLabSample(
 export function useDeleteLabSample() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The sample was not deleted" },
     mutationFn: (input: { kind: LabSampleKind; sampleId: number; purgeServer: boolean }) =>
       requestDeleteLabSample(input.kind, input.sampleId, input.purgeServer),
     onSettled: () => {
@@ -314,6 +318,7 @@ export type BulkOutcome = {
 export function useBulkDelete() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not delete them" },
     mutationFn: async (jobs: BulkJob[]): Promise<BulkOutcome[]> => {
       const outcomes: BulkOutcome[] = [];
       for (const job of jobs) {

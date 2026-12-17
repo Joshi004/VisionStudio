@@ -90,6 +90,7 @@ export function useProject(projectId: number) {
 export function useCreateProject() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not create the project" },
     mutationFn: async (body: ProjectCreate) => {
       const { data, error, response } = await api.POST("/api/projects", { body });
       if (!data) {
@@ -108,6 +109,7 @@ export function useCreateProject() {
 export function useUpdateProject(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the project", errorShownInline: true },
     mutationFn: async (body: ProjectUpdate) => {
       const { data, error, response } = await api.PATCH("/api/projects/{project_id}", {
         params: { path: { project_id: projectId } },
@@ -133,6 +135,7 @@ export type GraphicSuggestionInput = components["schemas"]["GraphicSuggestionIn"
 export function useSetGraphicSuggestions(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the suggestions" },
     mutationFn: async (suggestions: GraphicSuggestionInput[]) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/graphic-suggestions",

@@ -1,6 +1,5 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Group,
@@ -13,7 +12,6 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   LAB_UPLOAD_MAX_MB,
   MAX_REFERENCES,
@@ -29,7 +27,7 @@ import {
   referenceFromImage,
   type ReferenceItem,
 } from "./labView";
-import { LoadError } from "../common/LoadError";
+import { ErrorState } from "../../ui/ErrorState";
 import { tokens } from "../../ui/theme";
 import { IconAction } from "../../ui/IconAction";
 import { Icons } from "../../ui/icons";
@@ -105,7 +103,7 @@ export function ReferenceTray({
       try {
         uploaded.push(referenceFromImage(await upload.mutateAsync(file)));
       } catch {
-        // The error is shown from the mutation state below. The files after it still go up.
+        // The failure is an error toast. The files after it still go up.
       }
     }
     if (uploaded.length > 0) {
@@ -249,11 +247,6 @@ export function ReferenceTray({
           {note}
         </Text>
       )}
-      {upload.isError && (
-        <Alert color="red" title="An image was not uploaded">
-          {describeError(upload.error)}
-        </Alert>
-      )}
 
       <LibraryPicker
         opened={picker === "library"}
@@ -286,7 +279,8 @@ export function LibraryPicker({ opened, onClose, onPick }: PickerProps) {
         </Text>
         {library.isLoading && <Loader size="sm" />}
         {library.isError && (
-          <LoadError
+          <ErrorState
+            size="sm"
             title="Could not load the images"
             error={library.error}
             onRetry={library.refetch}
@@ -336,13 +330,18 @@ export function ProjectPicker({ opened, onClose, onPick }: PickerProps) {
           nothingFoundMessage="No projects"
         />
         {projects.isError && (
-          <Alert color="red" title="Could not load the projects">
-            {describeError(projects.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the projects"
+            error={projects.error}
+            onRetry={projects.refetch}
+            retrying={projects.isRefetching}
+          />
         )}
         {frames.isLoading && <Loader size="sm" />}
         {frames.isError && (
-          <LoadError
+          <ErrorState
+            size="sm"
             title="Could not load the frames"
             error={frames.error}
             onRetry={frames.refetch}

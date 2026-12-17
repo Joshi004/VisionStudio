@@ -79,6 +79,7 @@ export function useMusicBibleVersion(projectId: number, version: number | null) 
 export function useRunMusicBible(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the Music Bible" },
     mutationFn: async (input: { confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/music-bible/run",
@@ -110,6 +111,7 @@ export function useRunMusicBible(projectId: number) {
 export function useChooseMusicDirection(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not choose the direction" },
     mutationFn: async (input: { version: number; directionId: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/music-bible/choose",
@@ -138,6 +140,7 @@ export function useChooseMusicDirection(projectId: number) {
 export function useSaveMusicBible(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the Music Bible", errorShownInline: true },
     mutationFn: async (content: MusicBibleInput) => {
       const { data, error, response } = await api.PUT("/api/projects/{project_id}/music-bible", {
         params: { path: { project_id: projectId } },

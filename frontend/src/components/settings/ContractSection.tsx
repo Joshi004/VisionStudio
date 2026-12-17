@@ -11,7 +11,6 @@ import {
   Text,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   useApproveContract,
   useContract,
@@ -22,7 +21,7 @@ import { formatDateTime, shortFingerprint } from "../../format";
 import { ApiOperations } from "./ApiOperations";
 import { ContractDiff } from "./ContractDiff";
 import { ContractSourcesEditor } from "./ContractSourcesEditor";
-import { LoadError } from "../common/LoadError";
+import { ErrorState } from "../../ui/ErrorState";
 
 const BASE_LABELS = { gpu: "Remote server", transcription: "Transcription" } as const;
 
@@ -155,7 +154,7 @@ export function ContractSection() {
     body = <Loader size="sm" />;
   } else if (isError || !data) {
     body = (
-      <LoadError
+      <ErrorState
         title="Could not load the recorded remote server API"
         error={error}
         onRetry={refetch}
@@ -199,11 +198,6 @@ export function ContractSection() {
           </Group>
         )}
 
-        {approve.isError && (
-          <Alert color="red" title="Could not approve">
-            {describeError(approve.error)}
-          </Alert>
-        )}
         {approve.data && <ApproveOutcome result={approve.data} />}
 
         <Accordion variant="contained" radius="md">

@@ -42,6 +42,7 @@ export function useGpuConnection() {
 export function useTestGpuConnection() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The connection test could not run", errorShownInline: true },
     mutationFn: async () => {
       const { data, response } = await api.POST("/api/gpu/connection/test");
       if (!data) {
@@ -99,6 +100,7 @@ export type ExpectedFingerprints = Record<string, string>;
 export function useApproveContract() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not approve the API" },
     mutationFn: async (expected: ExpectedFingerprints) => {
       const { data, error, response } = await api.POST("/api/gpu/contract/approve", {
         body: { expected },
@@ -118,6 +120,7 @@ export function useApproveContract() {
 export function useSaveContractSources() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the sources", errorShownInline: true },
     mutationFn: async (sources: ContractSourceIn[]) => {
       const { data, error, response } = await api.PUT("/api/gpu/contract/sources", {
         body: { sources },
@@ -137,6 +140,7 @@ export function useSaveContractSources() {
 export function useResetContractSources() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not reset the sources", errorShownInline: true },
     mutationFn: async () => {
       const { data, error, response } = await api.DELETE("/api/gpu/contract/sources");
       if (!data) {
