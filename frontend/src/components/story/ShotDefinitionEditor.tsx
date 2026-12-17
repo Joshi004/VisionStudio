@@ -18,7 +18,7 @@ import type {
   ShotInnerPlace,
   ShotStaging,
 } from "../../api/shotDefinitions";
-import { useUnsavedDraft } from "../../hooks/useUnsavedChanges";
+import { useUnsavedDraft } from "../../ui/forms/useUnsavedChanges";
 import { EditorActions, StringListInput } from "./editorParts";
 
 type ShotDefinitionEditorProps = {

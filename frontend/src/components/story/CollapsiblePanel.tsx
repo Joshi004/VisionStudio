@@ -5,7 +5,7 @@ import {
   UnsavedScopeContext,
   confirmDiscardChanges,
   useNewUnsavedScope,
-} from "../../hooks/useUnsavedChanges";
+} from "../../ui/forms/useUnsavedChanges";
 import { useProjectPanels } from "./projectPanels";
 
 type CollapsiblePanelProps = {

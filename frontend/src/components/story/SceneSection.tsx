@@ -7,7 +7,7 @@ import {
   confirmDiscardChanges,
   hasUnsavedChangesInSiblings,
   useNewUnsavedScope,
-} from "../../hooks/useUnsavedChanges";
+} from "../../ui/forms/useUnsavedChanges";
 import { askConfirm } from "../common/confirm";
 import { RunSceneButton } from "./RunSceneButton";
 

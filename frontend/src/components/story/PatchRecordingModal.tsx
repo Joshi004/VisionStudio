@@ -17,7 +17,7 @@ import {
   UnsavedScopeContext,
   useNewUnsavedScope,
   useScopeHasUnsavedChanges,
-} from "../../hooks/useUnsavedChanges";
+} from "../../ui/forms/useUnsavedChanges";
 import { askConfirm } from "../common/confirm";
 import { DISCARD_RECORDING } from "./recordingPrompts";
 import { VoiceRecorder } from "./VoiceRecorder";

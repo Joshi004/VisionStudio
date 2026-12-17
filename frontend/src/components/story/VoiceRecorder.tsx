@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 
 import { formatClock } from "../../format";
-import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
+import { useUnsavedChanges } from "../../ui/forms/useUnsavedChanges";
 import { askConfirm } from "../common/confirm";
 import { RECORDER_MIME_TYPES } from "./recordingFiles";
 import { DISCARD_RECORDING, RECORD_AGAIN } from "./recordingPrompts";

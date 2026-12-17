@@ -1,12 +1,9 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import {
-  Alert,
-  Badge,
-  Button,
   Group,
   NumberInput,
-  Paper,
-  Radio,
+  SimpleGrid,
   Stack,
   Switch,
   Text,
@@ -17,58 +14,96 @@ import {
 
 import { useProjectCast } from "../../api/projectCast";
 import type { ProjectDetail, ProjectUpdate } from "../../api/projects";
-import { capitalise } from "../../format";
-import { CALLOUT_STYLES, isCalloutStyle } from "./calloutStyles";
-import { CAPTION_MODES, isCaptionMode } from "./captionModes";
+import { Disclosure } from "../../ui/Disclosure";
+import {
+  ChoiceCards,
+  FieldLabel,
+  FormSection,
+  FormShell,
+  LockedValue,
+  errorFor,
+  serverError,
+  useFormDraft,
+} from "../../ui/forms";
+import {
+  CALLOUT_STYLE_CHOICES,
+  CAPTION_CHOICES,
+  SPEECH_CHOICES,
+  TAKE_SOURCE_CHOICES,
+  VOICE_TRACK_CHOICES,
+} from "./projectChoices";
 import { PresenterOutfitField } from "./PresenterOutfitField";
+import { KindIcon, OrientationShape } from "./projectVisuals";
 import { STAGING_MAX_CHARS, projectKindLabel } from "./projectKinds";
-import { speechModeLabel } from "./speechModes";
-import { TAKE_SOURCES, isTakeSource } from "./takeSources";
-import { DELIVERY_MAX_CHARS, voiceTrackLabel } from "./voiceTracks";
-import { changedFields, initialDraft, type Draft, type NUMBER_FIELDS } from "./settingsDraft";
-import { StatusBadge } from "../../ui/status";
+import { SWITCH_HELP, choiceLabel, orientationLabel, orientationShape } from "./projectWords";
+import { DELIVERY_MAX_CHARS } from "./voiceTracks";
+import {
+  NUMBER_FIELDS,
+  SETTINGS_FIELD_LABELS,
+  changedFields,
+  checkDraft,
+  initialDraft,
+} from "./settingsDraft";
+import type { Draft, DraftField } from "./settingsDraft";
+import { VideoFormatChip } from "./VideoFormatChip";
 
 type ProjectSettingsFormProps = {
   project: ProjectDetail;
   isSaving: boolean;
-  isSaved: boolean;
-  error: string | null;
+  /** The last save's error, or null. */
+  saveError: unknown;
+  /** Clears the last save's error (on any edit). */
   onEdit: () => void;
-  onSave: (changes: ProjectUpdate) => void;
+  /** Saves the changes; resolves with the saved project. */
+  onSave: (changes: ProjectUpdate) => Promise<ProjectDetail>;
 };
 
+/** A field's one line, or what saving the change will do once it is changed. */
+function lineFor(changed: boolean, line: string, whenChanged: string): string {
+  return changed ? whenChanged : line;
+}
+
 /**
- * The drafts live here. The page gives this component a `settingsKey`, so the
- * drafts start again from the saved values after every save.
+ * The project settings on `FormShell` (UX-012): the sections of the new-project dialog, with the
+ * choices that cannot be changed shown read-only, the sticky save bar and the leave guard. The
+ * draft survives a change saved elsewhere (`useFormDraft`).
  */
 export function ProjectSettingsForm({
   project,
   isSaving,
-  isSaved,
-  error,
+  saveError,
   onEdit,
   onSave,
 }: ProjectSettingsFormProps) {
-  const [draft, setDraft] = useState<Draft>(() => initialDraft(project));
-  // The presenter's outfits are the ones of the character that was chosen at creation.
+  const form = useFormDraft<Draft>(initialDraft(project));
+  const { draft, base } = form;
+  const [sizesOpened, setSizesOpened] = useState(false);
+  // The outfit field keeps whether "Describe a new outfit" is open; a discard starts it again.
+  const [outfitRound, setOutfitRound] = useState(0);
+  // The presenter and the set are the ones chosen at creation, in the project's cast.
   const cast = useProjectCast(project.id);
-  const presenterId = cast.data?.characters[0]?.library_id ?? null;
-  const changes = changedFields(project, draft);
-  const unchanged = Object.keys(changes).length === 0;
+  const presenter = cast.data?.characters[0] ?? null;
+  const set = cast.data?.environments[0] ?? null;
 
-  // Motion callouts are only for a continuous explainer with graphics and callouts on.
-  const canChooseCalloutStyle =
-    project.voice_track === "continuous" && project.graphics && draft.callouts;
+  const check = checkDraft(draft, project.orientation);
+  const failure = saveError ? serverError(saveError, SETTINGS_FIELD_LABELS) : null;
+  const explainer = project.kind === "explainer";
+  const continuous = explainer && project.voice_track === "continuous";
+  const changed = (field: DraftField) => draft[field] !== base[field];
 
-  function edit<K extends keyof Draft>(field: K, value: Draft[K]) {
-    setDraft((current) => ({ ...current, [field]: value }));
+  function errorAt(field: DraftField): string | undefined {
+    return (changed(field) ? check.fieldErrors[field] : undefined) ?? errorFor(failure, field);
+  }
+
+  function edit<K extends DraftField>(field: K, value: Draft[K]) {
+    form.set(field, value);
     onEdit();
   }
 
   function editCallouts(on: boolean) {
     // Motion callouts need callouts on, so switching them off puts the style back to boxes in
     // the same save.
-    setDraft((current) => ({
+    form.update((current) => ({
       ...current,
       callouts: on,
       callout_style: on ? current.callout_style : "boxes",
@@ -76,393 +111,341 @@ export function ProjectSettingsForm({
     onEdit();
   }
 
-  function numberInput(
-    field: (typeof NUMBER_FIELDS)[number],
-    label: string,
-    options: { step: number; min: number; max: number },
-  ) {
+  // Motion callouts are only for a continuous explainer with graphics and callouts on.
+  const canChooseCalloutStyle = continuous && project.graphics && draft.callouts;
+
+  function save() {
+    const changes = changedFields(base, draft);
+    if (Object.keys(changes).length === 0) {
+      return;
+    }
+    void onSave(changes).then(
+      (saved) => form.acceptSaved(initialDraft(saved)),
+      () => undefined,
+    );
+  }
+
+  const sizeError = NUMBER_FIELDS.some((field) => errorAt(field) !== undefined);
+
+  function numberInput(field: (typeof NUMBER_FIELDS)[number], label: string, step: number) {
     return (
       <NumberInput
         label={label}
         value={draft[field]}
         onChange={(value) => edit(field, value)}
-        step={options.step}
-        min={options.min}
-        max={options.max}
+        step={step}
+        min={field === "fps" ? 12 : 256}
+        max={field === "fps" ? 60 : 3840}
         decimalScale={0}
         allowNegative={false}
         clampBehavior="none"
-        style={{ flex: 1 }}
+        error={errorAt(field)}
+      />
+    );
+  }
+
+  function switchField(
+    field: "evidence" | "footage" | "sound_effects" | "ai_suggestions" | "music_enabled" | "ambience_enabled",
+    label: string,
+    line: ReactNode,
+    info?: string,
+    disabled = false,
+  ) {
+    return (
+      <Switch
+        label={<FieldLabel info={info}>{label}</FieldLabel>}
+        description={line}
+        checked={draft[field]}
+        disabled={disabled}
+        onChange={(event) => edit(field, event.currentTarget.checked)}
+        error={errorFor(failure, field)}
       />
     );
   }
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!unchanged) {
-          onSave(changes);
-        }
+    <FormShell
+      dirty={form.dirty}
+      onSave={save}
+      onDiscard={() => {
+        form.discard();
+        setOutfitRound((round) => round + 1);
+        onEdit();
       }}
+      saving={isSaving}
+      problems={check.problems}
+      error={failure !== null && failure.fields.length === 0 ? failure.message : null}
+      onLoadNewer={
+        form.hasNewer
+          ? () => {
+              form.loadNewer();
+              setOutfitRound((round) => round + 1);
+              onEdit();
+            }
+          : null
+      }
     >
-      <Stack gap="lg">
-        <Paper withBorder p="md">
-          <Stack gap="md">
-            <Title order={4}>Name</Title>
-            <TextInput
-              aria-label="Name"
-              value={draft.name}
-              onChange={(event) => edit("name", event.currentTarget.value)}
-              maxLength={200}
-            />
-          </Stack>
-        </Paper>
-
-        <Paper withBorder p="md">
-          <Group gap="sm">
-            <Title order={4}>Kind</Title>
-            <Badge variant="light">{projectKindLabel(project.kind)}</Badge>
-            <Text size="xs" c="dimmed">
-              The kind is fixed after creation.
-              {project.kind === "explainer" &&
-                " The presenter and the set are chosen when the project is created."}
+      <FormSection title="Format" id="format">
+        <TextInput
+          label="Name"
+          value={draft.name}
+          onChange={(event) => edit("name", event.currentTarget.value)}
+          maxLength={200}
+          error={errorAt("name")}
+        />
+        <SimpleGrid cols={2} spacing="md">
+          <LockedValue
+            label="Orientation"
+            visual={<OrientationShape orientation={project.orientation} size={18} />}
+            value={`${orientationLabel(project.orientation)} · ${orientationShape(project.orientation)}`}
+          />
+          <Stack gap={4}>
+            <Text size="sm" fw={500}>
+              Video format
             </Text>
-          </Group>
-        </Paper>
-
-        {project.kind === "story" && (
-          <Paper withBorder p="md">
-            <Group gap="sm">
-              <Title order={4}>Speech</Title>
-              <Badge variant="light">{speechModeLabel(project.speech_mode)}</Badge>
-              <Text size="xs" c="dimmed">
-                The speech mode is fixed after creation.
-              </Text>
+            <Group gap="sm" mih={32}>
+              <VideoFormatChip format={project} />
             </Group>
-          </Paper>
-        )}
+          </Stack>
+        </SimpleGrid>
+        <Disclosure
+          label="Sizes and frame rate"
+          opened={sizesOpened || sizeError}
+          onChange={setSizesOpened}
+        >
+          <Stack gap="sm" pt="xs">
+            <SimpleGrid cols={2} spacing="md">
+              {numberInput("gen_width", "Generation width", 64)}
+              {numberInput("gen_height", "Generation height", 64)}
+            </SimpleGrid>
+            <Text size="xs" c="dimmed" mt={-4}>
+              Sent to the video model. Multiples of 64 only.
+            </Text>
+            <SimpleGrid cols={2} spacing="md">
+              {numberInput("out_width", "Output width", 2)}
+              {numberInput("out_height", "Output height", 2)}
+            </SimpleGrid>
+            <Text size="xs" c="dimmed" mt={-4}>
+              The size of the final video. Even numbers only. Both sizes keep the orientation's shape.
+            </Text>
+            <SimpleGrid cols={2} spacing="md">
+              {numberInput("fps", "Frame rate", 1)}
+            </SimpleGrid>
+          </Stack>
+        </Disclosure>
+      </FormSection>
 
-        {project.kind === "explainer" && (
-          <Paper withBorder p="md">
-            <Stack gap="xs">
-              <Title order={4}>Presenter staging</Title>
+      <FormSection title="Kind" id="kind">
+        <SimpleGrid cols={explainer ? 3 : 1} spacing="md">
+          <LockedValue
+            label="Kind"
+            visual={<KindIcon kind={project.kind} size={16} />}
+            value={projectKindLabel(project.kind)}
+          />
+          {explainer && (
+            <LockedValue
+              label="Presenter"
+              value={cast.isLoading ? "…" : (presenter?.name ?? "None")}
+            />
+          )}
+          {explainer && (
+            <LockedValue
+              label="Set"
+              value={cast.isLoading ? "…" : (set?.name ?? "A studio designed from the script")}
+            />
+          )}
+        </SimpleGrid>
+      </FormSection>
+
+      <FormSection title="Speech and voice" id="voice">
+        {!explainer ? (
+          <LockedValue label="Speech" value={choiceLabel(SPEECH_CHOICES, project.speech_mode)} />
+        ) : (
+          <>
+            <LockedValue label="Voice" value={choiceLabel(VOICE_TRACK_CHOICES, project.voice_track)} />
+            {continuous && (
+              <ChoiceCards
+                label="Voice source"
+                description="Switching deletes nothing: the other kind's takes count again when you switch back."
+                value={draft.take_source}
+                onChange={(value) => edit("take_source", value)}
+                options={TAKE_SOURCE_CHOICES}
+                columns={2}
+                error={errorAt("take_source")}
+              />
+            )}
+            {continuous && (
               <Textarea
-                aria-label="Presenter staging"
-                description="How the presenter is placed and moves on camera, for example: seated at a desk, hands on the desk, little movement. Left empty, the presenter stands."
-                value={draft.presenter_staging}
-                onChange={(event) => edit("presenter_staging", event.currentTarget.value)}
-                maxLength={STAGING_MAX_CHARS}
+                label={
+                  <FieldLabel info="Left empty, the style from the Story Bible is used, or a default.">
+                    Presenter delivery
+                  </FieldLabel>
+                }
+                description={lineFor(
+                  changed("presenter_delivery"),
+                  draft.take_source === "recorded"
+                    ? "How the presenter should sound, for the scenes made by the speech model."
+                    : "How the presenter should sound, for example pace and energy.",
+                  "Saving makes every generated voice take out of date.",
+                )}
+                value={draft.presenter_delivery}
+                onChange={(event) => edit("presenter_delivery", event.currentTarget.value)}
+                maxLength={DELIVERY_MAX_CHARS}
                 autosize
                 minRows={2}
                 maxRows={6}
+                error={errorAt("presenter_delivery")}
               />
-              <Text size="xs" c="dimmed">
-                Every presenter shot is defined with this text, so changing it makes those shots
-                out of date. A studio designed from the script uses it only when it is designed:
-                design the studio again to change it.
-              </Text>
-            </Stack>
-          </Paper>
+            )}
+          </>
         )}
+      </FormSection>
 
-        {project.kind === "explainer" && (
-          <Paper withBorder p="md">
-            <Stack gap="xs">
-              <Title order={4}>Presenter outfit</Title>
-              <PresenterOutfitField
-                characterId={presenterId}
-                pickedId={draft.presenter_named_look_id}
-                text={draft.presenter_outfit}
-                deletedPick={
-                  project.presenter_named_look_deleted &&
-                  project.presenter_named_look_id !== null &&
-                  project.presenter_named_look_id !== undefined
-                    ? {
-                        id: project.presenter_named_look_id,
-                        name: project.presenter_named_look_name ?? "Saved outfit",
-                      }
-                    : null
-                }
-                onChange={(value) => {
-                  edit("presenter_named_look_id", value.pickedId);
-                  edit("presenter_outfit", value.text);
-                }}
-              />
-              <Text size="xs" c="dimmed">
-                The outfit is used in every scene. Changing it makes the resolved looks out of
-                date, and with them the presenter shots.
-              </Text>
-            </Stack>
-          </Paper>
-        )}
-
-        {project.kind === "explainer" && (
-          <Paper withBorder p="md">
-            <Stack gap="xs">
-              <Group gap="sm">
-                <Title order={4}>Voice</Title>
-                <Badge variant="light">{voiceTrackLabel(project.voice_track)}</Badge>
-                <Text size="xs" c="dimmed">
-                  The voice is fixed after creation.
-                </Text>
-              </Group>
-              {project.voice_track === "continuous" && (
-                <>
-                  <Radio.Group
-                    label="Voice source"
-                    value={draft.take_source}
-                    onChange={(value) => {
-                      if (isTakeSource(value)) {
-                        edit("take_source", value);
-                      }
-                    }}
-                  >
-                    <Stack mt="xs" gap="xs">
-                      {TAKE_SOURCES.map((option) => (
-                        <Radio.Card key={option.value} value={option.value} p="md" radius="md">
-                          <Group wrap="nowrap" align="flex-start">
-                            <Radio.Indicator />
-                            <Stack gap={2}>
-                              <Text fw={500}>{option.label}</Text>
-                              <Text size="sm" c="dimmed">
-                                {option.description}
-                              </Text>
-                            </Stack>
-                          </Group>
-                        </Radio.Card>
-                      ))}
-                    </Stack>
-                  </Radio.Group>
-                  <Text size="xs" c="dimmed">
-                    Switching deletes nothing: the other kind's takes count again when you switch
-                    back.
-                  </Text>
-                  <Textarea
-                    label="Presenter delivery"
-                    description="How the presenter should sound, for example pace and energy. Left empty, the style from the Story Bible is used, or a default."
-                    value={draft.presenter_delivery}
-                    onChange={(event) => edit("presenter_delivery", event.currentTarget.value)}
-                    maxLength={DELIVERY_MAX_CHARS}
-                    autosize
-                    minRows={2}
-                    maxRows={6}
-                  />
-                  <Text size="xs" c="dimmed">
-                    {draft.take_source === "recorded"
-                      ? "Used for scenes made by the speech model. "
-                      : ""}
-                    Every generated voice take is made with this text, so changing it makes those
-                    takes out of date.
-                  </Text>
-                  <Group gap="sm">
-                    <Text size="sm" fw={500}>
-                      Graphics
-                    </Text>
-                    {project.graphics ? (
-                      <StatusBadge status="done" label="On" />
-                    ) : (
-                      <StatusBadge status="off" />
-                    )}
-                    <Text size="xs" c="dimmed">
-                      Graphics are fixed after creation.
-                    </Text>
-                  </Group>
-                  <Switch
-                    label="Evidence"
-                    description="Proof on screen for the claims that can be checked."
-                    checked={draft.evidence}
-                    onChange={(event) => edit("evidence", event.currentTarget.checked)}
-                  />
-                  <Text size="xs" c="dimmed">
-                    Switching evidence off deletes nothing: what was marked, researched and reviewed
-                    is kept, and counts again when you switch it back on.
-                  </Text>
-                  <Switch
-                    label="Sound effects"
-                    description="A graphic sound and an evidence sound, made once for this project."
-                    checked={draft.sound_effects}
-                    onChange={(event) => edit("sound_effects", event.currentTarget.checked)}
-                  />
-                  <Text size="xs" c="dimmed">
-                    Switching sound effects off deletes nothing: the sounds that were made are kept,
-                    and used again when you switch it back on.
-                  </Text>
-                  <Switch
-                    label="Footage"
-                    description="Real pictures shown full screen while the narrator talks."
-                    checked={draft.footage}
-                    onChange={(event) => edit("footage", event.currentTarget.checked)}
-                  />
-                  <Text size="xs" c="dimmed">
-                    Switching footage off deletes nothing: what was marked, researched and reviewed
-                    is kept, and counts again when you switch it back on.
-                  </Text>
-                  <Switch
-                    label="AI suggestions"
-                    description="The model (GLM) suggests evidence claims, footage marks and graphics. Each suggestion round is a paid call."
-                    checked={draft.ai_suggestions}
-                    onChange={(event) => edit("ai_suggestions", event.currentTarget.checked)}
-                  />
-                  <Text size="xs" c="dimmed">
-                    When off, a run skips those three steps and the model is never asked: the visuals
-                    are marked by the visuals agent and by you. Suggestions already made are kept.
-                  </Text>
-                </>
-              )}
-            </Stack>
-          </Paper>
-        )}
-
-        <Paper withBorder p="md">
-          <Stack gap="xs">
-            <Title order={4}>Music</Title>
-            <Switch
-              label="Plan and generate music for this story"
-              checked={draft.music_enabled}
-              onChange={(event) => edit("music_enabled", event.currentTarget.checked)}
-            />
-            <Text size="xs" c="dimmed">
-              When off, the music steps are skipped and the video is made without music. It can be
-              changed at any time.
-            </Text>
-            <Switch
-              label="Include ambience in the video"
-              checked={draft.ambience_enabled}
-              disabled={!draft.music_enabled}
-              onChange={(event) => edit("ambience_enabled", event.currentTarget.checked)}
-            />
-            <Text size="xs" c="dimmed">
-              Ambience is the background beds and the sounds made for points in the music. When
-              off, the video is rendered with the score and hits only; the music does not have to
-              be placed again.
-            </Text>
-          </Stack>
-        </Paper>
-
-        {project.kind === "explainer" && (
-          <Paper withBorder p="md">
-            <Stack gap="xs">
-              <Title order={4}>Captions and callouts</Title>
-              <Radio.Group
-                label="Captions"
-                value={draft.caption_mode}
-                onChange={(value) => {
-                  if (isCaptionMode(value)) {
-                    edit("caption_mode", value);
-                  }
-                }}
-              >
-                <Stack mt="xs" gap="xs">
-                  {CAPTION_MODES.map((option) => (
-                    <Radio.Card key={option.value} value={option.value} p="md" radius="md">
-                      <Group wrap="nowrap" align="flex-start">
-                        <Radio.Indicator />
-                        <Stack gap={2}>
-                          <Text fw={500}>{option.label}</Text>
-                          <Text size="sm" c="dimmed">
-                            {option.description}
-                          </Text>
-                        </Stack>
-                      </Group>
-                    </Radio.Card>
-                  ))}
-                </Stack>
-              </Radio.Group>
-              <Switch
-                label="Callouts"
-                checked={draft.callouts}
-                onChange={(event) => editCallouts(event.currentTarget.checked)}
-              />
-              {canChooseCalloutStyle && (
-                <Radio.Group
-                  label="Callout style"
-                  value={draft.callout_style}
-                  onChange={(value) => {
-                    if (isCalloutStyle(value)) {
-                      edit("callout_style", value);
+      {explainer && (
+        <FormSection title="Visuals" id="visuals">
+          <Title order={5}>Presenter on camera</Title>
+          <Textarea
+            label={
+              <FieldLabel info="Left empty, the presenter stands. A studio designed from the script uses this text only when it is designed: design the studio again to change it.">
+                Presenter staging
+              </FieldLabel>
+            }
+            description={lineFor(
+              changed("presenter_staging"),
+              "How the presenter is placed and moves on camera, for example: seated at a desk.",
+              "Saving makes every presenter shot out of date.",
+            )}
+            value={draft.presenter_staging}
+            onChange={(event) => edit("presenter_staging", event.currentTarget.value)}
+            maxLength={STAGING_MAX_CHARS}
+            autosize
+            minRows={2}
+            maxRows={6}
+            error={errorAt("presenter_staging")}
+          />
+          <Stack gap={4}>
+            <PresenterOutfitField
+              key={outfitRound}
+              characterId={presenter?.library_id ?? null}
+              pickedId={draft.presenter_named_look_id}
+              text={draft.presenter_outfit}
+              error={errorAt("presenter_outfit") ?? errorAt("presenter_named_look_id")}
+              deletedPick={
+                project.presenter_named_look_deleted &&
+                project.presenter_named_look_id !== null &&
+                project.presenter_named_look_id !== undefined
+                  ? {
+                      id: project.presenter_named_look_id,
+                      name: project.presenter_named_look_name ?? "Saved outfit",
                     }
-                  }}
-                >
-                  <Stack mt="xs" gap="xs">
-                    {CALLOUT_STYLES.map((option) => (
-                      <Radio.Card key={option.value} value={option.value} p="md" radius="md">
-                        <Group wrap="nowrap" align="flex-start">
-                          <Radio.Indicator />
-                          <Stack gap={2}>
-                            <Text fw={500}>{option.label}</Text>
-                            <Text size="sm" c="dimmed">
-                              {option.description}
-                            </Text>
-                          </Stack>
-                        </Group>
-                      </Radio.Card>
-                    ))}
-                  </Stack>
-                </Radio.Group>
-              )}
+                  : null
+              }
+              onChange={(value) => {
+                form.update((current) => ({
+                  ...current,
+                  presenter_named_look_id: value.pickedId,
+                  presenter_outfit: value.text,
+                }));
+                onEdit();
+              }}
+            />
+            {(changed("presenter_outfit") || changed("presenter_named_look_id")) && (
               <Text size="xs" c="dimmed">
-                Both apply when the video is rendered, so they can be changed at any time without
-                making anything again. A change marks the videos it no longer fits as out of date.
+                Saving makes the resolved looks out of date, and with them the presenter shots.
               </Text>
-            </Stack>
-          </Paper>
-        )}
-
-        <Paper withBorder p="md">
-          <Stack gap="md">
-            <Group gap="sm">
-              <Title order={4}>Video size</Title>
-              <Badge variant="light">{capitalise(project.orientation)}</Badge>
-              <Text size="xs" c="dimmed">
-                The orientation is fixed after creation. Both sizes must keep its shape.
-              </Text>
-            </Group>
-
-            <Stack gap={4}>
-              <Group grow align="flex-start">
-                {numberInput("gen_width", "Generation width", { step: 64, min: 256, max: 3840 })}
-                {numberInput("gen_height", "Generation height", { step: 64, min: 256, max: 3840 })}
-              </Group>
-              <Text size="xs" c="dimmed">
-                Sent to the video model. Multiples of 64 only.
-              </Text>
-            </Stack>
-
-            <Stack gap={4}>
-              <Group grow align="flex-start">
-                {numberInput("out_width", "Output width", { step: 2, min: 256, max: 3840 })}
-                {numberInput("out_height", "Output height", { step: 2, min: 256, max: 3840 })}
-              </Group>
-              <Text size="xs" c="dimmed">
-                Size of the final video. Even numbers only (H.264 needs them).
-              </Text>
-            </Stack>
-
-            <Group grow align="flex-start">
-              {numberInput("fps", "Frames per second", { step: 1, min: 12, max: 60 })}
-              <div />
-            </Group>
+            )}
           </Stack>
-        </Paper>
 
-        <Group>
-          <Button type="submit" disabled={unchanged} loading={isSaving}>
-            Save settings
-          </Button>
-          {isSaved && unchanged && (
-            <Text size="sm" c="green">
-              Saved
-            </Text>
+          {continuous && (
+            <>
+              <Title order={5} mt="xs">
+                On screen
+              </Title>
+              <Switch
+                label={
+                  <FieldLabel locked lockReason="Chosen when the project was created. It cannot be changed.">
+                    Graphics
+                  </FieldLabel>
+                }
+                description={`${project.graphics ? "On" : "Off"}: charts, diagrams and text cards timed to the presenter's words.`}
+                checked={project.graphics}
+                disabled
+                readOnly
+              />
+              {switchField(
+                "evidence",
+                "Evidence",
+                "Proof on screen for the claims that can be checked.",
+                SWITCH_HELP.evidence,
+              )}
+              {switchField(
+                "footage",
+                "Footage",
+                "Real pictures shown full screen while the narrator talks.",
+                SWITCH_HELP.footage,
+              )}
+              {switchField(
+                "sound_effects",
+                "Sound effects",
+                "A soft sound at every graphic and every piece of evidence.",
+                SWITCH_HELP.soundEffects,
+              )}
+              {switchField(
+                "ai_suggestions",
+                "AI suggestions",
+                "The model suggests claims, footage marks and graphics. Each round is a paid call.",
+                SWITCH_HELP.aiSuggestions,
+              )}
+            </>
           )}
-        </Group>
 
-        {error && !unchanged && (
-          <Alert color="red" title="The settings were not saved">
-            {error}
-          </Alert>
+          <Title order={5} mt="xs">
+            Captions and callouts
+          </Title>
+          <ChoiceCards
+            label="Captions"
+            description="Captions and callouts apply when the video is rendered: changing them makes nothing again."
+            info="A change marks the videos it no longer fits as out of date."
+            value={draft.caption_mode}
+            onChange={(value) => edit("caption_mode", value)}
+            options={CAPTION_CHOICES}
+            columns={2}
+            error={errorAt("caption_mode")}
+          />
+          <Switch
+            label="Callouts"
+            description="Short on-screen highlights, such as key ideas and numbers."
+            checked={draft.callouts}
+            onChange={(event) => editCallouts(event.currentTarget.checked)}
+            error={errorFor(failure, "callouts")}
+          />
+          {canChooseCalloutStyle && (
+            <ChoiceCards
+              label="Callout style"
+              value={draft.callout_style}
+              onChange={(value) => edit("callout_style", value)}
+              options={CALLOUT_STYLE_CHOICES}
+              columns={2}
+              error={errorAt("callout_style")}
+            />
+          )}
+        </FormSection>
+      )}
+
+      <FormSection title="Music" id="music" description="Both can be changed at any time.">
+        {switchField(
+          "music_enabled",
+          "Music",
+          "Plan and generate music for this video. When off, the music steps are skipped.",
         )}
-      </Stack>
-    </form>
+        {switchField(
+          "ambience_enabled",
+          "Ambience",
+          "The background beds and the sounds placed in the music. When off, the video has the score and hits only.",
+          "The music does not have to be placed again when ambience is switched.",
+          !draft.music_enabled,
+        )}
+      </FormSection>
+    </FormShell>
   );
 }

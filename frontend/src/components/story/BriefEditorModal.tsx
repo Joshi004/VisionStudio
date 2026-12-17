@@ -18,7 +18,7 @@ import {
 
 import { useSaveManualBrief } from "../../api/graphicBriefs";
 import type { GraphicShotBrief } from "../../api/graphicBriefs";
-import { DISCARD_CHANGES, useUnsavedDraft } from "../../hooks/useUnsavedChanges";
+import { DISCARD_CHANGES, useUnsavedDraft } from "../../ui/forms/useUnsavedChanges";
 import { askConfirm } from "../common/confirm";
 import { KIND_LABELS, OP_LABELS } from "../graphicsLab/graphicsLabView";
 import {

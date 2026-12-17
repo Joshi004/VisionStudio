@@ -15,7 +15,7 @@ import {
 import type { SceneEventsContent } from "../../api/sceneEvents";
 import type { SpeechUnitsContent } from "../../api/speechUnits";
 import type { Shot, ShotInput, ShotPlanContent } from "../../api/shotPlans";
-import { useUnsavedDraft } from "../../hooks/useUnsavedChanges";
+import { useUnsavedDraft } from "../../ui/forms/useUnsavedChanges";
 import { EditorActions } from "./editorParts";
 import { SHOT_TYPE, SHOT_TYPES, eventText, unitText } from "./shotPlanFormat";
 

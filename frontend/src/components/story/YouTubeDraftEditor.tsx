@@ -13,7 +13,7 @@ import {
 
 import { describeError } from "../../api/errors";
 import type { YouTubeDraft } from "../../api/youtube";
-import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
+import { useUnsavedChanges } from "../../ui/forms/useUnsavedChanges";
 import {
   DESCRIPTION_MAX_BYTES,
   HASHTAGS_MAX,

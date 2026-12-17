@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useDraftChanged } from "../../hooks/useUnsavedChanges";
+import { useDraftChanged } from "../../ui/forms/useUnsavedChanges";
 import { Button, Group, Paper, Stack, Text, TextInput, Textarea } from "@mantine/core";
 
 import type { SceneInput, SceneItem } from "../../api/scenes";

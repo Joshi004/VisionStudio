@@ -1,4 +1,5 @@
 import type { ProjectDetail, ProjectUpdate } from "../../api/projects";
+import type { FieldLabels } from "../../ui/forms";
 import type { CalloutStyle } from "./calloutStyles";
 import type { CaptionMode } from "./captionModes";
 import type { TakeSource } from "./takeSources";
@@ -70,13 +71,12 @@ export function initialDraft(project: ProjectDetail): Draft {
 }
 
 /**
- * Only the fields that differ from the saved project. An emptied number box is
- * sent as null, so the server's own "cannot be empty" message is what shows.
+ * Only the fields the owner changed: the draft against the saved values it started from
+ * (`useFormDraft().base`), so a change saved elsewhere meanwhile is not sent back. An emptied
+ * number box is sent as null, so the server's own "cannot be empty" message is what shows.
  */
-export function changedFields(project: ProjectDetail, draft: Draft): ProjectUpdate {
-  const saved = initialDraft(project);
+export function changedFields(saved: Draft, draft: Draft): ProjectUpdate {
   const changes: ProjectUpdate = {};
-
   if (draft.name !== saved.name) {
     changes.name = draft.name;
   }
@@ -137,7 +137,125 @@ export function changedFields(project: ProjectDetail, draft: Draft): ProjectUpda
   return changes;
 }
 
-/** A key that changes whenever the saved settings do, so the form restarts from them. */
-export function settingsKey(project: ProjectDetail): string {
-  return JSON.stringify(initialDraft(project));
+/** Limits the server checks (`backend/app/services/projects.py`), checked here first. */
+const NAME_MAX_CHARS = 200;
+const SIZE_MIN = 256;
+const SIZE_MAX = 3840;
+const GENERATION_SIZE_MULTIPLE = 64;
+const FPS_MIN = 12;
+const FPS_MAX = 60;
+
+export type DraftField = keyof Draft;
+
+/** How the server's messages name the settings (see `serverError`). */
+export const SETTINGS_FIELD_LABELS: FieldLabels<DraftField> = {
+  name: ["Name"],
+  gen_width: ["Generation width", "Generation size"],
+  gen_height: ["Generation height", "Generation size"],
+  out_width: ["Output width", "Output size"],
+  out_height: ["Output height", "Output size"],
+  fps: ["Frame rate"],
+  music_enabled: ["Music"],
+  ambience_enabled: ["Ambience"],
+  caption_mode: ["Captions"],
+  callouts: ["Callouts must be on"],
+  callout_style: ["Callout style", "Callouts must be drawn", "Motion callouts"],
+  take_source: ["Voice source", "Only a continuous explainer can have a recorded voice"],
+  evidence: ["Evidence"],
+  sound_effects: ["Sound effects"],
+  footage: ["Footage"],
+  ai_suggestions: ["AI suggestions"],
+  presenter_delivery: ["Presenter delivery", "The presenter delivery"],
+  presenter_staging: ["Presenter staging", "The presenter staging"],
+  presenter_outfit: ["Presenter outfit", "The presenter outfit"],
+  presenter_named_look_id: [
+    "Presenter saved outfit",
+    "The saved outfit",
+    "A saved presenter outfit",
+    "Choose one of the presenter's saved outfits",
+  ],
+};
+
+export type DraftCheck = {
+  /** At each field, in the field's words. */
+  fieldErrors: Partial<Record<DraftField, string>>;
+  /** Every problem once, for the save bar ("why Save is disabled"). */
+  problems: string[];
+};
+
+function wholeNumber(value: NumberDraft): number | null {
+  if (value === "") {
+    return null;
+  }
+  const number = Number(value);
+  return Number.isInteger(number) ? number : null;
+}
+
+/**
+ * The checks the server makes on the name, the sizes and the frame rate, run in the browser so
+ * the message shows at the field before Save (§4.15).
+ */
+export function checkDraft(draft: Draft, orientation: ProjectDetail["orientation"]): DraftCheck {
+  const fieldErrors: Partial<Record<DraftField, string>> = {};
+  const problems: string[] = [];
+  function fail(fields: DraftField[], message: string) {
+    for (const field of fields) {
+      fieldErrors[field] ??= message;
+    }
+    if (!problems.includes(message)) {
+      problems.push(message);
+    }
+  }
+
+  if (draft.name.trim() === "") {
+    fail(["name"], "Name cannot be empty.");
+  } else if (draft.name.length > NAME_MAX_CHARS) {
+    fail(["name"], `Name must be at most ${NAME_MAX_CHARS} characters.`);
+  }
+
+  const sizes: [DraftField, string, number][] = [
+    ["gen_width", "Generation width", GENERATION_SIZE_MULTIPLE],
+    ["gen_height", "Generation height", GENERATION_SIZE_MULTIPLE],
+    ["out_width", "Output width", 2],
+    ["out_height", "Output height", 2],
+  ];
+  const valid: Partial<Record<DraftField, number>> = {};
+  for (const [field, label, multiple] of sizes) {
+    const value = wholeNumber(draft[field] as NumberDraft);
+    if (value === null) {
+      fail([field], `${label} must be a whole number.`);
+    } else if (value < SIZE_MIN || value > SIZE_MAX) {
+      fail([field], `${label} must be from ${SIZE_MIN} to ${SIZE_MAX}.`);
+    } else if (value % multiple !== 0) {
+      fail(
+        [field],
+        multiple === 2 ? `${label} must be an even number.` : `${label} must be a multiple of ${multiple}.`,
+      );
+    } else {
+      valid[field] = value;
+    }
+  }
+  const pairs: [DraftField, DraftField, string][] = [
+    ["gen_width", "gen_height", "Generation size"],
+    ["out_width", "out_height", "Output size"],
+  ];
+  for (const [widthField, heightField, what] of pairs) {
+    const width = valid[widthField];
+    const height = valid[heightField];
+    if (width === undefined || height === undefined) {
+      continue;
+    }
+    if (orientation === "landscape" && width <= height) {
+      fail([widthField, heightField], `${what} must be wider than tall for a landscape project.`);
+    }
+    if (orientation === "portrait" && height <= width) {
+      fail([widthField, heightField], `${what} must be taller than wide for a portrait project.`);
+    }
+  }
+
+  const fps = wholeNumber(draft.fps);
+  if (fps === null || fps < FPS_MIN || fps > FPS_MAX) {
+    fail(["fps"], `Frame rate must be a whole number from ${FPS_MIN} to ${FPS_MAX}.`);
+  }
+  return { fieldErrors, problems };
 }

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button, Group, Stack, Text } from "@mantine/core";
 
 import type { ShotReferenceManifest } from "../../api/shotReferences";
-import { useUnsavedDraft } from "../../hooks/useUnsavedChanges";
+import { useUnsavedDraft } from "../../ui/forms/useUnsavedChanges";
 import { H3_MAX_REFERENCES } from "../videoLab/videoLabView";
 import { EditorActions } from "./editorParts";
 import { ReferencePictureCard } from "./ReferencePictureCard";

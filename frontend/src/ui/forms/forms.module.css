@@ -1,0 +1,144 @@
+/* Forms (UX-012, §4.15): sections, the sticky save bar, choice cards and locked values. */
+
+.section {
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+  padding: var(--mantine-spacing-lg);
+  scroll-margin-top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-md));
+}
+
+/* The save bar sits at the bottom of the viewport while the form has changes, inside the form's
+   column, so it lines up with the sections above it. */
+.saveBar {
+  position: sticky;
+  bottom: var(--mantine-spacing-md);
+  z-index: 150;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 8px 8px var(--mantine-spacing-md);
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-raised);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+.saveBar[data-inline] {
+  position: static;
+}
+
+.saveBarRow {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-height: 32px;
+}
+
+.saveBarText {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+.saveBarProblems {
+  margin: 0;
+  padding: 0 0 2px 18px;
+  font-size: var(--mantine-font-size-sm);
+  color: var(--app-muted);
+}
+
+.saveBarError {
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-red-text);
+  padding-bottom: 2px;
+}
+
+.dirtyDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background-color: var(--mantine-color-yellow-filled);
+  vertical-align: 1px;
+}
+
+/* Choice cards: one card per value, with an optional picture on the left. */
+.choiceCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  height: 100%;
+  text-align: start;
+  border-color: var(--app-border);
+  background-color: var(--app-surface);
+  transition:
+    border-color 120ms ease-out,
+    background-color 120ms ease-out;
+}
+
+.choiceCard:hover:not([data-disabled]) {
+  background-color: var(--app-hover);
+}
+
+.choiceCard[data-checked] {
+  border-color: var(--mantine-primary-color-filled);
+  background-color: var(--mantine-primary-color-light);
+}
+
+.choiceCard[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.choicePoints {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  font-size: var(--mantine-font-size-sm);
+  color: var(--app-muted);
+}
+
+.choiceVisual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-canvas);
+  color: var(--app-muted);
+}
+
+.choiceCard[data-checked] .choiceVisual {
+  color: var(--mantine-primary-color-filled);
+}
+
+/* A frame of the video's shape, for the orientation cards. */
+.shape {
+  border: 2px solid currentColor;
+  border-radius: 4px;
+}
+
+.lockMark {
+  display: inline-flex;
+  color: var(--app-faint);
+  cursor: help;
+}
+
+/* A value set when the item was made, shown read-only. */
+.lockedValue {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px dashed var(--app-border-strong);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-canvas);
+  font-size: var(--mantine-font-size-sm);
+  color: var(--app-text);
+}

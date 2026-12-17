@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useBlocker } from "react-router";
 
-import { hasUnsavedChanges, leavePrompt } from "../../hooks/useUnsavedChanges";
+import { hasUnsavedChanges, leavePrompt } from "../../ui/forms/useUnsavedChanges";
 import { askConfirm } from "./confirm";
 
 /**

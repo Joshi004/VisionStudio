@@ -11,7 +11,7 @@ import {
   UnsavedScopeContext,
   useNewUnsavedScope,
   useScopeHasUnsavedChanges,
-} from "../../hooks/useUnsavedChanges";
+} from "../../ui/forms/useUnsavedChanges";
 import { askConfirm, type ConfirmOptions } from "./confirm";
 
 type Position = { x: number; y: number };

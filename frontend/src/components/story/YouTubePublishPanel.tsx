@@ -42,7 +42,7 @@ import {
 import { formatBytes } from "../../format";
 import { StatusBadge, toStatus } from "../../ui/status";
 import { TimeAgo } from "../../ui/TimeAgo";
-import { DISCARD_CHANGES } from "../../hooks/useUnsavedChanges";
+import { DISCARD_CHANGES } from "../../ui/forms/useUnsavedChanges";
 import { askConfirm, type ConfirmOptions } from "../common/confirm";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { YouTubeDraftEditor } from "./YouTubeDraftEditor";

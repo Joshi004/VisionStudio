@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useDraftChanged } from "../../hooks/useUnsavedChanges";
+import { useDraftChanged } from "../../ui/forms/useUnsavedChanges";
 import { Badge, Button, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
 
 import type { SpeechUnit, SpeechUnitInput } from "../../api/speechUnits";

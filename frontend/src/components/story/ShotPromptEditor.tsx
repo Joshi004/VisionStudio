@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Stack, Text, Textarea } from "@mantine/core";
 
 import type { ShotPromptContent } from "../../api/shotPrompts";
-import { useUnsavedDraft } from "../../hooks/useUnsavedChanges";
+import { useUnsavedDraft } from "../../ui/forms/useUnsavedChanges";
 import { EditorActions } from "./editorParts";
 import { PromptLegend } from "./PromptLegend";
 

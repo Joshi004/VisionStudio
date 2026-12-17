@@ -4,6 +4,7 @@ import { Select, Stack, Textarea } from "@mantine/core";
 import { useCharacterOutfits } from "../../api/characterLab";
 import { OUTFIT_MAX_CHARS } from "./projectKinds";
 import { ErrorState } from "../../ui/ErrorState";
+import { FieldLabel } from "../../ui/forms";
 
 const DEFAULT_CHOICE = "default";
 const NEW_CHOICE = "new";
@@ -18,6 +19,8 @@ type PresenterOutfitFieldProps = {
   /** An outfit the project picked earlier that is no longer in the Lab, kept as it is. */
   deletedPick?: { id: number; name: string } | null;
   onChange: (value: { pickedId: number | null; text: string }) => void;
+  /** A save's error about the outfit (`serverError`). */
+  error?: string;
 };
 
 /**
@@ -31,6 +34,7 @@ export function PresenterOutfitField({
   text,
   deletedPick = null,
   onChange,
+  error,
 }: PresenterOutfitFieldProps) {
   const outfits = useCharacterOutfits(characterId);
   const [describing, setDescribing] = useState(text.trim() !== "");
@@ -65,14 +69,19 @@ export function PresenterOutfitField({
   return (
     <Stack gap="xs">
       <Select
-        label="Presenter outfit (optional)"
-        description="What the presenter wears in this video: the usual outfit, one saved in the Character Lab, or a new one described in words. A new outfit is also saved for the character."
+        label={
+          <FieldLabel info="The usual outfit, one saved in the Character Lab, or a new one described in words. A new outfit is also saved for the character, and new pictures of the presenter in it are made for the project.">
+            Presenter outfit (optional)
+          </FieldLabel>
+        }
+        description="What the presenter wears in this video."
         value={choice}
         onChange={choose}
         data={options}
         allowDeselect={false}
         disabled={characterId === null}
         placeholder={characterId === null ? "Choose a presenter first" : undefined}
+        error={choice === NEW_CHOICE ? undefined : error}
       />
       {outfits.isError && (
         <ErrorState
@@ -93,6 +102,7 @@ export function PresenterOutfitField({
           autosize
           minRows={2}
           maxRows={4}
+          error={error}
         />
       )}
     </Stack>
