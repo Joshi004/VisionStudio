@@ -1,0 +1,75 @@
+/* EntityChip (UX-026): a name with a small picture, in a pill that sits in a line of text. Tokens only. */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 8px 0 3px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background-color: var(--app-surface);
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.chip[data-opens] {
+  cursor: pointer;
+}
+
+.chip[data-opens]:hover {
+  background-color: var(--app-hover);
+  border-color: var(--app-border-strong);
+}
+
+.chip[data-opens]:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 1px;
+}
+
+.chip[data-missing] {
+  border-style: dashed;
+  color: var(--app-muted);
+}
+
+.picture {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background-color: var(--app-canvas);
+  color: var(--app-faint);
+}
+
+.picture[data-shape="landscape"] {
+  width: 26px;
+  border-radius: 999px;
+}
+
+.picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}

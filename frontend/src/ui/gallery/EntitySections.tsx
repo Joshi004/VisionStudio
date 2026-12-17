@@ -7,6 +7,7 @@ import type { Aspect } from "../../components/entities/entityData";
 import { StoryBibleView } from "../../components/story/StoryBibleView";
 import { CostIcon } from "../CostLine";
 import { EmptyState } from "../EmptyState";
+import { EntityChip, EntityChips } from "../EntityChip";
 import { EntityList, EntityRow } from "../EntityRow";
 import { ErrorState } from "../ErrorState";
 import { Icons, ICON_SIZE } from "../icons";
@@ -175,6 +176,20 @@ export function EntitySection() {
           </Stack>
         </Specimen>
       </SimpleGrid>
+      <Specimen label="Names, not ids (EntityChip, UX-026)" note="a picture and a name; opens the card when it can; dashed when the story no longer has it">
+        <Stack gap="xs">
+          <EntityChips>
+            <EntityChip name="Mira Calloway" picture={pictures.portrait[0]} detail="Character · opens its card" onClick={() => undefined} />
+            <EntityChip name="Lighthouse, lamp room" picture={pictures.landscape} shape="landscape" detail="Place · opens its card" onClick={() => undefined} />
+            <EntityChip name="Tom" detail="Character, no picture yet" />
+            <EntityChip name="old_keeper" missing detail="Not among the story's characters now" />
+          </EntityChips>
+          <div style={{ fontSize: "var(--mantine-font-size-sm)" }}>
+            After event 3 (Narration: “The storm reached the coast…”):{" "}
+            <EntityChip name="Mira Calloway" picture={pictures.portrait[0]} /> goes to the window.
+          </div>
+        </Stack>
+      </Specimen>
       <Specimen label="The Story Bible, with the changes since the version before" note="raw JSON only under Technical">
         <BibleSpecimen />
       </Specimen>

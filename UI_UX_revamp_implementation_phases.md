@@ -1208,7 +1208,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-023 | Render, thumbnail and publish | frontend | builder | UX-008, UX-012, UX-015 | Completed |
 | UX-024 | Story text and mark-up | frontend (+ optional backend) | builder | UX-007, UX-012, UX-015 | Completed |
 | UX-025 | Characters and environments | frontend | builder | UX-007, UX-008, UX-015 | Completed |
-| UX-026 | Scenes | frontend | builder | UX-012, UX-019 | Not Started |
+| UX-026 | Scenes | frontend | builder | UX-012, UX-019 | Completed |
 | UX-027 | Activity and System | frontend | builder | UX-007, UX-009 | Completed |
 | UX-028 | Settings | frontend | builder | UX-009, UX-012 | Completed |
 | UX-029 | Lab frame and playgrounds | frontend | builder | UX-007, UX-008, UX-009 | Completed |
@@ -3466,7 +3466,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-026 — Scenes
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** A scene is one place: its definition, events, staging, looks, shots and speech together, with names instead of ids.
 
@@ -3495,13 +3495,32 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Scene list and workspace
-- [ ] `EntityChip` replaces ids
-- [ ] Editors on `FormShell`; events sortable; event picker
-- [ ] Bulk per the endpoints; palette entries
-- [ ] Standard checks
+- [x] Scene list and workspace
+- [x] `EntityChip` replaces ids
+- [x] Editors on `FormShell`; events sortable; event picker
+- [x] Bulk per the endpoints; palette entries
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.** Completed 2026-12-17.
+
+*What was built (frontend only, no backend change, no new package).*
+- **Scene workspace** (`components/scenes/`): the inspector kind `scene:<id>` (`?item=scene:<id>&tab=definition|events|looks|staging|speech|shots`), registered in `board/Inspector.tsx` (one block + one line; six tabs, so UX-020's compact one-line tabs apply). `SceneWorkspace.tsx` (`SceneInspectorBody`; in the classic view the same workspace unfolds under the row with its own tabs, `withTabs`), title "Scene 4 · Names, Engines and Luggage" (`sceneInspectorKind.tsx`). A head with the scene's line and `SceneStageLine` (where the scene stands per tab, from B-4: `sceneStages.ts` → `useSceneStages`, the Overview's cells summed per tab, worst status first; a stage opens its tab). Tabs: **Definition**, **Events**, **Staging** (`stageTabs.tsx`, each a `StageSection`: status, "v3 · written by you / by the model", out-of-date reasons, cannot-run reason, last failure, **Edit** and **Generate / Regenerate** that ask with the cost and, for a version written by hand, say the model adds a version on top), **Looks and states** (`otherTabs.tsx`: each request with its character or place chip → what it became; regenerating is one call for every scene, so the tab links to the step), **Speech** (the scene's lines with the speaker's chip, the scene take or each line's audio on `AudioPlayer` compact, link to the step) and **Shots** (`ShotsTab.tsx`: the scene's `SceneStrip` from UX-019 with its ⋯, the shot tiles, the storyboard's bulk bar; in the workspace a tile opens UX-020's `shot:` inspector at Takes, Back returns to the scene, the review is in the tile's ⋯). The scene's own text is folded under Definition.
+- **Names, not ids:** `ui/EntityChip.tsx` (`EntityChip`, `EntityChips`; picture + name pill, opens its card when given `onClick`, dashed when the story no longer has the item; gallery "Characters and places" → "Names, not ids"; exported from `ui/index.ts`). `scenes/storyNames.tsx` (`CharacterChip`, `EnvironmentChip`, `CharacterChips`: the linked library version's picture via `useLinkedPicture`; in the workspace a chip opens `character:` / `environment:` cards) on `storyNamesData.ts` (`useStoryNames`: character and environment links by story id). `scenes/sceneWords.ts`: events by place and words (`eventSummary`, `eventName` → "event 3 (Narration: “…”)", `eventOptions` for the picker, `EVENT_TYPE`), zones by name (`zoneName`). Rewritten views: `SceneDefinitionView` (KeyValueList sections, place/inner places/characters/only-heard as chips), `SceneEventsView` (numbered 1, 2, … instead of `evt_n`, speaker chips), `SceneStagingView` (per character: stands at <zone name>, faces <chip / zone / side>; moves and arrivals "after event 3 (…)"). On project 98 no list or tab shows `naresh_joshi`, `studio_01`, `evt_…` or a zone id (DOM check over the five lists and six tabs).
+- **Editors on `FormShell`** (`useFormDraft`: a dirty draft survives live updates, "Load the newer version"; sticky save bar that says why Save is disabled; leave guard, so changing tab or item with changes asks): `SceneDefinitionEditor` (four sections; place and characters chosen by name; "Choose the place of the scene."), `SceneEventsEditor` (events in `ui/SortableList`, Alt+↑/↓ or arrows, remove per row; "Event 2 has no words."), `SceneStagingEditor` (an **after event** picker with the scene's events by place and words instead of free text, faces grouped as side / zone / character; "Move 1: choose the event it follows."). Inside the workspace their sections drop their own frame (`scenes.module.css .editor`). "Close the editor" asks when there are changes.
+- **Step lists:** `SceneDefinitionsPanel`, `SceneEventsPanel`, `SceneStagingPanel` are one `SceneStepList` each (`EntityRow` without picture: status, version, reasons, failure, progress, and a line of chips — place and people, "6 events · 1 not covered" with speakers, who stands where); no visible per-row buttons (Open the scene, Generate / Regenerate in ⋯), search, Select all, J/K/X/Enter, `?scene=` scrolls to and marks a row, a row opens the workspace at the step's tab. `ScenesPanel` (Find the scenes) is the **scene list**: each row with its stage line, opens the workspace; an older version's rows unfold their text instead; ⋯ Show the text, Run this scene…. `LooksAndStatesPanel` rows show the requests with chips and open the Looks tab. The old `ReplaceManualModal` use in the three step panels is replaced by the one question in `scenes/stageActions.ts`.
+- **Bulk per the endpoints** (`stageActions.ts`: `useDefinitionRunner`, `useEventsRunner`, `useStagingRunner`, each `ask` / `askMany` / `starting`): selected scenes → **Generate / Regenerate n** (one paid call each, asked once with the count, `runBulk` 3 at a time on `errorShownInline` instances; the run-one hooks in `api/sceneDefinitions.ts`, `sceneEvents.ts`, `sceneStaging.ts` gained an optional `feedback` argument). The scene list's selection → **Run these scenes…** opens UX-016's run drawer with those scenes. Looks and states has no per-scene endpoint, so no bulk there.
+- **Palette:** a scene entry opens `pipeline/scene_discovery?scene=<id>&item=scene:<id>&tab=definition` (`sceneSearch` in `scenes/sceneOpener.ts`): the scene list with that scene marked and its workspace open.
+
+*Owner delegated (decided by the builder).*
+- Owner delegated: decided the scene list is the **Find the scenes** step (no new project item), and the four scene steps stay as lists of the same scenes filtered to their part, each opening the workspace at its tab.
+- Owner delegated: decided the stage states come from B-4 (`GET /overview`, cached by revision), summed per tab; a tab with no work in the scene (an explainer's looks) is left out of the line.
+- Owner delegated: decided a bulk regenerate includes scenes whose newest version was written by hand (the question says how many; nothing is lost, the model adds a version), and skips scenes that cannot run or are being made.
+- Owner delegated: decided the tab order follows the pipeline (Definition, Events, Looks and states, Staging, Speech, Shots) rather than the Scope's listing order.
+- Owner delegated: decided shot tiles in the Shots tab open UX-020's shot inspector (as the storyboard does), with the review in ⋯; in the classic view they open the review.
+
+*Done differently.* The scene's text, which had its own button per row, is folded at the bottom of the Definition tab (and in the list's ⋯). Staging's "Comes and goes" (presence) is shown with event names but stays read-only in the editor, as before.
+
+*How it was checked.* `npm run lint`, `npm run typecheck` and the build (`tsc -b`, `vite build` to a scratch folder) pass. On the dev server (port 5526, Playwright, every non-GET request aborted; none was sent): the five lists show 14 scenes each on project 98; scene 4's workspace opens on all six tabs with chips and no raw ids; the Shots tab shows the strip and five tiles, a tile opens `shot:scene_engines_luggage/shot_2` at Takes and Back returns; the events editor has 6 sortable rows, Alt+↓ moves event 1 down and the save bar appears, changing tab asks "Discard your changes?" (Keep editing keeps it), Discard closes the editor; a chip opens the character card; Regenerate asks "Regenerate the staging of scene 4? · Starts 1 paid model call" (cancelled); Select all + Regenerate asks for 14 paid calls (cancelled); the staging editor opens with the picker; the palette's "Names, Engines" opens the scene list with the workspace; the classic view unfolds the workspace with its own tabs. No console errors. Screenshots (few): before `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-026/before/` (three lists), after `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-026/after/` (scene list, definitions list, workspace Definition / Events / Staging / Shots, events editor with save bar, dark, 1024 drawer).
 
 ---
 
@@ -4077,6 +4096,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-018 | Completed | Evidence and footage are reviewed on the review screen (`/projects/:id/review/evidence` and `…/footage`): one item per claim or mark, its pieces on a filmstrip (1–9), A/R, Accept all supporting, Reject the rest, No proof / No footage here, order with `SortableList` (Alt+↑/↓, no drag package), the footage cut as one drag on `RangeTrimmer` over its frames (one request), exact Undo (backend: a footage verdict may be undecided); the steps show the status with **Open review** and a folded research round with `CopyField`s; `DecisionReview` and the old reviews are gone. |
 | 2026-12-17 | UX-022 | Completed | Music and sound effects are chosen by ear on the review screen (`/projects/:id/review/music` and `…/sounds`): a cue's takes share one transport (1–9 switch takes at the same second), its place in the story and the lines under it, S / Enter Use this, L Lock, R Reject with a note, Undo uses the previous take; the Music takes step went from 13,992 to 1,549 px as a compact cue list with "Needs a choice", Play, bulk Lock and Use the newest take; the plan and placement strips are one `MusicTimeline` with a playhead where a click hears the cue; removing a cue or its rises asks; "Use this direction" says it rewrites the Bible; prompts and "What was sent" are readable behind Details. |
 | 2026-12-17 | UX-020 | Completed | A shot is seen and changed in one place: the `shot:` inspector (`?item=shot:<scene>/<shot>&tab=…`) with Overview (words, where each part stands, the plan with a one-shot plan editor, characters with pictures), Definition (on `FormShell`, Save says why), References (Lightbox with **Use this**), Request, Prompt (readable, with a word diff against the prompt an earlier take used), Takes (compare on one transport, Use this take) and Checks (Fix this cut, Fix all); the six shot steps open it at their tab and every shot editor says why Save is disabled. |
+| 2026-12-17 | UX-026 | Completed | A scene is one place: the scene list (Find the scenes, with each scene's state per stage from B-4) and the four scene steps open the `scene:` workspace in the inspector with Definition, Events, Looks and states, Staging, Speech and Shots (the scene's storyboard strip); characters, places, zones and events show by name and picture (`EntityChip`), never by id; the editors are on `FormShell` with sortable events and an "after event" picker; selected scenes regenerate in one go (or run from the drawer); palette scene entries open the workspace. |
 
 ---
 

@@ -23,6 +23,8 @@ export { CopyField } from "./CopyField";
 export type { CopyFieldProps } from "./CopyField";
 export { SortableList } from "./SortableList";
 export type { SortableListProps } from "./SortableList";
+export { EntityChip, EntityChips } from "./EntityChip";
+export type { EntityChipProps } from "./EntityChip";
 export { SplitButton } from "./SplitButton";
 export type { SplitButtonItem, SplitButtonProps } from "./SplitButton";
 export { ShortcutHint } from "./ShortcutHint";

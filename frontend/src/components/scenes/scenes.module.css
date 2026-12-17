@@ -1,0 +1,115 @@
+/* The scenes (UX-026): the scene list, the scene workspace in the inspector and its views. Tokens only. */
+
+/* One event of a scene: its place, its type and its words. */
+.eventRow {
+  display: grid;
+  grid-template-columns: 24px 84px minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--mantine-spacing-xs);
+}
+
+.eventPlace {
+  padding-top: 2px;
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--app-muted);
+  text-align: right;
+}
+
+.eventType {
+  justify-self: start;
+}
+
+.eventBody {
+  min-width: 0;
+}
+
+.uncovered {
+  margin-left: calc(24px + 84px + 2 * var(--mantine-spacing-xs));
+}
+
+/* The workspace's head: the scene's one-line description and where it stands, tab by tab. */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: var(--mantine-spacing-sm);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--mantine-spacing-sm);
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-muted);
+}
+
+.stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.stage:hover {
+  color: var(--app-text);
+}
+
+.stage[data-current] {
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+.stage:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+/* A shot grid that fits the inspector's 440 px: two tiles a row. */
+.shotGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+/* One speech unit of a scene. */
+.unit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-block: var(--mantine-spacing-xs);
+  border-top: 1px solid var(--app-border);
+}
+
+.unit:first-child {
+  border-top: 0;
+}
+
+.unitHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-muted);
+}
+
+/* An editor inside the workspace: its form sections drop their own frame, so the fields keep the
+   inspector's width (the stage's section is the frame). */
+.editor section {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.editor section + section {
+  padding-top: var(--mantine-spacing-md);
+  border-top: 1px solid var(--app-border);
+}

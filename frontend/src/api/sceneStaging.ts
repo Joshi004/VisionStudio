@@ -7,6 +7,7 @@ import { invalidateAfterJobAction } from "./jobs";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
 import { PROJECTS_KEY, isValidProjectId, refreshProject } from "./projects";
 import type { components } from "./schema";
+import type { MutationFeedbackMeta } from "../queryClient";
 
 export type SceneStaging = components["schemas"]["SceneStagingOut"];
 export type SceneStagingEntry = components["schemas"]["StagingEntryOut"];
@@ -87,10 +88,10 @@ export function useStageAllScenes(projectId: number) {
  * Starts the job that stages one scene. `confirmReplaceManual` is true only after the user agreed
  * to add a version from the model on top of one they wrote.
  */
-export function useStageOneScene(projectId: number) {
+export function useStageOneScene(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not start the scene staging" },
+    meta: { errorTitle: "Could not start the scene staging", ...feedback },
     mutationFn: async (input: { sceneId: string; confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/scene-staging/{scene_id}/run",

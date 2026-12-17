@@ -12,6 +12,7 @@ import { reviewPath } from "../../../ui/review/reviewModel";
 import { StatusIcon, toStatus } from "../../../ui/status";
 import { GROUP_LABELS, WORKSPACE_ITEMS, stepPath } from "../../board/boardSteps";
 import { LAB_TABS } from "../../lab/labTabs";
+import { sceneSearch } from "../../scenes/sceneOpener";
 import { openKeyboardShortcuts } from "../keyboardDialog";
 import { orderedSteps } from "../projectSteps";
 import type { PaletteEntry } from "./paletteSearch";
@@ -217,7 +218,7 @@ export function usePaletteEntries({ projectId, onNewProject, onSystemStatus }: P
       },
     );
 
-    // The scenes open the Scenes step at that scene; the scene workspace takes over in UX-026.
+    // A scene opens its workspace in the inspector, over the scene list (UX-026).
     for (const scene of scenes.data?.latest?.scenes ?? []) {
       entries.push({
         id: `scene:${id}:${scene.id}`,
@@ -226,7 +227,7 @@ export function usePaletteEntries({ projectId, onNewProject, onSystemStatus }: P
         description: scene.description,
         keywords: [scene.id, "scene"],
         icon: Icons.scenes,
-        run: go(`${stepPath(id, "scene_discovery")}?scene=${encodeURIComponent(scene.id)}`),
+        run: go(`${stepPath(id, "scene_discovery")}${sceneSearch(scene.id)}`),
       });
     }
   }

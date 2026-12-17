@@ -7,6 +7,7 @@ import { invalidateAfterJobAction } from "./jobs";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
 import { PROJECTS_KEY, isValidProjectId, refreshProject } from "./projects";
 import type { components } from "./schema";
+import type { MutationFeedbackMeta } from "../queryClient";
 
 export type SceneEvents = components["schemas"]["SceneEventsOut"];
 export type SceneEventsEntry = components["schemas"]["SceneEventsEntryOut"];
@@ -94,10 +95,10 @@ export function useExtractAllEvents(projectId: number) {
  * Starts the job that extracts the events of one scene. `confirmReplaceManual` is true only
  * after the user agreed to add a version from the model on top of one they wrote.
  */
-export function useExtractOneSceneEvents(projectId: number) {
+export function useExtractOneSceneEvents(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not start the event extraction" },
+    meta: { errorTitle: "Could not start the event extraction", ...feedback },
     mutationFn: async (input: { sceneId: string; confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/scene-events/{scene_id}/run",

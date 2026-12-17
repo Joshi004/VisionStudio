@@ -1,126 +1,67 @@
-import {
-  Alert,
-  Badge,
-  Group,
-  Paper,
-  Stack,
-  Text,
-} from "@mantine/core";
-import type { MantineColor } from "@mantine/core";
+import { Alert, Badge, Group, Stack, Text } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
-import {
-  useLookStateResolution,
-  useResolveLooksAndStates,
-  type LookStateItem,
-  type LookStateScene,
-} from "../../api/lookStateResolution";
+import { useLookStateResolution, useResolveLooksAndStates, type LookStateScene } from "../../api/lookStateResolution";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { PromptHoverCard } from "./PromptHoverCard";
-import { ICON_SIZE, Icons } from "../../ui/icons";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
 import { PaidButton } from "../../ui/PaidButton";
-import { StatusBadge } from "../../ui/status";
 import { SkeletonRows } from "../../ui/Skeletons";
 import { OutOfDateNotice, PanelHeader } from "../../ui/step";
+import { useUrlParam } from "../../ui/useUrlState";
 import { stepHelp } from "../../help";
+import { LookStateLine } from "../scenes/otherTabs";
+import { SCENE_PARAM, usePointedRow } from "../scenes/sceneList";
+import { useSceneOpener } from "../scenes/sceneOpener";
+import { SceneWorkspace } from "../scenes/SceneWorkspace";
+import { useStoryNames } from "../scenes/storyNamesData";
 
 type LooksAndStatesPanelProps = {
   projectId: number;
 };
 
-/** How a request was settled: a kind, not a status. */
-const HOW: Record<LookStateItem["how"], { label: string; color: MantineColor; title: string }> = {
-  default: {
-    label: "Default",
-    color: "gray",
-    title: "The look or reference as defined",
-  },
-  reuse: {
-    label: "Reused",
-    color: "blue",
-    title: "A named look or state that already existed in the library",
-  },
-  new: {
-    label: "New",
-    color: "green",
-    title: "Created by this resolution; its pictures are made later",
-  },
-};
-
-type ItemRowProps = {
-  /** What kind of thing is asked for, shown before the subject's name. */
-  kind: "Place" | "Look";
-  item: LookStateItem;
-};
-
-/** One request of a scene, in the scene's own words, and what it resolved to. */
-function ItemRow({ kind, item }: ItemRowProps) {
-  const how = HOW[item.how];
+/**
+ * The scenes as rows (UX-026): each scene's requests, in its own words, with the character or
+ * place by name and picture, and what each became. A row opens the scene workspace at Looks and
+ * states; `?scene=` scrolls to and marks a scene.
+ */
+function SceneRows({ projectId, scenes }: { projectId: number; scenes: readonly LookStateScene[] }) {
+  const opener = useSceneOpener();
+  const names = useStoryNames(projectId);
+  const [pointed] = useUrlParam("scene", SCENE_PARAM);
+  const pointedRef = usePointedRow(pointed, scenes.length > 0);
   return (
-    <Group gap="xs" align="flex-start" wrap="nowrap">
-      <Text size="xs" c="dimmed" w={90} style={{ flexShrink: 0 }}>
-        {kind}: {item.subject_name}
-      </Text>
-      <Stack gap={0} style={{ flexGrow: 1 }}>
-        <Group gap="xs">
-          <Text size="sm">&ldquo;{item.request}&rdquo;</Text>
-          <Text component="span" c="dimmed" aria-label="becomes" style={{ display: "inline-flex" }}>
-            <Icons.arrowRight size={ICON_SIZE.inline} />
-          </Text>
-          {item.id !== null ? (
-            <Text size="sm" fw={500}>
-              {item.name ?? item.id}
-            </Text>
-          ) : (
-            <Text size="sm" fw={500}>
-              As defined
-            </Text>
-          )}
-          <Badge variant="light" color={how.color} title={how.title}>
-            {how.label}
-          </Badge>
-        </Group>
-        {item.description !== null && (
-          <Text size="xs" c="dimmed">
-            {item.description}
-          </Text>
-        )}
-      </Stack>
-    </Group>
-  );
-}
-
-function SceneRow({ scene }: { scene: LookStateScene }) {
-  return (
-    <Stack gap={4}>
-      <Group gap="xs">
-        <Badge
-          variant="outline"
-          color="gray"
-          miw={40}
-          style={{ textTransform: "none" }}
+    <EntityList aria-label="Scenes">
+      {scenes.map((scene) => (
+        <EntityRow
+          key={scene.id}
+          ref={scene.id === pointed ? pointedRef : undefined}
+          noPicture
+          title={scene.title}
+          subtitle={`Scene ${scene.index}`}
+          status={!scene.resolved ? "not_started" : scene.current ? "done" : "out_of_date"}
+          statusDetail={scene.resolved && !scene.current ? "The scene was regenerated after its looks and states were settled." : undefined}
+          onOpen={() => opener.open(scene.id, "looks")}
+          active={opener.isActive(scene.id) || scene.id === pointed}
         >
-          {scene.index}
-        </Badge>
-        <Text size="sm" fw={500}>
-          {scene.title}
-        </Text>
-        {!scene.resolved && <StatusBadge status="not_started" />}
-        {scene.resolved && !scene.current && (
-          <StatusBadge
-            status="out_of_date"
-            detail="The scene was regenerated after its looks and states were settled."
-          />
-        )}
-      </Group>
-      {scene.environment !== null && (
-        <ItemRow kind="Place" item={scene.environment} />
-      )}
-      {scene.looks.map((look) => (
-        <ItemRow key={look.subject_id} kind="Look" item={look} />
+          <Stack gap={6}>
+            {scene.environment === null && scene.looks.length === 0 && (
+              <Text size="sm" c="dimmed">
+                Nothing special asked for.
+              </Text>
+            )}
+            {scene.environment !== null && <LookStateLine kind="place" item={scene.environment} names={names} />}
+            {scene.looks.map((look) => (
+              <LookStateLine key={look.subject_id} kind="look" item={look} names={names} />
+            ))}
+          </Stack>
+          {opener.inline?.id === scene.id && (
+            <SceneWorkspace projectId={projectId} sceneId={scene.id} tab={opener.inline.tab} onTab={opener.setInlineTab} withTabs />
+          )}
+        </EntityRow>
       ))}
-    </Stack>
+    </EntityList>
   );
 }
 
@@ -200,15 +141,7 @@ export function LooksAndStatesPanel({ projectId }: LooksAndStatesPanelProps) {
           reasons={reasons}
         />
       )}
-      {version !== null && scenes.length > 0 && (
-        <Paper withBorder p="md">
-          <Stack gap="sm">
-            {scenes.map((scene) => (
-              <SceneRow key={scene.id} scene={scene} />
-            ))}
-          </Stack>
-        </Paper>
-      )}
+      {version !== null && scenes.length > 0 && <SceneRows projectId={projectId} scenes={scenes} />}
     </Stack>
   );
 }

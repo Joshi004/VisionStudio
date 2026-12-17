@@ -1,15 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Badge,
-  Box,
-  Button,
-  Collapse,
-  Group,
-  Paper,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { useMemo, useRef, useState } from "react";
+import { Alert, Button, Group, Menu, Paper, Stack, Text } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
@@ -26,11 +16,23 @@ import { ArtifactViewer } from "./ArtifactViewer";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { ScenesEditor } from "./ScenesEditor";
 import { PaidButton } from "../../ui/PaidButton";
-import { urlParam, useUrlParam } from "../../ui/useUrlState";
+import { useUrlParam } from "../../ui/useUrlState";
 import type { Cost } from "../../ui/cost";
 import { stepHelp } from "../../help";
 import { SkeletonRows } from "../../ui/Skeletons";
-import { OutOfDateNotice, PanelHeader } from "../../ui/step";
+import { EmptyState } from "../../ui/EmptyState";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
+import { Icons, ICON_SIZE } from "../../ui/icons";
+import { BulkActionBar, SelectAllHeader } from "../../ui/selection";
+import { OutOfDateNotice, PanelHeader, StepToolbar } from "../../ui/step";
+import { useOptionalRunDrawer } from "../run/runDrawer";
+import { RunDrawerScope } from "../run/RunDrawerProvider";
+import { byId, useEntityList } from "../entities/useEntityList";
+import { matchScene, SCENE_PARAM, usePointedRow } from "../scenes/sceneList";
+import { useSceneOpener } from "../scenes/sceneOpener";
+import { SceneStageLine } from "../scenes/SceneStageLine";
+import { useSceneStages } from "../scenes/sceneStages";
+import { SceneWorkspace } from "../scenes/SceneWorkspace";
 import { VersionSelect } from "./VersionSelect";
 
 /** Finding the scenes is one paid model job. */
@@ -42,72 +44,117 @@ type ScenesPanelProps = {
   hasStory: boolean;
 };
 
-/** The scene the address points at (`?scene=s4`): the command palette opens a scene with it. */
-const SCENE_PARAM = urlParam.string();
+/** The scene's exact slice of the story. */
+function SceneText({ scene }: { scene: SceneItem }) {
+  return (
+    <Paper withBorder p="sm" radius="sm">
+      <Stack gap={6}>
+        <Text size="xs" c="dimmed">
+          Opens with: {scene.starts_with}
+        </Text>
+        <Text size="sm" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+          {scene.text.trim()}
+        </Text>
+      </Stack>
+    </Paper>
+  );
+}
+
+type SceneListProps = {
+  projectId: number;
+  scenes: readonly SceneItem[];
+  /** An older version is shown: its rows unfold their text instead of opening the workspace. */
+  older: boolean;
+};
 
 /**
- * One scene: its title, id and description, and the exact slice of the story it owns. The
- * scene the address points at is scrolled to and tinted.
+ * The scene list (UX-026): one row per scene with where it stands stage by stage (B-4); a row
+ * opens the scene workspace in the inspector, a stage opens it at that tab. Selected scenes can
+ * be run again from the start-a-run drawer. `?scene=` scrolls to and marks a scene.
  */
-function SceneRow({ scene, pointed }: { scene: SceneItem; pointed: boolean }) {
-  const [open, setOpen] = useState(false);
-  const row = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (pointed) {
-      row.current?.scrollIntoView({ block: "center" });
-    }
-  }, [pointed]);
+function SceneList({ projectId, scenes, older }: SceneListProps) {
+  const opener = useSceneOpener();
+  const stages = useSceneStages(projectId);
+  const runDrawer = useOptionalRunDrawer();
+  const [pointed] = useUrlParam("scene", SCENE_PARAM);
+  const [search, setSearch] = useState("");
+  const [textOpen, setTextOpen] = useState<string | null>(null);
+  const shown = useMemo(() => scenes.filter((scene) => matchScene(scene, search)), [scenes, search]);
+  const listRef = useRef<HTMLDivElement>(null);
+  const open = (id: string) => (older ? setTextOpen((current) => (current === id ? null : id)) : opener.open(id, "definition"));
+  const list = useEntityList(listRef, shown, byId, open);
+  const pointedRef = usePointedRow(pointed, shown.length > 0);
+
   return (
-    <Box
-      ref={row}
-      mx={-8}
-      px={8}
-      py={4}
-      bdrs="md"
-      bg={pointed ? "var(--mantine-color-iris-light)" : undefined}
-      aria-current={pointed ? "true" : undefined}
-    >
-      <Stack gap={4}>
-        <Group align="flex-start" wrap="nowrap" gap="sm">
-          <Badge variant="light" color="gray" style={{ flexShrink: 0 }}>
-            {scene.index}
-          </Badge>
-          <Stack gap={0} style={{ flexGrow: 1 }}>
-            <Group gap="xs">
-              <Text size="sm" fw={500}>
-                {scene.title}
-              </Text>
-              <Badge variant="outline" color="gray" style={{ textTransform: "none" }}>
-                {scene.id}
-              </Badge>
-            </Group>
-            <Text size="sm" c="dimmed">
-              {scene.description}
-            </Text>
-          </Stack>
-          <Button
-            size="compact-xs"
-            variant="default"
-            style={{ flexShrink: 0 }}
-            onClick={() => setOpen((value) => !value)}
-          >
-            {open ? "Hide the text" : "Show the text"}
-          </Button>
-        </Group>
-        <Collapse expanded={open}>
-          <Paper withBorder p="sm" radius="sm" ml={34}>
-            <Stack gap={6}>
-              <Text size="xs" c="dimmed">
-                Opens with: {scene.starts_with}
-              </Text>
-              <Text size="sm" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                {scene.text.trim()}
-              </Text>
-            </Stack>
-          </Paper>
-        </Collapse>
-      </Stack>
-    </Box>
+    <>
+      <StepToolbar
+        search={{ value: search, onChange: setSearch, placeholder: "Search the scenes", matched: shown.length, total: scenes.length }}
+        select={!older && shown.length > 1 ? <SelectAllHeader selection={list.selection} noun="scenes" /> : undefined}
+      />
+      {shown.length === 0 && <EmptyState size="sm" title="No scene matches" description="Clear the search to see every scene." />}
+      {shown.length > 0 && (
+        <EntityList ref={listRef} aria-label="Scenes">
+          {shown.map((scene) => (
+            <EntityRow
+              key={scene.id}
+              ref={scene.id === pointed ? pointedRef : undefined}
+              noPicture
+              title={scene.title}
+              subtitle={`Scene ${scene.index}`}
+              description={scene.description}
+              more={
+                <>
+                  {!older && (
+                    <Menu.Item leftSection={<Icons.open size={ICON_SIZE.button} />} onClick={() => opener.open(scene.id, "definition")}>
+                      Open the scene
+                    </Menu.Item>
+                  )}
+                  <Menu.Item
+                    leftSection={<Icons.preview size={ICON_SIZE.button} />}
+                    onClick={() => setTextOpen((current) => (current === scene.id ? null : scene.id))}
+                  >
+                    {textOpen === scene.id ? "Hide the text" : "Show the text"}
+                  </Menu.Item>
+                  {!older && runDrawer !== null && (
+                    <Menu.Item
+                      leftSection={<Icons.run size={ICON_SIZE.button} />}
+                      onClick={() => runDrawer.open("scenes", { scenes: [scene.id] })}
+                    >
+                      Run this scene…
+                    </Menu.Item>
+                  )}
+                </>
+              }
+              selection={older ? undefined : { selection: list.selection, itemKey: scene.id, label: `Scene ${scene.index}: ${scene.title}` }}
+              onOpen={() => open(scene.id)}
+              active={opener.isActive(scene.id) || scene.id === pointed}
+              focused={list.keyboard.focusedKey === scene.id}
+            >
+              {!older && <SceneStageLine stages={stages.stagesOf(scene.id)} onPick={(tab) => opener.open(scene.id, tab)} />}
+              {textOpen === scene.id && <SceneText scene={scene} />}
+              {!older && opener.inline?.id === scene.id && (
+                <SceneWorkspace projectId={projectId} sceneId={scene.id} tab={opener.inline.tab} onTab={opener.setInlineTab} withTabs />
+              )}
+            </EntityRow>
+          ))}
+        </EntityList>
+      )}
+      {!older && (
+        <BulkActionBar
+          selection={list.selection}
+          actions={[
+            {
+              id: "run",
+              label: "Run these scenes…",
+              icon: Icons.run,
+              applies: list.selected.length,
+              noneReason: runDrawer === null ? "Runs start from the project's page." : "Select scenes first.",
+              onRun: () => runDrawer?.open("scenes", { scenes: list.selected.map((scene) => scene.id) }),
+            },
+          ]}
+        />
+      )}
+    </>
   );
 }
 
@@ -124,7 +171,6 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
   const run = useRunScenes(projectId);
   const save = useSaveScenes(projectId);
   const [editing, setEditing] = useState(false);
-  const [pointedScene] = useUrlParam("scene", SCENE_PARAM);
   const [confirming, setConfirming] = useState(false);
   // The version the user picked. Until they pick one, the newest is shown.
   const [picked, setPicked] = useState<number | null>(null);
@@ -244,11 +290,9 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
           jobId={shown.job_id}
           createdAt={shown.created_at}
         >
-          <Stack gap="sm">
-            {shown.scenes.map((scene) => (
-              <SceneRow key={scene.id} scene={scene} pointed={scene.id === pointedScene} />
-            ))}
-          </Stack>
+          <RunDrawerScope projectId={projectId}>
+            <SceneList projectId={projectId} scenes={shown.scenes} older={viewingOlder} />
+          </RunDrawerScope>
         </ArtifactViewer>
       )}
       {viewingOlder && olderVersion.isError && (
