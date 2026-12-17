@@ -3,7 +3,8 @@ project changes, and how many jobs are queued, running or paused.
 
 Two small indexed queries on the `job` table and two in-memory counters. No stage `state()` is
 computed, so a client can ask every few seconds and fetch the heavy answers only when the
-revision is new.
+revision is new. `snapshots` gives the same for many projects in the same two queries (the
+projects list, UI/UX revamp B-1).
 
 The revision is a hash of:
 
@@ -17,8 +18,9 @@ The revision is a hash of:
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,7 +60,51 @@ async def snapshot(session: AsyncSession, project_id: int) -> Activity:
             .order_by(Job.id)
         )
     ).all()
+    return _activity(project_id, tuple(totals), [tuple(row) for row in active])
 
+
+async def snapshots(session: AsyncSession, project_ids: Sequence[int]) -> dict[int, Activity]:
+    """The activity of several projects, in two queries whatever their number (the projects
+    list, UI/UX revamp B-1). Each revision is the one `snapshot` gives for the same project.
+    """
+    ids = list(dict.fromkeys(project_ids))
+    if not ids:
+        return {}
+    totals: dict[int, tuple[Any, ...]] = {
+        row[0]: tuple(row[1:])
+        for row in (
+            await session.execute(
+                select(
+                    Job.project_id, func.count(Job.id), func.max(Job.id), func.max(Job.finished_at)
+                )
+                .where(Job.project_id.in_(ids))
+                .group_by(Job.project_id)
+            )
+        ).all()
+    }
+    active: dict[int, list[tuple[Any, ...]]] = {}
+    for row in (
+        await session.execute(
+            select(Job.project_id, Job.id, Job.type, Job.status, Job.phase)
+            .where(Job.project_id.in_(ids), Job.status.in_(store.ACTIVE_STATUSES))
+            .order_by(Job.id)
+        )
+    ).all():
+        active.setdefault(row[0], []).append(tuple(row[1:]))
+    return {
+        project_id: _activity(
+            project_id, totals.get(project_id, (0, None, None)), active.get(project_id, [])
+        )
+        for project_id in ids
+    }
+
+
+def _activity(
+    project_id: int, totals: tuple[Any, ...], active: Sequence[tuple[Any, ...]]
+) -> Activity:
+    """`totals` is (count, newest id, newest finish time) of the project's jobs; `active` holds
+    (id, type, status, phase) of each queued or running job, by id.
+    """
     queued = running = paused = 0
     pipeline_active = False
     for _job_id, job_type, status, phase in active:

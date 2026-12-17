@@ -25,7 +25,7 @@ from app.api.jobs import JobStatus
 from app.api.projects import load_project
 from app.db.session import SessionDep
 from app.services import activity as activity_service
-from app.services import pipeline_board
+from app.services import pipeline_board, project_summaries
 
 router = APIRouter()
 
@@ -136,6 +136,8 @@ async def get_activity(project_id: int, session: SessionDep) -> ActivityOut:
 async def get_pipeline_board(project_id: int, session: SessionDep) -> PipelineBoardOut:
     project = await load_project(session, project_id)
     board = await pipeline_board.build(session, project)
+    # The projects list shows these counts too (UI/UX revamp B-1).
+    project_summaries.remember(project.id, board)
     return PipelineBoardOut(
         revision=board.revision,
         mode=board.mode,

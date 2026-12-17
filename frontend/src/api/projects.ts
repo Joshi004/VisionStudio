@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
@@ -28,31 +28,38 @@ export function useProjects() {
   return useQuery({ queryKey: PROJECTS_KEY, queryFn: fetchProjects });
 }
 
-/** Every project, through the cache of `useProjects`: for "Select all n in this list". */
-export function loadAllProjects(queryClient: QueryClient) {
-  return queryClient.fetchQuery({ queryKey: PROJECTS_KEY, queryFn: fetchProjects });
-}
+/** A project's pipeline steps, counted (UI/UX revamp B-1). */
+export type ProjectSteps = components["schemas"]["ProjectStepsOut"];
 
-/** One page of the projects, and how many projects there are in all. */
-export type ProjectsPage = { projects: ProjectSummary[]; total: number };
+/** How often the projects home asks again while counts are being made or jobs are going on. */
+const OVERVIEW_POLL_MS = 5000;
 
-async function fetchProjectsPage(page: number, pageSize: number): Promise<ProjectsPage> {
-  const { data, response } = await api.GET("/api/projects", {
-    params: { query: { limit: pageSize, offset: (page - 1) * pageSize } },
-  });
+async function fetchProjectsOverview() {
+  const { data, response } = await api.GET("/api/projects", { params: { query: { steps: true } } });
   if (!data) {
     throw new ApiError(`Could not load the projects (HTTP ${response.status}).`, response.status);
   }
-  const total = Number(response.headers.get("X-Total-Count"));
-  return { projects: data, total: Number.isFinite(total) ? total : data.length };
+  return data;
 }
 
-/** The projects, newest first, `pageSize` at a time. Pages start at 1. */
-export function useProjectsPage(page: number, pageSize: number) {
+/** Whether the list will change by itself soon: newer counts are being made, or jobs run. */
+function settling(projects: ProjectSummary[] | undefined): boolean {
+  return (projects ?? []).some(
+    (project) =>
+      !project.steps_current || project.running > 0 || project.queued > 0 || project.pipeline_active,
+  );
+}
+
+/**
+ * Every project with its picture, progress and last activity, for the projects home. The step
+ * counts are made in the background on the server, so the list asks again every few seconds
+ * until they are current (and while any project has jobs going on).
+ */
+export function useProjectsOverview() {
   return useQuery({
-    queryKey: [...PROJECTS_KEY, "page", pageSize, page],
-    queryFn: () => fetchProjectsPage(page, pageSize),
-    placeholderData: keepPreviousData,
+    queryKey: [...PROJECTS_KEY, "overview"],
+    queryFn: fetchProjectsOverview,
+    refetchInterval: (query) => (settling(query.state.data) ? OVERVIEW_POLL_MS : false),
   });
 }
 
@@ -95,7 +102,7 @@ export function useProject(projectId: number) {
 export function useCreateProject() {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorTitle: "Could not create the project" },
+    meta: { errorTitle: "Could not create the project", errorShownInline: true },
     mutationFn: async (body: ProjectCreate) => {
       const { data, error, response } = await api.POST("/api/projects", { body });
       if (!data) {

@@ -22,6 +22,7 @@ from app.api.errors import ErrorResponse
 from app.db.models import CharacterNamedLook, Project
 from app.db.session import SessionDep
 from app.services import graphic_suggestions as graphic_suggestions_service
+from app.services import project_summaries
 from app.services import projects as projects_service
 from app.services import review_points as review_points_service
 from app.services import story_length as story_length_service
@@ -149,12 +150,48 @@ class ProjectUpdate(BaseModel):
     presenter_named_look_id: StrictInt | None = None
 
 
+class ProjectStepsOut(BaseModel):
+    """The project's pipeline steps, counted from its board. `total` leaves out the steps that
+    are off for the project.
+    """
+
+    done: int
+    total: int
+    # Steps that wait for the owner's own work, plus one while a run waits at a review point or
+    # is paused for the owner to continue it.
+    needs_you: int
+    # Steps with failures or that cannot go on.
+    problems: int
+    out_of_date: int
+    running: int
+
+
 class ProjectSummary(BaseModel):
     id: int
     name: str
     orientation: Orientation
+    kind: ProjectKind
     created_at: datetime
     has_script: bool
+    # The newest of: when the project was made, when its jobs started and finished, and its last
+    # saved change since the backend started.
+    last_activity_at: datetime
+    # The project's picture: its chosen thumbnail, else the poster of its newest render, else
+    # its presenter's picture. None when it has none of them.
+    picture_url: str | None
+    picture_source: Literal["thumbnail", "render", "presenter"] | None
+    # The newest render's length in seconds. None without a render.
+    render_seconds: float | None
+    # The project's jobs now: waiting to start (paused ones included), running, and whether a
+    # run of the whole pipeline is going on.
+    queued: int
+    running: int
+    pipeline_active: bool
+    # Only when the list is asked for with `steps=true`: the step counts the backend holds, or
+    # None when they have not been made yet. `steps_current` is false while newer counts are
+    # being made in the background: ask again in a few seconds.
+    steps: ProjectStepsOut | None
+    steps_current: bool
 
 
 class GraphicSuggestionIn(BaseModel):
@@ -381,22 +418,56 @@ async def list_projects(
     response: Response,
     limit: Annotated[int | None, Query(ge=1, le=200)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
+    steps: bool = False,
 ) -> list[ProjectSummary]:
     """Projects, newest first: all of them, or one page (`limit`, `offset`). The header
     `X-Total-Count` is how many projects there are in all.
+
+    With `steps=true` each project also carries its step counts (UI/UX revamp B-1), from a cache
+    that is filled in the background (`services/project_summaries.py`).
     """
     response.headers["X-Total-Count"] = str(await projects_service.count_projects(session))
     projects = await projects_service.list_projects(session, limit=limit, offset=offset)
-    return [
-        ProjectSummary(
-            id=project.id,
-            name=project.name,
-            orientation=_orientation(project),
-            created_at=project.created_at,
-            has_script=project.script_text is not None,
+    facts = await project_summaries.facts(session, projects)
+    if steps and limit is None and offset == 0:
+        project_summaries.forget_others([project.id for project in projects])
+    summaries: list[ProjectSummary] = []
+    for project in projects:
+        fact = facts[project.id]
+        tally, current = (
+            project_summaries.steps(project.id, fact.activity.revision) if steps else (None, False)
         )
-        for project in projects
-    ]
+        summaries.append(
+            ProjectSummary(
+                id=project.id,
+                name=project.name,
+                orientation=_orientation(project),
+                kind=_kind(project),
+                created_at=project.created_at,
+                has_script=project.script_text is not None,
+                last_activity_at=fact.last_activity_at,
+                picture_url=fact.picture.url if fact.picture is not None else None,
+                picture_source=fact.picture.source if fact.picture is not None else None,
+                render_seconds=fact.render_seconds,
+                queued=fact.activity.queued + fact.activity.paused,
+                running=fact.activity.running,
+                pipeline_active=fact.activity.pipeline_active,
+                steps=(
+                    ProjectStepsOut(
+                        done=tally.done,
+                        total=tally.total,
+                        needs_you=tally.needs_you,
+                        problems=tally.problems,
+                        out_of_date=tally.out_of_date,
+                        running=tally.running,
+                    )
+                    if tally is not None
+                    else None
+                ),
+                steps_current=current,
+            )
+        )
+    return summaries
 
 
 @router.post(

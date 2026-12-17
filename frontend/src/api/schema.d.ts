@@ -53,6 +53,9 @@ export interface paths {
          * List Projects
          * @description Projects, newest first: all of them, or one page (`limit`, `offset`). The header
          *     `X-Total-Count` is how many projects there are in all.
+         *
+         *     With `steps=true` each project also carries its step counts (UI/UX revamp B-1), from a cache
+         *     that is filled in the background (`services/project_summaries.py`).
          */
         get: operations["list_projects_api_projects_get"];
         put?: never;
@@ -1633,6 +1636,47 @@ export interface paths {
          * @description Makes a finished thumbnail the project's chosen one (`chosen` false clears the choice).
          */
         post: operations["choose_thumbnail_api_projects__project_id__thumbnails__thumbnail_id__choose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnails/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Thumbnail Upload
+         * @description Makes a picture the owner uploaded a thumbnail: cropped to the thumbnail size where the
+         *     crop was placed (the middle when it was not), with no headline, and chosen. No GPU work.
+         */
+        post: operations["add_thumbnail_upload_api_projects__project_id__thumbnails_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnails/{thumbnail_id}/crop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Crop
+         * @description Moves the crop of an uploaded thumbnail and draws it again. No GPU work.
+         */
+        put: operations["change_crop_api_projects__project_id__thumbnails__thumbnail_id__crop_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -16453,6 +16497,25 @@ export interface components {
             /** Frames */
             frames: components["schemas"]["ProjectFrameOut"][];
         };
+        /**
+         * ProjectStepsOut
+         * @description The project's pipeline steps, counted from its board. `total` leaves out the steps that
+         *     are off for the project.
+         */
+        ProjectStepsOut: {
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+            /** Needs You */
+            needs_you: number;
+            /** Problems */
+            problems: number;
+            /** Out Of Date */
+            out_of_date: number;
+            /** Running */
+            running: number;
+        };
         /** ProjectSummary */
         ProjectSummary: {
             /** Id */
@@ -16465,12 +16528,37 @@ export interface components {
              */
             orientation: "landscape" | "portrait";
             /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "story" | "explainer";
+            /**
              * Created At
              * Format: date-time
              */
             created_at: string;
             /** Has Script */
             has_script: boolean;
+            /**
+             * Last Activity At
+             * Format: date-time
+             */
+            last_activity_at: string;
+            /** Picture Url */
+            picture_url: string | null;
+            /** Picture Source */
+            picture_source: ("thumbnail" | "render" | "presenter") | null;
+            /** Render Seconds */
+            render_seconds: number | null;
+            /** Queued */
+            queued: number;
+            /** Running */
+            running: number;
+            /** Pipeline Active */
+            pipeline_active: boolean;
+            steps: components["schemas"]["ProjectStepsOut"] | null;
+            /** Steps Current */
+            steps_current: boolean;
         };
         /**
          * ProjectUpdate
@@ -21906,6 +21994,13 @@ export interface components {
              */
             chosen: boolean;
         };
+        /** ThumbnailCropIn */
+        ThumbnailCropIn: {
+            /** Crop X */
+            crop_x?: number | null;
+            /** Crop Y */
+            crop_y?: number | null;
+        };
         /** ThumbnailHeadlineIn */
         ThumbnailHeadlineIn: {
             /** Headline */
@@ -21939,6 +22034,16 @@ export interface components {
         ThumbnailOut: {
             /** Id */
             id: number;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "generated" | "upload";
+            /** Crop X */
+            crop_x: number | null;
+            /** Crop Y */
+            crop_y: number | null;
+            source: components["schemas"]["ThumbnailSourceOut"] | null;
             /** Idea Id */
             idea_id: number | null;
             /** Prompt Id */
@@ -21977,6 +22082,48 @@ export interface components {
         ThumbnailRunOut: {
             /** Job Id */
             job_id: number;
+        };
+        /**
+         * ThumbnailSourceOut
+         * @description The picture an uploaded thumbnail is cropped from, so its crop can be placed again.
+         */
+        ThumbnailSourceOut: {
+            /** Url */
+            url: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /** ThumbnailUploadIn */
+        ThumbnailUploadIn: {
+            /** Image Id */
+            image_id: number;
+            /** Crop X */
+            crop_x?: number | null;
+            /** Crop Y */
+            crop_y?: number | null;
+        };
+        /** ThumbnailUploadOut */
+        ThumbnailUploadOut: {
+            hooks: components["schemas"]["HooksOut"] | null;
+            /** Ideas */
+            ideas: components["schemas"]["IdeaOut"][];
+            job: components["schemas"]["ThumbnailJobOut"] | null;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Cast */
+            cast: components["schemas"]["CastOptionOut"][];
+            /** Places */
+            places: components["schemas"]["PlaceOptionOut"][];
+            /** Thumbnails */
+            thumbnails: components["schemas"]["ThumbnailOut"][];
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Warnings */
+            warnings: string[];
         };
         /** ThumbnailsState */
         ThumbnailsState: {
@@ -23119,6 +23266,7 @@ export interface operations {
             query?: {
                 limit?: number | null;
                 offset?: number;
+                steps?: boolean;
             };
             header?: never;
             path?: never;
@@ -27004,6 +27152,95 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["ThumbnailChooseIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailsState"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_thumbnail_upload_api_projects__project_id__thumbnails_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThumbnailUploadIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailUploadOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_crop_api_projects__project_id__thumbnails__thumbnail_id__crop_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                thumbnail_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThumbnailCropIn"];
             };
         };
         responses: {
