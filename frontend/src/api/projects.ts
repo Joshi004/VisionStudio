@@ -28,6 +28,11 @@ export function useProjects() {
   return useQuery({ queryKey: PROJECTS_KEY, queryFn: fetchProjects });
 }
 
+/** Every project, through the cache of `useProjects`: for "Select all n in this list". */
+export function loadAllProjects(queryClient: QueryClient) {
+  return queryClient.fetchQuery({ queryKey: PROJECTS_KEY, queryFn: fetchProjects });
+}
+
 /** One page of the projects, and how many projects there are in all. */
 export type ProjectsPage = { projects: ProjectSummary[]; total: number };
 

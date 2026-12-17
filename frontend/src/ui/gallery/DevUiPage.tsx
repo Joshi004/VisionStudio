@@ -23,6 +23,7 @@ import {
 import { ColourSection, ShapeSection, TypeSection } from "./ThemeSections";
 import { LoadStateSection, ToastSection } from "./FeedbackKitSections";
 import { RegenerateSection, StatusSection } from "./VocabularySections";
+import { SelectionSection } from "./SelectionSections";
 
 const CONTENTS = [
   { id: "colour", label: "Colour" },
@@ -46,6 +47,7 @@ const CONTENTS = [
   { id: "toasts", label: "Toasts and confirmations" },
   { id: "load-states", label: "Loading, errors and empty" },
   { id: "regenerate", label: "Regenerate with a note" },
+  { id: "selection", label: "Selection and bulk actions" },
 ];
 
 /**
@@ -95,6 +97,7 @@ export function DevUiPage() {
       <ToastSection />
       <LoadStateSection />
       <RegenerateSection />
+      <SelectionSection />
     </Stack>
   );
 }

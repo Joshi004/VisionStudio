@@ -2,7 +2,6 @@ import {
   Anchor,
   Badge,
   Button,
-  Checkbox,
   Group,
   Pagination,
   Stack,
@@ -10,17 +9,25 @@ import {
   Title,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useState } from "react";
-import { Link } from "react-router";
+import { useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 
-import { useProjectsPage } from "../api/projects";
+import { loadAllProjects, useProjectsPage, type ProjectSummary } from "../api/projects";
 import { EmptyState } from "../ui/EmptyState";
 import { ICON_SIZE, Icons } from "../ui/icons";
 import { QueryState } from "../ui/QueryState";
 import { SkeletonRows } from "../ui/Skeletons";
-import { BulkSelectionBar } from "../components/bulk/BulkSelectionBar";
-import { useSelection } from "../hooks/useSelection";
-import { BulkDeleteProjectsModal } from "../components/projects/BulkDeleteProjectsModal";
+import {
+  BulkActionBar,
+  DeleteDialog,
+  SelectAllHeader,
+  SelectionCheckbox,
+  selectableRowProps,
+  useListKeyboard,
+  useSelection,
+} from "../ui/selection";
+import { useProjectsDeletion } from "../components/projects/useProjectsDeletion";
 import { CreateProjectModal } from "../components/projects/CreateProjectModal";
 import { DeleteProjectModal } from "../components/projects/DeleteProjectModal";
 import { capitalise } from "../format";
@@ -28,6 +35,10 @@ import { usePageTitle } from "../hooks/usePageTitle";
 import { TimeAgo } from "../ui/TimeAgo";
 
 const PAGE_SIZE = 20;
+
+function projectKey(project: ProjectSummary): number {
+  return project.id;
+}
 
 export function ProjectsPage() {
   const [page, setPage] = useState(1);
@@ -42,29 +53,41 @@ export function ProjectsPage() {
   }
   const [modalOpened, modal] = useDisclosure(false);
   const [toDelete, setToDelete] = useState<{ id: number; name: string } | null>(null);
-  const selection = useSelection();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const ids = useMemo(() => (projects ?? []).map(projectKey), [projects]);
+  // The selection survives a page change: what is on other pages stays selected, counted as hidden.
+  const selection = useSelection<number, ProjectSummary>({
+    orderedKeys: ids,
+    items: projects,
+    keyOf: projectKey,
+  });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const keyboard = useListKeyboard({
+    keys: ids,
+    containerRef,
+    selection,
+    onOpen: (id) => void navigate(`/projects/${id}`),
+  });
   const [bulkDeleting, setBulkDeleting] = useState<{ id: number; name: string }[] | null>(null);
-
-  function changePage(next: number) {
-    // What was ticked on one page is not carried to another.
-    selection.clear();
-    setPage(next);
-  }
+  const deletion = useProjectsDeletion({
+    projects: bulkDeleting,
+    onClose: () => setBulkDeleting(null),
+    onFinished: (deleted) => selection.remove(deleted),
+  });
+  const selectAll = {
+    total: data?.total ?? 0,
+    onSelect: async () => {
+      const all = await loadAllProjects(queryClient);
+      selection.add(all.map(projectKey), all);
+    },
+  };
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" ref={containerRef}>
       <Group justify="space-between">
         <Title order={2}>Projects</Title>
         <Group gap="md">
-          {projects && projects.length > 0 && (
-            <BulkSelectionBar
-              selection={selection}
-              shownIds={projects.map((project) => project.id)}
-              onDelete={() =>
-                setBulkDeleting(projects.filter((project) => selection.selected.has(project.id)))
-              }
-            />
-          )}
           <Button onClick={modal.open}>New project</Button>
         </Group>
       </Group>
@@ -91,23 +114,9 @@ export function ProjectsPage() {
           <Table verticalSpacing="sm" highlightOnHover>
             <Table.Thead>
               <Table.Tr>
-                {selection.selecting && (
-                  <Table.Th w={40}>
-                    <Checkbox
-                      aria-label="Select every project on this page"
-                      checked={projects.every((project) => selection.selected.has(project.id))}
-                      indeterminate={
-                        projects.some((project) => selection.selected.has(project.id)) &&
-                        !projects.every((project) => selection.selected.has(project.id))
-                      }
-                      onChange={(event) =>
-                        selection.set(
-                          event.currentTarget.checked ? projects.map((project) => project.id) : [],
-                        )
-                      }
-                    />
-                  </Table.Th>
-                )}
+                <Table.Th w={40}>
+                  <SelectAllHeader selection={selection} noun="projects on this page" compact />
+                </Table.Th>
                 <Table.Th>Name</Table.Th>
                 <Table.Th>Orientation</Table.Th>
                 <Table.Th>Created</Table.Th>
@@ -117,16 +126,15 @@ export function ProjectsPage() {
             </Table.Thead>
             <Table.Tbody>
               {projects.map((project) => (
-                <Table.Tr key={project.id}>
-                  {selection.selecting && (
-                    <Table.Td>
-                      <Checkbox
-                        aria-label={`Select ${project.name}`}
-                        checked={selection.selected.has(project.id)}
-                        onChange={() => selection.toggle(project.id)}
-                      />
-                    </Table.Td>
-                  )}
+                <Table.Tr
+                  key={project.id}
+                  {...selectableRowProps(selection, project.id, {
+                    focused: keyboard.focusedKey === project.id,
+                  })}
+                >
+                  <Table.Td>
+                    <SelectionCheckbox selection={selection} itemKey={project.id} label={project.name} />
+                  </Table.Td>
                   <Table.Td>
                     <Anchor component={Link} to={`/projects/${project.id}`}>
                       {project.name}
@@ -158,17 +166,28 @@ export function ProjectsPage() {
 
       {pageCount > 1 && (
         <Group justify="center">
-          <Pagination total={pageCount} value={page} onChange={changePage} />
+          <Pagination total={pageCount} value={page} onChange={setPage} />
         </Group>
       )}
 
       <CreateProjectModal opened={modalOpened} onClose={modal.close} />
       <DeleteProjectModal project={toDelete} onClose={() => setToDelete(null)} />
-      <BulkDeleteProjectsModal
-        projects={bulkDeleting}
-        onClose={() => setBulkDeleting(null)}
-        onFinished={selection.stop}
+      <BulkActionBar
+        selection={selection}
+        hiddenHint="Selected on other pages. Actions apply to them too."
+        selectAll={selectAll}
+        actions={[
+          {
+            id: "delete",
+            label: "Delete…",
+            icon: Icons.delete,
+            destructive: true,
+            onRun: () =>
+              setBulkDeleting(selection.items.map((project) => ({ id: project.id, name: project.name }))),
+          },
+        ]}
       />
+      <DeleteDialog {...deletion} />
     </Stack>
   );
 }

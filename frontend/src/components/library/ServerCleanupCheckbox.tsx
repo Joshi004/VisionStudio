@@ -1,5 +1,7 @@
 import { Checkbox } from "@mantine/core";
 
+import { SERVER_CLEANUP_CHOICE } from "./serverCleanup";
+
 type ServerCleanupCheckboxProps = {
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -7,8 +9,9 @@ type ServerCleanupCheckboxProps = {
 };
 
 /**
- * The choice, in every delete dialog, to also clean up the remote server. It is never ticked for the
- * user: the dialog keeps the value in its own state and starts it unticked each time it opens.
+ * The choice, in the dialogs that delete one item, to also clean up the remote server. It is never
+ * ticked for the user: the dialog keeps the value in its own state and starts it unticked each
+ * time it opens. The bulk `DeleteDialog` offers the same choice (`SERVER_CLEANUP_CHOICE`).
  */
 export function ServerCleanupCheckbox({ checked, onChange, disabled }: ServerCleanupCheckboxProps) {
   return (
@@ -16,8 +19,8 @@ export function ServerCleanupCheckbox({ checked, onChange, disabled }: ServerCle
       checked={checked}
       disabled={disabled}
       onChange={(event) => onChange(event.currentTarget.checked)}
-      label="Also delete what is left on the remote server"
-      description="Best effort, done after the deletion. Jobs stay on the server until it removes them itself, so this frees them (and their logs) sooner."
+      label={SERVER_CLEANUP_CHOICE.label}
+      description={SERVER_CLEANUP_CHOICE.description}
     />
   );
 }

@@ -1,14 +1,16 @@
-import { Alert, Badge, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { useMemo, useRef } from "react";
+import { Alert, Badge, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { useMusicCatalog, useMusicLabRuns, type LabMusicRun, type MusicCatalog } from "../../api/musicLab";
 import { isJobActive } from "../../api/polling";
 import { useNow } from "../../hooks/useNow";
-import { useSelection, type Selection } from "../../hooks/useSelection";
+import { SelectAllHeader, SelectionCheckbox, selectableRowProps, useListKeyboard, useSelection } from "../../ui/selection";
+import type { SelectionOf } from "../../ui/selection";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobActions } from "../jobs/JobActions";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
-import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
+import { LabSampleBulkActions } from "../lab/LabSampleBulkActions";
 import { LicenseBadge } from "./MusicLicense";
 import { Measurements, OutsideWindowLine, Verdict } from "./MusicRunRating";
 import { sourceLine } from "./musicEditView";
@@ -24,27 +26,27 @@ type RunCardProps = {
   catalog: MusicCatalog | undefined;
   onLoad: (state: MusicLabFormState) => void;
   onEdit: (run: LabMusicRun) => void;
-  selection: Selection;
+  selection: SelectionOf<number>;
+  /** The list's keyboard is on this run (J/K). */
+  focused?: boolean;
 };
 
-function RunCard({ run, now, catalog, onLoad, onEdit, selection }: RunCardProps) {
+function RunCard({ run, now, catalog, onLoad, onEdit, selection, focused }: RunCardProps) {
   const info = catalog?.models.find((entry) => entry.id === run.model);
   const failed = run.job?.status === "failed";
   const lines = sentLines(run, catalog);
   const operation = catalog?.operations.find((entry) => entry.id === run.operation);
 
   return (
-    <Paper withBorder p="sm">
+    <Paper
+      withBorder
+      p="sm"
+      {...selectableRowProps(selection, run.id, { variant: "card", focused })}
+    >
+      <SelectionCheckbox selection={selection} itemKey={run.id} label={`run ${run.id}`} overlay="corner" />
       <Stack gap="xs">
         <Group justify="space-between" align="flex-start">
           <Group gap="xs">
-            {selection.selecting && (
-              <Checkbox
-                aria-label={`Select run ${run.id}`}
-                checked={selection.selected.has(run.id)}
-                onChange={() => selection.toggle(run.id)}
-              />
-            )}
             <Text size="sm" fw={600}>
               {run.model_label}
             </Text>
@@ -147,25 +149,22 @@ export function MusicLabRunList({
 }) {
   const runs = useMusicLabRuns();
   const catalog = useMusicCatalog();
-  const all = runs.data?.pages.flat() ?? [];
+  const all = useMemo(() => runs.data?.pages.flat() ?? [], [runs.data]);
+  const ids = useMemo(() => all.map((run) => run.id), [all]);
   const groups = groupRuns(all, catalog.data);
   const active = all.some((run) => isJobActive(run.job));
   const now = useNow(active, runs.dataUpdatedAt);
-  const selection = useSelection();
+  const selection = useSelection({ orderedKeys: ids, knownKeys: ids });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const keyboard = useListKeyboard({ keys: ids, containerRef, selection });
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" ref={containerRef}>
       <Group justify="space-between">
         <Text size="sm" fw={600}>
           Runs
         </Text>
-        {all.length > 0 && (
-          <LabSampleBulkBar
-            kind="music_run"
-            shownIds={all.map((run) => run.id)}
-            selection={selection}
-          />
-        )}
+        {all.length > 0 && <SelectAllHeader selection={selection} noun="runs" />}
       </Group>
       {runs.isLoading && <SkeletonCards count={4} cols={2} />}
       {runs.isError && (
@@ -198,7 +197,7 @@ export function MusicLabRunList({
             )}
             <SimpleGrid cols={{ base: 1, md: 2 }}>
               {group.runs.map((run) => (
-                <RunCard key={run.id} run={run} now={now} catalog={catalog.data} onLoad={onLoad} onEdit={onEdit} selection={selection} />
+                <RunCard key={run.id} run={run} now={now} catalog={catalog.data} onLoad={onLoad} onEdit={onEdit} selection={selection} focused={keyboard.focusedKey === run.id} />
               ))}
             </SimpleGrid>
           </Stack>
@@ -212,6 +211,7 @@ export function MusicLabRunList({
           </Button>
         </Group>
       )}
+      <LabSampleBulkActions kind="music_run" selection={selection} />
     </Stack>
   );
 }

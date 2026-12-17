@@ -64,6 +64,8 @@ export type ProgressOptions = {
   title: string;
   message?: ReactNode;
   id?: string;
+  /** Buttons while it runs, such as **Cancel** for a bulk action. A press also closes the toast. */
+  actions?: ToastAction[];
 };
 
 export type ProgressToast = {
@@ -128,10 +130,11 @@ function started(what: string, options: StartedOptions = {}): string {
 
 function progress(options: ProgressOptions): ProgressToast {
   const id = options.id ?? nextId("progress");
+  const actions = options.actions ?? [];
   put({
     id,
     title: options.title,
-    message: <ToastBody message={options.message} actions={[]} id={id} />,
+    message: <ToastBody message={options.message} actions={actions} id={id} />,
     loading: true,
     autoClose: false,
     withCloseButton: false,
@@ -142,7 +145,7 @@ function progress(options: ProgressOptions): ProgressToast {
       notifications.update({
         id,
         title: options.title,
-        message: <ToastBody message={message} actions={[]} id={id} />,
+        message: <ToastBody message={message} actions={actions} id={id} />,
         loading: true,
         autoClose: false,
         withCloseButton: false,

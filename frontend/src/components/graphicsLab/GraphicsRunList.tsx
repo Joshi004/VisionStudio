@@ -1,10 +1,11 @@
-import { Badge, Button, Checkbox, Group, Paper, Stack, Text } from "@mantine/core";
+import { useMemo, useRef } from "react";
+import { Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
 import { useGraphicsRuns } from "../../api/graphicsLab";
-import { useSelection } from "../../hooks/useSelection";
+import { SelectAllHeader, SelectionCheckbox, selectableRowProps, useListKeyboard, useSelection } from "../../ui/selection";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
-import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
+import { LabSampleBulkActions } from "../lab/LabSampleBulkActions";
 import { ORIENTATION_LABELS, runStatus, snippet, stateText } from "./graphicsLabView";
 import { StatusBadge } from "../../ui/status";
 import { TimeAgo } from "../../ui/TimeAgo";
@@ -12,26 +13,24 @@ import { SkeletonRows } from "../../ui/Skeletons";
 
 /**
  * The runs, newest first. A run stays until it is deleted. Each shows its line, its orientation
- * and what it is doing in words.
+ * and what it is doing in words. Runs can be selected to delete several at once (§4.10): J/K
+ * move, X selects, Enter opens.
  */
 export function GraphicsRunList({ onOpen }: { onOpen: (runId: number) => void }) {
   const runs = useGraphicsRuns();
-  const all = runs.data?.pages.flat() ?? [];
-  const selection = useSelection();
+  const all = useMemo(() => runs.data?.pages.flat() ?? [], [runs.data]);
+  const ids = useMemo(() => all.map((run) => run.id), [all]);
+  const selection = useSelection({ orderedKeys: ids, knownKeys: ids });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const keyboard = useListKeyboard({ keys: ids, containerRef, selection, onOpen });
 
   return (
-    <Stack gap="sm">
+    <Stack gap="sm" ref={containerRef}>
       <Group justify="space-between">
         <Text size="sm" fw={600}>
           Runs
         </Text>
-        {all.length > 0 && (
-          <LabSampleBulkBar
-            kind="graphic_run"
-            shownIds={all.map((run) => run.id)}
-            selection={selection}
-          />
-        )}
+        {all.length > 0 && <SelectAllHeader selection={selection} noun="runs" />}
       </Group>
       {runs.isLoading && <SkeletonRows count={6} />}
       {runs.isError && (
@@ -49,17 +48,16 @@ export function GraphicsRunList({ onOpen }: { onOpen: (runId: number) => void })
       )}
 
       {all.map((run) => (
-        <Paper key={run.id} withBorder p="sm">
+        <Paper
+          key={run.id}
+          withBorder
+          p="sm"
+          {...selectableRowProps(selection, run.id, { variant: "card", focused: keyboard.focusedKey === run.id })}
+        >
+          <SelectionCheckbox selection={selection} itemKey={run.id} label={`run ${run.id}`} overlay="corner" />
           <Stack gap="xs">
             <Group justify="space-between" align="flex-start" wrap="nowrap">
               <Group gap="sm" align="flex-start" wrap="nowrap">
-                {selection.selecting && (
-                  <Checkbox
-                    aria-label={`Select run ${run.id}`}
-                    checked={selection.selected.has(run.id)}
-                    onChange={() => selection.toggle(run.id)}
-                  />
-                )}
                 <Text size="sm" style={{ wordBreak: "break-word" }}>
                   {snippet(run.line_text)}
                 </Text>
@@ -94,6 +92,7 @@ export function GraphicsRunList({ onOpen }: { onOpen: (runId: number) => void })
           </Button>
         </Group>
       )}
+      <LabSampleBulkActions kind="graphic_run" selection={selection} />
     </Stack>
   );
 }

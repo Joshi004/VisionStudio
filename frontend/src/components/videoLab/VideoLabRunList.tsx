@@ -1,9 +1,11 @@
-import { Alert, Badge, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { useMemo, useRef } from "react";
+import { Alert, Badge, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { isJobActive } from "../../api/polling";
 import { useLabVideoRuns, type LabVideoRun } from "../../api/videoLab";
 import { useNow } from "../../hooks/useNow";
-import { useSelection, type Selection } from "../../hooks/useSelection";
+import { SelectAllHeader, SelectionCheckbox, selectableRowProps, useListKeyboard, useSelection } from "../../ui/selection";
+import type { SelectionOf } from "../../ui/selection";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { H3_MODEL, videoModelLabel } from "../../videoModels";
 import { JobActions } from "../jobs/JobActions";
@@ -11,7 +13,7 @@ import { elapsedText, serverEstimateText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { Thumb } from "../imageLab/ReferenceTray";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
-import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
+import { LabSampleBulkActions } from "../lab/LabSampleBulkActions";
 import {
   isLipSyncRun,
   isReferenceRun,
@@ -71,25 +73,26 @@ function RunCard({
   run,
   now,
   selection,
+  focused,
 }: {
   run: LabVideoRun;
   now: number;
-  selection: Selection;
+  selection: SelectionOf<number>;
+  /** The list's keyboard is on this run (J/K). */
+  focused?: boolean;
 }) {
   const job = run.job;
   const negative = negativePromptOf(run);
   return (
-    <Paper withBorder p="xs">
+    <Paper
+      withBorder
+      p="xs"
+      {...selectableRowProps(selection, run.id, { variant: "card", focused })}
+    >
+      <SelectionCheckbox selection={selection} itemKey={run.id} label={`run ${run.id}`} overlay="corner" />
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap">
           <Group gap="xs" wrap="nowrap">
-            {selection.selecting && (
-              <Checkbox
-                aria-label={`Select run ${run.id}`}
-                checked={selection.selected.has(run.id)}
-                onChange={() => selection.toggle(run.id)}
-              />
-            )}
             <Badge variant="filled" color={modelColor(run.video_model)}>
               {videoModelLabel(run.video_model)}
             </Badge>
@@ -177,25 +180,22 @@ type VideoLabRunListProps = {
  */
 export function VideoLabRunList({ onLoad }: VideoLabRunListProps) {
   const runs = useLabVideoRuns();
-  const all = runs.data?.pages.flat() ?? [];
+  const all = useMemo(() => runs.data?.pages.flat() ?? [], [runs.data]);
+  const ids = useMemo(() => all.map((run) => run.id), [all]);
   const groups = groupRuns(all);
   const active = all.some((run) => isJobActive(run.job));
   const now = useNow(active, runs.dataUpdatedAt);
-  const selection = useSelection();
+  const selection = useSelection({ orderedKeys: ids, knownKeys: ids });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const keyboard = useListKeyboard({ keys: ids, containerRef, selection });
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" ref={containerRef}>
       <Group justify="space-between">
         <Text size="sm" fw={600}>
           Runs
         </Text>
-        {all.length > 0 && (
-          <LabSampleBulkBar
-            kind="video_run"
-            shownIds={all.map((run) => run.id)}
-            selection={selection}
-          />
-        )}
+        {all.length > 0 && <SelectAllHeader selection={selection} noun="runs" />}
       </Group>
       {runs.isLoading && <SkeletonCards count={4} cols={2} mediaRatio={16 / 9} />}
       {runs.isError && (
@@ -277,7 +277,7 @@ export function VideoLabRunList({ onLoad }: VideoLabRunListProps) {
               </Group>
               <SimpleGrid cols={{ base: 1, md: Math.min(group.runs.length, 3) }} spacing="sm">
                 {group.runs.map((run) => (
-                  <RunCard key={run.id} run={run} now={now} selection={selection} />
+                  <RunCard key={run.id} run={run} now={now} selection={selection} focused={keyboard.focusedKey === run.id} />
                 ))}
               </SimpleGrid>
             </Stack>
@@ -294,6 +294,7 @@ export function VideoLabRunList({ onLoad }: VideoLabRunListProps) {
           Load more
         </Button>
       )}
+      <LabSampleBulkActions kind="video_run" selection={selection} />
     </Stack>
   );
 }

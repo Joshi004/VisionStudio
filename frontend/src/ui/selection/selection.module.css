@@ -1,0 +1,170 @@
+/* Selection and bulk actions (§4.10, UX-007). Tokens only. */
+
+/* A row or card that can be selected. Its checkbox shows on hover, on keyboard focus, and on
+   every row once anything is selected. */
+.row {
+  transition:
+    background-color var(--app-motion-fast) var(--app-ease-out),
+    border-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.row[data-selected] {
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 8%, transparent);
+}
+
+/* A card holds its checkbox out of the flow (over the picture, or on its corner). */
+.row[data-variant="card"] {
+  position: relative;
+}
+
+.row[data-variant="card"][data-selected] {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+/* The row the keyboard is on (J/K): a ring inside the row, so it never shifts the layout. */
+.row[data-focused] {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+.row[data-variant="card"][data-focused] {
+  outline-offset: 1px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* A larger target than the box itself. */
+  padding: 4px;
+  margin: -4px;
+  opacity: 0;
+  transition: opacity var(--app-motion-fast) var(--app-ease-out);
+}
+
+.row:hover .check,
+.row:focus-within .check,
+.row[data-selecting] .check,
+.check[data-always],
+.check:focus-within {
+  opacity: 1;
+}
+
+/* A card's checkbox sits on its top-left corner, over the picture. */
+.cardCheck {
+  position: absolute;
+  top: var(--mantine-spacing-xs);
+  left: var(--mantine-spacing-xs);
+  z-index: 1;
+  padding: 4px;
+  margin: 0;
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--app-raised);
+  box-shadow: var(--mantine-shadow-xs);
+}
+
+.cardCheck[data-corner] {
+  top: -10px;
+  left: -10px;
+  padding: 3px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+/* The header: a checkbox for everything shown, the count, and "Select all n in this list". */
+.header {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-height: 28px;
+}
+
+/* The bulk bar floats at the bottom centre of the content area, right of the navigation. */
+.barDock {
+  position: fixed;
+  bottom: var(--mantine-spacing-lg);
+  left: calc(
+    var(--app-shell-navbar-offset, 0px) + (100vw - var(--app-shell-navbar-offset, 0px)) / 2
+  );
+  transform: translateX(-50%);
+  z-index: 180;
+  max-width: calc(100vw - var(--app-shell-navbar-offset, 0px) - 2 * var(--mantine-spacing-lg));
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  padding: 6px 6px 6px var(--mantine-spacing-md);
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--mantine-radius-xl);
+  background-color: var(--app-raised);
+  box-shadow: var(--mantine-shadow-md);
+  white-space: nowrap;
+}
+
+.barCount {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  color: var(--app-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.barHidden {
+  font-size: var(--mantine-font-size-sm);
+  color: var(--app-muted);
+  cursor: help;
+}
+
+.barDivider {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 2px;
+  background-color: var(--app-border);
+}
+
+/* Keeps the end of the list clear of the floating bar. */
+.barSpacer {
+  height: 72px;
+}
+
+.resultList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.resultRow {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--mantine-spacing-xs);
+  align-items: start;
+  font-size: var(--mantine-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.resultIcon {
+  margin-top: 3px;
+  color: var(--app-faint);
+}
+
+.resultIcon[data-status="done"] {
+  color: var(--mantine-color-teal-text);
+}
+
+.resultIcon[data-status="failed"] {
+  color: var(--mantine-color-red-text);
+}
+
+.resultMessage {
+  grid-column: 2;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.deleteList {
+  max-height: 240px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}

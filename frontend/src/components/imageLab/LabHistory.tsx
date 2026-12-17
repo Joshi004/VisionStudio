@@ -1,12 +1,13 @@
-import { Button, Checkbox, Group, Stack, Table, Text, Title } from "@mantine/core";
+import { useMemo, useRef } from "react";
+import { Button, Group, Stack, Table, Text, Title } from "@mantine/core";
 
 import { useLabRuns } from "../../api/imageLab";
 import { formatSeconds } from "../../format";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { StatusBadge } from "../../ui/status";
-import { useSelection } from "../../hooks/useSelection";
+import { SelectAllHeader, SelectionCheckbox, selectableRowProps, useListKeyboard, useSelection } from "../../ui/selection";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
-import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
+import { LabSampleBulkActions } from "../lab/LabSampleBulkActions";
 import { engineText, runStatus, sizeText } from "./labView";
 import { ErrorState } from "../../ui/ErrorState";
 import { SkeletonRows } from "../../ui/Skeletons";
@@ -14,24 +15,21 @@ import { SkeletonRows } from "../../ui/Skeletons";
 /**
  * Every run, newest first, so results can be compared later. A run opens in a drawer. Reads
  * the database only, and refreshes after a run, on returning to the tab and on Refresh. It also
- * refreshes by itself while a run on the remote server is still running.
+ * refreshes by itself while a run on the remote server is still running. Runs can be selected to
+ * delete several at once (§4.10): J/K move, X selects, Enter opens.
  */
 export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
   const runs = useLabRuns();
-  const rows = runs.data?.pages.flatMap((page) => page.runs) ?? [];
-  const selection = useSelection();
+  const rows = useMemo(() => runs.data?.pages.flatMap((page) => page.runs) ?? [], [runs.data]);
+  const ids = useMemo(() => rows.map((run) => run.id), [rows]);
+  const selection = useSelection({ orderedKeys: ids, knownKeys: ids });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const keyboard = useListKeyboard({ keys: ids, containerRef, selection, onOpen });
 
   return (
-    <Stack gap="sm">
+    <Stack gap="sm" ref={containerRef}>
       <Group justify="space-between">
         <Title order={4}>Runs</Title>
-        {rows.length > 0 && (
-          <LabSampleBulkBar
-            kind="image_run"
-            shownIds={rows.map((run) => run.id)}
-            selection={selection}
-          />
-        )}
       </Group>
       {runs.isLoading && <SkeletonRows count={6} withLeading />}
       {runs.isError && (
@@ -47,7 +45,9 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
         <Table verticalSpacing="xs" highlightOnHover>
           <Table.Thead>
             <Table.Tr>
-              {selection.selecting && <Table.Th w={40} />}
+              <Table.Th w={40}>
+                <SelectAllHeader selection={selection} noun="runs" compact />
+              </Table.Th>
               <Table.Th>Result</Table.Th>
               <Table.Th>Run</Table.Th>
               <Table.Th>Model</Table.Th>
@@ -62,16 +62,13 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
             {rows.map((run) => {
               const first = run.images[0];
               return (
-                <Table.Tr key={run.id}>
-                  {selection.selecting && (
-                    <Table.Td>
-                      <Checkbox
-                        aria-label={`Select run ${run.id}`}
-                        checked={selection.selected.has(run.id)}
-                        onChange={() => selection.toggle(run.id)}
-                      />
-                    </Table.Td>
-                  )}
+                <Table.Tr
+                  key={run.id}
+                  {...selectableRowProps(selection, run.id, { focused: keyboard.focusedKey === run.id })}
+                >
+                  <Table.Td>
+                    <SelectionCheckbox selection={selection} itemKey={run.id} label={`run ${run.id}`} />
+                  </Table.Td>
                   <Table.Td style={{ width: 64 }}>
                     {first ? (
                       <img
@@ -149,6 +146,7 @@ export function LabHistory({ onOpen }: { onOpen: (runId: number) => void }) {
           Load more
         </Button>
       )}
+      <LabSampleBulkActions kind="image_run" selection={selection} />
     </Stack>
   );
 }

@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Badge,
   Button,
-  Checkbox,
   Group,
   Paper,
   SimpleGrid,
@@ -14,9 +13,9 @@ import {
 
 import { useLibraryCharacters, type LibraryCharacter } from "../../api/characterLab";
 import { ErrorState } from "../../ui/ErrorState";
-import { useSelection } from "../../hooks/useSelection";
-import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
-import { BulkDeleteLibraryItemsModal } from "../library/BulkDeleteLibraryItemsModal";
+import { SelectAllHeader, SelectionCheckbox, selectableRowProps, useListKeyboard, useSelection } from "../../ui/selection";
+import type { SelectionOf } from "../../ui/selection";
+import { LibraryBulkActions } from "../library/LibraryBulkActions";
 import { characterSubtitle, frontPicture } from "./characterLabView";
 import { tokens } from "../../ui/theme";
 import { SkeletonCards } from "../../ui/Skeletons";
@@ -26,39 +25,31 @@ type CharacterLibraryProps = {
   onNew: () => void;
 };
 
-type CardSelection = {
-  /** Select mode: a click ticks the card instead of opening it. */
-  selecting: boolean;
-  checked: boolean;
-  onToggle: () => void;
-};
-
 function CharacterCard({
   character,
   onOpen,
   selection,
+  focused,
 }: {
   character: LibraryCharacter;
   onOpen: () => void;
-  selection: CardSelection;
+  selection: SelectionOf<number>;
+  /** The grid's keyboard is on this card (J/K). */
+  focused?: boolean;
 }) {
   const picture = frontPicture(character);
   return (
-    <Paper withBorder p="xs">
+    <Paper
+      withBorder
+      p="xs"
+      {...selectableRowProps(selection, character.id, { variant: "card", focused })}
+    >
+      <SelectionCheckbox selection={selection} itemKey={character.id} label={character.name} overlay />
       <UnstyledButton
-        onClick={selection.selecting ? selection.onToggle : onOpen}
+        onClick={onOpen}
         style={{ display: "block", width: "100%" }}
       >
         <Stack gap={6}>
-          {selection.selecting && (
-            <Checkbox
-              checked={selection.checked}
-              readOnly
-              tabIndex={-1}
-              style={{ pointerEvents: "none" }}
-              aria-label={`Select ${character.name}`}
-            />
-          )}
           {picture !== null ? (
             <img
               src={picture}
@@ -127,19 +118,27 @@ function CharacterCard({
   );
 }
 
+function keyOfItem(item: LibraryCharacter): number {
+  return item.id;
+}
+
 /**
  * The library: every character as a card, newest first. Archived characters are hidden unless
- * asked for. Select mode ticks several cards to delete them together.
+ * asked for. Cards can be selected to delete several
+ * together (§4.10): the checkbox or ⌘-click selects, J/K move, X selects, Enter opens.
  */
 export function CharacterLibrary({ onOpen, onNew }: CharacterLibraryProps) {
   const [showArchived, setShowArchived] = useState(false);
   const library = useLibraryCharacters(showArchived);
-  const characters = library.data?.pages.flatMap((page) => page.characters) ?? [];
-  const selection = useSelection();
-  const [bulkDeleting, setBulkDeleting] = useState<{ id: number; name: string }[] | null>(null);
+  const characters = useMemo(() => library.data?.pages.flatMap((page) => page.characters) ?? [], [library.data]);
+  const ids = useMemo(() => characters.map((item) => item.id), [characters]);
+  // The selection survives "Show archived": what it hides stays selected, counted as hidden.
+  const selection = useSelection<number, LibraryCharacter>({ orderedKeys: ids, items: characters, keyOf: keyOfItem });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const keyboard = useListKeyboard({ keys: ids, containerRef, selection, onOpen });
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" ref={containerRef}>
       <Group justify="space-between" align="flex-start">
         <Text size="sm" c="dimmed" maw={680}>
           Your characters: a profile, five pictures on a white backdrop, and a voice if it has one.
@@ -151,17 +150,7 @@ export function CharacterLibrary({ onOpen, onNew }: CharacterLibraryProps) {
             checked={showArchived}
             onChange={(event) => setShowArchived(event.currentTarget.checked)}
           />
-          <BulkSelectionBar
-            selection={selection}
-            shownIds={characters.map((character) => character.id)}
-            onDelete={() =>
-              setBulkDeleting(
-                characters
-                  .filter((character) => selection.selected.has(character.id))
-                  .map((character) => ({ id: character.id, name: character.name })),
-              )
-            }
-          />
+          <SelectAllHeader selection={selection} noun="characters" />
           <Button onClick={onNew}>New character</Button>
         </Group>
       </Group>
@@ -187,11 +176,8 @@ export function CharacterLibrary({ onOpen, onNew }: CharacterLibraryProps) {
             key={character.id}
             character={character}
             onOpen={() => onOpen(character.id)}
-            selection={{
-              selecting: selection.selecting,
-              checked: selection.selected.has(character.id),
-              onToggle: () => selection.toggle(character.id),
-            }}
+            selection={selection}
+            focused={keyboard.focusedKey === character.id}
           />
         ))}
       </SimpleGrid>
@@ -208,12 +194,7 @@ export function CharacterLibrary({ onOpen, onNew }: CharacterLibraryProps) {
         </Group>
       )}
 
-      <BulkDeleteLibraryItemsModal
-        kind="character"
-        items={bulkDeleting}
-        onClose={() => setBulkDeleting(null)}
-        onFinished={selection.stop}
-      />
+      <LibraryBulkActions kind="character" selection={selection} selected={selection.items} />
     </Stack>
   );
 }

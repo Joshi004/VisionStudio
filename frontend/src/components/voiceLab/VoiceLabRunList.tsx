@@ -1,17 +1,18 @@
-import { useState } from "react";
-import { Alert, Badge, Button, Checkbox, Group, Paper, Stack, Text } from "@mantine/core";
+import { useMemo, useRef, useState } from "react";
+import { Alert, Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
 
 import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { useVoiceLabRuns, type VoiceLabRun } from "../../api/voiceLab";
 import { useNow } from "../../hooks/useNow";
-import { useSelection, type Selection } from "../../hooks/useSelection";
+import { SelectAllHeader, SelectionCheckbox, selectableRowProps, useListKeyboard, useSelection } from "../../ui/selection";
+import type { SelectionOf } from "../../ui/selection";
 import { TimeAgo } from "../../ui/TimeAgo";
 import { JobActions } from "../jobs/JobActions";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
-import { LabSampleBulkBar } from "../lab/LabSampleBulkBar";
+import { LabSampleBulkActions } from "../lab/LabSampleBulkActions";
 import { SaveVoiceModal } from "./SaveVoiceModal";
 import { paramsLine } from "./voiceLabView";
 import { SkeletonRows } from "../../ui/Skeletons";
@@ -21,26 +22,27 @@ function RunCard({
   now,
   onLoad,
   selection,
+  focused,
 }: {
   run: VoiceLabRun;
   now: number;
   onLoad: (run: VoiceLabRun) => void;
-  selection: Selection;
+  selection: SelectionOf<number>;
+  /** The list's keyboard is on this run (J/K). */
+  focused?: boolean;
 }) {
   const job = run.job;
   const [saving, setSaving] = useState(false);
   return (
-    <Paper withBorder p="md">
+    <Paper
+      withBorder
+      p="md"
+      {...selectableRowProps(selection, run.id, { variant: "card", focused })}
+    >
+      <SelectionCheckbox selection={selection} itemKey={run.id} label={`run ${run.id}`} overlay="corner" />
       <Stack gap={6}>
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Group gap="xs" wrap="nowrap">
-            {selection.selecting && (
-              <Checkbox
-                aria-label={`Select run ${run.id}`}
-                checked={selection.selected.has(run.id)}
-                onChange={() => selection.toggle(run.id)}
-              />
-            )}
             <Badge variant="filled" color="grape">
               {run.mode}
             </Badge>
@@ -117,24 +119,21 @@ type VoiceLabRunListProps = {
 /** Every run, newest first. A run stays until it is deleted, and one that is still used is kept. */
 export function VoiceLabRunList({ onLoad }: VoiceLabRunListProps) {
   const runs = useVoiceLabRuns();
-  const all = runs.data?.pages.flat() ?? [];
+  const all = useMemo(() => runs.data?.pages.flat() ?? [], [runs.data]);
+  const ids = useMemo(() => all.map((run) => run.id), [all]);
   const active = all.some((run) => isJobActive(run.job));
   const now = useNow(active, runs.dataUpdatedAt);
-  const selection = useSelection();
+  const selection = useSelection({ orderedKeys: ids, knownKeys: ids });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const keyboard = useListKeyboard({ keys: ids, containerRef, selection });
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" ref={containerRef}>
       <Group justify="space-between">
         <Text size="sm" fw={600}>
           Runs
         </Text>
-        {all.length > 0 && (
-          <LabSampleBulkBar
-            kind="voice_run"
-            shownIds={all.map((run) => run.id)}
-            selection={selection}
-          />
-        )}
+        {all.length > 0 && <SelectAllHeader selection={selection} noun="runs" />}
       </Group>
       {runs.isLoading && <SkeletonRows count={6} />}
       {runs.isError && (
@@ -151,7 +150,7 @@ export function VoiceLabRunList({ onLoad }: VoiceLabRunListProps) {
         </Text>
       )}
       {all.map((run) => (
-        <RunCard key={run.id} run={run} now={now} onLoad={onLoad} selection={selection} />
+        <RunCard key={run.id} run={run} now={now} onLoad={onLoad} selection={selection} focused={keyboard.focusedKey === run.id} />
       ))}
       {runs.hasNextPage && (
         <Button
@@ -162,6 +161,7 @@ export function VoiceLabRunList({ onLoad }: VoiceLabRunListProps) {
           Load more
         </Button>
       )}
+      <LabSampleBulkActions kind="voice_run" selection={selection} />
     </Stack>
   );
 }

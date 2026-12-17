@@ -1,10 +1,11 @@
-import { Alert, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Alert, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { useCopyAvTest, useRenderAvTest, type AvSegment, type AvTest } from "../../api/avLab";
 import type { JobSummary } from "../../api/jobs";
 import { formatClockRange, formatSeconds } from "../../format";
 import { TimeAgo } from "../../ui/TimeAgo";
-import type { Selection } from "../../hooks/useSelection";
+import { SelectionCheckbox, selectableRowProps } from "../../ui/selection";
+import type { SelectionOf } from "../../ui/selection";
 import { JobActions } from "../jobs/JobActions";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
@@ -155,10 +156,13 @@ export function AvTestCard({
   test,
   now,
   selection,
+  focused,
 }: {
   test: AvTest;
   now: number;
-  selection: Selection;
+  selection: SelectionOf<number>;
+  /** The list's keyboard is on this test (J/K). */
+  focused?: boolean;
 }) {
   const render = useRenderAvTest();
   const copy = useCopyAvTest();
@@ -167,19 +171,13 @@ export function AvTestCard({
   const rendered = test.mixed_url !== null && test.tts_only_url !== null;
 
   return (
-    <Paper withBorder p="md">
+    <Paper withBorder p="md" {...selectableRowProps(selection, test.id, { variant: "card", focused })}>
+      <SelectionCheckbox selection={selection} itemKey={test.id} label={`test ${test.id}`} overlay="corner" />
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Stack gap={2}>
             <Group gap="xs">
-              {selection.selecting && (
-                <Checkbox
-                  aria-label={`Select test ${test.id}`}
-                  checked={selection.selected.has(test.id)}
-                  onChange={() => selection.toggle(test.id)}
-                />
-              )}
-              <StatusBadge status={toStatus(test.status, "avTest")} detail={AV_STEP_WORDS[test.status]} />
+                <StatusBadge status={toStatus(test.status, "avTest")} detail={AV_STEP_WORDS[test.status]} />
               <Text size="sm" fw={600}>
                 Test {test.id} · {AV_MARKER_LABELS[test.audio_marker]} ·{" "}
                 {ORIENTATION_LABELS[test.orientation]}

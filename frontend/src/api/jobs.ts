@@ -114,6 +114,24 @@ export function useJobsPage(filter: JobsFilter, page: number, pageSize: number) 
   });
 }
 
+/** The most jobs one list request returns (the backend's `limit`). */
+const MAX_JOBS_PER_REQUEST = 500;
+
+/**
+ * Every job that matches `filter`, newest first, read 500 at a time: for "Select all n in this
+ * list" on Activity.
+ */
+export async function loadAllJobs(filter: JobsFilter): Promise<JobSummary[]> {
+  const jobs: JobSummary[] = [];
+  for (let page = 1; ; page += 1) {
+    const { jobs: batch, total } = await fetchJobsPage(filter, page, MAX_JOBS_PER_REQUEST);
+    jobs.push(...batch);
+    if (batch.length < MAX_JOBS_PER_REQUEST || jobs.length >= total) {
+      return jobs;
+    }
+  }
+}
+
 async function fetchCapacity() {
   const { data, response } = await api.GET("/api/jobs/capacity");
   if (!data) {
@@ -187,22 +205,39 @@ export function useJob(jobId: number | null) {
   });
 }
 
+/** Cancels one job, with no cache handling: the job's button and the bulk Cancel both use it. */
+export async function requestCancelJob(jobId: number) {
+  const { data, error, response } = await api.POST("/api/jobs/{job_id}/cancel", {
+    params: { path: { job_id: jobId } },
+  });
+  if (!data) {
+    throw new ApiError(
+      detailMessage(error, `Could not cancel the job (HTTP ${response.status}).`),
+      response.status,
+    );
+  }
+  return data;
+}
+
+/** Submits one job again, with no cache handling: the job's button and the bulk Resubmit use it. */
+export async function requestResubmitJob(jobId: number) {
+  const { data, error, response } = await api.POST("/api/jobs/{job_id}/resubmit", {
+    params: { path: { job_id: jobId } },
+  });
+  if (!data) {
+    throw new ApiError(
+      detailMessage(error, `Could not submit the job again (HTTP ${response.status}).`),
+      response.status,
+    );
+  }
+  return data;
+}
+
 export function useCancelJob() {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { errorTitle: "Could not cancel the job" },
-    mutationFn: async (jobId: number) => {
-      const { data, error, response } = await api.POST("/api/jobs/{job_id}/cancel", {
-        params: { path: { job_id: jobId } },
-      });
-      if (!data) {
-        throw new ApiError(
-          detailMessage(error, `Could not cancel the job (HTTP ${response.status}).`),
-          response.status,
-        );
-      }
-      return data;
-    },
+    mutationFn: requestCancelJob,
     onSuccess: () => invalidateAfterJobAction(queryClient),
   });
 }
@@ -211,42 +246,28 @@ export function useResubmitJob() {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { errorTitle: "Could not submit the job again" },
-    mutationFn: async (jobId: number) => {
-      const { data, error, response } = await api.POST("/api/jobs/{job_id}/resubmit", {
-        params: { path: { job_id: jobId } },
-      });
-      if (!data) {
-        throw new ApiError(
-          detailMessage(error, `Could not submit the job again (HTTP ${response.status}).`),
-          response.status,
-        );
-      }
-      return data;
-    },
+    mutationFn: requestResubmitJob,
     onSuccess: () => invalidateAfterJobAction(queryClient),
   });
 }
 
+/** The most jobs one purge request takes (`_MAX_PURGE_JOBS` in the backend). */
+export const MAX_PURGE_JOBS = 100;
+
 /**
- * Deletes finished GPU jobs on the server (their output, logs and unused uploads). It answers
- * what happened to each job: purged, already gone, skipped (with the reason) or failed.
+ * Deletes finished jobs on the remote server (their output, logs and unused uploads), at most
+ * `MAX_PURGE_JOBS` at a time. It answers what happened to each job: purged, already gone, skipped
+ * (with the reason) or failed. No cache handling: the purge dialog reloads the lists once.
  */
-export function usePurgeJobs() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorTitle: "Could not purge the jobs" },
-    mutationFn: async (jobIds: number[]) => {
-      const { data, error, response } = await api.POST("/api/jobs/purge", {
-        body: { job_ids: jobIds },
-      });
-      if (!data) {
-        throw new ApiError(
-          detailMessage(error, `Could not purge the jobs (HTTP ${response.status}).`),
-          response.status,
-        );
-      }
-      return data.results;
-    },
-    onSuccess: () => invalidateAfterJobAction(queryClient),
+export async function requestPurgeJobs(jobIds: number[]): Promise<JobPurgeResult[]> {
+  const { data, error, response } = await api.POST("/api/jobs/purge", {
+    body: { job_ids: jobIds },
   });
+  if (!data) {
+    throw new ApiError(
+      detailMessage(error, `Could not purge the jobs (HTTP ${response.status}).`),
+      response.status,
+    );
+  }
+  return data.results;
 }

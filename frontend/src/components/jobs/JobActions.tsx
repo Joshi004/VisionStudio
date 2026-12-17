@@ -4,13 +4,14 @@ import { useCancelJob, useResubmitJob, type JobSummary } from "../../api/jobs";
 import { confirmThen } from "../../ui/confirmAction";
 import { CostIcon } from "../../ui/CostLine";
 import type { Cost } from "../../ui/cost";
+import { CANCEL_JOB_BODY } from "./jobWords";
 
 /** A resubmitted job runs once more on the remote server. */
 const RESUBMIT_COST: Cost = { remoteJobs: 1 };
 
 /**
  * Cancel (a job that has not started, or one the remote server does not know) and Resubmit
- * (a job the remote server does not know). It shows nothing when neither applies.
+ * (a job the remote server does not know). Both ask first. It shows nothing when neither applies.
  */
 export function JobActions({ job }: { job: Pick<JobSummary, "id" | "can_cancel" | "can_resubmit"> }) {
   const cancel = useCancelJob();
@@ -53,7 +54,16 @@ export function JobActions({ job }: { job: Pick<JobSummary, "id" | "can_cancel" 
             loading={cancel.isPending}
             onClick={(event) => {
               event.stopPropagation();
-              cancel.mutate(job.id);
+              confirmThen(
+                {
+                  title: "Cancel this job?",
+                  body: CANCEL_JOB_BODY,
+                  confirmLabel: "Cancel the job",
+                  cancelLabel: "Keep it",
+                  destructive: true,
+                },
+                () => cancel.mutate(job.id),
+              );
             }}
           >
             Cancel

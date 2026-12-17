@@ -809,6 +809,8 @@ const selection = useSelection<string>({ orderedKeys });  // toggle, range, set,
 await runBulk({ verb: "Accept", items, run: (item) => accept.mutateAsync(item), concurrency: 3, undo });
 ```
 
+*As built (UX-007).* `ui/selection/`: `useSelection<K, T>({ orderedKeys, knownKeys?, items?, keyOf? })` (it keeps the last version of hidden items, so `selection.items` can name them), `SelectionCheckbox` (`overlay` / `overlay="corner"` on cards), `SelectableRow` and `selectableRowProps` (for `Table.Tr` and `Paper`), `SelectAllHeader`, `BulkActionBar` (`BulkAction`: `applies` + `skipReason` / `noneReason`, `disabledReason`, `cost`, `destructive`, `inMenu`; "· n hidden" with the reason in its tooltip), `runBulk` on `runQueue` (three at a time; deletes one at a time), `BulkResultList` / `BulkResultDialog` / `openBulkResultDialog`, `DeleteDialog` (choices, kept items with reasons, Stop, Retry failed) and `useListKeyboard`. A bulk action keeps the selection after it runs, except what was deleted.
+
 ### 4.11 Status and words
 
 **One status dictionary** (`frontend/src/ui/status.ts`), shown only through `StatusBadge` (the full form) or `StatusDot` (dense lists). Every one of today's maps (about 50) maps onto these keys.
@@ -1146,7 +1148,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 ## 5. Phase overview
 
-**Progress snapshot:** UX-001 to UX-006 completed. Ready now: UX-007, UX-008, UX-009 and UX-012.
+**Progress snapshot:** UX-001 to UX-007 completed. Ready now: UX-008, UX-009 and UX-012.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
@@ -1156,7 +1158,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-004 | Icons and the UI kit | frontend | builder | UX-003 | Completed |
 | UX-005 | Feedback, confirmations and costs | frontend | builder | UX-004 | Completed |
 | UX-006 | One vocabulary | frontend | builder | UX-005 | Completed |
-| UX-007 | Selection and bulk actions | frontend | builder | UX-005 | Not Started |
+| UX-007 | Selection and bulk actions | frontend | builder | UX-005 | Completed |
 | UX-008 | Media kit and poster frames | frontend + backend | builder | UX-004 | Not Started |
 | UX-009 | App shell | frontend | builder | UX-002, UX-005 | Not Started |
 | UX-010 | Command palette and keyboard map | frontend | builder | UX-009 | Not Started |
@@ -1811,7 +1813,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-007 — Selection and bulk actions
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** The selection model, bulk bar and runner of §4.10 replace today's delete-only kit wherever it is used. From then on there is one selection system, and the first real bulk decisions (Cancel and Resubmit jobs) use it.
 
@@ -1846,13 +1848,48 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] `ui/selection/` kit and `runBulk`
-- [ ] Keys and `useListKeyboard`
-- [ ] Every existing selection moved; old kit deleted; one `DeleteDialog`
-- [ ] Activity bulk Cancel and Resubmit
-- [ ] Standard checks
+- [x] `ui/selection/` kit and `runBulk`
+- [x] Keys and `useListKeyboard`
+- [x] Every existing selection moved; old kit deleted; one `DeleteDialog`
+- [x] Activity bulk Cancel and Resubmit
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change).*
+- **`ui/selection/`** (exported from `ui/selection/index.ts` and `ui/index.ts`, styles in `selection.module.css`, tokens only):
+  - `useSelection<K, T>({ orderedKeys, knownKeys?, items?, keyOf? })`: string or number keys; `keys` in the order selected, `count`, `shownKeys`, `hiddenCount`, `active`, `allShownSelected` / `someShownSelected`; `has`, `toggle(key, on?)`, `selectRange(key)` (from the anchor, in the order shown), `click(key, modifiers)`, `set`, `add(keys, items?)`, `remove`, `selectAllShown`, `clearShown`, `clear`. With `items` + `keyOf` it keeps the last version of every selected item, so `selection.items` still names and describes what is hidden by a filter or on another page; `knownKeys` forgets keys that no longer exist (lists that load everything). `SelectionOf<K>` is the item-free type the parts take.
+  - `SelectionCheckbox` (shown on hover, focus, and on every row once anything is selected; Shift-click range; its click never opens the row; `overlay` over a card's picture or `overlay="corner"` on a card's corner), `SelectableRow` (a `div`) and `selectableRowProps(selection, key, { variant, focused })` for a `Table.Tr` or `Paper`: selected tint (card: brand border), keyboard ring, `data-item-key`, and the clicks of §4.10 (⌘/Ctrl-click toggles, Shift-click selects a range; links and form fields keep their own clicks).
+  - `SelectAllHeader` (`compact` for a table header; with text "n selected" and "Select all n in this list"; disabled).
+  - `BulkActionBar`: floats at the bottom centre of the content area (portal, right of the navbar through `--app-shell-navbar-offset`, slide-up), "12 selected · 3 hidden" (tooltip says why they are hidden), "Select all n in this list", the actions (`BulkAction`: `label`, `icon`, `applies` with `skipReason` / `noneReason` — "2 of 8 cannot be cancelled now" in the tooltip and "Cancel (6)" on the button — `disabledReason`, `cost` with the coin or server icon and the cost in the tooltip, `destructive`, `loading`, `inMenu` for the ⋯ menu), **Clear** with Esc. A spacer keeps the list's end clear of it.
+  - `runQueue` (the engine: n at a time, an outcome per item, `QueueStop`), `runBulk({ verb, noun, items, keyOf, labelOf, run, concurrency = 3, undo?, onSettled })`: one progress toast ("Cancelling 12 jobs", "7 of 12…", **Cancel**), then "12 jobs cancelled" with **Undo** when an inverse is given, or `openBulkResultDialog` listing the failures with their reasons and **Retry failed**. `BulkResultList` / `BulkResultDialog` generalise the old `BulkResultList` (failures first, then not done, then done folded in a `Disclosure`); `outcomeSummary`, `countOf`.
+  - `DeleteDialog`: the one dialog for bulk deletes. It names what goes and what is kept (with the reason and where it is used), offers `choices` (boxes such as the remote-server cleanup; `children` can draw one next to what it is about), asks once in red, deletes one item at a time with "Deleting 2 of 5…" and **Stop** (or one request with `deleteAll`, for the purge), then shows every outcome with **Retry failed**; `onRunStart` stops the previews, `onFinished` gets the deleted keys.
+  - `useListKeyboard({ keys, containerRef, selection, onOpen })`: J/K (↓/↑ once a row is chosen) move with a ring and scroll, X selects (Shift+X a range), ⌘A selects what is shown, Enter opens; ignored while typing (`isTypingTarget`), while a dialog or menu is open (`overlayIsOpen`) and while the list is not on screen (tabs kept mounted). Esc is the bar's.
+  - `notify.progress` gained `actions` (the runner's **Cancel**).
+- **Every former selection moved** (10 lists; behaviour kept: select, select all shown, delete with outcomes): Projects (`pages/ProjectsPage.tsx`), Activity, the character and environment libraries (`CharacterLibrary`, `EnvironmentLibrary`, through `library/LibraryBulkActions.tsx`), and the lab lists through `lab/LabSampleBulkActions.tsx`: image runs (`LabHistory`), video, voice and music runs, Audio video tests (`AudioVideoPanel` / `AvTestCard`) and Graphics runs. The "Select" mode button is gone: the checkbox shows on hover and the header box selects. Each list has J/K/X/⌘A, and Enter opens where the list opens items (projects, jobs, library cards, image and Graphics runs). What was deleted leaves the selection; what was kept stays selected.
+- **Deleted:** `hooks/useSelection.ts`, `components/bulk/` (`BulkSelectionBar`, `BulkResultList`), `lab/LabSampleBulkBar.tsx`, and the four bulk modals (`BulkDeleteProjectsModal`, `BulkDeleteLibraryItemsModal`, `BulkDeleteLabSamplesModal`, `jobs/PurgeJobsModal`), plus `useBulkDelete` / `BulkJob` / `BulkOutcome` in `api/deletion.ts`. Their per-kind content became hooks that return `DeleteDialog` props: `projects/useProjectsDeletion.tsx`, `library/useLibraryItemsDeletion.tsx`, `lab/useLabSamplesDeletion.tsx` (`LAB_SAMPLE_NOUNS`), `jobs/useJobsPurge.ts`. The remote-server cleanup box's words are `library/serverCleanup.ts` `SERVER_CLEANUP_CHOICE` (the single-item dialogs' `ServerCleanupCheckbox` uses them too); `refreshAfterDeletion` is exported.
+- **Activity** (`jobs/JobBulkActions.tsx`): any job can be selected (before, only purgeable ones), the selection survives filter and page changes, and the bar offers **Cancel** (confirms in red, "Keep them"), **Resubmit** (confirms with "Starts n jobs on the remote server") and **Purge on the remote server…** (the `DeleteDialog`, through `POST /api/jobs/purge` in batches of 100, `MAX_PURGE_JOBS`), each on the jobs it applies to. Cancel and Resubmit loop over `POST /api/jobs/{id}/cancel` and `/resubmit` with `runBulk` (`requestCancelJob`, `requestResubmitJob` in `api/jobs.ts`, which the hooks now use too); "Select all n in this list" loads every job of the filter (`loadAllJobs`, 500 at a time). The single **Cancel** in `JobActions` now asks too (`jobs/jobWords.ts` `CANCEL_JOB_BODY`).
+- **Projects:** the selection survives a page change ("3 hidden"; "Select all n in this list" through `loadAllProjects`).
+- **Gallery:** `ui/gallery/SelectionSections.tsx` adds "Selection and bulk actions" to `/dev/ui`: a filtered list in rows or cards with every key, the bar with an undoable action, a paid action that asks and skips some, a disabled one and a delete in the ⋯ menu, the runner with a failure (sent nowhere), the result list and dialog, the disabled header and the loading rows.
+
+*Planning decides, settled.*
+- Which lists: the ten above (the "four delete modals" are the three bulk delete modals and the purge modal; the single-item dialogs stay).
+- Owner delegated: decided deletes run one at a time, not three: the database is SQLite and a delete removes files and many rows, as the old kit did on purpose; Cancel and Resubmit run three at a time (D-8).
+- Owner delegated: decided Cancel on jobs confirms in red ("Cancel 6 jobs" / "Keep them") and offers no Undo: Resubmit is not its inverse (it applies only to a job the server lost). Resubmit confirms with its remote-server count.
+- Owner delegated: decided the bar's hidden count reads "· 3 hidden", with the reason in its tooltip (filter, other page, archived), rather than a longer sentence on the bar.
+- Owner delegated: decided Select mode is gone everywhere: the checkbox on hover plus the header box replace the "Select" button, as §4.10 says; a plain click still opens.
+- Owner delegated: decided cards without a picture carry the checkbox on their top-left corner (out of the flow), picture cards over the picture, tables in their own column.
+- Owner delegated: decided a bulk action keeps the selection after it runs (except deleted items), so actions can be chained (cancel, then purge).
+
+*Done differently.*
+- Bulk Cancel and Resubmit were checked end to end with the browser answering for the server (the jobs list was altered in the browser to make six jobs cancellable, two resubmittable and three purgeable, and the cancel, resubmit and purge requests were answered there): no job was queued or running to cancel, and making jobs for the check would have started remote or paid work. Nothing reached the server.
+- `SelectableRow` is joined by `selectableRowProps` for table rows and Papers, so Mantine's own row and card styles are kept.
+
+*How it was checked.*
+- Interaction check (`/private/tmp/claude-501/s/529532476948/scratchpad/ux007/interact.py`, light and dark; every non-GET request answered in the browser or aborted, none reached the server): gallery range (5 selected), ⌘-click (6), filter change ("6 selected · 5 hidden"), Esc clears, J J X, ⌘A (12), the paid action's tooltip ("Starts 9 paid model calls · 3 of 12 are done and have nothing to regenerate") and its question, the progress toast with Cancel, the result dialog with the failure and Retry failed, "11 pieces accepted · Undo", the delete dialog with kept items, Stop and the result; Projects selection and its delete dialog (Cancel pressed); Activity: tooltips, the Resubmit and Cancel questions, "6 jobs cancelled", the selection surviving a status filter ("8 selected · 8 hidden"), the purge dialog (Cancel pressed); voice runs and the character library select and open their delete dialog (Cancel pressed). No console errors.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass; `docker compose up --build -d frontend`, every service healthy.
+
+*Screenshots.* Before (light and dark, 1440 × 900): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-007/before/`. After (light and dark, both sizes, with `metrics.json`; full-page lab lists in `after/full/`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-007/after/`. Checks: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-007/checks/`.
 
 ---
 
@@ -3281,6 +3318,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-004 | Completed | Tabler icons through `ui/icons.ts` replace every Unicode stand-in, the kit (`PageHeader`, `InfoHint`, `EmptyState`, `IconAction`, `Disclosure`, `KeyValueList`, `CopyField`, `SplitButton`, `ShortcutHint`, `TimeAgo`, `FilterChips`, `useUrlState`) is on `/dev/ui`, and the copied time, file-type and thumbnail helpers exist once (`format.ts`, `recordingFiles.ts`, `ReferencePictureCard`). |
 | 2026-12-17 | UX-005 | Completed | Toasts (`notify`), one error toast with Retry for every failed mutation (`meta` + `MutationCache`), `ErrorState`, `QueryState` and skeletons, and `confirmAction` / `CostLine` / `PaidButton`: about 150 paid or remote-server actions now ask once with their count (Seedream with its price), deletes name their object, and no other question is red. |
 | 2026-12-17 | UX-006 | Completed | One status dictionary (`ui/status.ts`, `toStatus`, `StatusBadge`/`StatusDot`/`StatusIcon`) replaces about 60 status maps, the verbs and names of Appendix C are in place, `RegenerateDialog` is the one note dialog, the visuals pass says what it waits for with its command behind "How to run it", and every date and time goes through `format.ts`. |
+| 2026-12-17 | UX-007 | Completed | One selection kit (`ui/selection/`: `useSelection`, row checkboxes, `SelectAllHeader`, the floating `BulkActionBar`, `runBulk` with a progress toast, Cancel, Undo and Retry failed, `DeleteDialog`, `useListKeyboard`) replaces the delete-only kit and the four bulk modals on all ten lists, and Activity gains bulk Cancel, Resubmit and Purge over the per-job endpoints. |
 
 ---
 

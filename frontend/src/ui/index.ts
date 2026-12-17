@@ -57,3 +57,5 @@ export { StatusBadge, StatusDot, StatusIcon } from "./StatusBadge";
 export type { StatusBadgeProps, StatusDotProps, StatusIconProps } from "./StatusBadge";
 export { NOTE_MAX_CHARS, OVERWRITE_OWN_VERSION, RegenerateDialog } from "./RegenerateDialog";
 export type { RegenerateDialogProps } from "./RegenerateDialog";
+// Selection and bulk actions (UX-007, §4.10).
+export * from "./selection";

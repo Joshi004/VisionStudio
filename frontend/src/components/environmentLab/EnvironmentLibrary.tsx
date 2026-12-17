@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Badge,
   Button,
-  Checkbox,
   Group,
   Paper,
   SimpleGrid,
@@ -14,9 +13,9 @@ import {
 
 import { useLibraryEnvironments, type LibraryEnvironment } from "../../api/environmentLab";
 import { ErrorState } from "../../ui/ErrorState";
-import { useSelection } from "../../hooks/useSelection";
-import { BulkSelectionBar } from "../bulk/BulkSelectionBar";
-import { BulkDeleteLibraryItemsModal } from "../library/BulkDeleteLibraryItemsModal";
+import { SelectAllHeader, SelectionCheckbox, selectableRowProps, useListKeyboard, useSelection } from "../../ui/selection";
+import type { SelectionOf } from "../../ui/selection";
+import { LibraryBulkActions } from "../library/LibraryBulkActions";
 import { eraText } from "./environmentLabView";
 import { tokens } from "../../ui/theme";
 import { SkeletonCards } from "../../ui/Skeletons";
@@ -35,38 +34,30 @@ const PICTURE_STYLE = {
   display: "block",
 } as const;
 
-type CardSelection = {
-  /** Select mode: a click ticks the card instead of opening it. */
-  selecting: boolean;
-  checked: boolean;
-  onToggle: () => void;
-};
-
 function EnvironmentCard({
   environment,
   onOpen,
   selection,
+  focused,
 }: {
   environment: LibraryEnvironment;
   onOpen: () => void;
-  selection: CardSelection;
+  selection: SelectionOf<number>;
+  /** The grid's keyboard is on this card (J/K). */
+  focused?: boolean;
 }) {
   return (
-    <Paper withBorder p="xs">
+    <Paper
+      withBorder
+      p="xs"
+      {...selectableRowProps(selection, environment.id, { variant: "card", focused })}
+    >
+      <SelectionCheckbox selection={selection} itemKey={environment.id} label={environment.name} overlay />
       <UnstyledButton
-        onClick={selection.selecting ? selection.onToggle : onOpen}
+        onClick={onOpen}
         style={{ display: "block", width: "100%" }}
       >
         <Stack gap={6}>
-          {selection.selecting && (
-            <Checkbox
-              checked={selection.checked}
-              readOnly
-              tabIndex={-1}
-              style={{ pointerEvents: "none" }}
-              aria-label={`Select ${environment.name}`}
-            />
-          )}
           {environment.image !== null ? (
             <img
               src={environment.image.url}
@@ -121,19 +112,27 @@ function EnvironmentCard({
   );
 }
 
+function keyOfItem(item: LibraryEnvironment): number {
+  return item.id;
+}
+
 /**
  * The library: every environment as a card, newest first. Archived environments are hidden
- * unless asked for. Select mode ticks several cards to delete them together.
+ * unless asked for. Cards can be selected to delete several
+ * together (§4.10): the checkbox or ⌘-click selects, J/K move, X selects, Enter opens.
  */
 export function EnvironmentLibrary({ onOpen, onNew }: EnvironmentLibraryProps) {
   const [showArchived, setShowArchived] = useState(false);
   const library = useLibraryEnvironments(showArchived);
-  const environments = library.data?.pages.flatMap((page) => page.environments) ?? [];
-  const selection = useSelection();
-  const [bulkDeleting, setBulkDeleting] = useState<{ id: number; name: string }[] | null>(null);
+  const environments = useMemo(() => library.data?.pages.flatMap((page) => page.environments) ?? [], [library.data]);
+  const ids = useMemo(() => environments.map((item) => item.id), [environments]);
+  // The selection survives "Show archived": what it hides stays selected, counted as hidden.
+  const selection = useSelection<number, LibraryEnvironment>({ orderedKeys: ids, items: environments, keyOf: keyOfItem });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const keyboard = useListKeyboard({ keys: ids, containerRef, selection, onOpen });
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" ref={containerRef}>
       <Group justify="space-between" align="flex-start">
         <Text size="sm" c="dimmed" maw={680}>
           Your places: a description and a wide reference picture of the empty place. Open one to
@@ -146,17 +145,7 @@ export function EnvironmentLibrary({ onOpen, onNew }: EnvironmentLibraryProps) {
             checked={showArchived}
             onChange={(event) => setShowArchived(event.currentTarget.checked)}
           />
-          <BulkSelectionBar
-            selection={selection}
-            shownIds={environments.map((environment) => environment.id)}
-            onDelete={() =>
-              setBulkDeleting(
-                environments
-                  .filter((environment) => selection.selected.has(environment.id))
-                  .map((environment) => ({ id: environment.id, name: environment.name })),
-              )
-            }
-          />
+          <SelectAllHeader selection={selection} noun="environments" />
           <Button onClick={onNew}>New environment</Button>
         </Group>
       </Group>
@@ -182,11 +171,8 @@ export function EnvironmentLibrary({ onOpen, onNew }: EnvironmentLibraryProps) {
             key={environment.id}
             environment={environment}
             onOpen={() => onOpen(environment.id)}
-            selection={{
-              selecting: selection.selecting,
-              checked: selection.selected.has(environment.id),
-              onToggle: () => selection.toggle(environment.id),
-            }}
+            selection={selection}
+            focused={keyboard.focusedKey === environment.id}
           />
         ))}
       </SimpleGrid>
@@ -203,12 +189,7 @@ export function EnvironmentLibrary({ onOpen, onNew }: EnvironmentLibraryProps) {
         </Group>
       )}
 
-      <BulkDeleteLibraryItemsModal
-        kind="environment"
-        items={bulkDeleting}
-        onClose={() => setBulkDeleting(null)}
-        onFinished={selection.stop}
-      />
+      <LibraryBulkActions kind="environment" selection={selection} selected={selection.items} />
     </Stack>
   );
 }

@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { CHARACTER_LAB_KEY } from "./characterLab";
 import { ENVIRONMENT_LAB_KEY } from "./environmentLab";
-import { ApiError, describeError, detailMessage } from "./errors";
+import { ApiError, detailMessage } from "./errors";
 import { GRAPHICS_LAB_KEY } from "./graphicsLab";
 import { LAB_KEY } from "./imageLab";
 import { invalidateAfterJobAction } from "./jobs";
@@ -32,7 +32,7 @@ function failure(error: unknown, status: number, what: string): ApiError {
  * and flags the projects that used a deleted item, so every list that could show any of them is
  * marked old.
  */
-function refreshAfterDeletion(queryClient: QueryClient) {
+export function refreshAfterDeletion(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),
     queryClient.invalidateQueries({ queryKey: CHARACTER_LAB_KEY }),
@@ -83,7 +83,10 @@ export type ProjectDeleteInput = {
   purgeServer: boolean;
 };
 
-/** One delete request, with no cache handling: the single and the bulk dialogs both use it. */
+/**
+ * One delete request, with no cache handling: the single dialog and the bulk `DeleteDialog` both
+ * use it.
+ */
 export async function requestDeleteProject(projectId: number, input: ProjectDeleteInput) {
   const { error, response } = await api.POST("/api/projects/{project_id}/delete", {
     params: { path: { project_id: projectId } },
@@ -144,7 +147,10 @@ export function characterDeletionPreviewQuery(characterId: number | null) {
   };
 }
 
-/** One delete request, with no cache handling: the single and the bulk dialogs both use it. */
+/**
+ * One delete request, with no cache handling: the single dialog and the bulk `DeleteDialog` both
+ * use it.
+ */
 export async function requestDeleteCharacter(characterId: number, purgeServer: boolean) {
   const { error, response } = await api.DELETE("/api/lab/characters/{character_id}", {
     params: {
@@ -199,7 +205,10 @@ export function environmentDeletionPreviewQuery(environmentId: number | null) {
   };
 }
 
-/** One delete request, with no cache handling: the single and the bulk dialogs both use it. */
+/**
+ * One delete request, with no cache handling: the single dialog and the bulk `DeleteDialog` both
+ * use it.
+ */
 export async function requestDeleteEnvironment(environmentId: number, purgeServer: boolean) {
   const { error, response } = await api.DELETE("/api/lab/environments/{environment_id}", {
     params: {
@@ -260,7 +269,10 @@ export function labSampleDeletionPreviewQuery(kind: LabSampleKind | null, sample
   };
 }
 
-/** One delete request, with no cache handling: the single and the bulk dialogs both use it. */
+/**
+ * One delete request, with no cache handling: the single dialog and the bulk `DeleteDialog` both
+ * use it.
+ */
 export async function requestDeleteLabSample(
   kind: LabSampleKind,
   sampleId: number,
@@ -287,50 +299,6 @@ export function useDeleteLabSample() {
     meta: { errorTitle: "The sample was not deleted" },
     mutationFn: (input: { kind: LabSampleKind; sampleId: number; purgeServer: boolean }) =>
       requestDeleteLabSample(input.kind, input.sampleId, input.purgeServer),
-    onSettled: () => {
-      void refreshAfterDeletion(queryClient);
-    },
-  });
-}
-
-// --- Bulk delete ------------------------------------------------------------------------------
-
-/** One deletion in a bulk run: what it is called for the user, and the request that does it. */
-export type BulkJob = {
-  key: string;
-  label: string;
-  run: () => Promise<void>;
-};
-
-/** What happened to one job of a bulk run. `error` is null when it was deleted. */
-export type BulkOutcome = {
-  key: string;
-  label: string;
-  error: string | null;
-};
-
-/**
- * Runs deletions one after the other, never together, and keeps going when one is refused: the
- * outcome of every job is returned, so the dialog can say what was deleted and what was not. Each
- * deletion commits on its own, so a bulk run is not all-or-nothing. The lists are loaded again
- * once at the end.
- */
-export function useBulkDelete() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    meta: { errorTitle: "Could not delete them" },
-    mutationFn: async (jobs: BulkJob[]): Promise<BulkOutcome[]> => {
-      const outcomes: BulkOutcome[] = [];
-      for (const job of jobs) {
-        try {
-          await job.run();
-          outcomes.push({ key: job.key, label: job.label, error: null });
-        } catch (error) {
-          outcomes.push({ key: job.key, label: job.label, error: describeError(error) });
-        }
-      }
-      return outcomes;
-    },
     onSettled: () => {
       void refreshAfterDeletion(queryClient);
     },
