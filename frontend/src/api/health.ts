@@ -22,7 +22,7 @@ async function fetchHealth(): Promise<HealthResponse> {
   throw new Error(`Unexpected response from /api/health: ${response.status}`);
 }
 
-/** The backend status in the header. It is loaded again every 30 seconds. */
+/** The backend status behind the top bar's status dot (UX-009). It is loaded again every 30 seconds. */
 export function useHealth() {
   return useQuery({
     queryKey: ["health"],

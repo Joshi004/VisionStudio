@@ -1,6 +1,7 @@
 import { MutationCache, QueryClient } from "@tanstack/react-query";
 
 import { describeError } from "./api/errors";
+import { ACTIVE_JOBS_KEY } from "./api/jobs";
 import { notify } from "./ui/notify";
 
 /**
@@ -48,6 +49,10 @@ function errorToastText(title: string | undefined, message: string): { title: st
  * replaces the toast instead of adding one.
  */
 const mutationCache = new MutationCache({
+  // An action may have started or stopped jobs: the top bar's Jobs count asks again at once.
+  onSuccess: () => {
+    void queryClient.invalidateQueries({ queryKey: ACTIVE_JOBS_KEY });
+  },
   onError: (error, variables, _context, mutation) => {
     const meta = mutation.meta;
     if (meta?.errorShownInline) {

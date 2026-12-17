@@ -8,8 +8,8 @@ const OPTIONS: { value: MantineColorScheme; label: string }[] = [
 
 /**
  * Light, dark, or follow the system. Mantine remembers the choice in local storage, and the
- * script in index.html applies it before the first paint. A temporary home in today's header;
- * UX-009 moves it into the app shell's menu.
+ * script in index.html applies it before the first paint. The gallery (/dev/ui) uses this
+ * three-way control; the app's top bar has the same choice as a menu (`components/shell/ThemeMenu`).
  */
 export function ColorSchemeSwitch() {
   const { colorScheme, setColorScheme } = useMantineColorScheme();

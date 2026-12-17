@@ -1,31 +1,41 @@
-import { AppShell, Button, Group, NavLink, Title } from "@mantine/core";
-import { useEffect } from "react";
-import { Link, Outlet, useLocation, useNavigate } from "react-router";
+import { useEffect, useState } from "react";
+import { AppShell } from "@mantine/core";
+import { useLocalStorage } from "@mantine/hooks";
+import { Outlet, useMatches, useNavigate } from "react-router";
 
-import { useRefreshAll } from "../hooks/useRefreshAll";
-import { ColorSchemeSwitch } from "../ui/ColorSchemeSwitch";
-import { BackendStatus } from "./BackendStatus";
-import { GpuBanner } from "./GpuBanner";
-import { UnsavedChangesGuard } from "./common/UnsavedChangesGuard";
-import { ICON_SIZE, Icons } from "../ui/icons";
 import { setToastNavigator } from "../ui/notify";
+import { UnsavedChangesGuard } from "./common/UnsavedChangesGuard";
+import { BlockingBanner } from "./shell/BlockingBanner";
+import { Sidebar } from "./shell/Sidebar";
+import { TopBar } from "./shell/TopBar";
+import { contentWidth, projectIdOf } from "./shell/routeHandle";
+import { useSystemStatus } from "./shell/useSystemStatus";
+import { useTrackRecentProject } from "./shell/useTrackRecentProject";
+import classes from "./shell/shell.module.css";
 
-const NAV_ITEMS = [
-  { label: "Projects", to: "/projects" },
-  { label: "Activity", to: "/activity" },
-  { label: "Lab", to: "/lab" },
-  { label: "Settings", to: "/settings" },
-];
+/** The top bar's height; the sidebar's brand row matches it. */
+const HEADER_HEIGHT = 52;
+const SIDEBAR_WIDTH = 232;
+const SIDEBAR_COLLAPSED_WIDTH = 64;
 
-// The Demo lab (demo-lab/), a separate app opened in its own tab. Built from the host this page
-// was opened on, so localhost stays localhost. Change the port together with DEMO_LAB_PORT.
-const DEMO_LAB_PORT = 5490;
-const DEMO_LAB_URL = `${window.location.protocol}//${window.location.hostname}:${DEMO_LAB_PORT}`;
-
+/**
+ * The app shell (UI/UX revamp §4.4): the sidebar on the left, full height; the top bar beside it;
+ * the blocking banner and the page below. Reading pages are 960 px wide and centred, the others
+ * use the full width (`handle.width` in `router.tsx`).
+ */
 export function AppLayout() {
-  const location = useLocation();
-  const { refresh, isRefreshing } = useRefreshAll();
   const navigate = useNavigate();
+  const matches = useMatches();
+  const projectId = projectIdOf(matches);
+  const width = contentWidth(matches);
+  const [collapsed, setCollapsed] = useLocalStorage<boolean>({
+    key: "visionaistd.sidebarCollapsed",
+    defaultValue: false,
+    getInitialValueInEffect: false,
+  });
+  const status = useSystemStatus();
+  const [statusOpened, setStatusOpened] = useState(false);
+  useTrackRecentProject(projectId);
 
   // Toasts are drawn outside the router; their links ("Activity") move inside the app.
   useEffect(() => {
@@ -34,42 +44,36 @@ export function AppLayout() {
   }, [navigate]);
 
   return (
-    <AppShell header={{ height: 60 }} navbar={{ width: 220, breakpoint: "sm" }} padding="md">
-      <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between">
-          <Title order={3}>Vision AI STD</Title>
-          <Group gap="md">
-            <BackendStatus />
-            <ColorSchemeSwitch />
-            <Button variant="default" size="xs" onClick={refresh} loading={isRefreshing}>
-              Refresh
-            </Button>
-          </Group>
-        </Group>
+    <AppShell
+      layout="alt"
+      header={{ height: HEADER_HEIGHT }}
+      navbar={{ width: collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH, breakpoint: 0 }}
+      padding="lg"
+      transitionDuration={180}
+      transitionTimingFunction="cubic-bezier(0.2, 0, 0, 1)"
+    >
+      <AppShell.Header className={classes.header}>
+        <TopBar status={status} statusOpened={statusOpened} onStatusOpenedChange={setStatusOpened} />
       </AppShell.Header>
-      <AppShell.Navbar p="md">
-        {NAV_ITEMS.map((item) => (
-          <NavLink
-            key={item.to}
-            component={Link}
-            to={item.to}
-            label={item.label}
-            active={location.pathname.startsWith(item.to)}
-          />
-        ))}
-        <NavLink
-          component="a"
-          href={DEMO_LAB_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          label="Demo"
-          rightSection={<Icons.external size={ICON_SIZE.inline} aria-label="Opens in a new tab" />}
+      <AppShell.Navbar className={classes.navbar}>
+        <Sidebar
+          collapsed={collapsed}
+          onToggle={() => setCollapsed((value) => !value)}
+          currentProjectId={projectId}
         />
       </AppShell.Navbar>
-      <AppShell.Main>
+      <AppShell.Main className={classes.main}>
         <UnsavedChangesGuard />
-        <GpuBanner />
-        <Outlet />
+        <BlockingBanner
+          blockers={status.blockers}
+          settled={status.settled}
+          onDetails={() => setStatusOpened(true)}
+          onRetry={status.recheck}
+          retrying={status.rechecking}
+        />
+        <div className={classes.content} data-width={width}>
+          <Outlet />
+        </div>
       </AppShell.Main>
     </AppShell>
   );

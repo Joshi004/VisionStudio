@@ -14,7 +14,6 @@ import { ProjectNotFound } from "../components/projects/ProjectNotFound";
 import { capitalise } from "../format";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { useProjectLiveUpdates } from "../hooks/useProjectLiveUpdates";
-import { BackLink } from "../ui/BackLink";
 
 /**
  * The project's default page: every step of the pipeline at once, from one small request that
@@ -62,8 +61,6 @@ export function PipelineBoardPage() {
 
   return (
     <Stack gap="md">
-      <BackLink to="/projects">All projects</BackLink>
-
       {isLoading && (
         <Stack gap={6}>
           <Skeleton height={28} width={280} radius="md" />
@@ -122,8 +119,10 @@ export function PipelineBoardPage() {
                   <div
                     style={{
                       position: "sticky",
-                      top: 76,
-                      maxHeight: "calc(100vh - 92px)",
+                      // Below the top bar, with the page's padding above and below.
+                      top: "calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-lg))",
+                      maxHeight:
+                        "calc(100vh - var(--app-shell-header-offset, 0px) - 2 * var(--mantine-spacing-lg))",
                       overflowY: "auto",
                     }}
                   >

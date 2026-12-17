@@ -552,6 +552,8 @@ Status icons are in the §4.11 table.
 
 Sizes are `ICON_SIZE`: `badge` 12 (added: a 12 px icon in a 20 px badge), `inline` 14, `button` 16, `nav` 18, `header` 20. The stroke is set once in `ui/theme/global.css` (`.tabler-icon { stroke-width: 1.75 }`), so call sites give only the size. `.app-spin` turns the running icon (and stops under reduced motion).
 
+*Added in UX-009* for the shell: `collapseSidebar` / `expandSidebar` (`IconLayoutSidebarLeftCollapse` / `IconLayoutSidebarLeftExpand`), `themeSystem` / `themeLight` / `themeDark` (`IconDeviceDesktop` / `IconSun` / `IconMoon`), `reload` (`IconReload`, Refresh all and Check now; not Regenerate), `notFound` (`IconFileUnknown`), `chosen` (`IconCheck`, the chosen item of a menu) and `crumbSeparator` (`IconChevronRight`).
+
 *Added in UX-008* for the media kit: `play` (`IconPlayerPlay`), `volume` / `muted` (`IconVolume` / `IconVolumeOff`), `loop` (`IconRepeat`), `fullscreen` / `exitFullscreen` (`IconMaximize` / `IconMinimize`), `zoomIn` / `zoomOut` / `zoomReset` (`IconZoomIn` / `IconZoomOut` / `IconZoomReset`) and `close` (`IconX`, closing a viewer).
 
 ### 4.4 App shell
@@ -589,6 +591,8 @@ Sizes are `ICON_SIZE`: `badge` 12 (added: a 12 px icon in a 20 px badge), `inlin
   - **Refresh all** moves into the help menu (D-10).
 - **Banners.** A full-width banner appears only when work is blocked: the remote server is unreachable, or the API changed and jobs are waiting. It is one line plus **Details** and an action ("Review in Settings"), and it can be dismissed until the state changes. "Busy" shows only on the status dot.
 - **Page titles** in the browser tab: `Graphics · Gema4VsQwen4 — Vision AI STD`.
+
+*As built in UX-009* (`frontend/src/components/shell/`, `components/AppLayout.tsx`): `AppShell` with `layout="alt"`, so the sidebar is full height with the brand row in it and the top bar (52 px) beside it. Routes carry `handle: { crumb, width }` (`routeHandle.ts`); crumbs are `page`, `project` (menu: this project, Recent, All projects), `step` (menu: Overview, the project items, every step with its status icon) and `labTab`. Recent is five `{id, name}` in local storage, checked against the projects list. The Jobs button reads `GET /api/jobs?status=running&status=queued` (`useActiveJobs`), refreshed after every successful action. The status dot is `summarizeSystem` over `/api/health` and `/api/gpu/status`: rows Backend, Database, Files folder, FFmpeg, Database snapshot, Remote server and Remote server API, each with a dictionary key and a link (`/settings?tab=Remote+server` or `?tab=Backups`). The banner also covers a backend that does not answer or is degraded, and an API change only while jobs wait for it. Reading pages (Settings, project settings, the classic view) are 960 px and centred. The theme is an icon menu (System, Light, Dark); help holds Keyboard shortcuts (`keyboardMap.ts`, the keys that exist today), About (build time, database revision, FFmpeg) and Refresh all. Error pages sit inside the shell and use `EmptyState`.
 
 ### 4.5 Command palette and keyboard
 
@@ -1152,7 +1156,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 
 ## 5. Phase overview
 
-**Progress snapshot:** UX-001 to UX-008 completed. Ready now: UX-009, UX-011 and UX-012.
+**Progress snapshot:** UX-001 to UX-009 completed. Ready now: UX-010, UX-011, UX-012, UX-013, UX-027 and UX-029.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
@@ -1164,7 +1168,7 @@ The revamp needs few backend changes. Each follows `Implementation_phases.md` §
 | UX-006 | One vocabulary | frontend | builder | UX-005 | Completed |
 | UX-007 | Selection and bulk actions | frontend | builder | UX-005 | Completed |
 | UX-008 | Media kit and poster frames | frontend + backend | builder | UX-004 | Completed |
-| UX-009 | App shell | frontend | builder | UX-002, UX-005 | Not Started |
+| UX-009 | App shell | frontend | builder | UX-002, UX-005 | Completed |
 | UX-010 | Command palette and keyboard map | frontend | builder | UX-009 | Not Started |
 | UX-011 | Projects home | frontend + backend | builder | UX-006, UX-007, UX-008 | Not Started |
 | UX-012 | New project and project settings | frontend | builder | UX-001, UX-006 | Not Started |
@@ -2002,7 +2006,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 
 ### UX-009 — App shell
 
-**Status:** Not Started
+**Status:** Completed
 
 **Objective.** The shell of §4.4: a sidebar with icons and recent projects, and a top bar with breadcrumbs, search, jobs, system status, theme and help. Banners appear only when work is blocked.
 
@@ -2036,13 +2040,48 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Sidebar with Recent and Tools
-- [ ] Top bar: breadcrumbs, jobs, status, theme, help
-- [ ] Blocking banner; `BackendStatus` and `GpuBanner` retired
-- [ ] Error pages; content widths
-- [ ] Standard checks
+- [x] Sidebar with Recent and Tools
+- [x] Top bar: breadcrumbs, jobs, status, theme, help
+- [x] Blocking banner; `BackendStatus` and `GpuBanner` retired
+- [x] Error pages; content widths
+- [x] Standard checks
 
-**Completion notes.** —
+**Completion notes.**
+
+*What was built (frontend only, no backend change, no new package).* The shell lives in `frontend/src/components/shell/` (it knows projects and steps, so it is not in `ui/`), drawn by `components/AppLayout.tsx` with Mantine's `AppShell` in `layout="alt"` (the sidebar is full height, the top bar sits beside it).
+- **Sidebar** (`Sidebar.tsx`): the brand row (`AppLogo.tsx`, the favicon's mark in iris; `public/favicon.svg` redrawn in iris too) at the top bar's 52 px height, then Projects, Activity, Lab and Settings with their §4.3 icons, **Recent** and **Tools** (Demo lab, `DEMO_LAB_PORT` 5490 kept, opens in a new tab), and **Collapse** at the bottom. 232 px, or 64 px collapsed (icons with tooltips on the right, group labels become short rules, recent projects become their first letter in a small tile); the state is `visionaistd.sidebarCollapsed` in local storage. Rows are 32 px, the open place uses the iris light fill, the open project in Recent is marked more quietly.
+- **Recent** (`recentProjects.ts`, `useRecentProjects`, `useTrackRecentProject.ts`): `visionaistd.recentProjects` in local storage, at most five `{id, name}`, newest first. A project is put first when any of its pages has loaded it (the page's own `useProject` query, so no extra request), and taken out when its address answers 404. Names show at once from storage and are checked against `GET /api/projects` (`useProjects`): a deleted project drops out, a renamed one shows its new name.
+- **Breadcrumbs** (`Breadcrumbs.tsx`, `routeHandle.ts`): `router.tsx` is now nested (`projects` › `:projectId` › index / `pipeline/:stepKey` / `classic` / `settings`; `lab` › `:tab`) and each route has a `handle` `{ crumb, width }`; the top bar walks `useMatches()`. Crumb kinds: `page` (a link to the route), `project` (the name, with a menu of the current project, the other recent projects and **All projects**), `step` ("Overview" or the open step, with a menu of Overview, the project items and every step grouped as on the board with its `StatusIcon`, scrolling), `labTab`. The Lab tabs moved to `components/lab/labTabs.ts` (`LAB_TABS`, `labTabLabel`) so the crumb does not load the Lab page. The "All projects" and "Back to the project" `BackLink`s on the board, the classic view and project settings are gone: the crumbs replace them.
+- **Jobs** (`JobsIndicator.tsx`, `useActiveJobs` and `ACTIVE_JOBS_KEY` in `api/jobs.ts`): `GET /api/jobs?status=running&status=queued&limit=200` (with `X-Total-Count`), polled every 3 s while any job is active and every 30 s otherwise; `MutationCache.onSuccess` in `queryClient.ts` asks again after any action, so a job started here shows at once. The button reads "2 running · 1 queued" (a spinning running icon) and is hidden when nothing is active. Its popover (`ActiveJobsList`) lists the newest eight with the job's `StatusIcon` (stage words in the tooltip), what it makes (`jobTypeLabel`), the project or "Lab", and how long it has waited or run; a row opens the project or the lab tab; **Open in Activity** goes to `/activity?status=running&status=queued`.
+- **System status** (`systemStatus.ts` `summarizeSystem`, `useSystemStatus.ts`, `SystemStatusButton.tsx` with `SystemDot` and `SystemStatusPanel`): one dot from `GET /api/health` and `GET /api/gpu/status` (both already polled every 30 s). The popover has a row per check, each with its dictionary key (`done`, `warning`, `problem`, `off`, `not_started`; no local status map), a few words, one detail line, a relative time where there is one, and a link: Backend (answering / not responding, with the last known rows kept), Database, Files folder (own folder or inside the volume), FFmpeg (with ffprobe), Database snapshot (OK / over 3 days old / none yet / off → **Backups**), Remote server (answering / busy / not answering / not tested yet → **Test**) and Remote server API (approved / changed / not approved / could not be checked / not checked yet → **Review**); **Check now** asks both again. The dot is the worst row: red for a problem, amber for a warning, green otherwise, a gray ring before the first answer. The links use the new `/settings?tab=` address: `SettingsPage` keeps its tab in the address with `useUrlState` (`tab`), and Google's `?youtube=` return now becomes `?tab=YouTube`.
+- **Blocking banner** (`BlockingBanner.tsx`): one line under the top bar, full width of the content, in a pale red: the title, the message, **Details** (opens the status popover), the action (**Review in Settings**, or **Retry** when the backend does not answer) and a close button. It shows only while work is blocked, the most important first ("And 1 more." when two are): the backend not responding; the backend degraded (database, files folder, FFmpeg); the remote server not answering; remote server jobs waiting for the API (`waiting_jobs` > 0 with the API changed, not approved, unreadable or unchecked). Dismissing stores the state's signature in session storage, so it stays away in this tab, across reloads, until the state changes or clears. Busy, an old snapshot and an API waiting with no job waiting show only on the dot.
+- **Theme** (`ThemeMenu.tsx`): an icon (system, sun or moon, the choice) opening System / Light / Dark with a check on the chosen one. `ui/ColorSchemeSwitch.tsx` stays only on `/dev/ui`.
+- **Help** (`HelpMenu.tsx`): **Keyboard shortcuts** (a dialog from `keyboardMap.ts`: the keys that work today, for lists, video, sound and full-screen pictures, drawn with `ShortcutHint`; UX-010 adds the global keys), **About Vision AI STD** (when this copy was built, from `__APP_BUILT_AT__` set by `define` in `vite.config.ts` and declared in `src/globals.d.ts`; the database revision and FFmpeg version from the health answer; a link to `/api/docs`) and **Refresh all** (`useRefreshAll`, then a toast "Every page's data was loaded again.").
+- **Error pages**: `RouteError` now sits on a pathless layout route inside the shell (sidebar and top bar keep working), with `EmptyState` ("This page stopped working", the message in monospace, **Reload the page** and **Go to Projects**); a `standalone` copy stays on the root for a shell that fails. `NotFoundPage` and `ProjectNotFound` use `EmptyState` too ("This page does not exist" with the address, **Go back** when there is history, **Go to Projects**).
+- **Content width**: the route `handle.width`; `reading` (Settings, project settings, the classic view) is 960 px and centred, everything else full width. The pages' own `maw` (820 and 1000) were removed. The page padding is now 24 px (`lg`); the board's sticky step list uses `--app-shell-header-offset` instead of a fixed 76 px.
+- **Retired:** `components/BackendStatus.tsx` and `components/GpuBanner.tsx` are deleted; the header's Refresh button and its theme control are gone.
+- **Icons** (`ui/icons.ts`): `collapseSidebar`, `expandSidebar`, `themeSystem`, `themeLight`, `themeDark`, `reload`, `notFound`, `chosen`, `crumbSeparator` (§4.3 updated).
+- **Gallery**: "App shell" on `/dev/ui` (`ui/gallery/ShellSections.tsx`): the dot and panel in six states from made-up answers (all good, caveats, remote server blocked, backend degraded, backend not responding, checking), every banner, and the jobs popover with jobs and empty.
+
+*Planning decides, settled.*
+- How each status state is reached safely: the pure `summarizeSystem` is drawn on `/dev/ui` from made-up answers, and the interaction check (`/private/tmp/claude-501/s/529532476948/scratchpad/ux009/interact.py`) answers `/api/health` and `/api/gpu/status` **in the browser** (`page.route`) with made-up bodies for busy, old snapshot, remote server unreachable, API changed with 3 jobs waiting, not approved, degraded (503, files folder), nothing tested, and backend down (the requests aborted). Nothing on the server was changed or stopped.
+- Owner delegated: decided the banner also covers a backend that does not answer or is degraded (database, files folder, FFmpeg): they block every save, and the header's red "Backend unreachable" text it replaces was the only other sign.
+- Owner delegated: decided an API change blocks (red, banner) only while remote server jobs wait for it; with none waiting it is amber on the dot. "Not tested yet" and "Off" rows are gray and do not change the dot.
+- Owner delegated: decided the classic view is a reading page (960 px), like project settings and Settings; Projects, Activity, the board, the Lab and the gallery use the full width.
+- Owner delegated: decided the Keyboard shortcuts item already opens a real dialog with the keys that exist (lists, players, lightbox) rather than waiting for UX-010, so nothing in the menu is empty.
+- Owner delegated: decided About shows the build time of the frontend (there is no version number: `package.json` is 0.0.0), the database revision and the FFmpeg version.
+- Owner delegated: decided Recent keeps names in the browser and checks them against the projects list, and that a recent project in the collapsed sidebar shows as its first letter with the name in the tooltip.
+
+*Done differently.*
+- The board, classic view and project settings lost their back links (the crumbs do the same); UX-013's project bar builds on the crumbs.
+- `SettingsPage` gained `?tab=` in the address so the status links open the right tab (a small change outside the listed files, needed for "a link to fix it").
+- The favicon was redrawn in the brand colour to match the sidebar's mark.
+
+*How it was checked.*
+- Interaction check (`interact.py`, light and dark, every non-GET request aborted; none was made): Recent lists the projects opened, newest first; the tab title and crumbs ("Projects | Gema4VsQwen4 | Make the graphics"); the step crumb's menu opens Story Bible; the theme menu switches and **System** restores `auto`; Keyboard shortcuts, About and Refresh all; Collapse, its tooltip, collapsed after a reload, expand; the Demo lab link is `http://127.0.0.1:5490` (and answers 200); `/settings?tab=Backups` opens Backups; each made-up status state gives the expected dot and banner (busy, old snapshot, not approved and nothing tested: no banner; unreachable, API changed with jobs, degraded and backend down: banner); Dismiss hides the banner and it stays hidden after a reload; Details opens the popover; made-up active jobs show "2 running · 1 queued" and the popover; a page whose code fails to load (its chunk refused) shows the error page inside the shell. No console errors.
+- Standard checks: `npm run lint`, `npm run typecheck`, `npm run build` pass; `docker compose up --build -d frontend`, every service healthy.
+
+*Screenshots.* Before (main pages, the Lab, projects 94 and 98, both themes and sizes): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-009/before/`. After (the full set, 126 pages, both themes and sizes, with `metrics.json`): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-009/after/`; two pages that logged a browser-side `ERR_NETWORK_IO_SUSPENDED` while the computer slept were taken again with no error: `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-009/after-recheck/`. Checks (menus, popovers, dialogs, each status state, jobs, the error page, collapsed at 1100 px): `/private/tmp/claude-501/s/529532476948/scratchpad/shots/UX-009/checks/`.
 
 ---
 
@@ -3372,6 +3411,7 @@ Paths start at `frontend/src/`. Component folders (`story/`, `board/`, `music/`,
 | 2026-12-17 | UX-006 | Completed | One status dictionary (`ui/status.ts`, `toStatus`, `StatusBadge`/`StatusDot`/`StatusIcon`) replaces about 60 status maps, the verbs and names of Appendix C are in place, `RegenerateDialog` is the one note dialog, the visuals pass says what it waits for with its command behind "How to run it", and every date and time goes through `format.ts`. |
 | 2026-12-17 | UX-007 | Completed | One selection kit (`ui/selection/`: `useSelection`, row checkboxes, `SelectAllHeader`, the floating `BulkActionBar`, `runBulk` with a progress toast, Cancel, Undo and Retry failed, `DeleteDialog`, `useListKeyboard`) replaces the delete-only kit and the four bulk modals on all ten lists, and Activity gains bulk Cancel, Resubmit and Purge over the per-job endpoints. |
 | 2026-12-17 | UX-008 | Completed | The media kit (`ui/media/`: `MediaStage`, `VideoPlayer`, `AudioPlayer` with cached waveforms, the coordinator with `claimPlayback`, `ImageThumb`, `Lightbox`, `ComparePlayer`, `RangeTrimmer`, `Filmstrip`) replaces every native player and raw picture link, and the backend makes poster frames locally with FFmpeg (`/api/media/poster/…`, cached on disk, `poster_url` in every payload that lists videos). |
+| 2026-12-17 | UX-009 | Completed | The app shell (`components/shell/`): a 232/64 px sidebar with icons, Recent (five projects, in the browser) and the Demo lab; a top bar with breadcrumbs from route handles (project and step menus), the Jobs count and popover, the system status dot and popover over health and the remote server, a theme menu and help (shortcuts, About, Refresh all); one dismissable blocking banner; error pages in the shell; 960 px reading pages. `BackendStatus` and `GpuBanner` are gone. |
 
 ---
 

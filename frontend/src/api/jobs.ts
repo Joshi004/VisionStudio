@@ -114,6 +114,48 @@ export function useJobsPage(filter: JobsFilter, page: number, pageSize: number) 
   });
 }
 
+/** The jobs that are waiting or running, for the top bar's Jobs count (UX-009). */
+export const ACTIVE_JOBS_KEY = [...JOBS_KEY, "active"] as const;
+
+/** How many active jobs the top bar reads at most; the counts say "200+" beyond it. */
+export const ACTIVE_JOBS_LIMIT = 200;
+
+export type ActiveJobs = {
+  /** The active jobs, newest first, at most `ACTIVE_JOBS_LIMIT`. */
+  jobs: JobSummary[];
+  running: number;
+  queued: number;
+  /** Every active job, also those beyond the limit. */
+  total: number;
+};
+
+async function fetchActiveJobs(): Promise<ActiveJobs> {
+  const { jobs, total } = await fetchJobsPage(
+    { project: null, statuses: ["running", "queued"], types: [] },
+    1,
+    ACTIVE_JOBS_LIMIT,
+  );
+  return {
+    jobs,
+    running: jobs.filter((job) => job.status === "running").length,
+    queued: jobs.filter((job) => job.status === "queued").length,
+    total,
+  };
+}
+
+/**
+ * Every job that is waiting or running, in any project or lab. Asked every few seconds while there
+ * is one and now and then otherwise; any action that succeeds asks again at once (`queryClient.ts`),
+ * so a job started here shows without waiting.
+ */
+export function useActiveJobs() {
+  return useQuery({
+    queryKey: ACTIVE_JOBS_KEY,
+    queryFn: fetchActiveJobs,
+    refetchInterval: (query) => ((query.state.data?.total ?? 0) > 0 ? ACTIVE_POLL_MS : BACKGROUND_POLL_MS),
+  });
+}
+
 /** The most jobs one list request returns (the backend's `limit`). */
 const MAX_JOBS_PER_REQUEST = 500;
 

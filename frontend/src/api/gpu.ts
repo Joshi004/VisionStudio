@@ -67,8 +67,8 @@ async function fetchStatus() {
 }
 
 /**
- * What the banner reads. Stored state only: it never calls the remote server. It is loaded
- * again every 30 seconds, so a change shows without a Refresh.
+ * What the top bar's status dot and the blocking banner read (UX-009). Stored state only: it
+ * never calls the remote server. It is loaded again every 30 seconds.
  */
 export function useGpuStatus() {
   return useQuery({

@@ -25,6 +25,7 @@ import { LoadStateSection, ToastSection } from "./FeedbackKitSections";
 import { RegenerateSection, StatusSection } from "./VocabularySections";
 import { SelectionSection } from "./SelectionSections";
 import { MediaSection } from "./MediaSections";
+import { ShellSection } from "./ShellSections";
 
 const CONTENTS = [
   { id: "colour", label: "Colour" },
@@ -50,6 +51,7 @@ const CONTENTS = [
   { id: "regenerate", label: "Regenerate with a note" },
   { id: "selection", label: "Selection and bulk actions" },
   { id: "media", label: "Media kit" },
+  { id: "shell", label: "App shell" },
 ];
 
 /**
@@ -101,6 +103,7 @@ export function DevUiPage() {
       <RegenerateSection />
       <SelectionSection />
       <MediaSection />
+      <ShellSection />
     </Stack>
   );
 }

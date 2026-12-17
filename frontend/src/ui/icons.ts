@@ -22,10 +22,12 @@ import {
   IconClock,
   IconCoin,
   IconCopy,
+  IconDeviceDesktop,
   IconDots,
   IconDownload,
   IconExternalLink,
   IconEye,
+  IconFileUnknown,
   IconFilter,
   IconFlask,
   IconHandStop,
@@ -37,6 +39,8 @@ import {
   IconKeyboard,
   IconLayoutColumns,
   IconLayoutGrid,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
   IconListCheck,
   IconLoader2,
   IconLock,
@@ -46,6 +50,7 @@ import {
   IconMessagePlus,
   IconMicrophone,
   IconMinimize,
+  IconMoon,
   IconMovie,
   IconMusic,
   IconPencil,
@@ -59,6 +64,7 @@ import {
   IconPresentation,
   IconRefresh,
   IconRefreshDot,
+  IconReload,
   IconRepeat,
   IconRotateClockwise,
   IconSearch,
@@ -66,6 +72,7 @@ import {
   IconSettings,
   IconSlideshow,
   IconSparkles,
+  IconSun,
   IconTrash,
   IconUpload,
   IconUsers,
@@ -181,6 +188,21 @@ export const Icons = {
   /** A link that leaves the app (opens in a new tab). */
   external: IconExternalLink,
   empty: IconInbox,
+  /** The app shell (UX-009): the sidebar's collapse toggle. */
+  collapseSidebar: IconLayoutSidebarLeftCollapse,
+  expandSidebar: IconLayoutSidebarLeftExpand,
+  /** The theme menu: follow the system, light, dark. */
+  themeSystem: IconDeviceDesktop,
+  themeLight: IconSun,
+  themeDark: IconMoon,
+  /** Load every page's data again from the server (the help menu's "Refresh all"). */
+  reload: IconReload,
+  /** A page that does not exist (Not found). */
+  notFound: IconFileUnknown,
+  /** The chosen item of a menu (the theme, the open step). */
+  chosen: IconCheck,
+  /** Between breadcrumbs. */
+  crumbSeparator: IconChevronRight,
 
   // Direction and disclosure.
   back: IconArrowLeft,

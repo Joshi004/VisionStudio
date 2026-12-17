@@ -12,6 +12,8 @@ import {
 } from "@mantine/core";
 import { useSearchParams } from "react-router";
 
+import { urlParam, useUrlState } from "../ui/useUrlState";
+
 import { useSettings, type SettingItem } from "../api/settings";
 import { ErrorState } from "../ui/ErrorState";
 import { SkeletonRows } from "../ui/Skeletons";
@@ -29,6 +31,9 @@ const GPU_GROUP = "Remote server";
 const YOUTUBE_GROUP = "YouTube";
 const SECRETS_TAB = "Secrets";
 const BACKUPS_TAB = "Backups";
+
+/** The open tab is in the address (`/settings?tab=Backups`), so the status popover can link to it. */
+const SETTINGS_URL = { tab: urlParam.string() };
 
 /** Groups settings by their `group`, keeping the order the backend sent them in. */
 function groupSettings(settings: SettingItem[]): [string, SettingItem[]][] {
@@ -49,22 +54,25 @@ export function SettingsPage() {
   const [signInResult, setSignInResult] = useState<string | null>(() =>
     searchParams.get("youtube"),
   );
-  const [chosenTab, setChosenTab] = useState<string | null>(() =>
-    searchParams.has("youtube") ? YOUTUBE_GROUP : null,
-  );
+  const [url, setUrl] = useUrlState(SETTINGS_URL);
   useEffect(() => {
     if (searchParams.has("youtube")) {
-      setSearchParams({}, { replace: true });
+      setSearchParams({ tab: YOUTUBE_GROUP }, { replace: true });
     }
   }, [searchParams, setSearchParams]);
 
   const groups = data ? groupSettings(data.settings) : [];
-  // Until a tab is chosen, the first group is shown.
-  const activeTab = chosenTab ?? groups[0]?.[0] ?? SECRETS_TAB;
+  const requestedTab = searchParams.has("youtube") ? YOUTUBE_GROUP : url.tab;
+  const tabExists =
+    requestedTab === SECRETS_TAB ||
+    requestedTab === BACKUPS_TAB ||
+    groups.some(([group]) => group === requestedTab);
+  // Until a tab is chosen (or when the address names one that does not exist), the first group is shown.
+  const activeTab = tabExists ? requestedTab : (groups[0]?.[0] ?? SECRETS_TAB);
   usePageTitle(data ? activeTab : null, "Settings");
 
   return (
-    <Stack gap="lg" maw={1000}>
+    <Stack gap="lg">
       <Title order={2}>Settings</Title>
 
       {isLoading && (
@@ -84,7 +92,11 @@ export function SettingsPage() {
       )}
 
       {data && (
-        <Tabs value={activeTab} onChange={setChosenTab} keepMounted={false}>
+        <Tabs
+          value={activeTab}
+          onChange={(tab) => tab !== null && setUrl({ tab })}
+          keepMounted={false}
+        >
           <Tabs.List style={{ flexWrap: "wrap" }}>
             {groups.map(([group, settings]) => {
               const savedCount = settings.filter((setting) => setting.source === "saved").length;

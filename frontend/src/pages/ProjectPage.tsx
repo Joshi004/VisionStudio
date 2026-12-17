@@ -60,7 +60,6 @@ import { StoryPipelinePanel } from "../components/story/StoryPipelinePanel";
 import { capitalise } from "../format";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { useProjectLiveUpdates } from "../hooks/useProjectLiveUpdates";
-import { BackLink } from "../ui/BackLink";
 
 export function ProjectPage() {
   const params = useParams();
@@ -82,9 +81,7 @@ export function ProjectPage() {
 
   return (
     <ProjectPanelsContext.Provider value={panels}>
-    <Stack gap="md" maw={820}>
-      <BackLink to="/projects">All projects</BackLink>
-
+    <Stack gap="md">
       {isLoading && <SkeletonCards count={4} cols={1} lines={3} />}
 
       {isError && (

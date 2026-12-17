@@ -9,7 +9,6 @@ import { ProjectSettingsForm } from "../components/projects/ProjectSettingsForm"
 import { settingsKey } from "../components/projects/settingsDraft";
 import { ProjectNotFound } from "../components/projects/ProjectNotFound";
 import { usePageTitle } from "../hooks/usePageTitle";
-import { BackLink } from "../ui/BackLink";
 
 export function ProjectSettingsPage() {
   const params = useParams();
@@ -27,9 +26,7 @@ export function ProjectSettingsPage() {
   }
 
   return (
-    <Stack gap="md" maw={820}>
-      <BackLink to={`/projects/${projectId}`}>Back to the project</BackLink>
-
+    <Stack gap="md">
       {isLoading && (
         <Stack gap="md">
           <Skeleton height={28} width={320} radius="md" />

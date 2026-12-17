@@ -30,26 +30,7 @@ import {
   type VoiceLabFormState,
 } from "../components/voiceLab/voiceLabView";
 import { usePageTitle } from "../hooks/usePageTitle";
-
-const TABS = [
-  { value: "characters", label: "Characters" },
-  { value: "environments", label: "Environments" },
-  { value: "image", label: "Image" },
-  { value: "video", label: "Video" },
-  { value: "voice", label: "Voice" },
-  { value: "music", label: "Music" },
-  { value: "sounds", label: "Sound kit" },
-  { value: "graphics", label: "Graphics" },
-  { value: "text", label: "Text" },
-] as const;
-
-type LabTab = (typeof TABS)[number]["value"];
-
-const DEFAULT_TAB: LabTab = "characters";
-
-function isLabTab(value: string | undefined): value is LabTab {
-  return TABS.some((tab) => tab.value === value);
-}
+import { DEFAULT_LAB_TAB, LAB_TABS, isLabTab, labTabLabel, type LabTab } from "../components/lab/labTabs";
 
 /**
  * One place for everything that is tried by hand and belongs to no project: the library of
@@ -74,10 +55,10 @@ export function LabPage() {
   const [musicForm, setMusicForm] = useState<MusicLabFormState>(DEFAULT_MUSIC_FORM);
   const [musicEditForm, setMusicEditForm] = useState<MusicEditFormState>(DEFAULT_EDIT_FORM);
   const [graphicsForm, setGraphicsForm] = useState<GraphicsLabFormState>(DEFAULT_GRAPHICS_FORM);
-  usePageTitle(TABS.find((item) => item.value === tab)?.label, "Lab");
+  usePageTitle(labTabLabel(tab), "Lab");
 
   if (!isLabTab(tab)) {
-    return <Navigate to={`/lab/${DEFAULT_TAB}`} replace />;
+    return <Navigate to={`/lab/${DEFAULT_LAB_TAB}`} replace />;
   }
 
   /** Shows a tab with the form the library just filled in. */
@@ -127,7 +108,7 @@ export function LabPage() {
 
       <Tabs value={tab} onChange={(value) => value !== null && void navigate(`/lab/${value}`)}>
         <Tabs.List>
-          {TABS.map((item) => (
+          {LAB_TABS.map((item) => (
             <Tabs.Tab key={item.value} value={item.value}>
               {item.label}
             </Tabs.Tab>
