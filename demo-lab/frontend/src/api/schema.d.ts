@@ -109,6 +109,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/suites/{suite_id}/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Freeze Suite
+         * @description Approves the test set: it becomes `frozen` and never changes again.
+         */
+        post: operations["freeze_suite_api_suites__suite_id__freeze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/suites/{suite_id}/cases": {
         parameters: {
             query?: never;
@@ -141,6 +161,46 @@ export interface paths {
         get: operations["get_case_api_cases__case_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/pages/{page_no}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page Image
+         * @description One page of the case's PDF (pages count from 1), `width` pixels wide.
+         */
+        get: operations["page_image_api_cases__case_id__pages__page_no__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/locate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Locate
+         * @description Where each text is in the case's input, in the order given.
+         */
+        post: operations["locate_api_cases__case_id__locate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -304,6 +364,8 @@ export interface components {
             calculation: string[] | null;
             /** Review */
             review: string | null;
+            /** Fixed */
+            fixed: string | null;
         };
         /** FamilyOut */
         FamilyOut: {
@@ -362,6 +424,46 @@ export interface components {
         LiveResponse: {
             /** Ok */
             ok: boolean;
+        };
+        /** LocateIn */
+        LocateIn: {
+            /** Texts */
+            texts: string[];
+        };
+        /**
+         * LocateOut
+         * @description Where one text is: PDF pages with boxes, and spans of the case's text. `found` says
+         *     which the screen should show: `pdf`, `text` (only the text has it) or `none`.
+         */
+        LocateOut: {
+            /** Locations */
+            locations: components["schemas"]["LocationOut"][];
+            /** Text Spans */
+            text_spans: [
+                number,
+                number
+            ][];
+            /** Exact */
+            exact: boolean;
+            /**
+             * Found
+             * @enum {string}
+             */
+            found: "pdf" | "text" | "none";
+        };
+        /** LocationOut */
+        LocationOut: {
+            /** Page */
+            page: number;
+            /** Boxes */
+            boxes: [
+                number,
+                number,
+                number,
+                number
+            ][];
+            /** Exact */
+            exact: boolean;
         };
         /** SourceOut */
         SourceOut: {
@@ -700,6 +802,51 @@ export interface operations {
             };
         };
     };
+    freeze_suite_api_suites__suite_id__freeze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuiteDetail"];
+                };
+            };
+            /** @description No such suite. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already frozen, or an import of this suite is running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_cases_api_suites__suite_id__cases_get: {
         parameters: {
             query?: {
@@ -765,6 +912,102 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    page_image_api_cases__case_id__pages__page_no__get: {
+        parameters: {
+            query?: {
+                /** @description 800, 1200 or 1600 pixels. */
+                width?: number;
+            };
+            header?: never;
+            path: {
+                case_id: number;
+                page_no: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page as a PNG. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description No such case or page, or the case has no readable PDF. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A width that is not 800, 1200 or 1600. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The data folder is not available. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    locate_api_cases__case_id__locate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocateOut"][];
+                };
+            };
+            /** @description No such case. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The data folder is not available. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -1,7 +1,7 @@
 """`LegalContracts`: the `legal_contracts` family (Demo_lab_mvp_implementation_phases.md §4.3,
 §4.4). CL-002 gives it items, the prompt and request, the expected view, the estimate and the CUAD
-importer. `locate` (CL-003), `judge` and `selftest` (CL-005) and `pick_examples` (CL-008) come
-later.
+importer; CL-003 gives it `locate` and the owner's label fixes. `judge` and `selftest` (CL-005)
+and `pick_examples` (CL-008) come later.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from app.families.base import (
     Family,
     Importer,
     Item,
+    LocateResult,
     Source,
     SuiteData,
 )
@@ -26,6 +27,7 @@ from app.families.legal_contracts import fields
 from app.families.legal_contracts.cuad import CuadImporter
 from app.families.legal_contracts.deadline import notice_shown
 from app.families.legal_contracts.fields import DEFAULT_AS_OF, FIELDS, FIELDS_BY_ID, Field
+from app.families.legal_contracts.locate import locate
 from app.families.legal_contracts.prompt import CONTRACT_PLACEHOLDER, USER_TEMPLATE
 
 # The deadline is worked out from these three answers, so their sources and clauses are its own.
@@ -127,6 +129,9 @@ class LegalContracts(Family):
                 for passage in _passages(case.labels_raw.get(source.clause_column or ""))
             )
             calculation = entry.get("calculation")
+            fix = entry.get("fix") or None
+            if fix:
+                sources += (Source(label="Owner fix", raw=f"{fix['reason']} ({fix['fixed_on']})"),)
             entries.append(
                 ExpectedEntry(
                     item=field.id,
@@ -141,9 +146,13 @@ class LegalContracts(Family):
                     passages=passages,
                     calculation=tuple(calculation) if calculation else None,
                     review=entry.get("review"),
+                    fixed=str(fix["reason"]) if fix else None,
                 )
             )
         return entries
+
+    def locate(self, case: CaseData, text: str, data_dir: Path) -> LocateResult:
+        return locate(case, text, data_dir)
 
     def estimate_units(self, suite: SuiteData, case: CaseData) -> dict[str, int]:
         """Characters ÷ 4, for the contract and the prompt around it."""

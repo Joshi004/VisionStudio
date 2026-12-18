@@ -1332,7 +1332,30 @@
    "kind_hint": null,
    "pieces": null,
    "undecided": false,
-   "shares": []
+   "shares": [
+    "f24"
+   ]
+  },
+  {
+   "kind": "footage",
+   "id": "f24",
+   "start": 7849,
+   "end": 7979,
+   "text": "The chatbot you actually talk to then gets some extra training on top, with examples of good answers, and feedback on its replies.",
+   "words": 23,
+   "start_s": 610.8,
+   "end_s": 620.0,
+   "length_s": 9.2,
+   "shown_s": 0.0,
+   "estimated": true,
+   "note": "Chart from evidence c7: https://openai.com/index/chatgpt/, zoom on 'Methods'. OpenAI's diagram of the three-step training of ChatGPT (alt text: three-step methodology), placed under the Methods heading right after the two quoted paragraphs: first trainers' demonstration conversations, then ranked r…",
+   "speaker": null,
+   "kind_hint": "page",
+   "pieces": null,
+   "undecided": false,
+   "shares": [
+    "c7"
+   ]
   },
   {
    "kind": "footage",
@@ -1685,6 +1708,14 @@
     "g18",
     "c5"
    ]
+  },
+  {
+   "code": "footage_hidden",
+   "message": "f24 is never seen: its words are under c7.",
+   "ids": [
+    "f24",
+    "c7"
+   ]
   }
  ],
  "errors": [],
@@ -1694,7 +1725,7 @@
   "estimated": true,
   "evidence_words": 98,
   "soundbite_words": 0,
-  "footage_words": 299,
+  "footage_words": 322,
   "graphic_words": 1112,
   "presenter_words": 451,
   "evidence_s": 39.2,

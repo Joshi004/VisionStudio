@@ -1,0 +1,3 @@
+{
+  "_about": "The owner's fixes to CUAD's labels, keyed by CUAD file name and then by field (app/families/legal_contracts/overrides.py). Each fix has status, value (for stated or derived), reason and fixed_on. A fix to expiration_date, renewal_term or notice_period needs a notice_deadline fix too. Applied by the importer after the cases are chosen; press Import again on the Test sets screen to apply a change, before the suite is frozen (CL-003)."
+}

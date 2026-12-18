@@ -292,3 +292,101 @@ Each has a web fallback in its note, except f2, f6 and f16, which only you can r
 - **"36 layers" in g28:** a source line, with c8 keeping it in frame.
 - **8 and 70 billion:** round examples, shown on real model pages.
 - **"a few hundred nudges" and "about 16GB":** proven by the owner's own recordings.
+
+## Chart leads
+The evidence research handed up 1 lead. `leads.py` added it as footage mark **f24**, applied on 17 December.
+
+| Mark | Claim | Chart | Captured | To show the chart |
+|---|---|---|---|---|
+| f24 | c7 "The chatbot you actually talk to then gets some extra training…" | OpenAI's three-step training diagram under "Methods" on openai.com/index/chatgpt: demonstration data, comparison data and a reward model, then PPO. A real figure, not a data chart; the checker confirmed it sits right under c7's two quoted paragraphs | **Not yet researched** (see below) | c7's text passed and reads well. **My recommendation: keep c7.** The diagram is worth considering only if the line feels too wordy on screen. To show it, reject c7's pieces or set "no proof on screen", and re-plan |
+
+**Why f24 is not researched yet:** a new round carries every mark not covered by a *reviewed* round (`footage_rounds.py`). Round r1 is not reviewed yet, so a brief now would be r2 with all 24 marks. That would run the research on all 23 again, and r2 would replace r1, the round with the 2 checked redo rounds. After you press Review done on r1, run these and the round will hold only f24:
+- `python3 ~/.claude/skills/vision-visuals/api.py brief 100 footage`;
+- `bash ~/.claude/skills/vision-visuals/run_research.sh footage ~/VisionAIStdData/footage/100/r2`.
+
+Or choose "no footage here" for f24 if you will keep c7.
+
+## Research results
+
+### Evidence: round r1, import 1 (no redo needed)
+| Layer | Found | Partial | Not found | Contradicted | Blocked |
+|---|---|---|---|---|---|
+| Evidence (8 claims, 11 pieces) | 7 | 1 | 0 | 0 | 0 |
+
+A checker subagent opened every capture, and all 8 claims passed.
+
+- **c1** (partial): ACM's Turing Award release (27 Mar 2019), "The backpropagation algorithm is standard in most neural networks today." The researcher marked it "partly supports" because ACM says "most neural networks", not "every AI model you've heard of". That's cautious: the famous models are all neural networks. The ACM name and headline are not in frame.
+- **c2**:
+  - e1 is the NYU working paper (IS-92-13, March 1992): "can approximate any continuous function to any degree of accuracy".
+  - e2 is the 1993 journal article in Neural Networks, vol. 6, pp. 861–867, from co-author Pinkus's site.
+  - **Fix the date in the review:** e1 is stored as 1992-03-01, but the page says only "Mar-1992". e2 has no date; 1993 fits.
+- **c3**:
+  - e1 is the Qwen3 blog: "six dense models are also open-weighted, including … Qwen3-8B … under Apache 2.0 license."
+  - e2 is Alibaba Cloud's own 29 Apr 2025 release, "Alibaba has launched Qwen3…". In the same frame, not highlighted, is a stronger line: "All Qwen3 models … are now open sourced".
+- **c4 and c5:** Qwen/Qwen3-8B config.json, with `"vocab_size": 151936` (line 29) and `"hidden_size": 4096` (line 11). The highlights are on the right lines. The repo name is clear only in the wider view.
+- **c6:** the Qwen3 blog, "approximately 36 trillion tokens covering 119 languages and dialects". Qwen2.5's 18 trillion is on the same line, not highlighted.
+- **c7:** openai.com "Introducing ChatGPT".
+  - e1 is the trainer-conversations line, and e2 is "comparison data … ranked by quality". e2 fits "feedback on its replies".
+  - The RLHF sentence is in frame but not highlighted.
+  - The researcher noted that the page describes ChatGPT in 2022, while the script speaks of chatbots in general.
+- **c8:** the Qwen3-8B model card, "Number of Parameters: 8.2B", with "Number of Layers: 36" in frame.
+- **Import warnings:** "the claim says 3 / 8000000000 / 152000" comes from the number check reading "Qwen3" and "8B", and 151,936 vs "about 152,000". None points to a wrong quote.
+
+### Footage: round r1, import 1 and then 2 redo rounds
+| Layer | Found | Partial | Not found | Contradicted | Blocked |
+|---|---|---|---|---|---|
+| Footage, round r1 import 3 (23 marks, 33 pieces) | 22 | 0 | 1 (f20) | 0 | 0 |
+
+By the checkers' verdicts: 15 pass, 7 weak (usable, but your own recording beats them), and 1 not found.
+
+Checkers opened every piece after the first run, and again after each redo.
+
+**Pass:**
+- **f3:** a 1917 textbook graph, y = 3x + 5 on squared paper (archive.org).
+- **f4:** Mills 1924, Fig. 3, a bold line labelled "y = x". Reject p2 (Hall 1907): it has a second parallel line and no "y = x" label.
+- **f5:**
+  - p1: Meta's Llama 3 post.
+  - p2: Qwen3-8B, "8.2B".
+  - p3: NVIDIA's "Mistral-NeMo-Minitron 8B" headline.
+- **f7:** the Nature 1986 page, with title, authors and date.
+- **f8:** PyTorch's ReLU docs, "= max(0, x)".
+- **f9:** Kaplan 2020 Figure 1, the Parameters panel framed whole. Its axis title "Test Loss" sits on the far-left panel, so add a label in the edit.
+- **f10:** TensorFlow Playground, 1 ReLU layer of 8 neurons, untrained. The ReLU menu is outside the zoom.
+- **f12:** the Qwen/Qwen3-8B header, license apache-2.0.
+- **f13:** config.json with the 3 lines in one outline, readable. A sliver of the sticky bar may show at the bottom.
+- **f14:** the Xenova tokenizer playground, your exact sentence in 10 coloured tokens. Its tokenizer field reads "Qwen/Qwen3-0.6B": the same tokenizer as 8B, but a viewer may notice. Token ids are not shown, and no word is split into parts.
+- **f17:**
+  - p1: a book page (A Tale of Two Cities, 1908 scan).
+  - p2: an NPR article.
+  - p3: Wikipedia's "Teapot".
+- **f18:** OpenAI's InstructGPT page, the moon-landing example. GPT-3 carries on with more prompts, and InstructGPT answers.
+- **f19:** the v1 PDF of "Attention Is All You Need", with a clean title.
+- **f22:** Qwen3-8B's Files page, 5 shards: 4 + 3.99 + 3.96 + 3.19 + 1.24 = 16.38 GB. The 16.4 GB total is outside the box, so caption it. Piece 2 (the number print) is yours.
+- **f23:**
+  - p1: Meta's Llama 3 post (70B).
+  - p2: "70B Instruct: December 6, 2024" on Hugging Face.
+  - p3: SiliconANGLE's Llama 3 article, "8 billion and 70 billion parameters". Ads sit outside the zoom.
+
+**Still weak, so your own recording comes first (the web fallbacks give only the idea):**
+- **f2:** Qwen3-8B's `model.safetensors.index.json`, with `"total_size": 16381470720` highlighted. It shows tensor names, not numbers. Only your print shows real weights.
+- **f6:** Stanford CS229's gradient-descent demo. The line climbs onto the dots, but the projection is washed out, a blank frame sits near 41:07, and there is a cut-off STANFORD mark. Your own run is the real proof.
+- **f11:** Playground with 3 ReLU layers, untrained. The tiles are pale and small on a phone. Record it trained.
+- **f15:** Google's 2016 Embedding Projector blog image, "important" with neighbours lit (crucial, vital, essential…). It's a 640 px image, so it will look soft. Caption it Word2Vec.
+- **f16:** OpenAI's "Why Language Models Hallucinate" paper: a birthday question, then 3 different wrong dates. The idea gets across, but it is a paper, not a chat screen.
+- **f21:** p1 is Anthropic's Claude demo, with real streaming, large and readable. Use only about 36.5–40.2 s; a code panel follows. p2 is ChatGPT's Search demo, too small to read. The script says "a chatbot", so p1 qualifies.
+- **f1:**
+  - **p1, ChatGPT:** after 2 redos, it is OpenAI's Microsoft Store screenshot of the "ChatGPT Work" home. The knot logo is small and pale. The sidebar and a demo account name ("Ed Bayes") are in frame, and no crop is stored. If you use it, crop to about left 0.33, top 0.44, width 0.50, height 0.50 (800×450, soft).
+  - **p2, Claude:** Anthropic's tutorial, 98.5–100.5 s. Right.
+  - **p3, Gemini:** "Hi, I'm Gemini". Right.
+
+  Record your own 3 screens.
+- **f20 (not found)** after 19 sources. The checker spotted one the session missed: OpenAI Academy's "Meet ChatGPT: Ask Your First Question", youtube.com/watch?v=4UTn7oWvSJc, with a question typed on a phone from about 0:26.5. Your own recording is the plan anyway.
+
+**Piece order:** in some result files, the pieces array is not in id order (f1 at first, f16). The ids are right. Check in the footage review that montages play in the order of the words.
+
+**Redos:** 2 rounds, the limit.
+- Round 1 covered 13 marks: f1, f4, f5, f6, f11, f13, f15, f16, f17, f19, f20, f21 and f23.
+- Round 2 covered f1 and f20.
+- f4, f5, f13, f17, f19 and f23 went from weak or not found to pass. f20's first, weak clip was replaced by an honest not-found.
+
+Review **round r1** in the app.

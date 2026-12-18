@@ -93,6 +93,7 @@ class ExpectedEntry:
     passages: tuple[str, ...]  # the labelled clause text, to find in the input
     calculation: tuple[str, ...] | None = None  # the steps of a derived value
     review: str | None = None  # the builder's review of a derived value
+    fixed: str | None = None  # the owner's reason, when the source's label was fixed
 
 
 @dataclass(frozen=True)
@@ -107,12 +108,26 @@ class ChatRequest:
 
 @dataclass(frozen=True)
 class Location:
-    """Where some text is in a case's input: a PDF page and the boxes of the matching words, as
-    fractions of the page (x0, y0, x1, y1). CL-003 may extend it.
+    """Where some text is in a case's input: a PDF page (from 1) and the boxes of the matching
+    words, one per line, as fractions of the page as shown (x0, y0, x1, y1) from the top left.
+    `exact` is false when only part of the text was found (CL-003).
     """
 
     page: int
     boxes: tuple[tuple[float, float, float, float], ...]
+    exact: bool = True
+
+
+@dataclass(frozen=True)
+class LocateResult:
+    """Where some text is in a case's input (CL-003): the PDF pages with their boxes, and the
+    same text as spans (start, end) of the case's text input, for when the PDF has no match.
+    `exact` is false when only part of the text was found.
+    """
+
+    locations: tuple[Location, ...] = ()
+    text_spans: tuple[tuple[int, int], ...] = ()
+    exact: bool = False
 
 
 @dataclass(frozen=True)
@@ -244,9 +259,11 @@ class Family(ABC):
     def estimate_units(self, suite: SuiteData, case: CaseData) -> dict[str, int]:
         """The units one attempt is expected to use, for the cost estimate."""
 
-    def locate(self, case: CaseData, text: str, data_dir: Path) -> list[Location]:
-        """Where `text` is in the case's input, for the proof view (CL-003)."""
-        raise NotImplementedError("locate comes with CL-003")
+    @abstractmethod
+    def locate(self, case: CaseData, text: str, data_dir: Path) -> LocateResult:
+        """Where `text` is in the case's input: the expected clause on the case screen, the
+        model's quote in the proof view. Blocking: call it from a thread.
+        """
 
     def judge(self, suite: SuiteData, case: CaseData, output_text: str) -> JudgeResult:
         """A verdict per item, with its why (CL-005)."""

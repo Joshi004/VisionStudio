@@ -147,6 +147,7 @@ def importer(size: int, md5: str, **changes: object) -> CuadImporter:
         "quick_min_no_renewal": 1,
         "bucket_edges": BUCKET_EDGES,
         "reviews": reviews(),
+        "overrides": {},
     }
     options.update(changes)
     return CuadImporter(**options)  # type: ignore[arg-type]

@@ -238,7 +238,7 @@ demo-lab/
       db/                      models, session, migrations/versions/0001_…
       providers/               base.py, bitdeer.py  (later: openrouter, openai, anthropic, google, vllm, image APIs)
       families/                base.py, registry.py
-        legal_contracts/       fields.py, normalise.py, deadline.py, prompt.py, judge.py, cuad.py, locate.py
+        legal_contracts/       fields.py, normalise.py, deadline.py, prompt.py, judge.py, cuad.py, locate.py, overrides.py
       engine/                  suites.py, runs.py, worker.py, pricing.py, results.py, pack.py
       api/                     routers
     tests/
@@ -260,7 +260,7 @@ datasets/cuad_v1/                   CUAD as downloaded, unchanged, plus SOURCE.m
 suites/<suite key>/cases/<case key>/  input files: contract.txt, contract.pdf
 runs/<run id>/reasoning/<attempt id>.txt
 packs/<run id>/                     the video pack (§4.13)
-tmp/                                page images and other caches
+tmp/                                caches: page images in tmp/pages/<suite>/<case>/ (CL-003)
 ```
 
 ### 4.2 The database: the same tables for every family
@@ -367,7 +367,7 @@ A family is a folder under `demo-lab/backend/app/families/` that implements one 
 | `build_request(suite, case, data_dir) -> ChatRequest` | the provider-neutral request: `messages` and `json_output`. Reads the suite's saved prompt, never the code's, so a frozen suite sends what was approved. | `prompt_text` + `settings.user_template` with the contract text |
 | `judge(suite, case, output_text) -> JudgeResult` | verdict per item, with the why (CL-005) | §4.7 |
 | `expected_view(suite, case) -> list[ExpectedEntry]` | each expected answer with its status, `scored`, value, `value_shown`, `reason`, sources, clause passages, calculation and review, for the screens | CUAD column, raw value, clause text, deadline steps |
-| `locate(case, text, data_dir) -> list[Location]` | where some text is in the input, for the proof view (CL-003) | page number and boxes in the PDF (§4.12) |
+| `locate(case, text, data_dir) -> LocateResult` | where some text is in the input, for the case screen and the proof view (CL-003). `LocateResult` holds `locations` (each a `Location`: page from 1, boxes, `exact`), `text_spans` in the text input, and `exact`. Blocking. | page and boxes in the PDF, and spans in `contract.txt` (§4.12) |
 | `estimate_units(suite, case) -> {"prompt_tokens": n}` | for the cost estimate | (contract + system prompt + template characters) ÷ 4, rounded up |
 | `pick_examples(results)` | the video pack's examples (CL-008) | contracts where models disagree |
 | `selftest(suite, cases) -> SelfTestResult` | proves the judge (CL-005) | §4.7 |
@@ -472,6 +472,15 @@ The steps are saved in `calculation`, so the screens can show them. For example:
 - the renewals repeat **without a limit** (the clause, not only CUAD's short answer).
 
 A `problem` the builder notes (for example "sixty 90 days" in the clause) also stops it. The decisions are in `families/legal_contracts/data/deadline_review.json`, keyed by CUAD file name, so a rebuild gives the same answers. A kept value saves the builder's sentence in `review`. Otherwise the field becomes `unlabelled`, and its `reason` says which condition failed. A candidate with no decision is `unlabelled` ("not reviewed"), and the import's report lists it.
+
+**The owner's label fixes (CL-003).** A wrong CUAD label found before freezing is fixed in `families/legal_contracts/data/label_overrides.json`, never in the database, because a draft rebuild would undo it.
+- **Format:** keyed by CUAD file name, then by field: `status`, `value` (for `stated` and `derived`; `derived` also needs `calculation`), `reason` and `fixed_on`.
+- **When applied:** by the importer, after the 100 are chosen, so the choice and the case ids never move.
+- **What it keeps:** a fixed entry keeps `fix: {reason, fixed_on, was}`. The screens show it as a source ("Owner fix") with a **Fixed** badge.
+- **Guard:** a fix to `expiration_date`, `renewal_term` or `notice_period` must come with a `notice_deadline` fix.
+- **Report:** the import lists `label_fixes.applied` and `label_fixes.unused`.
+
+After freezing, a fix makes a new version (CL-007, CL-009).
 
 ### 4.5 The prompt (version `p1`)
 
@@ -719,8 +728,14 @@ GLM-5.3         …
 
 ### 4.12 The PDF page viewer and the highlights
 
-- **Page image:** an endpoint renders one page of a case's PDF to PNG with pypdfium2, at a width suited to the screen, and caches it in `tmp/`.
-- **Finding text:** the family's `locate` takes some text (the expected clause, or the model's quote) and returns the page number and the boxes of the matching words, as fractions of the page. Matching normalises spaces, line breaks and quote marks.
+- **Page image:** an endpoint renders one page of a case's PDF to PNG with pypdfium2. It encodes the PNG itself with zlib, so no pillow is needed. Widths are 800, 1200 or 1600, and the screen asks for the narrowest one that is sharp enough. Images are cached in `tmp/pages/<suite>/<case>/`, named after the PDF's size and modification time.
+- **Finding text:** the family's `locate` takes some text (the expected clause, or the model's quote). It returns the pages and the boxes of the matching words, one box per line, as fractions of the page as shown (crop box and rotation applied). It also returns the spans of the same text in `contract.txt`.
+- **The matching rules** (`app/core/textmatch.py`, family-neutral):
+  - Both sides are normalised one character at a time: lower case, curly quotes made straight, dashes evened out, ligatures split. **All whitespace** and soft hyphens are dropped.
+  - CUAD's `<omitted>` splits a passage into pieces, and each piece is looked for on its own.
+  - A piece not found whole is looked for by its first 60 characters. That match is marked `exact: false`, and the screen says only part was found.
+  - A match may run over a page break; each page then gets its own `Location`.
+  - On the 100 CUAD cases (measured 2026-12-18), every answer with clause text is found in the PDF: 1,362 passages in all, 1,317 of them exact. Only two passages, both in `cuad-007`, are found in the text alone.
 - **The frontend** shows the image and draws the boxes over it: green for the expected clause, blue for the model's quote. There are page arrows, and **Open PDF** opens the file at `/files/…`.
 - **When the PDF has no text layer, or the text is not found,** the viewer falls back to the contract text with the passage highlighted, and says so.
 - **CUAD's clause columns** hold a list of passages. The viewer searches for each passage and shows the first page found.
@@ -755,7 +770,7 @@ GLM-5.3         …
 
 ### 4.14 API
 
-All under `/api/` of the lab's backend, reached through the lab's nginx. The rows built so far (health in CL-001; families, the import, tasks, suites and cases in CL-002) are final; later phases settle the rest.
+All under `/api/` of the lab's backend, reached through the lab's nginx. The rows built so far (health in CL-001; families, the import, tasks, suites and cases in CL-002; page images, locate and freeze in CL-003) are final; later phases settle the rest.
 
 | Action | Endpoint |
 |---|---|
@@ -763,9 +778,9 @@ All under `/api/` of the lab's backend, reached through the lab's nginx. The row
 | Families | `GET /families` |
 | Start the CUAD import (download or read the folder, build the suite) | `POST /families/{family}/import/{importer}`, e.g. `/families/legal_contracts/import/cuad_v1` → 202 and the task; 409 with the running task's id; 404 for an unknown family or importer; 503 without the data folder |
 | A task; recent tasks | `GET /tasks/{id}`; `GET /tasks?kind=&key=&limit=` (newest first, so a screen finds a running import after a reload) |
-| Suites, one suite, freeze, self-test | `GET /suites`, `GET /suites/{id}`, `POST /suites/{id}/freeze`, `POST /suites/{id}/selftest` |
+| Suites, one suite, freeze, self-test | `GET /suites`, `GET /suites/{id}`, `POST /suites/{id}/freeze` (→ the suite; 409 when already frozen or while its import runs), `POST /suites/{id}/selftest` |
 | Cases (filters) and one case with its expected view | `GET /suites/{id}/cases?bucket=&quick=&item=&status=`, `GET /cases/{id}` (with its file addresses under `/files/`) |
-| A PDF page image; locate text | `GET /cases/{id}/pages/{n}`, `POST /cases/{id}/locate` |
+| A PDF page image; locate text | `GET /cases/{id}/pages/{n}?width=800\|1200\|1600` (PNG, pages from 1; 404 for no such page, 422 for another width, 503 without the data folder); `POST /cases/{id}/locate` with `{"texts": [...]}` (1–50 texts of at most 20,000 characters) → one `{locations, text_spans, exact, found: pdf\|text\|none}` per text |
 | Fix a label (owner, with a reason) | `PUT /cases/{id}/expected/{item}` |
 | Prices: list, add, change, confirm | `GET /prices`, `POST /prices`, `PUT /prices/{id}`, `POST /prices/{id}/confirm` |
 | Estimate, create a run | `POST /runs/estimate`, `POST /runs` |
@@ -794,13 +809,13 @@ All under `/api/` of the lab's backend, reached through the lab's nginx. The row
 
 ## 5. Phase overview
 
-**Progress snapshot:** Completed: CL-001, CL-002. Ready next: CL-003, CL-004 and CL-005, which can be built at the same time.
+**Progress snapshot:** Completed: CL-001, CL-002. In Progress: CL-003 (built; waiting for the owner to check 5 cases and freeze). Ready next: CL-004 and CL-005, which can be built at the same time.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
 | CL-001 | The Demo lab service | backend + frontend + compose | builder; **owner creates the data folder** | none | Completed |
 | CL-002 | The engine's data and the legal family | backend | builder | CL-001 | Completed |
-| CL-003 | Test set screens | frontend + page endpoints | builder; **owner approves the test set** | CL-002 | Not Started |
+| CL-003 | Test set screens | frontend + page endpoints | builder; **owner approves the test set** | CL-002 | In Progress |
 | CL-004 | Provider, prices and the worker | backend | builder | CL-002 | Not Started |
 | CL-005 | Judging and results | backend | builder | CL-002 | Not Started |
 | CL-006 | Run screens and the proof view | frontend | builder; **owner confirms prices** | CL-003, CL-004, CL-005 | Not Started |
@@ -1012,7 +1027,7 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
   - the 50-year bound on dates;
   - every `not_stated` and `unlabelled` entry carries a `reason`.
 - **CUAD's own oddities left as labelled, for CL-003 and CL-005:**
-  - `cuad-015` (Buffalo Wild Wings franchise form) lists the party "Franchisee", because the form leaves the franchisee blank. CL-003's review screen is where the owner fixes a label like this, with a reason.
+  - `cuad-015` (Buffalo Wild Wings franchise form) lists the party "Franchisee", because the form leaves the franchisee blank. Such a label is fixed through `data/label_overrides.json` (§4.4, CL-003), with the owner's reason, before freezing.
 - **Interface details** (§4.3):
   - `estimate_units` takes the suite as well, to count the suite's own prompt;
   - `FileCopy` can carry bytes as well as a source path.
@@ -1033,7 +1048,7 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 
 ### CL-003 — Test set screens
 
-**Status:** Not Started
+**Status:** In Progress. Plan approved 2026-12-18. Built and checked 2026-12-18; waiting for the owner's checkpoint (check 5 cases, then **Approve and freeze**).
 
 **Objective.** The owner can browse the 100 contracts, see each PDF with its expected answers and where they come from, read the prompt, and approve and freeze the test set.
 
@@ -1058,12 +1073,46 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Test sets, a test set, one case
-- [ ] Page-image and locate endpoints, viewer with boxes, text fallback
-- [ ] Prompt panel, import, freeze
-- [ ] Owner approval, standard checks
+- [x] Test sets, a test set, one case
+- [x] Page-image and locate endpoints, viewer with boxes, text fallback
+- [x] Prompt panel, import, freeze
+- [ ] Owner approval (standard checks pass)
 
-**Completion notes.** —
+**Completion notes.** Built 2026-12-18. Owner approval pending.
+
+- **Planning decisions:**
+  - **Label fixes before freezing (owner, 2026-12-18):** wrong CUAD labels are fixed through an override file in the importer (§4.4), not by editing the database. The editing screen stays in CL-009.
+  - **Text matching:** whitespace is dropped entirely, CUAD's `<omitted>` pieces are matched one by one, and there is a 60-character prefix fallback (§4.12). This was measured on the real 100 before building.
+  - **The `locate` interface:** it returns `LocateResult` (PDF locations and text spans) instead of `list[Location]`. `Location` gained `exact`. Both searches run in Python, so the text fallback uses the same normaliser.
+  - **Page widths** are fixed at 800, 1200 and 1600, so the cache stays small.
+  - **PNG encoding:** done with zlib, without pillow, which is not a dependency.
+  - **The selected answer** is kept in the case address (`?item=…&passage=…`).
+- **Backend:**
+  - `app/core/textmatch.py`: `normalise_char`, `IndexedText`, `index_text`, `pieces`, `find`, `text_spans`, `PREFIX_CHARS`.
+  - `app/core/pdf.py` gained `render_page_png`, `PageOutOfRange`, `pdf_text` (an LRU of 8, by size and mtime) and `char_boxes`, which uses loose char boxes joined into lines and follows the crop box and rotation.
+  - `app/families/base.py`: `LocateResult`; `Location.exact`; `ExpectedEntry.fixed`; `locate` is now abstract.
+  - `app/families/legal_contracts/locate.py`: the PDF and text indexes, each an LRU of 8.
+  - `app/families/legal_contracts/overrides.py` (`LabelFix`, `parse_overrides`, `load_overrides`, `apply_fixes`, `OverrideError`) and `data/label_overrides.json` (empty). `CuadImporter.overrides` defaults to the file.
+  - `app/api/cases.py`: `GET /api/cases/{id}/pages/{n}`, `POST /api/cases/{id}/locate`.
+  - `app/api/suites.py`: `POST /api/suites/{id}/freeze`, and `ExpectedOut.fixed`.
+  - No migration.
+- **Frontend:**
+  - `src/api/suites.ts`: hooks for suites, cases, locate, the import task (polled while it runs), import and freeze.
+  - Pages: `src/pages/SuitesPage.tsx`, `SuitePage.tsx` and `CasePage.tsx`.
+  - Components: `src/components/PdfViewer.tsx` (generic `highlights` of `{page, boxes, color}`, for CL-006), `TextFallback.tsx` and `StatusBadge.tsx`; plus `src/status.ts` and `src/format.ts`.
+  - Routes: `/suites`, `/suites/:suiteId`, `/suites/:suiteId/cases/:caseId`.
+- **Also changed:** the root `.gitignore` ignores every `data/` folder, so it now has an exception for `demo-lab/backend/app/families/legal_contracts/data/`. `deadline_review.json` had been force-added.
+- **Different from the Scope:**
+  - The case screen adds an **Expected answers by field** table and prev/next links between cases.
+  - Each answer's passages can also be clicked one at a time.
+- **Checks run:**
+  - backend: ruff and pytest, 291 tests (52 new: text matching, locate on a two-page text PDF, page images, the endpoints, freezing, label fixes);
+  - frontend: lint and typecheck after `gen:api`;
+  - locate on all 1,362 passages of the real 100 cases took 14 s through the API, with 1,360 found in the PDF;
+  - headless Chrome screenshots of `/suites`, `/suites/1`, a case with the governing law boxed (`cuad-002`), a derived deadline with its steps (`cuad-008`), and the text fallback (`cuad-007`, expiration date, passage 3);
+  - a real re-import said `unchanged`, with `label_fixes` empty;
+  - all five services healthy, with Vision on 5480 unchanged.
+- **For the owner's checkpoint:** check `cuad-002`, `cuad-004` (derived deadline), `cuad-015` (very long; the "Franchisee" party), `cuad-008` (derived) and `cuad-019` (154 pages). Then press **Approve and freeze** on `/suites/1`. Send any wrong label with a reason, so it can go into `label_overrides.json` first.
 
 ---
 
@@ -1376,3 +1425,4 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 | 2026-12-17 | CL-001 | Completed | Owner created the data folder and the `.env` lines; every Done-when check passed on the running stack. |
 | 2026-12-17 | CL-002 | Started | Plan approved, with two owner decisions: a contract that renews only a limited number of times gets `notice_deadline` unlabelled, and a contract that does not renew expects `null`. |
 | 2026-12-17 | CL-002 | Completed | Draft suite `contracts_cuad_v1` built from the real CUAD download: 100 cases, 42 derived deadlines, quick tier of 10. Qwen3.8's context window is assumed (131,072) until CL-004's one-call check. |
+| 2026-12-18 | CL-003 | Started | Plan approved, with one owner decision: wrong labels before freezing are fixed through `label_overrides.json`. Screens, page images, locate and freeze built; 291 backend tests pass. Waiting for the owner to check 5 cases and freeze. |

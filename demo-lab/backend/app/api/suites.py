@@ -1,8 +1,11 @@
 """Test sets and their cases: `GET /api/suites`, `GET /api/suites/{id}`,
-`GET /api/suites/{id}/cases` and `GET /api/cases/{id}`.
+`POST /api/suites/{id}/freeze`, `GET /api/suites/{id}/cases` and `GET /api/cases/{id}`.
 
 The answers come from the case's family (`expected_view`), so these endpoints show any family's
-cases without knowing what a contract is. Freezing comes with CL-003.
+cases without knowing what a contract is.
+
+Freezing (CL-003) is the owner's approval of the test set: from then on its cases, answers and
+prompt never change, and runs may use it. It happens once. A later change is a new version.
 """
 
 from __future__ import annotations
@@ -16,9 +19,12 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app.api.families import ItemOut, item_out
-from app.db.models import Suite, TestCase
+from app.db.models import Suite, Task, TestCase
 from app.db.session import SessionDep
+from app.db.types import utcnow
+from app.engine.imports import task_key
 from app.engine.suites import to_case_data, to_suite_data
+from app.engine.tasks import ACTIVE_STATUSES
 from app.families.base import EXPECTED_STATUSES, ExpectedEntry
 from app.families.registry import get_family
 
@@ -83,6 +89,7 @@ class ExpectedOut(BaseModel):
     passages: list[str]
     calculation: list[str] | None
     review: str | None
+    fixed: str | None  # the owner's reason, when the source's label was fixed
 
 
 class CaseFile(BaseModel):
@@ -142,6 +149,7 @@ def _expected_out(entry: ExpectedEntry) -> ExpectedOut:
         passages=list(entry.passages),
         calculation=list(entry.calculation) if entry.calculation is not None else None,
         review=entry.review,
+        fixed=entry.fixed,
     )
 
 
@@ -168,6 +176,50 @@ async def list_suites(session: SessionDep) -> list[SuiteSummary]:
 @router.get("/suites/{suite_id}", response_model=SuiteDetail)
 async def get_suite(suite_id: int, session: SessionDep) -> SuiteDetail:
     suite = await _suite_or_404(session, suite_id)
+    return await _suite_detail(session, suite)
+
+
+@router.post(
+    "/suites/{suite_id}/freeze",
+    response_model=SuiteDetail,
+    responses={
+        404: {"description": "No such suite."},
+        409: {"description": "Already frozen, or an import of this suite is running."},
+    },
+)
+async def freeze_suite(suite_id: int, session: SessionDep) -> SuiteDetail:
+    """Approves the test set: it becomes `frozen` and never changes again."""
+    suite = await _suite_or_404(session, suite_id)
+    if suite.status == "frozen":
+        raise HTTPException(
+            status_code=409,
+            detail="This test set is already frozen. A change to it needs a new version.",
+        )
+    family = get_family(suite.family_key)
+    keys = [
+        task_key(family.key, importer.key)
+        for importer in family.importers().values()
+        if importer.suite_key == suite.key
+    ]
+    if keys:
+        busy = await session.scalar(
+            select(Task.id).where(Task.key.in_(keys), Task.status.in_(ACTIVE_STATUSES)).limit(1)
+        )
+        if busy is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="An import of this test set is running. Wait for it to finish, then "
+                "freeze it.",
+            )
+    now = utcnow()
+    suite.status = "frozen"
+    suite.frozen_at = now
+    suite.updated_at = now
+    await session.commit()
+    return await _suite_detail(session, suite)
+
+
+async def _suite_detail(session: SessionDep, suite: Suite) -> SuiteDetail:
     cases = list(await session.scalars(select(TestCase).where(TestCase.suite_id == suite.id)))
     by_bucket = Counter(str(case.meta.get("bucket")) for case in cases if case.meta.get("bucket"))
     by_item: dict[str, Counter[str]] = {}

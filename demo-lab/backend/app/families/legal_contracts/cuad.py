@@ -48,6 +48,12 @@ from app.families.base import CaseDraft, FileCopy, ImportContext, SuiteDraft
 from app.families.legal_contracts.expected import BuiltCase, build_expected
 from app.families.legal_contracts.fields import CUAD_COLUMNS, DEFAULT_AS_OF
 from app.families.legal_contracts.normalise import filing_date
+from app.families.legal_contracts.overrides import (
+    LabelFix,
+    OverrideError,
+    apply_fixes,
+    load_overrides,
+)
 from app.families.legal_contracts.prompt import PROMPT_VERSION, USER_TEMPLATE, system_text
 from app.families.legal_contracts.review import Review, load_reviews
 from app.families.legal_contracts.selection import (
@@ -217,6 +223,8 @@ class CuadImporter:
     bucket_edges: tuple[int, ...] = DEFAULT_BUCKET_EDGES
     models: tuple[ModelInfo, ...] = field(default_factory=lambda: MVP_MODELS)
     reviews: Mapping[str, Review] | None = None  # None: data/deadline_review.json
+    # The owner's label fixes, by CUAD file name and field. None: data/label_overrides.json
+    overrides: Mapping[str, Mapping[str, LabelFix]] | None = None
     as_of: str = DEFAULT_AS_OF
     unpack_limits: UnpackLimits = field(default_factory=UnpackLimits)
 
@@ -411,6 +419,10 @@ class CuadImporter:
         self, contracts: list[Contract], dataset: Dataset, zip_info: Mapping[str, Any]
     ) -> tuple[SuiteDraft, str]:
         reviews = self.reviews if self.reviews is not None else load_reviews()
+        try:
+            overrides = self.overrides if self.overrides is not None else load_overrides()
+        except OverrideError as exc:
+            raise TaskFailed(f"{exc} Fix label_overrides.json, then import again.") from None
         as_of = date.fromisoformat(self.as_of)
         limit = max_contract_tokens(self.models)
 
@@ -457,6 +469,7 @@ class CuadImporter:
         keys = {c.name: f"cuad-{index:03d}" for index, c in enumerate(chosen, start=1)}
         cases: list[CaseDraft] = []
         files: list[FileCopy] = []
+        fixes_applied: list[dict[str, str]] = []
         for position, candidate in enumerate(chosen, start=1):
             contract = by_name[candidate.name]
             case_key = keys[candidate.name]
@@ -469,6 +482,14 @@ class CuadImporter:
             )
             files.append(FileCopy(dest=inputs["pdf"], source=contract.pdf))
             case = built[candidate.name]
+            expected: Mapping[str, Any] = case.expected
+            fixes = overrides.get(candidate.name)
+            if fixes:
+                expected = apply_fixes(case.expected, fixes)
+                fixes_applied += [
+                    {"case": case_key, "item": item, "reason": fix.reason}
+                    for item, fix in fixes.items()
+                ]
             cases.append(
                 CaseDraft(
                     case_key=case_key,
@@ -478,7 +499,7 @@ class CuadImporter:
                     source_url=PUBLIC_PDF_BASE + quote(contract.pdf_rel),
                     inputs=inputs,
                     meta=_meta(contract, candidate),
-                    expected=case.expected,
+                    expected=expected,
                     labels_raw=case.labels_raw,
                 )
             )
@@ -510,6 +531,10 @@ class CuadImporter:
                 "by_group": dict(Counter(c.group for c in quick)),
                 "by_bucket": {b: sum(1 for c in quick if c.bucket == b) for b in BUCKET_KEYS},
                 "problems": problems,
+            },
+            "label_fixes": {
+                "applied": fixes_applied,
+                "unused": sorted(set(overrides) - {c.name for c in chosen}),
             },
             "tokens": _spread(tokens),
             "max_contract_tokens": limit,
