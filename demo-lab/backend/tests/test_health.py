@@ -25,11 +25,11 @@ def test_health_ok(client: TestClient, with_marker: Path) -> None:
         "ok": True,
         "journal_mode": "wal",
         "foreign_keys": 1,
-        "revision": "0002",
+        "revision": "0003",
     }
     assert body["data_folder"]["ok"] is True
     assert body["data_folder"]["host_path"] == "/Users/owner/VisionAIStdData/demo-lab"
-    assert body["worker"] == {"running": True}
+    assert body["worker"] == {"running": True, "in_flight": 0}
 
 
 def test_health_degraded_without_marker(client: TestClient, without_marker: Path) -> None:

@@ -244,10 +244,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Prices
+         * @description Every price, by provider, model and newest first.
+         */
+        get: operations["list_prices_api_prices_get"];
+        put?: never;
+        /**
+         * Create Price
+         * @description Adds a dated price, unconfirmed.
+         */
+        post: operations["create_price_api_prices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/prices/{price_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Price
+         * @description Changes a price no run uses yet. The change clears its confirmation.
+         */
+        put: operations["change_price_api_prices__price_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/prices/{price_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Price
+         * @description The owner confirms the price. Confirming it again keeps the first date.
+         */
+        post: operations["confirm_price_api_prices__price_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Estimate Run
+         * @description The number of calls and the estimated cost, with its calculation, and why the run could
+         *     not start (`refusals`), without creating anything.
+         */
+        post: operations["estimate_run_api_runs_estimate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description Every run, newest first.
+         */
+        get: operations["list_runs_api_runs_get"];
+        put?: never;
+        /**
+         * Create Run
+         * @description Creates the run and starts it.
+         */
+        post: operations["create_run_api_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run
+         * @description A run with its progress.
+         */
+        get: operations["get_run_api_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Run
+         * @description No new calls; the calls in flight finish, then the run is `stopped`.
+         */
+        post: operations["stop_run_api_runs__run_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume Run
+         * @description Carries on with the waiting attempts and sends interrupted ones again. Optionally raises
+         *     the cap, and re-sends attempts that failed on a transport error (`retry_failed`).
+         */
+        post: operations["resume_run_api_runs__run_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Attempts
+         * @description The run's attempts in order, without their answers (CL-005 adds the verdicts and one
+         *     attempt with everything the proof view shows).
+         */
+        get: operations["list_attempts_api_runs__run_id__attempts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AttemptRow */
+        AttemptRow: {
+            /** Id */
+            id: number;
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Case Id */
+            case_id: number;
+            /** Repeat */
+            repeat: number;
+            /** Status */
+            status: string;
+            /** Started At */
+            started_at: string | null;
+            /** Ttft S */
+            ttft_s: number | null;
+            /** Total S */
+            total_s: number | null;
+            /** Http Status */
+            http_status: number | null;
+            /** Finish Reason */
+            finish_reason: string | null;
+            /** Error */
+            error: string | null;
+            /** Transport Retries */
+            transport_retries: number;
+            /** Usage Missing */
+            usage_missing: boolean;
+            /** Tokens */
+            tokens: {
+                [key: string]: number | null;
+            };
+            /** Cost Usd */
+            cost_usd: number | null;
+            /** Cost Estimated */
+            cost_estimated: boolean | null;
+            /** Response Id */
+            response_id: string | null;
+            /** Tries */
+            tries: {
+                [key: string]: unknown;
+            }[];
+        };
         /** BusyOut */
         BusyOut: {
             /** Detail */
@@ -337,6 +573,49 @@ export interface components {
             foreign_keys?: number | null;
             /** Revision */
             revision?: string | null;
+        };
+        /** EstimateOut */
+        EstimateOut: {
+            /** Suite Id */
+            suite_id: number;
+            /** Suite Key */
+            suite_key: string;
+            /** Suite Version */
+            suite_version: string;
+            /** Suite Status */
+            suite_status: string;
+            /** Priced On */
+            priced_on: string;
+            /** Cases */
+            cases: number;
+            /** Case Ids */
+            case_ids: number[];
+            /** Repeats */
+            repeats: number;
+            /** Calls */
+            calls: number;
+            /** Prompt Tokens By Case */
+            prompt_tokens_by_case: {
+                [key: string]: number;
+            };
+            /** Targets */
+            targets: {
+                [key: string]: unknown;
+            }[];
+            /** Total Usd */
+            total_usd: number;
+            /** Worst Case Usd */
+            worst_case_usd: number;
+            /** Cap Usd */
+            cap_usd: number;
+            /** Under Cap */
+            under_cap: boolean;
+            /** Formula */
+            formula: string;
+            /** Refusals */
+            refusals: components["schemas"]["Refusal"][];
+            /** Can Start */
+            can_start: boolean;
         };
         /** ExpectedOut */
         ExpectedOut: {
@@ -465,6 +744,245 @@ export interface components {
             /** Exact */
             exact: boolean;
         };
+        /** PriceChange */
+        PriceChange: {
+            /** Rates */
+            rates?: {
+                [key: string]: unknown;
+            } | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /** Read On */
+            read_on?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** PriceIn */
+        PriceIn: {
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /**
+             * Unit Kind
+             * @default tokens
+             */
+            unit_kind: string;
+            /** Rates */
+            rates: {
+                [key: string]: unknown;
+            };
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /** Source Url */
+            source_url?: string | null;
+            /** Read On */
+            read_on?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** PriceOut */
+        PriceOut: {
+            /** Id */
+            id: number;
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Unit Kind */
+            unit_kind: string;
+            /** Rates */
+            rates: {
+                [key: string]: unknown;
+            };
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Read On */
+            read_on: string | null;
+            /** Note */
+            note: string | null;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** In Use */
+            in_use: boolean;
+        };
+        /** Refusal */
+        Refusal: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** ResumeIn */
+        ResumeIn: {
+            /** Cap Usd */
+            cap_usd?: number | null;
+            /**
+             * Retry Failed
+             * @default false
+             */
+            retry_failed: boolean;
+        };
+        /** RunDetail */
+        RunDetail: {
+            /** Id */
+            id: number;
+            /** Suite Id */
+            suite_id: number;
+            /** Suite Version */
+            suite_version: string;
+            /** Label */
+            label: string | null;
+            /** Targets */
+            targets: {
+                [key: string]: unknown;
+            }[];
+            /** Case Count */
+            case_count: number;
+            /** Repeats */
+            repeats: number;
+            /** Cap Usd */
+            cap_usd: number;
+            /** Spend Usd */
+            spend_usd: number;
+            /** Status */
+            status: string;
+            /** Stop Reason */
+            stop_reason: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Attempts */
+            attempts: number;
+            /** Finished */
+            finished: number;
+            /** Case Ids */
+            case_ids: number[];
+            /** Estimate */
+            estimate: {
+                [key: string]: unknown;
+            } | null;
+            progress: components["schemas"]["RunProgress"];
+        };
+        /** RunIn */
+        RunIn: {
+            /** Suite Id */
+            suite_id: number;
+            /** Targets */
+            targets: components["schemas"]["TargetIn"][];
+            /**
+             * Cases
+             * @default quick
+             */
+            cases: ("quick" | "all") | number[];
+            /**
+             * Repeats
+             * @default 3
+             */
+            repeats: number;
+            /**
+             * Cap Usd
+             * @default 50
+             */
+            cap_usd: number;
+            /** Label */
+            label?: string | null;
+            /**
+             * Allow Unconfirmed Prices
+             * @default false
+             */
+            allow_unconfirmed_prices: boolean;
+        };
+        /** RunProgress */
+        RunProgress: {
+            /** Attempts */
+            attempts: number;
+            /** Finished */
+            finished: number;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Targets */
+            targets: components["schemas"]["TargetProgress"][];
+            /** Spend Usd */
+            spend_usd: number;
+            /** Cap Usd */
+            cap_usd: number;
+            /** Estimate Usd */
+            estimate_usd: number | null;
+            /** Possibly Billed Usd */
+            possibly_billed_usd: number;
+            /** In Flight */
+            in_flight: number;
+            /** Errors By Kind */
+            errors_by_kind: {
+                [key: string]: number;
+            };
+            /** Failed By Kind */
+            failed_by_kind: {
+                [key: string]: number;
+            };
+            /** Stop Message */
+            stop_message: string | null;
+        };
+        /** RunSummary */
+        RunSummary: {
+            /** Id */
+            id: number;
+            /** Suite Id */
+            suite_id: number;
+            /** Suite Version */
+            suite_version: string;
+            /** Label */
+            label: string | null;
+            /** Targets */
+            targets: {
+                [key: string]: unknown;
+            }[];
+            /** Case Count */
+            case_count: number;
+            /** Repeats */
+            repeats: number;
+            /** Cap Usd */
+            cap_usd: number;
+            /** Spend Usd */
+            spend_usd: number;
+            /** Status */
+            status: string;
+            /** Stop Reason */
+            stop_reason: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Attempts */
+            attempts: number;
+            /** Finished */
+            finished: number;
+        };
         /** SourceOut */
         SourceOut: {
             /** Label */
@@ -558,6 +1076,33 @@ export interface components {
             /** Frozen At */
             frozen_at: string | null;
         };
+        /** TargetIn */
+        TargetIn: {
+            /**
+             * Provider
+             * @default bitdeer
+             */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Settings */
+            settings?: {
+                [key: string]: unknown;
+            };
+        };
+        /** TargetProgress */
+        TargetProgress: {
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Label */
+            label: string;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+        };
         /** TaskOut */
         TaskOut: {
             /** Id */
@@ -617,6 +1162,11 @@ export interface components {
         WorkerStatus: {
             /** Running */
             running: boolean;
+            /**
+             * In Flight
+             * @default 0
+             */
+            in_flight: number;
         };
     };
     responses: never;
@@ -1062,6 +1612,376 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_prices_api_prices_get: {
+        parameters: {
+            query?: {
+                provider?: string | null;
+                model?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_price_api_prices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_price_api_prices__price_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                price_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceOut"];
+                };
+            };
+            /** @description A run or an attempt uses this price. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_price_api_prices__price_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                price_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_run_api_runs_estimate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSummary"][];
+                };
+            };
+        };
+    };
+    create_run_api_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description The run may not start; the message says why. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The data folder is not available. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_run_api_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_run_api_runs__run_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_run_api_runs__run_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ResumeIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_attempts_api_runs__run_id__attempts_get: {
+        parameters: {
+            query?: {
+                /** @description e.g. failed */
+                status?: string | null;
+                model?: string | null;
+            };
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptRow"][];
                 };
             };
             /** @description Validation Error */

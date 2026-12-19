@@ -96,6 +96,22 @@ MVP_MODELS: tuple[ModelInfo, ...] = (
 )
 
 
+# Can be added to a run (CD-10), but never limits the import's contract length: no source gives
+# its window on Bitdeer.
+OPTIONAL_MODELS: tuple[ModelInfo, ...] = (
+    ModelInfo(
+        "bitdeer",
+        "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B",
+        "Nemotron 3.5 Super VL",
+        0,
+        _BITDEER_CATALOG,
+        "2026-12-18",
+        confirmed=False,
+        note="Optional extra (CD-10). Its context window on Bitdeer is not known.",
+    ),
+)
+
+
 def max_contract_tokens(models: tuple[ModelInfo, ...] = MVP_MODELS) -> int:
     """The longest contract, in estimated tokens, that every model can read with room to spare."""
     if not models:

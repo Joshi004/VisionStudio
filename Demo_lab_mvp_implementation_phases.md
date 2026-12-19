@@ -109,6 +109,8 @@ CUAD contracts are public, so models have probably seen them.
 
 **After the video:** CL-009 adds a clean check on fresh contracts, and CL-010 adds a contract generator.
 
+**Ideas kept for later** (owner brainstorm, 2026-12-19; not in the MVP): asking one question per call instead of all ten at once, its cost with caching, and sending only the relevant clause. They are in `Demo_lab_roadmap.md`, phase 2, under "Ideas recorded for phase 2".
+
 ---
 
 ## 2. What exists today
@@ -310,11 +312,11 @@ The final names, as built in CL-002 (migration `0002`); `demo-lab/DATABASE.md` l
 | Column | Notes |
 |---|---|
 | `id`, `suite_id`, `suite_version`, `label` | |
-| `targets` | JSON: `[{"provider": "bitdeer", "model": "…", "settings": {…}}]` |
+| `targets` | JSON: `[{"provider": "bitdeer", "model": "…", "label": "…", "settings": {…}, "price_id": n}]`. `settings` is the exact request body minus `model` and `messages`; `price_id` is the price the target is costed with (CL-004) |
 | `case_ids`, `repeats` | |
 | `cap_usd`, `estimate` | `estimate` is JSON, with its calculation |
-| `status` | `planned` / `running` / `stopping` / `stopped` / `done` / `failed` |
-| `stop_reason`, `spend_usd` | |
+| `status` | `planned` / `running` / `stopping` / `stopped` / `done` / `failed`. A run is created `running`, so `planned` is unused for now (CL-004) |
+| `stop_reason`, `spend_usd` | `stop_reason`: `owner`, `cap`, `restart`, `auth`, `data_folder` (CL-004) |
 | `story_angles`, `story_pick` | JSON, filled in CL-008, including the cost of the call that wrote them |
 | `created_at`, `finished_at` | |
 
@@ -329,6 +331,7 @@ The final names, as built in CL-002 (migration `0002`); `demo-lab/DATABASE.md` l
 | `usage`, `usage_missing` | `usage` is JSON |
 | `output_text`, `output_files`, `reasoning_path` | `output_files` is JSON, for images later |
 | `cost` | JSON, the calculation (§4.8) |
+| `tries`, `response_id` | added in CL-004 (migration `0003`). `tries` is a JSON list with one entry per try of the call: the answer, a retried 429 or 5xx, a cut-off stream, an interruption, each with whether it may have been billed. `response_id` is the provider's id for the answer |
 
 **`judgement`** — one judge's verdict on one attempt.
 
@@ -535,11 +538,13 @@ The MVP has one provider, `bitdeer`, an OpenAI-compatible chat call, built on th
 
 **Recording:**
 - **Timing:** `ttft_s` is the time to the first piece of answer **or** reasoning.
-- **Transport failures** (no answer, 429, 5xx) are retried up to 3 times with backoff and counted in `transport_retries`. They cost nothing unless the server returned `usage`.
+- **Transport failures** (no answer, 429, 5xx, an error piece in a stream, a stream cut off without `usage`) are retried up to 3 times, after 2 s, 10 s and 30 s, or after the server's `Retry-After` (at most 60 s). They are counted in `transport_retries` and each is kept in `attempt.tries`. They cost nothing unless the server returned `usage`. A refused request (400, 404, 422) is never retried. A missing or refused key (401, 403) puts the attempt back to waiting and stops the run (`auth`) (CL-004).
+- **Possibly billed:** a stream cut off after the model had started, and a call interrupted by a restart, may have been billed with no record. Their try in `tries` says `possibly_billed` with its estimate. The budget counts them, and the run's progress shows them (CL-004).
 - **An answer that has `usage` always counts its cost**, even when its JSON is broken or cut off (`finish_reason: "length"`).
 - **An answer without `usage`** gets `usage_missing: true`. Its cost is estimated from characters (4 characters ≈ 1 token), and the results count these.
 - **`cached_tokens`** comes from `usage.prompt_tokens_details.cached_tokens` when present.
 - **Where things are kept:** `output_text` in the row; the reasoning in a file (§4.1).
+- **`json_object`:** never dropped automatically, since that would change what is measured. A model that refuses it fails its attempt with Bitdeer's message, and a target can be created with `settings: {"json_object": false}` (CL-004).
 
 ### 4.7 Judging, with the why
 
@@ -604,20 +609,21 @@ For each attempt, the family's `judge`:
   ```
 
 - **Which price:** a run uses the price valid on the run's date. **Re-price** recalculates every attempt with another date's prices, and the screen shows which prices it used.
-- **Filling the table:** the builder fills the prices from Bitdeer's public price page, with the address and the date read. The owner confirms each row on the Prices screen.
+- **Filling the table:** the builder fills the prices from Bitdeer's public price page, with the address and the date read. The owner confirms each row on the Prices screen. **Built (CL-004):** the rows are in `app/engine/price_list.py`, and missing ones are added at each start. The page's table comes from `POST https://www.bitdeer.ai/api/model/v1/ListPublicModelPricings`, which gives US cents (the page shows ÷ 100). A price a run uses never changes: a new dated row is added instead.
+- **The estimate** (CL-004): estimated prompt tokens (characters ÷ 4) × input price + estimated completion tokens × output price, per call. Completion tokens are 6,000 per call until a pilot exists. After that, the estimate uses the mean of at least 5 finished attempts with real `usage` for the same model on the same suite. A worst case at `max_tokens` is shown next to it.
 - **Later kinds of model** use the other `unit_kind` values and their own formula in `engine/pricing.py`, for example price per image × images.
 
 ### 4.9 The worker
 
 The worker is small and runs inside the lab's backend process. It is started with the app, and Vision AI STD's dispatcher is not used.
 
-- **Creating a run** creates all its `attempt` rows as `waiting`, ordered case by case across all targets (case 1 for every model, then case 2, and so on), so a stopped run is still balanced.
+- **Creating a run** creates all its `attempt` rows as `waiting`, ordered case by case across all targets (case 1 for every model, then case 2, and so on), so a stopped run is still balanced. With repeats, the first repeat of every case comes before any second repeat (CL-004).
 - **Starting calls:** the worker starts waiting attempts while within limits: per target (default 4) and overall (default 8). Both are settings.
-- **Budget:** before each start, the worker checks the spend so far plus the estimate of the calls in flight against the cap. At the cap it starts nothing more, lets the calls in flight finish, and sets `status = stopped`, `stop_reason = "cap"`.
+- **Budget:** before each start, the worker checks the spend so far plus the estimate of the calls in flight against the cap. The tries that may have been billed and the call about to start are counted too (CL-004). At the cap it starts nothing more, lets the calls in flight finish, and sets `status = stopped`, `stop_reason = "cap"`. Because the check uses estimates, the spend can pass the cap by at most the calls in flight.
 - **Stop:** no new calls; calls in flight finish. **Resume:** carries on with the waiting attempts.
-- **After a restart:** attempts left `running` become `interrupted`. Such a call may have been billed without a record. Resume sends them again, and the results count them.
-- **Timeouts:** Planning decides; a starting guess is 10 minutes in total and 2 minutes idle.
-- **Judging:** a finished attempt is judged straight away.
+- **After a restart:** attempts left `running` become `interrupted`. Such a call may have been billed without a record. The run becomes `stopped` with `stop_reason = "restart"`, and nothing more is spent until **Resume** (owner decision, 2026-12-18). Resume sends them again, and the results count them.
+- **Timeouts:** 10 minutes in total and 2 minutes idle, the first piece included (CL-004). Both, and the two limits, are settings: `DEMO_LAB_CALL_TIMEOUT_S`, `DEMO_LAB_IDLE_TIMEOUT_S`, `DEMO_LAB_TARGET_CALLS`, `DEMO_LAB_MAX_CALLS`.
+- **Judging:** a finished attempt is judged straight away (`app/engine/judging.py`; until CL-005 builds the judge, attempts wait for Re-check).
 
 ### 4.10 Results and their calculations
 
@@ -770,7 +776,7 @@ GLM-5.3         …
 
 ### 4.14 API
 
-All under `/api/` of the lab's backend, reached through the lab's nginx. The rows built so far (health in CL-001; families, the import, tasks, suites and cases in CL-002; page images, locate and freeze in CL-003) are final; later phases settle the rest.
+All under `/api/` of the lab's backend, reached through the lab's nginx. The rows built so far (health in CL-001; families, the import, tasks, suites and cases in CL-002; page images, locate and freeze in CL-003; prices, estimate, runs, progress, stop and resume in CL-004) are final; later phases settle the rest.
 
 | Action | Endpoint |
 |---|---|
@@ -782,12 +788,12 @@ All under `/api/` of the lab's backend, reached through the lab's nginx. The row
 | Cases (filters) and one case with its expected view | `GET /suites/{id}/cases?bucket=&quick=&item=&status=`, `GET /cases/{id}` (with its file addresses under `/files/`) |
 | A PDF page image; locate text | `GET /cases/{id}/pages/{n}?width=800\|1200\|1600` (PNG, pages from 1; 404 for no such page, 422 for another width, 503 without the data folder); `POST /cases/{id}/locate` with `{"texts": [...]}` (1–50 texts of at most 20,000 characters) → one `{locations, text_spans, exact, found: pdf\|text\|none}` per text |
 | Fix a label (owner, with a reason) | `PUT /cases/{id}/expected/{item}` |
-| Prices: list, add, change, confirm | `GET /prices`, `POST /prices`, `PUT /prices/{id}`, `POST /prices/{id}/confirm` |
-| Estimate, create a run | `POST /runs/estimate`, `POST /runs` |
-| Runs, one run's progress | `GET /runs`, `GET /runs/{id}` |
-| Stop, resume, re-check, re-price | `POST /runs/{id}/stop`, `/resume`, `/recheck`, `/reprice` |
+| Prices: list, add, change, confirm | `GET /prices?provider=&model=`, `POST /prices` (201; 409 for a second price on the same date), `PUT /prices/{id}` (clears the confirmation; 409 when a run uses it), `POST /prices/{id}/confirm` |
+| Estimate, create a run | `POST /runs/estimate` (the calculation and `refusals`, nothing created), `POST /runs` (201, created `running`; 409 with the refusals as a sentence; 422 for bad input; 503 without the data folder). Body: `suite_id`, `targets[{provider, model, settings}]`, `cases` (`"quick"`, `"all"` or case ids), `repeats` 1–5, `cap_usd`, `label`, `allow_unconfirmed_prices` |
+| Runs, one run's progress | `GET /runs`, `GET /runs/{id}` (with `progress`: counts overall and per target, spend, cap, `possibly_billed_usd`, in flight, errors by kind, the stop sentence) |
+| Stop, resume, re-check, re-price | `POST /runs/{id}/stop`, `/resume` (body optional: `cap_usd` not lower than the old cap, `retry_failed` for transport failures), `/recheck`, `/reprice` |
 | Results with calculations | `GET /runs/{id}/results` |
-| Attempts (filters), one attempt with everything the proof view shows | `GET /runs/{id}/attempts`, `GET /attempts/{id}` |
+| Attempts (filters), one attempt with everything the proof view shows | `GET /runs/{id}/attempts?status=&model=` (CL-004: status, tokens, cost, tries; CL-005 adds the verdicts), `GET /attempts/{id}` |
 | Compare one case | `GET /runs/{id}/cases/{case_id}` |
 | CSV | `GET /runs/{id}/attempts.csv` |
 | Story angles, pick, pack | `POST /runs/{id}/story-angles`, `POST /runs/{id}/story-pick`, `POST /runs/{id}/pack` |
@@ -809,14 +815,14 @@ All under `/api/` of the lab's backend, reached through the lab's nginx. The row
 
 ## 5. Phase overview
 
-**Progress snapshot:** Completed: CL-001, CL-002. In Progress: CL-003 (built; waiting for the owner to check 5 cases and freeze). Ready next: CL-004 and CL-005, which can be built at the same time.
+**Progress snapshot:** Completed: CL-001, CL-002, CL-003 (test set frozen 2026-12-19), CL-004 (one-call check passed 2026-12-19). Ready next: CL-005.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
 | CL-001 | The Demo lab service | backend + frontend + compose | builder; **owner creates the data folder** | none | Completed |
 | CL-002 | The engine's data and the legal family | backend | builder | CL-001 | Completed |
-| CL-003 | Test set screens | frontend + page endpoints | builder; **owner approves the test set** | CL-002 | In Progress |
-| CL-004 | Provider, prices and the worker | backend | builder | CL-002 | Not Started |
+| CL-003 | Test set screens | frontend + page endpoints | builder; **owner approves the test set** | CL-002 | Completed |
+| CL-004 | Provider, prices and the worker | backend | builder | CL-002 | Completed |
 | CL-005 | Judging and results | backend | builder | CL-002 | Not Started |
 | CL-006 | Run screens and the proof view | frontend | builder; **owner confirms prices** | CL-003, CL-004, CL-005 | Not Started |
 | CL-007 | Pilot and full run | **Owner** | owner (builder prepares) | CL-006 | Not Started |
@@ -1048,7 +1054,7 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 
 ### CL-003 — Test set screens
 
-**Status:** In Progress. Plan approved 2026-12-18. Built and checked 2026-12-18; waiting for the owner's checkpoint (check 5 cases, then **Approve and freeze**).
+**Status:** Completed 2026-12-19. Plan approved 2026-12-18. Built and checked 2026-12-18; the owner checked 5 cases and froze the test set on 2026-12-19.
 
 **Objective.** The owner can browse the 100 contracts, see each PDF with its expected answers and where they come from, read the prompt, and approve and freeze the test set.
 
@@ -1076,9 +1082,9 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 - [x] Test sets, a test set, one case
 - [x] Page-image and locate endpoints, viewer with boxes, text fallback
 - [x] Prompt panel, import, freeze
-- [ ] Owner approval (standard checks pass)
+- [x] Owner approval (standard checks pass)
 
-**Completion notes.** Built 2026-12-18. Owner approval pending.
+**Completion notes.** Built 2026-12-18. The owner approved and froze `contracts_cuad_v1` on 2026-12-19 (`frozen_at` 2026-12-19T09:00:45Z), with no label fixes: `label_overrides.json` is empty, so the 100 cases are exactly as imported.
 
 - **Planning decisions:**
   - **Label fixes before freezing (owner, 2026-12-18):** wrong CUAD labels are fixed through an override file in the importer (§4.4), not by editing the database. The editing screen stays in CL-009.
@@ -1118,7 +1124,7 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 
 ### CL-004 — Provider, prices and the worker
 
-**Status:** Not Started
+**Status:** Completed 2026-12-19. Plan approved 2026-12-18. Built and checked 2026-12-18; the one-call check passed 2026-12-19, after the owner's freeze and OK.
 
 **Objective.** Run a plan of targets × cases × repeats against Bitdeer safely, within a budget, and record everything in §4.6.
 
@@ -1153,14 +1159,99 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Bitdeer provider
-- [ ] Prices and their endpoints
-- [ ] Estimate and run creation with refusals
-- [ ] Worker: limits, budget, stop, resume, restart, timeouts
-- [ ] Recording and cost
-- [ ] Fake-server tests, one-call check, key search, standard checks
+- [x] Bitdeer provider
+- [x] Prices and their endpoints
+- [x] Estimate and run creation with refusals
+- [x] Worker: limits, budget, stop, resume, restart, timeouts
+- [x] Recording and cost
+- [x] Fake-server tests, key search and standard checks done; the one-call check passed (2026-12-19)
 
-**Completion notes.** —
+**Completion notes.** Built 2026-12-18. The one-call check passed 2026-12-19.
+
+- **Owner decisions (2026-12-18):**
+  - after a restart, a run waits for **Resume** (`stopped`, `restart`);
+  - the one-call check waits for the freeze, with no `allow_draft` flag;
+  - migration `0003` adds `attempt.tries` and `attempt.response_id`;
+  - the builder sends the one-call check after the owner's OK.
+- **Planning decisions:**
+  - **Timeouts:** 600 s in all and 120 s idle.
+  - **Limits:** 4 per model across runs, and 8 in all.
+  - **Retries:** 3, after 2 s, 10 s and 30 s, or `Retry-After` up to 60 s.
+  - **Output estimate:** 6,000 completion tokens until a pilot of at least 5 finished attempts exists.
+  - **Order:** each repeat, then each case, then each target.
+  - **Price:** fixed at creation, by date, as the target's `price_id`.
+  - **`json_object`:** no automatic fallback (`settings.json_object = false` per target).
+  - **Key safety:** error texts are scrubbed of the key before they are stored or logged.
+  - All of these are written into §4.6, §4.8 and §4.9.
+- **Prices (Q-C2):**
+  - **Source:** read 2026-12-18 from Bitdeer's page (its data endpoint gives cents). Per 1M tokens, input / output / cached input:
+    - 1017: $0.144 / $0.576 / $0.0029;
+    - 1214: $0.10 / $0.40 / $0.002;
+    - GLM-5.3: $0.63 / $1.98 / $0.117;
+    - GLM-5.3 Flash: $0.0825 / $0.275 / $0.0165;
+    - Qwen3.8 27B: $0.40 / $2.40 / $0.08;
+    - Nemotron: $0.10 / $0.40 / $0.08.
+  - **Discounts:** all but Nemotron are discounted (20–67%). Each row's note keeps the full price. At these prices, **1214 is cheaper per token than 1017**, because its discount is larger (67% against 52%); both have the same full price.
+  - **Estimate on the real suite:** the full run (5 models × 100 × 3 = 1,500 calls) is estimated at $16.66 (worst case $33.56). The quick pilot (10 cases, 1 repeat) is $0.51.
+- **Backend:**
+  - `app/providers/`: `base.py` (`ChatResult`, `ProviderError`, `Provider`, `usage_counts`, `scrub_secrets`), `bitdeer.py` (copied from Vision's `llm.py`), `registry.py`.
+  - `app/engine/`:
+    - `pricing.py` (`price_for`, `cost_of`, `attempt_cost`, `call_usd`, `price_in_use`, `seed_prices`) and `price_list.py`;
+    - `runs.py` (`estimate`, `create_run`, `stop_run`, `resume_run`, `progress`, `attempt_estimate_usd`, `possibly_billed_usd`, `STOP_MESSAGES`);
+    - `attempts.py` (`run_attempt`);
+    - `judging.py` (`judge_attempt`);
+    - `worker.py` (`start`, `stop`, `poke`, `in_flight`, `recover_after_restart`, `Limits`).
+  - `app/api/prices.py` and `app/api/runs.py`.
+  - Also:
+    - `LabConfig` gains `call_timeout_s`, `idle_timeout_s`, `target_calls` and `max_calls`;
+    - `Family.judge_version` (default `"0"`);
+    - `OPTIONAL_MODELS` (Nemotron) in `engine/models.py`;
+    - the health check's `worker.in_flight`;
+    - migration `0003`.
+- **Different from the Scope:**
+  - `GET /runs/{id}/attempts` is built here in a basic form, for the one-call check; CL-005 adds the verdicts.
+  - Resume can raise the cap and re-send transport failures (`retry_failed`).
+  - A missing data folder stops a run (`data_folder`).
+- **Checks run:**
+  - **Backend:** ruff and pytest, 359 tests, 68 of them new:
+    - streams, errors and the request body;
+    - the cost formula, prices by date, seeding and the endpoints;
+    - the estimate, with a default and with a pilot;
+    - every refusal and bad input;
+    - recording: answer, reasoning file, cost, spend;
+    - retries: 429, 5xx, 400, a cut-off stream;
+    - the key: refused, and missing;
+    - the limits per model and in all, a tiny cap, stop and resume with no gaps or duplicates (12 attempts, 12 calls);
+    - a restart in the middle of a run, and a crash;
+    - the judge hook;
+    - a key search over the database, its WAL, the data folder and the logs.
+  - **Migration `0003`:** upgrade, `alembic check`, downgrade and upgrade again.
+  - **Frontend:** `gen:api`, lint and typecheck.
+  - **The stack:** `docker compose up --build -d`, with all five services healthy. On the lab: revision `0003`, six prices seeded and unconfirmed, the worker running, no runs. Vision on 5480 is healthy, and nothing outside `demo-lab/` changed.
+- **One-call check (2026-12-19, after the owner's freeze and OK in chat):** two runs on the real stack, 6 attempts, all `done`, no retries.
+  - **Run 1** (run A): the five models × `cuad-049`, 1 repeat. Every model accepted `json_object` and answered with all ten fields. Every finish reason was `stop`. Recorded spend: $0.0267.
+
+    | Model | Prompt | Completion (reasoning) | Time | Cost |
+    |---|---|---|---|---|
+    | 1017 | 3,032 | 6,480 (6,103) | 20.9 s | $0.00417 |
+    | 1214 | 3,032 | 4,129 (3,775) | 14.0 s | $0.00195 |
+    | GLM-5.3 | 2,995 | 2,384 (2,005) | 17.3 s | $0.00661 |
+    | GLM-5.3 Flash | 2,995 | 1,405 (1,012) | 4.0 s | $0.00063 |
+    | Qwen3.8 27B | 3,127 | 5,028 (4,597) | 65.5 s | $0.01332 |
+
+  - **Run 2** (run B): Qwen3.8 × `cuad-019`, the longest case.
+    - Its first call was in flight when `docker compose restart demo-backend` ran. The shutdown marked it `interrupted`, with a try entry of `possibly_billed` $0.048. At startup, the worker set the run to `stopped`/`restart` and spent nothing more.
+    - **Resume** sent it again: 83,739 prompt tokens, of which 83,712 were cached, and 15,501 completion tokens (15,065 reasoning) in 231.7 s. The answer was JSON with all ten fields. Cost: $0.0439.
+    - The attempt keeps both tries (interrupted, then the answer).
+  - **Every cost recomputes exactly** from tokens × the target's price. Each run's spend equals the sum of its attempts.
+  - **The raw `usage`** has `prompt_tokens_details.cached_tokens` and `completion_tokens_details.reasoning_tokens` from every model. A top-level `reasoning_tokens` is there for all but GLM-5.3 Flash, which also reports `created_cache_tokens` (2,304). That is kept in the raw usage only: Bitdeer lists no price for writing to the cache.
+  - **Key search on the real stack:** 0 matches in `demo_lab.db`, its `-wal` and `-shm`, every file under `/data`, and 997 lines of `demo-backend` logs. The search ran inside the container, without printing the key.
+  - **Spend:** $0.0706 recorded, plus at most $0.048 possibly billed for the interrupted call. The upper bound is $0.12 in all, against the $0.14 estimate given to the owner.
+  - **Lessons for the pilot (CL-007):**
+    - **Bitdeer caches prompts automatically.** The resent call got 83,712 of 83,739 prompt tokens at the cached price, because the interrupted call had just sent the same contract. Repeats of a contract within the cache's lifetime will cost less on input. That is the real price and is recorded as such. It changes cost only, never the answer. It is not tested on purpose (roadmap, phase 2).
+    - **Qwen3.8 used 15,501 of the 16,000 `max_tokens`** on the longest contract. Long contracts may end with `length` (Q-C8).
+    - **Completion tokens ranged from 1,405 to 15,501** against the default estimate of 6,000. Prompt tokens were 9–14% above the characters ÷ 4 estimate on the short contract (2,995–3,127 against 2,749), and the same on the long one (83,739 against 83,821). The pilot's mean replaces the default.
+    - **The judge is not built yet** (CL-005). The 6 attempts wait for **Re-check**.
 
 ---
 
@@ -1391,13 +1482,14 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 
 | ID | Question | Default until answered |
 |---|---|---|
-| Q-C1 | Is 1214 on Bitdeer as `deepseek-ai/DeepSeek-V4.1-Flash-1214`? | The owner says yes, and Artificial Analysis lists it on Bitdeer (read 2026-12-17); Bitdeer's own catalog does not yet. CL-004's one-call check confirms it. |
-| Q-C2 | Bitdeer's price for each model | Filled in CL-004; the owner confirms in CL-006. |
-| Q-C3 | Does every model accept `response_format: json_object`? | Checked in CL-004's one-call check. |
-| Q-C4 | Each model's context window on Bitdeer | **Partly settled (CL-002):** Bitdeer's own pages give no windows (developers.bitdeer.ai, read 2026-12-17). Artificial Analysis's Bitdeer page (artificialanalysis.ai/providers/bitdeer) gives 1M tokens for DeepSeek V4.1 Flash 1017 and 1214, GLM-5.3 and GLM-5.3 Flash. **Qwen3.8 27B is not listed: 131,072 is assumed.** So contracts over 111,072 estimated tokens are left out (none are: the longest CUAD contract is about 84,553). **CL-004's one-call check sends the longest chosen contract to Qwen3.8 to confirm.** The figures are in `app/engine/models.py` and the suite's `settings.context_windows`. |
+| Q-C1 | Is 1214 on Bitdeer as `deepseek-ai/DeepSeek-V4.1-Flash-1214`? | The owner says yes, and Artificial Analysis lists it on Bitdeer (read 2026-12-17). Bitdeer's catalog still does not, but its price page does, under that id (read 2026-12-18). **Settled (CL-004, 2026-12-19):** it answers under that id. |
+| Q-C2 | Bitdeer's price for each model | **Filled in CL-004** (read 2026-12-18; see its completion notes). The owner confirms them in CL-006. |
+| Q-C3 | Does every model accept `response_format: json_object`? | **Settled (CL-004, 2026-12-19):** yes. All five accepted it and answered in JSON with all ten fields, so every target keeps `json_object`. |
+| Q-C4 | Each model's context window on Bitdeer | **Partly settled (CL-002):** Bitdeer's own pages give no windows (developers.bitdeer.ai, read 2026-12-17). Artificial Analysis's Bitdeer page (artificialanalysis.ai/providers/bitdeer) gives 1M tokens for DeepSeek V4.1 Flash 1017 and 1214, GLM-5.3 and GLM-5.3 Flash. **Qwen3.8 27B is not listed: 131,072 is assumed.** So contracts over 111,072 estimated tokens are left out (none are: the longest CUAD contract is about 84,553). **CL-004's one-call check (2026-12-19)** sent the longest contract (`cuad-019`) to Qwen3.8: 83,739 prompt tokens and 15,501 completion tokens (99,240 in all) were accepted. So every contract in the suite fits. The full window is still unconfirmed, and 131,072 stays assumed. The figures are in `app/engine/models.py` and the suite's `settings.context_windows`. |
 | Q-C5 | Which video gets the results? | The follow-up to the DeepSeek 1214 short. |
 | Q-C6 | The lab's port and data folder | `5490` and `~/VisionAIStdData/demo-lab/`. |
 | Q-C7 | Does the root compose include the lab, or does `.env` list its compose file? | **Settled (CL-001):** the root `docker-compose.yml` has `include: [demo-lab/compose.yml]`. |
+| Q-C8 | Is `max_tokens` 16,000 enough for long contracts? | Qwen3.8 used 15,501 of the 16,000 (15,065 of them reasoning) on `cuad-019` in CL-004's one-call check, and still finished with `stop`. **Kept at 16,000 (CD-11).** An answer that ends with `length` is recorded as such. The pilot (CL-007) shows how often that happens, and the owner decides before the full run whether to raise it for every model. |
 
 ### 7.2 Risks
 
@@ -1426,3 +1518,6 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 | 2026-12-17 | CL-002 | Started | Plan approved, with two owner decisions: a contract that renews only a limited number of times gets `notice_deadline` unlabelled, and a contract that does not renew expects `null`. |
 | 2026-12-17 | CL-002 | Completed | Draft suite `contracts_cuad_v1` built from the real CUAD download: 100 cases, 42 derived deadlines, quick tier of 10. Qwen3.8's context window is assumed (131,072) until CL-004's one-call check. |
 | 2026-12-18 | CL-003 | Started | Plan approved, with one owner decision: wrong labels before freezing are fixed through `label_overrides.json`. Screens, page images, locate and freeze built; 291 backend tests pass. Waiting for the owner to check 5 cases and freeze. |
+| 2026-12-18 | CL-004 | Started | Plan approved, with four owner decisions: Resume after a restart, the one-call check after the freeze, migration `0003` (`tries`, `response_id`), and the builder sends the check. Provider, prices, estimate, runs and worker built; 359 backend tests pass. Prices read from Bitdeer's page. Waiting for the freeze, then the one-call check. |
+| 2026-12-19 | CL-003 | Completed | Owner checked 5 cases and pressed **Approve and freeze**; `contracts_cuad_v1` frozen with no label fixes. |
+| 2026-12-19 | CL-004 | Completed | One-call check, after the owner's OK: 6 real calls, all done. 1214 answers under its id; all five accept `json_object`; costs recompute exactly; Qwen3.8 took the longest contract; restart and Resume worked on the real stack; key search 0. Spent $0.07 (plus at most $0.05 possibly billed). New Q-C8: `max_tokens` headroom on long contracts. |

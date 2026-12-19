@@ -238,6 +238,9 @@ class Family(ABC):
     title: ClassVar[str]
     input_kind: ClassVar[str]  # e.g. document_text
     output_kind: ClassVar[str]  # e.g. json_fields
+    # Saved with every `code` judgement; a judge fix bumps it, and Re-check replaces the
+    # judgements (§4.7). Set by the family's judge (CL-005).
+    judge_version: ClassVar[str] = "0"
 
     @abstractmethod
     def items(self, suite: SuiteData | None) -> list[Item]:

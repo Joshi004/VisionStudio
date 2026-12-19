@@ -106,6 +106,7 @@ Price per token is only an input. These things move the real number, and each ca
 | Failures and retries | a cheap model that fails more often costs more per correct task | 1 |
 | Input format | text vs page images vs scans | 2 |
 | Context strategy | the whole document vs retrieved pieces | 2 |
+| How you ask | all questions in one call vs one question per call: accuracy, the contract re-sent, reasoning redone | 2 |
 | Discounts | caching, batch APIs | 2 |
 | Provider | the same open model on different hosts: price, speed, quality | 3, 7 |
 | Agent loops | every step re-sends the growing history | 6 |
@@ -205,14 +206,43 @@ Size is a rough guide: **S** = days, **M** = one to two weeks, **L** = several w
   - OCR first, then a text model, as the alternative route;
   - thinking on/off and effort levels as target settings;
   - a retrieval route (split, index, fetch the relevant parts) against sending the whole contract;
-  - caching and batch discounts as pricing options.
+  - caching and batch discounts as pricing options;
+  - **how you ask** (owner idea, 2026-12-19; see "Ideas recorded for phase 2" below).
 - **Videos:**
   - "Send the PDF as text or as images?"
   - "Is thinking mode worth paying for?"
   - "Long context or retrieval (RAG)?"
   - "How much do caching and batch really save?"
+  - "One question at a time, or all at once?"
 - **Depends on:** phase 1 (CL-010 for scans).
 - **Size:** M.
+
+#### Ideas recorded for phase 2 (owner brainstorm, 2026-12-19)
+
+Kept out of the MVP on purpose: the next video needs one clear number first (cost per correct contract, 1017 against 1214). **The aim is to test the models, not the provider:** caching is measured only as a cost factor of a way of asking, never as a test of Bitdeer.
+
+**1. How you ask: all ten questions in one call, or one question per call.**
+- **What it measures:**
+  - whether focus helps (is each field more accurate when asked alone?);
+  - whether a bigger answer breaks more often;
+  - how much reasoning is redone, since a thinking model re-reads and re-thinks the contract on every call;
+  - and so the cost per correct contract of each way of asking.
+
+  It measures how sensitive a model is to the way it is asked, not how well it thinks.
+- **Two arms first: 10 at once, and 1 per call.** A middle arm (5 at once) only if the two differ a lot, and only with a grouping chosen on purpose: a split is arbitrary, and splitting the deadline from the three dates it is worked out from makes it harder.
+- **One prompt layout for both arms:** general instructions, then the contract, then the question(s) at the end. Today's `p1` puts the questions before the contract. Otherwise the wording and the batching change at once, and calls cannot share a cached start.
+- **Caching:** only the input is ever discounted; reasoning and answer tokens are always paid in full. From the CL-004 estimate (full run, 5 models), the input side of one question per call is about $65 without caching and about $16 if caching worked perfectly, against $6.53 today. The output side is unknown until a pilot; with about 1,500 output tokens per question, it would be about 2.5 times today's. For caching to work, the first call of a contract must finish before the other nine are sent.
+- **What it needs:**
+  - a new prompt version;
+  - a "part" of an attempt (several calls for one contract and repeat), so a migration;
+  - the worker sending a contract's calls in order;
+  - results that combine a contract's calls into one verdict (every field right?) and one cost (all its calls).
+- **Sample:** 1017 against 1214 on the quick 10 or 30 contracts, not the full 100 × 3. A rough guess for a full run of one question per call is $40–90.
+
+**2. Perfect retrieval: send only CUAD's clause for each question.**
+- CUAD gives the exact clause behind every answer. Sending only that clause gives the best case any retrieval system could reach. It separates finding the clause in a long contract from reading it correctly.
+- A real retrieval route (vector database, the "retrieval route" above) is then judged against that best case, and a failure can be blamed on the retrieval or on the model.
+- It needs the one-question-per-call design of idea 1 first, since retrieval works per question.
 
 ### Phase 3 — More models and providers
 

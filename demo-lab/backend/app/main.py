@@ -24,6 +24,7 @@ from app.core.logging import configure_logging
 from app.core.security import OriginCheckMiddleware
 from app.db.session import engine
 from app.engine import tasks, worker
+from app.engine.pricing import seed_prices
 
 _logger = logging.getLogger(__name__)
 
@@ -38,7 +39,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # Tasks the last process left running will never finish.
     await tasks.mark_interrupted()
+    # The listed prices that are missing (engine/price_list.py), unconfirmed.
+    await seed_prices()
     outbound.start()
+    # Marks what the last process left in flight as interrupted, then starts the loop.
     await worker.start()
 
     yield

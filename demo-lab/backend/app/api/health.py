@@ -40,6 +40,7 @@ class DataFolderStatus(BaseModel):
 
 class WorkerStatus(BaseModel):
     running: bool
+    in_flight: int = 0  # model calls in flight now
 
 
 class HealthResponse(BaseModel):
@@ -96,7 +97,7 @@ async def get_health(response: Response, session: SessionDep) -> HealthResponse:
         status="ok" if healthy else "degraded",
         database=database,
         data_folder=data_folder,
-        worker=WorkerStatus(running=running),
+        worker=WorkerStatus(running=running, in_flight=worker.in_flight()),
     )
 
 

@@ -8,6 +8,7 @@ The lab's own SQLite database, in the Docker volume `demo_lab_db` (`/db/demo_lab
 |---|---|---|
 | `0001` | CL-001 | Empty: starts the history (`alembic_version` only). |
 | `0002` | CL-002 | `suite`, `test_case`, `price`, `run`, `attempt`, `judgement` and `task`. |
+| `0003` | CL-004 | `attempt.tries` and `attempt.response_id`. |
 
 The models are in `backend/app/db/models.py`. Times are UTC (`UTCDateTime`). JSON columns hold plain JSON. `case` and `check` are SQL keywords, so those tables are called `test_case` and `judgement`. Status columns have a CHECK constraint listing their values.
 
@@ -73,13 +74,13 @@ Index on (`provider`, `model`, `valid_from`).
 | `suite_id` | → `suite.id` | |
 | `suite_version` | text | |
 | `label` | text, null | |
-| `targets` | JSON list | `[{"provider": "bitdeer", "model": "…", "settings": {…}}]` |
+| `targets` | JSON list | `[{"provider": "bitdeer", "model": "…", "label": "…", "settings": {…}, "price_id": n}]`. `settings` is the exact request body minus `model` and `messages` (CL-004); `price_id` is the price every attempt of the target is costed with |
 | `case_ids` | JSON list | |
 | `repeats` | integer | |
 | `cap_usd` | real | |
 | `estimate` | JSON, null | with its calculation |
-| `status` | text | `planned` / `running` / `stopping` / `stopped` / `done` / `failed` |
-| `stop_reason` | text, null | |
+| `status` | text | `planned` / `running` / `stopping` / `stopped` / `done` / `failed`. `planned` is not used yet: a run is created `running` (CL-004) |
+| `stop_reason` | text, null | `owner`, `cap`, `restart`, `auth`, `data_folder` (CL-004) |
 | `spend_usd` | real | 0 at first |
 | `story_angles`, `story_pick` | JSON, null | CL-008 |
 | `created_at` | datetime | |
@@ -107,7 +108,9 @@ Unique on (`run_id`, `provider`, `model`, `case_id`, `repeat`). Indexes on (`run
 | `output_text` | text, null | |
 | `output_files` | JSON, null | for images later |
 | `reasoning_path` | text, null | in the data folder |
-| `cost` | JSON, null | the calculation (phases doc §4.8) |
+| `cost` | JSON, null | the calculation (phases doc §4.8): `price_id`, `unit_kind`, `prompt_tokens`, `cached_tokens`, `input_per_m`, `cached_input_per_m`, `input_usd`, `cached_input_usd`, `completion_tokens`, `reasoning_tokens`, `output_per_m`, `output_usd`, `total_usd`, `estimated` |
+| `tries` | JSON list | `[]` at first (CL-004). One entry per try of the call: `n`, `at`, `outcome` (`answer`, `rate_limited`, `server_error`, `unreachable`, `cut_off`, `auth`, `refused`, `bad_answer`, `interrupted`, `lab_error`), `http_status`, `error`, `finish_reason`, `total_s`, `possibly_billed` and its `estimate_usd` |
+| `response_id` | text, null | the provider's id for the answer (CL-004) |
 
 ### `judgement`: one judge's verdict on one attempt
 

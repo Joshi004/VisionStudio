@@ -108,6 +108,32 @@ When a passage is not in the PDF's text layer, the viewer switches to **Text**: 
 
 **Approve and freeze** (on the suite) asks once more, then freezes the suite for good. It is refused while an import runs, and a second time. From then on an identical import says "nothing changed", and any difference fails. A later label fix makes a new version (CL-007, CL-009).
 
+## Prices and runs (CL-004)
+
+The screens for these come in CL-006. Until then they are used through the API (`/api/docs`).
+
+**Prices** (`GET /api/prices`) are dated, per 1M tokens, with their source address and the date it was read. The lab starts with Bitdeer's public prices (`backend/app/engine/price_list.py`, read 2026-12-18 from https://www.bitdeer.ai/en/pricing/ai-models). That page fills its table from `POST https://www.bitdeer.ai/api/model/v1/ListPublicModelPricings`, which gives US cents. Missing rows are added at every start, and an edit is never overwritten. Every price starts **unconfirmed**; the owner confirms it (`POST /api/prices/{id}/confirm`). A price a run uses never changes (409). When Bitdeer changes a price, add a new row with a later `valid_from` (`POST /api/prices`).
+
+**A run** is targets × cases × repeats:
+
+```
+POST /api/runs/estimate   {"suite_id": 1, "targets": [{"model": "zai-org/GLM-5.3"}], "cases": "quick", "repeats": 3, "cap_usd": 50}
+POST /api/runs            the same body: creates the run and starts it
+GET  /api/runs/{id}       progress: counts, spend against the cap, errors, the stop reason
+POST /api/runs/{id}/stop  no new calls; calls in flight finish
+POST /api/runs/{id}/resume {"cap_usd": 60, "retry_failed": true}   (both optional)
+GET  /api/runs/{id}/attempts?status=failed
+```
+
+- **What `cases` takes:** `"quick"` (10), `"all"` (100), or a list of case ids.
+- **A target** may say `"settings": {"json_object": false}` for a model that refuses `response_format`.
+- **A run is refused** when the test set is not frozen, a model's price is not confirmed (`"allow_unconfirmed_prices": true` allows that, for checks only), or the estimate is over the cap.
+- **The estimate** counts characters ÷ 4 for the prompt, and 6,000 completion tokens per call. Once 5 calls of a model on the suite have finished, it uses their mean instead.
+- **The worker** runs at most 4 calls per model and 8 in all (`DEMO_LAB_TARGET_CALLS`, `DEMO_LAB_MAX_CALLS`). A call may take 10 minutes in all and 2 minutes of silence (`DEMO_LAB_CALL_TIMEOUT_S`, `DEMO_LAB_IDLE_TIMEOUT_S`). Before each call it checks the spend so far, plus the estimates of the calls in flight and this one, against the cap. Since actual costs can exceed their estimates, the spend can pass the cap by at most the calls in flight.
+- **Retries:** a 429, a 5xx or a cut-off stream is retried up to 3 times. A refused request (400, 404) is not. A refused or missing key stops the run (`auth`) after one try, so every attempt does not fail one by one.
+- **A restart** (or `docker compose up --build`) during a run marks the calls in flight **interrupted** and stops the run (`restart`). Nothing more is spent until **Resume**, which sends them again.
+- **What each attempt keeps:** the answer, `usage`, timings and the cost with its calculation. It also keeps every try in `tries`: a retry, a cut-off stream or an interruption, and whether it may have been billed. The reasoning goes to `runs/<run id>/reasoning/<attempt id>.txt`.
+
 ## How the pack reaches a video
 
 The lab writes `packs/<run id>/` (findings, the chosen story, results, examples). Vision AI STD's agents read it like an evidence round: the owner or the visuals agent turns findings into claims, and the evidence agent captures each example clause from its public PDF. No Vision AI STD code is involved (CL-008).
@@ -123,7 +149,7 @@ After a change to the API, with the lab running: `cd demo-lab/frontend && npm ru
 
 ## Code copied from Vision AI STD
 
-Some files copy Vision AI STD's solutions; each names its source in its first lines (`app/core/outbound.py`, `urls.py`, `security.py`, `logging.py`, `app/db/types.py`, `base.py`, the Alembic `env.py`). A fix to one is checked against the other.
+Some files copy Vision AI STD's solutions; each names its source in its first lines (`app/core/outbound.py`, `urls.py`, `security.py`, `logging.py`, `app/db/types.py`, `base.py`, the Alembic `env.py`, and `app/providers/bitdeer.py` from Vision's `app/providers/llm.py`). A fix to one is checked against the other.
 
 ## Credit
 

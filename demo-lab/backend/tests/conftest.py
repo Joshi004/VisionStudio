@@ -30,6 +30,12 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
+@pytest.fixture(autouse=True)
+def _no_real_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test ever sees a real Bitdeer key from the shell: tests that need one set a fake."""
+    monkeypatch.delenv("BITDEEP_API_KEY", raising=False)
+
+
 @pytest.fixture(scope="session")
 def migrated() -> None:
     """Runs the real migrations once, as the container's entrypoint does."""

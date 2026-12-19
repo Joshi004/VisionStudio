@@ -151,6 +151,9 @@ class Attempt(Base):
     output_files: Mapped[list[str] | None] = mapped_column(JSON)  # for images later
     reasoning_path: Mapped[str | None]  # inside the data folder
     cost: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # the calculation (§4.8)
+    # One entry per try of the call: retries, cut-off streams, interruptions, the answer (CL-004).
+    tries: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, server_default="[]")
+    response_id: Mapped[str | None]  # the provider's id for the answer
 
 
 class Judgement(Base):
