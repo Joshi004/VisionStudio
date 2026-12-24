@@ -1,5 +1,5 @@
 """Runs: the estimate, creating a run with its refusals, stop, resume and progress
-(Demo_lab_mvp_implementation_phases.md §4.8, §4.9, CL-004).
+(Demo_lab_mvp_implementation_phases.md §4.8, §4.9, CL-004), and re-pricing (CL-005).
 
 A run is targets × cases × repeats. Creating it saves the estimate (with its calculation), each
 target's exact request settings and the price it is costed with, and all its attempts as
@@ -18,15 +18,16 @@ import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any, Literal
 
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Attempt, Run, Suite, TestCase
+from app.db.models import Attempt, Price, Run, Suite, TestCase
 from app.db.types import utcnow
 from app.engine.models import MVP_MODELS, OPTIONAL_MODELS
-from app.engine.pricing import call_usd, price_for, usd
+from app.engine.pricing import attempt_cost, call_usd, price_for, usd
 from app.engine.suites import to_case_data, to_suite_data
 from app.families.registry import get_family
 from app.providers.base import RETRYABLE_KINDS, usage_counts
@@ -336,6 +337,7 @@ async def create_run(session: AsyncSession, plan: RunPlan) -> Run:
             "label": row["label"],
             "settings": row["settings"],
             "price_id": row["price_id"],
+            "priced_on": result["priced_on"],
         }
         for row in result["targets"]
     ]
@@ -455,6 +457,72 @@ async def resume_run(
     run.status = "running"
     run.stop_reason = None
     run.finished_at = None
+    await session.commit()
+    return run
+
+
+async def reprice_run(
+    session: AsyncSession, run: Run, prices_on: date, *, allow_unconfirmed_prices: bool = False
+) -> Run:
+    """Re-costs every attempt with the prices valid on `prices_on` (§4.8, CL-005).
+
+    Each target gets the price with the latest `valid_from` on or before that date. Each
+    attempt's cost is worked out again from the token counts saved in its cost (estimated ones
+    stay estimated), and the run's spend becomes their sum. Nothing else changes: not the token
+    counts, the verdicts, nor the possibly-billed estimates in `tries` (those are what the
+    budget counted at the time). Refused while the run is sending calls.
+    """
+    if run.status in ("running", "stopping"):
+        raise RunStateError(
+            f"This run is {run.status}. Stop it, or wait for it to finish, then re-price it."
+        )
+    refusals: list[dict[str, str]] = []
+    new_prices: list[Price] = []
+    for target in run.targets:
+        label = str(target.get("label") or model_label(target["provider"], target["model"]))
+        price = await price_for(session, target["provider"], target["model"], prices_on)
+        if price is None:
+            refusals.append(
+                {
+                    "code": "price_missing",
+                    "message": f"{label} has no price valid on {prices_on}.",
+                }
+            )
+            continue
+        if price.confirmed_at is None and not allow_unconfirmed_prices:
+            refusals.append(
+                {
+                    "code": "price_unconfirmed",
+                    "message": f"The price of {label} valid on {prices_on} is not confirmed yet. "
+                    "Confirm it on the Prices screen.",
+                }
+            )
+        new_prices.append(price)
+    if refusals:
+        raise RunRefused(refusals)
+
+    by_target = {
+        (target["provider"], target["model"]): price
+        for target, price in zip(run.targets, new_prices, strict=True)
+    }
+    spend = 0.0
+    attempts = await session.scalars(select(Attempt).where(Attempt.run_id == run.id))
+    for attempt in attempts:
+        if not attempt.cost:
+            continue
+        price = by_target[(attempt.provider, attempt.model)]
+        cost = attempt_cost(price, attempt.cost, estimated=bool(attempt.cost.get("estimated")))
+        attempt.cost = cost
+        spend += float(cost["total_usd"])
+    run.targets = [
+        {
+            **target,
+            "price_id": by_target[(target["provider"], target["model"])].id,
+            "priced_on": prices_on.isoformat(),
+        }
+        for target in run.targets
+    ]
+    run.spend_usd = usd(spend)
     await session.commit()
     return run
 

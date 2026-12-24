@@ -1,3 +1,38 @@
 {
-  "_about": "The owner's fixes to CUAD's labels, keyed by CUAD file name and then by field (app/families/legal_contracts/overrides.py). Each fix has status, value (for stated or derived), reason and fixed_on. A fix to expiration_date, renewal_term or notice_period needs a notice_deadline fix too. Applied by the importer after the cases are chosen; press Import again on the Test sets screen to apply a change, before the suite is frozen (CL-003)."
+  "_about": "The owner's fixes to CUAD's labels, keyed by CUAD file name and then by field (app/families/legal_contracts/overrides.py). Each fix has status, value (for stated or derived), reason and fixed_on. A fix to expiration_date, renewal_term or notice_period needs a notice_deadline fix too. Applied by the importer after the cases are chosen; press Import again on the Test sets screen to apply a change, before the suite is frozen (CL-003).",
+  "DovaPharmaceuticalsInc_20181108_10-Q_EX-10.2_11414857_EX-10.2_Promotion Agreement.pdf": {
+    "governing_law": {
+      "status": "unlabelled",
+      "reason": "CUAD's answer is the redaction \"[* * *]\": the filed contract blanks out the state in its governing-law clause, so no jurisdiction can be expected.",
+      "fixed_on": "2026-12-19"
+    }
+  },
+  "NANOPHASETECHNOLOGIESCORP_11_01_2005-EX-99.1-DISTRIBUTOR AGREEMENT.PDF": {
+    "governing_law": {
+      "status": "unlabelled",
+      "reason": "The contract has two governing-law clauses, one naming Illinois and one Delaware. CUAD joins them as \"Delaware, Illinois\", so there is no single expected jurisdiction.",
+      "fixed_on": "2026-12-19"
+    }
+  },
+  "HC2HOLDINGS,INC_05_14_2020-EX-10.1-COOPERATION AGREEMENT.PDF": {
+    "parties": {
+      "status": "unlabelled",
+      "reason": "One of CUAD's entries is a sentence, not a party (\"Each of the MG Capital Parties and the Company are referred to herein as a 'Party'...\"), so a right answer would be scored as missing a party.",
+      "fixed_on": "2026-12-19"
+    }
+  },
+  "MOELIS&CO_03_24_2014-EX-10.19-STRATEGIC ALLIANCE AGREEMENT.PDF": {
+    "parties": {
+      "status": "unlabelled",
+      "reason": "One of CUAD's entries lists defined short names (\"SMBC, Nikko, Moelis Holdings and Moelis General Partner\") and another runs words together (\"SMBCNikko Securities Inc.\"), so a right answer would be scored as missing a party.",
+      "fixed_on": "2026-12-19"
+    }
+  },
+  "TomOnlineInc_20060501_20-F_EX-4.46_749700_EX-4.46_Co-Branding Agreement.pdf": {
+    "parties": {
+      "status": "unlabelled",
+      "reason": "Two of CUAD's entries are lists of defined short names (\"Tel Online Limited . Skype, Online BVI and the Company\"; \"Skype, Online BVI, the Company, Skype Holding and Tom Holding\"), so a right answer would be scored as missing a party.",
+      "fixed_on": "2026-12-19"
+    }
+  }
 }

@@ -152,6 +152,7 @@ From `backend/app/services/chat_models.py`:
 | `deepseek-ai/DeepSeek-V4.1-Flash-1214` | the owner says it is on Bitdeer; CL-004 confirms |
 | `zai-org/GLM-5.3` | accepts `reasoning_effort` |
 | `zai-org/GLM-5.3-Flash` | accepts `reasoning_effort` |
+| `zai-org/GLM-5.4` | optional extra, added 2026-12-24 when Bitdeer listed it; not one of the MVP's five (CD-10) |
 | `Qwen/Qwen3.8-27B` | |
 | `nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B` | optional extra |
 
@@ -220,6 +221,8 @@ The Atticus Project's dataset, licence CC BY 4.0. Checked 2026-12-16 on Hugging 
 | CD-18 | **Nothing is thrown away.** Every answer and its reasoning are kept, so any number in a video can be traced back to the calls behind it. |
 | CD-19 | **As-of date:** the deadline field uses an as-of date fixed in the suite, `2026-12-16`, so it always has the same right answer. |
 | CD-20 | **Credit:** CUAD is credited on the lab's screens and in the video: "Contracts: CUAD, The Atticus Project, CC BY 4.0". |
+| CD-21 | **Format is strict** (owner, 2026-12-19). A value not in the form the prompt asks for (a date not `YYYY-MM-DD`, `"Yes"` for `true`, `"1 year"` for `{"months": 12}`) is never right. It is counted as a format problem, per model (§4.7). |
+| CD-22 | **Label fixes after the freeze** go through `PUT /cases/{id}/expected/{item}`, with a reason, and the same fix goes into `label_overrides.json`. A fix moves the suite to the next minor version (`1` → `1.1`) when a run already used the current version (owner, 2026-12-19; §4.14, `demo-lab/DATABASE.md`). |
 
 ---
 
@@ -360,7 +363,7 @@ The judgement is deleted with its attempt (`ON DELETE CASCADE`).
 
 ### 4.3 Task families
 
-A family is a folder under `demo-lab/backend/app/families/` that implements one interface (`base.py`: the `Family` class and the `Importer` protocol); `registry.py` lists the families. The engine only talks to the interface. A family never touches the database: it gets plain frozen dataclasses (`SuiteData`, `CaseData`) and returns plain ones (`Item`, `ExpectedEntry`, `ChatRequest`, `SuiteDraft`). The signatures were fixed in CL-002; the parts marked with a later phase raise `NotImplementedError` naming that phase until it builds them.
+A family is a folder under `demo-lab/backend/app/families/` that implements one interface (`base.py`: the `Family` class and the `Importer` protocol); `registry.py` lists the families. The engine only talks to the interface. A family never touches the database: it gets plain frozen dataclasses (`SuiteData`, `CaseData`) and returns plain ones (`Item`, `ExpectedEntry`, `ChatRequest`, `SuiteDraft`). The signatures were fixed in CL-002; the parts marked with a later phase raise `NotImplementedError` naming that phase until it builds them. CL-005 added `data_dir` to `judge` and `selftest` (the quote check reads the input), and the `fix_label` hook.
 
 | Part | What it does | `legal_contracts` |
 |---|---|---|
@@ -368,12 +371,13 @@ A family is a folder under `demo-lab/backend/app/families/` that implements one 
 | `items(suite \| None) -> list[Item]` | what is asked: id, label, level, the question in plain words, `value_kind`. `None` gives the family's default settings. | the ten fields of §4.4 |
 | `importers() -> {key: Importer}` | how test sets are made. An importer has `key`, `title`, `suite_key` and `async run(ctx) -> SuiteDraft`; `ctx` gives `data_dir`, `data_host_dir` and `progress(step, done, total)`. A `SuiteDraft` holds the suite, its `CaseDraft`s and the `FileCopy`s to write (from a source path or from bytes). | `cuad_v1` (CL-002); later `edgar_fresh`, `generated` |
 | `build_request(suite, case, data_dir) -> ChatRequest` | the provider-neutral request: `messages` and `json_output`. Reads the suite's saved prompt, never the code's, so a frozen suite sends what was approved. | `prompt_text` + `settings.user_template` with the contract text |
-| `judge(suite, case, output_text) -> JudgeResult` | verdict per item, with the why (CL-005) | §4.7 |
+| `judge(suite, case, output_text, data_dir) -> JudgeResult` | a verdict per item, with the why. `data_dir` gives the input, for the quote check. `judge_version` names the rules; a judgement made with another version is stale (CL-005) | §4.7; `judge_version` `1` |
 | `expected_view(suite, case) -> list[ExpectedEntry]` | each expected answer with its status, `scored`, value, `value_shown`, `reason`, sources, clause passages, calculation and review, for the screens | CUAD column, raw value, clause text, deadline steps |
 | `locate(case, text, data_dir) -> LocateResult` | where some text is in the input, for the case screen and the proof view (CL-003). `LocateResult` holds `locations` (each a `Location`: page from 1, boxes, `exact`), `text_spans` in the text input, and `exact`. Blocking. | page and boxes in the PDF, and spans in `contract.txt` (§4.12) |
 | `estimate_units(suite, case) -> {"prompt_tokens": n}` | for the cost estimate | (contract + system prompt + template characters) ÷ 4, rounded up |
 | `pick_examples(results)` | the video pack's examples (CL-008) | contracts where models disagree |
-| `selftest(suite, cases) -> SelfTestResult` | proves the judge (CL-005) | §4.7 |
+| `selftest(suite, cases, data_dir) -> SelfTestResult` | proves the judge on the suite: the true answers, and broken ones that must be caught (CL-005). Blocking; nothing saved | §4.7: eleven checks |
+| `fix_label(case, item, status, reason, fixed_on) -> expected` | the case's expected answers after an owner's label fix. The default changes only that item and records `fix: {reason, fixed_on, was}` (CL-005) | also unlabels `notice_deadline` when it is derived and the fix is to `renewal_term` or another of its inputs |
 
 The screens show what a family returns (items, expected answers, verdicts, proof locations) without knowing what a contract is. A medical family later returns other items and verdicts, and the same screens show them.
 
@@ -417,7 +421,7 @@ Every `not_stated` and `unlabelled` entry carries a `reason` the screens show, f
 | `effective_date` | 2 | `YYYY-MM-DD` or `null` | same date | `Effective Date-Answer`. Empty → `unlabelled`. |
 | `expiration_date` | 2 | `YYYY-MM-DD`, `"perpetual"` or `null` | same date, or both perpetual | `Expiration Date-Answer`. `perpetual` in any case → `"perpetual"`. Empty → `unlabelled`. |
 | `renewal_term` | 2 | `{"months": n}`, or `null` when the contract does not renew | same number of months | `Renewal Term-Answer`: `successive 1 year` and `1 year` → 12; also the misspellings (`succesive`, `successine`, `succsive`, `sucessive`), `0.5 year`, `three (3) years`. A count first (`3 successive 1 year`, `2 5 years`) → 12 or 60 months plus `limit`. Empty → `not_stated`. Anything else (dates, `perpetual`, days, several lengths, `[]`) → `unlabelled`. |
-| `notice_period` | 2 | `{"amount": n, "unit": "day"/"week"/"month"/"year"}` or `null` | same amount and unit, or the same number of days (day 1, week 7, month 30, year 365) | `Notice Period To Terminate Renewal- Answer` (CUAD's spelling). Stray brackets are dropped (`60) days`, `(6) months`). Several values (`6 months; 12 months`, `180 days / 6 months`) or `[]` → `unlabelled`. Empty → `not_stated` when `renewal_term` is also `not_stated`, else `unlabelled`. |
+| `notice_period` | 2 | `{"amount": n, "unit": "day"/"week"/"month"/"year"}` or `null` | same amount and unit, the same number of days (day 1, week 7, month 30, year 365), or the same number of months (year 12; added in CL-005, so 1 year = 12 months) | `Notice Period To Terminate Renewal- Answer` (CUAD's spelling). Stray brackets are dropped (`60) days`, `(6) months`). Several values (`6 months; 12 months`, `180 days / 6 months`) or `[]` → `unlabelled`. Empty → `not_stated` when `renewal_term` is also `not_stated`, else `unlabelled`. |
 | `termination_for_convenience` | 2 | `true` / `false` | same | `Yes` / `No` |
 | `cap_on_liability` | 2 | `true` / `false` | same | `Yes` / `No` |
 | `notice_deadline` | 3 | `YYYY-MM-DD` or `null` | same date | derived, see below |
@@ -430,13 +434,16 @@ Every `not_stated` and `unlabelled` entry carries a `reason` the screens show, f
   - Four-digit years (`M/D/YYYY`) are taken as they are.
   - The filing date comes from the file name, in either of CUAD's two forms (`Name_YYYYMMDD_…` and `NAME_MM_DD_YYYY-EX-…`). The 27 contracts whose names have no date are left out of the suite, since their two-digit years cannot be placed.
   - Anything unclear → `unlabelled`.
-- **Jurisdictions.** Lower case; drop "the", "state of", "laws of", "commonwealth of" and trailing punctuation. Aliases: `NY` = `New York`, `England` = `England and Wales`, `PRC` and `China` = `People's Republic of China`, `UK` = `United Kingdom`. CL-005 may add to the list (`normalise_jurisdiction` in `families/legal_contracts/normalise.py`).
+- **Jurisdictions.** Lower case; drop "the", "state of", "laws of", "commonwealth of" and trailing punctuation. Aliases: `NY` = `New York`, `England` = `England and Wales`, `PRC` and `China` = `People's Republic of China`, `UK` = `United Kingdom`. `normalise_jurisdiction` is in `families/legal_contracts/normalise.py`; only the judge uses it. **Added in CL-005:**
+  - the prefixes "internal laws of", "federal laws of", "province of";
+  - a trailing country is dropped when something comes before it: ", Canada", ", UK", ", United Kingdom", ", USA", ", US", ", United States (of America)". So "Ontario, Canada" = "Ontario", and "England and Wales, UK" = "England and Wales";
+  - the aliases "Federal Republic of Germany" = Germany, "Republic of Kazakhstan" = Kazakhstan, "Hong Kong SAR" and "Hong Kong Special Administrative Region" = Hong Kong, "Washington State" = Washington.
 - **Party names.**
   - Lower case; drop punctuation and quotes.
   - Treat legal suffixes the same way (`inc`, `incorporated`, `corp`, `corporation`, `ltd`, `limited`, `llc`, `co`, `company`).
-  - A model name matches a CUAD name when one contains the other after normalising. Planning decides whether to add a fuzzy score.
-  - CUAD entries that are not names (for example containing "referred to as") are dropped.
-  - Extra names in the model's answer are allowed.
+  - A model name matches a CUAD name when, after normalising, the **words** of one appear as consecutive words of the other (`party_words_match`, CL-005). Whole words only, so "Co" never matches "Cooper"; "Netgear" matches "NETGEAR, Inc." and "NETGEAR Inc. (Delaware)". No fuzzy score.
+  - Every CUAD party must be matched by one of the model's names. Extra names are allowed. An empty list counts as `null`.
+  - CUAD entries that are not names (for example containing "referred to as") are dropped by the importer. **Found in CL-005:** the rule misses "referred to **herein** as" and 'Individually as "Party"' (see CL-005's notes). The importer is not changed: the suite is frozen, and a frozen suite's import must stay `unchanged`. Such labels are fixed through the endpoint.
 
 **The derived `notice_deadline`.** It is computed only when all four of these are true:
 - `expiration_date` is a full date;
@@ -550,8 +557,9 @@ The MVP has one provider, `bitdeer`, an OpenAI-compatible chat call, built on th
 
 For each attempt, the family's `judge`:
 
-1. **Parses the JSON.** A Markdown code fence around it is allowed; nothing else is. If parsing fails, every scored item counts as wrong, `parse_failed` is `true`, and the why is "The answer was not valid JSON."
-2. **Scores each item:**
+1. **Parses the JSON.** A Markdown code fence around it is allowed; nothing else is. If parsing fails, every scored item counts as wrong, `parse_failed` is `true`, and the why is "The answer was not valid JSON." ("The answer was empty."; "The answer was valid JSON, but not an object with the ten fields.")
+2. **Reads each field** in the asked form, `{"value": …, "quote": …}` (§4.5). **Format is strict** (owner decision, 2026-12-19). A value not in the asked form is never right, and is flagged `format_problem`; the results count these per model. Examples: a date not written `YYYY-MM-DD`, `"Yes"` for `true`, `"1 year"` for `{"months": 12}`, or a field missing. A few forms are read anyway: "Perpetual" in any case, the unit "days" or "Day", and `12.0` for `12`. A wrong form where the answer is `not_stated` is still `made_up`.
+3. **Scores each item:**
 
    | Result | Meaning |
    |---|---|
@@ -561,8 +569,9 @@ For each attempt, the family's `judge`:
    | `missed` | `null` where there is an answer |
    | `skipped` | the item is `unlabelled` |
 
-3. **`passed`** is `true` when every scored item is `right`. For contracts, this is a **fully correct contract**.
-4. **Finds the quote** (per item): the quote, after normalising spaces and quote marks, appears in the contract text. The result is reported, but it does not change `right`.
+4. **`passed`** is `true` when every scored item is `right`. For contracts, this is a **fully correct contract**.
+5. **Finds the quote** (per item): the quote, after normalising spaces and quote marks, appears in the contract text. A quote with "..." or "…" in it is split there, and every piece must be found whole. The result is reported, but it does not change `right`. `null` when there is no quote.
+6. **Records an `answer_key`:** the answer normalised, so two answers the judge treats as the same get the same key. It is used for consistency across repeats (§4.10).
 
 **One item's verdict:**
 
@@ -571,30 +580,40 @@ For each attempt, the family's `judge`:
  "expected": "2027-10-02", "answer": "2027-09-30",
  "expected_shown": "2 October 2027", "answer_shown": "30 September 2027",
  "why": "Dates differ: the model's date is 2 days earlier than the expected 2 October 2027.",
- "quote_found": null}
+ "quote": null, "quote_found": null,
+ "expected_status": "derived", "format_problem": false, "answer_key": "2027-09-30"}
 ```
 
-**Why** sentences come from code templates, one per field type and result. For example:
+**Why** sentences come from code templates, one per field type and result (`families/legal_contracts/judge.py`). For example:
 - "Same date."
-- "Dates differ by N days."
-- "The contract does not say this, but the model gave a value."
-- "The model said the contract does not say this; it does (CUAD: …)."
-- "Missing party: …"
+- "Dates differ: the model's date is 1 day later than the expected 2019-07-01."
 - "Same jurisdiction after normalising ('State of New York' = 'New York')."
+- "Same length: 3 months = 90 days."
+- "All 2 parties named." / "Missing party: Valeant Pharmaceuticals North America LLC (1 of 2 parties named)."
+- "The model said No; the expected answer is Yes."
+- "The contract does not say this, but the model gave 12 months."
+- "The model said the contract does not say this; it does (expected …)."
+- `Not a date in the form YYYY-MM-DD: "July 1, 2019".` (the model's value as JSON)
+- "Not scored: CUAD has no answer for this field."
 
 **`judge_version`:** a re-check after a judge fix replaces the `code` judgement of every attempt and records the new version.
 
-**Self-test:**
+**Saving and staleness (CL-005):** a judgement is saved with an upsert on (`attempt_id`, `judge`), so the worker and a Re-check never collide. It is **stale** when its `judge_version` is not the family's, or when its case got a label fix after it was made (`label_notes[].fixed_at`). Stale judgements are counted in the results, which say "press Re-check".
+
+**Self-test** (`POST /suites/{id}/selftest`, CL-005):
 - The true answers of every case must score 100%.
-- Each of these broken answers must be caught:
-  - a date moved by one day
-  - yes swapped for no
-  - another jurisdiction
-  - a renewal of 24 months instead of 12
-  - a notice period of 60 days instead of 90
-  - a party removed
-  - a value where the answer is `not_stated`
-  - invalid JSON
+- Each of these broken answers must be caught, with the result shown, and with every other scored item still right. Each is built only where it applies, for example a party is removed only from a case with parties:
+  - a date moved by one day (`wrong`, "1 day later")
+  - yes swapped for no (`wrong`)
+  - another jurisdiction (`wrong`)
+  - the renewal doubled, e.g. 24 months instead of 12 (`wrong`)
+  - the notice period changed, e.g. 60 days instead of 90 (`wrong`)
+  - a party removed (`wrong`, "Missing party")
+  - a value where the answer is `not_stated` (`made_up`)
+  - a value removed (`missed`)
+  - a date in the wrong form (`wrong`, with `format_problem`)
+  - invalid JSON (`parse_failed`)
+- The result has one line per check: how many cases it applied to, how many were caught, and the first 20 failures.
 
 ### 4.8 Prices and the cost of an attempt
 
@@ -608,7 +627,7 @@ For each attempt, the family's `judge`:
    "total_usd": 0.0, "estimated": false}
   ```
 
-- **Which price:** a run uses the price valid on the run's date. **Re-price** recalculates every attempt with another date's prices, and the screen shows which prices it used.
+- **Which price:** a run uses the price valid on the run's date; each target records `price_id` and `priced_on`. **Re-price** (`POST /runs/{id}/reprice`, body `{prices_on, allow_unconfirmed_prices}`, CL-005) recalculates every attempt's cost with the prices valid on another date. It uses the token counts saved in each cost, keeps `estimated`, and updates each target's `price_id` and `priced_on` and the run's spend. Nothing else changes: tokens, verdicts, statuses and tries are the same. It is refused (409) while the run is running or stopping, and for a missing or unconfirmed price, with the same rules as creating a run. Possibly-billed estimates in `tries` stay as they were, since they are budget estimates. The results show which prices were used.
 - **Filling the table:** the builder fills the prices from Bitdeer's public price page, with the address and the date read. The owner confirms each row on the Prices screen. **Built (CL-004):** the rows are in `app/engine/price_list.py`, and missing ones are added at each start. The page's table comes from `POST https://www.bitdeer.ai/api/model/v1/ListPublicModelPricings`, which gives US cents (the page shows ÷ 100). A price a run uses never changes: a new dated row is added instead.
 - **The estimate** (CL-004): estimated prompt tokens (characters ÷ 4) × input price + estimated completion tokens × output price, per call. Completion tokens are 6,000 per call until a pilot exists. After that, the estimate uses the mean of at least 5 finished attempts with real `usage` for the same model on the same suite. A worst case at `max_tokens` is shown next to it.
 - **Later kinds of model** use the other `unit_kind` values and their own formula in `engine/pricing.py`, for example price per image × images.
@@ -623,7 +642,7 @@ The worker is small and runs inside the lab's backend process. It is started wit
 - **Stop:** no new calls; calls in flight finish. **Resume:** carries on with the waiting attempts.
 - **After a restart:** attempts left `running` become `interrupted`. Such a call may have been billed without a record. The run becomes `stopped` with `stop_reason = "restart"`, and nothing more is spent until **Resume** (owner decision, 2026-12-18). Resume sends them again, and the results count them.
 - **Timeouts:** 10 minutes in total and 2 minutes idle, the first piece included (CL-004). Both, and the two limits, are settings: `DEMO_LAB_CALL_TIMEOUT_S`, `DEMO_LAB_IDLE_TIMEOUT_S`, `DEMO_LAB_TARGET_CALLS`, `DEMO_LAB_MAX_CALLS`.
-- **Judging:** a finished attempt is judged straight away (`app/engine/judging.py`; until CL-005 builds the judge, attempts wait for Re-check).
+- **Judging:** a finished attempt is judged straight away (`app/engine/judging.py`). A judge that fails leaves the attempt unjudged, and the run carries on; **Re-check** judges it later. Re-check is a background task (kind `recheck`, key `recheck:run/<id>`) that judges every `done` attempt again, and it is allowed while the run is running (CL-005).
 
 ### 4.10 Results and their calculations
 
@@ -631,25 +650,35 @@ The worker is small and runs inside the lab's backend process. It is started wit
 
 | Group | Measures |
 |---|---|
-| Attempts | calls; parse failures; cut-off answers; API errors; missing usage; interrupted |
-| Quality | item accuracy; passed rate (fully correct contracts) with a 95% range (Wilson); made-up answer rate (on `not_stated` items); consistency (cases where all 3 repeats gave the same answers) |
+| Attempts | calls; done / failed / interrupted / waiting; judged / unjudged / stale; parse failures; cut-off answers; API errors by kind; missing usage; format problems |
+| Quality | item accuracy; passed rate (fully correct contracts) with a 95% range (Wilson); made-up answer rate (on `not_stated` items); consistency (cases where all of a target's judged repeats gave the same answers) |
 | Tokens per attempt | prompt, completion and reasoning (mean and median); reasoning as a share of completion |
-| Money | cost per attempt (mean, median, 90th percentile); total spend; **cost per passed case = total spend ÷ passed attempts** |
+| Money | cost per attempt (mean, median, 90th percentile); total spend; **cost per passed case = total spend ÷ passed attempts**; possibly billed tries, shown beside it |
 | Time | time to first token and total time (median, 90th percentile) |
 | At scale | for 1,000 and 100,000 cases: the bill (cost per attempt × N) and cases needing a human fix ((1 − passed rate) × N) |
 
 Any two targets can be shown side by side, for example 1017 against 1214.
+
+**Decided in CL-005** (`app/engine/measures.py`, `app/engine/results.py`):
+- **Which attempts count:** quality uses judged `done` attempts only. `failed` attempts (provider errors after retries, refused) and `interrupted` ones are counted in the Attempts group, not in quality; Resume with `retry_failed` sends them again. A cut-off answer (`finish_reason: length`) is `done` and counts, usually as a parse failure.
+- **The 95% range:** Wilson, z = 1.96. **Median:** `statistics.median`. **90th percentile:** `statistics.quantiles(n=10, method="inclusive")[8]`, or the only value.
+- **Consistency:** cases where every judged repeat has the same `answer_key` on every scored item ÷ cases with 2 or more judged repeats. With 1 repeat it is empty: "Needs 2 or more judged repeats of a case."
+- **Reasoning share:** Σ reasoning tokens ÷ Σ completion tokens. Token measures use attempts with real `usage`, and say how many.
+- **Cost per passed case:** the target's recorded spend ÷ passed attempts. Possibly-billed tries are shown next to it, not in it.
+- **Breakdowns:** by length bucket (short, medium, long, very long), by level (1–3) and by item: right, wrong, made up, missed, skipped and format problems for each field.
+- **Side by side:** `?a=&b=` are target indexes. The default is 1017 against 1214 when the run has both, otherwise the first two. The pair block gives each headline measure for both, with the difference and ratio. It also gives paired outcomes on the same case and repeat, judged for both: both fully right, only A, only B, neither.
+- **Messages:** how many answers are not judged with the current judge and labels ("press Re-check"), and whether the run was sent with an older version of the test set than its labels now have.
 
 **Every measure comes with its calculation.** The results endpoint returns, next to each value, the inputs and the formula in words. For example:
 
 ```json
 {"value": 0.0, "formula": "total spend ÷ passed attempts",
  "inputs": {"total_spend_usd": 0.0, "passed_attempts": 212, "attempts": 300},
- "shown": "$… ÷ 212 = $… per correct contract"}
+ "shown": "$… ÷ 212 = $… per fully right answer"}
 ```
 
-- Results are worked out when read, from attempts and judgements. Planning decides whether to cache them.
-- A CSV gives one row per attempt, with its verdicts.
+- Results are worked out when read, from attempts and judgements. **Not cached** (CL-005): the results of 1,500 attempts take well under a second, as a test checks.
+- A CSV gives one row per attempt, with its verdicts: the attempt's columns, then three per item (`<item>_result`, `<item>_answer`, `<item>_expected`).
 
 ### 4.11 Screens
 
@@ -776,7 +805,14 @@ GLM-5.3         …
 
 ### 4.14 API
 
-All under `/api/` of the lab's backend, reached through the lab's nginx. The rows built so far (health in CL-001; families, the import, tasks, suites and cases in CL-002; page images, locate and freeze in CL-003; prices, estimate, runs, progress, stop and resume in CL-004) are final; later phases settle the rest.
+All under `/api/` of the lab's backend, reached through the lab's nginx. The rows built so far are final:
+- health (CL-001);
+- families, the import, tasks, suites and cases (CL-002);
+- page images, locate and freeze (CL-003);
+- prices, estimate, runs, progress, stop and resume (CL-004);
+- self-test, the label fix, re-check, re-price, results, attempts with verdicts, one attempt, compare and the CSV (CL-005).
+
+Story angles, pick and pack are settled in CL-008.
 
 | Action | Endpoint |
 |---|---|
@@ -784,21 +820,21 @@ All under `/api/` of the lab's backend, reached through the lab's nginx. The row
 | Families | `GET /families` |
 | Start the CUAD import (download or read the folder, build the suite) | `POST /families/{family}/import/{importer}`, e.g. `/families/legal_contracts/import/cuad_v1` → 202 and the task; 409 with the running task's id; 404 for an unknown family or importer; 503 without the data folder |
 | A task; recent tasks | `GET /tasks/{id}`; `GET /tasks?kind=&key=&limit=` (newest first, so a screen finds a running import after a reload) |
-| Suites, one suite, freeze, self-test | `GET /suites`, `GET /suites/{id}`, `POST /suites/{id}/freeze` (→ the suite; 409 when already frozen or while its import runs), `POST /suites/{id}/selftest` |
+| Suites, one suite, freeze, self-test | `GET /suites`, `GET /suites/{id}`, `POST /suites/{id}/freeze` (→ the suite; 409 when already frozen or while its import runs), `POST /suites/{id}/selftest` (→ `{suite_id, suite_version, judge_version, passed, checks[{key, label, cases, caught, passed, failures}]}`; runs in a thread and saves nothing; 501 for a family with no judge; 503 without the data folder) |
 | Cases (filters) and one case with its expected view | `GET /suites/{id}/cases?bucket=&quick=&item=&status=`, `GET /cases/{id}` (with its file addresses under `/files/`) |
 | A PDF page image; locate text | `GET /cases/{id}/pages/{n}?width=800\|1200\|1600` (PNG, pages from 1; 404 for no such page, 422 for another width, 503 without the data folder); `POST /cases/{id}/locate` with `{"texts": [...]}` (1–50 texts of at most 20,000 characters) → one `{locations, text_spans, exact, found: pdf\|text\|none}` per text |
-| Fix a label (owner, with a reason) | `PUT /cases/{id}/expected/{item}` |
+| Fix a label (owner, with a reason) | `PUT /cases/{id}/expected/{item}` with `{"status": "unlabelled", "reason": "…"}` (5–500 characters; the MVP allows `unlabelled` only, value edits come in CL-009) → the case. Frozen suites only: 409 for a draft ("fix a draft in `label_overrides.json` and import again") and for an item already unlabelled; 404 for an unknown case or item. Moves the suite's version on when a run used the current one (DATABASE.md, the version rule) |
 | Prices: list, add, change, confirm | `GET /prices?provider=&model=`, `POST /prices` (201; 409 for a second price on the same date), `PUT /prices/{id}` (clears the confirmation; 409 when a run uses it), `POST /prices/{id}/confirm` |
 | Estimate, create a run | `POST /runs/estimate` (the calculation and `refusals`, nothing created), `POST /runs` (201, created `running`; 409 with the refusals as a sentence; 422 for bad input; 503 without the data folder). Body: `suite_id`, `targets[{provider, model, settings}]`, `cases` (`"quick"`, `"all"` or case ids), `repeats` 1–5, `cap_usd`, `label`, `allow_unconfirmed_prices` |
 | Runs, one run's progress | `GET /runs`, `GET /runs/{id}` (with `progress`: counts overall and per target, spend, cap, `possibly_billed_usd`, in flight, errors by kind, the stop sentence) |
-| Stop, resume, re-check, re-price | `POST /runs/{id}/stop`, `/resume` (body optional: `cap_usd` not lower than the old cap, `retry_failed` for transport failures), `/recheck`, `/reprice` |
-| Results with calculations | `GET /runs/{id}/results` |
-| Attempts (filters), one attempt with everything the proof view shows | `GET /runs/{id}/attempts?status=&model=` (CL-004: status, tokens, cost, tries; CL-005 adds the verdicts), `GET /attempts/{id}` |
-| Compare one case | `GET /runs/{id}/cases/{case_id}` |
-| CSV | `GET /runs/{id}/attempts.csv` |
+| Stop, resume, re-check, re-price | `POST /runs/{id}/stop`, `/resume` (body optional: `cap_usd` not lower than the old cap, `retry_failed` for transport failures), `/recheck` (202 and the task; 409 with the running task; 503 without the data folder), `/reprice` (`{prices_on, allow_unconfirmed_prices}` → the run; 409 while running, or for a missing or unconfirmed price) |
+| Results with calculations | `GET /runs/{id}/results?a=&b=` (every measure as `{value, formula, inputs, shown}`; the judging counts and messages; per target the groups, breakdowns, at-scale block and price; the pair block; 422 for a bad `a` or `b`) |
+| Attempts (filters), one attempt with everything the proof view shows | `GET /runs/{id}/attempts?status=&model=&case_id=&passed=&result=&item=` (CL-004: status, tokens, cost, tries; CL-005 adds `case_key`, `judged`, `stale`, `passed`, `parse_failed`, `right`, `scored`, `format_problems` and each item's result; `result` finds attempts with an item of that result, `item` narrows it to one field). `GET /attempts/{id}`: the attempt with its cost calculation, answer, `reasoning_url`, settings and tries; the run, price, suite (prompt and as-of date) and case (files); the judgement (`stale`, right of scored); per item the expected entry, the verdict, and `locate` results for each expected passage and for the model's quote; the other repeats. 503 without the data folder |
+| Compare one case | `GET /runs/{id}/cases/{case_id}` (the case; each target's attempts; per item the expected answer and each target's answer and result per repeat) |
+| CSV | `GET /runs/{id}/attempts.csv` (`text/csv`, `run-<id>-attempts.csv`) |
 | Story angles, pick, pack | `POST /runs/{id}/story-angles`, `POST /runs/{id}/story-pick`, `POST /runs/{id}/pack` |
 
-**Background tasks** (the import, story angles) are rows in the generic `task` table (§4.2) that the screens poll. They are not Vision AI STD's jobs, and they do not use the attempt worker: each is an asyncio task in the backend (`app/engine/tasks.py`), with at most one per `key`. A task left running when the backend stops is marked `interrupted` at the next start; the import is safe to start again. A failure's message is a readable sentence that says what to do; anything unexpected says "Unexpected error; see the backend log."
+**Background tasks** (the import, Re-check, story angles) are rows in the generic `task` table (§4.2) that the screens poll. They are not Vision AI STD's jobs, and they do not use the attempt worker: each is an asyncio task in the backend (`app/engine/tasks.py`), with at most one per `key`. A task left running when the backend stops is marked `interrupted` at the next start; the import is safe to start again. A failure's message is a readable sentence that says what to do; anything unexpected says "Unexpected error; see the backend log."
 
 ### 4.15 Conventions for every phase
 
@@ -815,7 +851,7 @@ All under `/api/` of the lab's backend, reached through the lab's nginx. The row
 
 ## 5. Phase overview
 
-**Progress snapshot:** Completed: CL-001, CL-002, CL-003 (test set frozen 2026-12-19), CL-004 (one-call check passed 2026-12-19). Ready next: CL-005.
+**Progress snapshot:** Completed: CL-001, CL-002, CL-003 (test set frozen 2026-12-19), CL-004 (one-call check passed 2026-12-19), CL-005 (judge and results, 2026-12-19; the test set is at version 1.1 after 5 label fixes). Waiting for the owner: Q-C9, 4 more party labels. Ready next: CL-006.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
@@ -823,7 +859,7 @@ All under `/api/` of the lab's backend, reached through the lab's nginx. The row
 | CL-002 | The engine's data and the legal family | backend | builder | CL-001 | Completed |
 | CL-003 | Test set screens | frontend + page endpoints | builder; **owner approves the test set** | CL-002 | Completed |
 | CL-004 | Provider, prices and the worker | backend | builder | CL-002 | Completed |
-| CL-005 | Judging and results | backend | builder | CL-002 | Not Started |
+| CL-005 | Judging and results | backend | builder | CL-002 | Completed |
 | CL-006 | Run screens and the proof view | frontend | builder; **owner confirms prices** | CL-003, CL-004, CL-005 | Not Started |
 | CL-007 | Pilot and full run | **Owner** | owner (builder prepares) | CL-006 | Not Started |
 | CL-008 | Story angles and the video pack | backend + frontend | builder; **owner picks the story** | CL-007 | Not Started |
@@ -1251,13 +1287,13 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
     - **Bitdeer caches prompts automatically.** The resent call got 83,712 of 83,739 prompt tokens at the cached price, because the interrupted call had just sent the same contract. Repeats of a contract within the cache's lifetime will cost less on input. That is the real price and is recorded as such. It changes cost only, never the answer. It is not tested on purpose (roadmap, phase 2).
     - **Qwen3.8 used 15,501 of the 16,000 `max_tokens`** on the longest contract. Long contracts may end with `length` (Q-C8).
     - **Completion tokens ranged from 1,405 to 15,501** against the default estimate of 6,000. Prompt tokens were 9–14% above the characters ÷ 4 estimate on the short contract (2,995–3,127 against 2,749), and the same on the long one (83,739 against 83,821). The pilot's mean replaces the default.
-    - **The judge is not built yet** (CL-005). The 6 attempts wait for **Re-check**.
+    - **The judge is not built yet** (CL-005). The 6 attempts wait for **Re-check**. *Re-checked in CL-005 on 2026-12-19: see its notes.*
 
 ---
 
 ### CL-005 — Judging and results
 
-**Status:** Not Started
+**Status:** Completed (2026-12-19)
 
 **Objective.** Judge every attempt by code, with a why for each item, and work out every result together with its calculation.
 
@@ -1270,7 +1306,7 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 - **Results** (§4.10): every measure with its calculation; side by side for two targets; the at-scale numbers; the Wilson range; worked out when read.
 - **Re-price.**
 - **Endpoints** for attempts, one attempt (everything the proof view needs, including `locate` results for each item's expected clause and quote), compare, and the CSV.
-- **Planning decides:** the jurisdiction alias list, and the party-name matching rule.
+- **Planning decides:** the jurisdiction alias list, and the party-name matching rule. *Settled: §4.4.*
 
 **Out of scope.** Screens. An LLM judge.
 
@@ -1284,13 +1320,88 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Judge with the why templates, self-test
-- [ ] Re-check
-- [ ] Results with calculations, re-price
-- [ ] Attempt, compare and CSV endpoints
-- [ ] Tests, standard checks
+- [x] Judge with the why templates, self-test
+- [x] Re-check
+- [x] Results with calculations, re-price
+- [x] Attempt, compare and CSV endpoints
+- [x] Tests, standard checks
 
-**Completion notes.** —
+**Completion notes.**
+- **Owner decisions (2026-12-19):**
+  - broken labels are fixed now, through a new endpoint (CD-22);
+  - format is strict (CD-21).
+- **Built** (all in `demo-lab/backend/`, no migration):
+  - `families/legal_contracts/judge.py`: parsing, one comparer per value kind, the why templates, the quote check and `answer_key`. `judge_version` is `1`;
+  - `selftest.py`: the true answers plus 10 kinds of broken answer;
+  - `shown.py`: how values are shown, moved out of `family.py`;
+  - `normalise.py`: the jurisdiction rules and `party_words_match` (§4.4);
+  - the family's `judge`, `selftest` and `fix_label` (the deadline rule). The contract text is cached for the quote check.
+  - `engine/judging.py`: the upsert, staleness, the Re-check task;
+  - `engine/labels.py`: the label fix and the version rule;
+  - `engine/measures.py` and `engine/results.py`: every measure as `{value, formula, inputs, shown}`;
+  - `engine/runs.py`: `reprice_run`;
+  - API:
+    - the self-test, label fix, Re-check and Re-price;
+    - results, compare and the CSV (`api/results.py`), and one attempt (`api/attempts.py`);
+    - verdicts and the filters `case_id`, `passed`, `result` and `item` on the attempts list.
+  - **Also changed:**
+    - new runs record `priced_on` on each target (DATABASE.md);
+    - a frozen suite's import no longer compares `version`, so after label fixes that are also in `label_overrides.json`, Import again still says "nothing changed" (`engine/suites.py`).
+- **Label fixes:**
+
+  | Case | Item | Why |
+  |---|---|---|
+  | `cuad-027` | governing law | CUAD's answer is the redaction "[* * *]" |
+  | `cuad-057` | governing law | two governing-law clauses, Illinois and Delaware |
+  | `cuad-037` | parties | one entry is a sentence ("Each of the MG Capital Parties and the Company are referred to herein as a 'Party'…") |
+  | `cuad-053` | parties | one entry lists defined short names, and another runs words together ("SMBCNikko Securities Inc.") |
+  | `cuad-083` | parties | two entries are lists of defined short names |
+
+  - All 5 were marked `unlabelled` through the endpoint on 2026-12-19. The suite is now at **version 1.1**: the one-call check's runs used version 1.
+  - The same 5 are in `label_overrides.json`. Import again on the real stack said "nothing changed", with the 5 fixes applied and none unused.
+- **Found while scanning the suite, waiting for the owner (Q-C9):**
+  - **4 more cases have party entries that are not names**, so a right answer scores "Missing party":
+    - `cuad-046`: "Transporter and Shipper shall collectively be referred to herein as the "Parties".";
+    - `cuad-054`: `"FRANCHISOR")`, a fragment of Pretzel Time's defined term;
+    - `cuad-072`: "Each Party or any of its Affiliates providing services hereunder", and the same with "receiving";
+    - `cuad-088`: 'Individually as "Party" and collectively as "Parties"'.
+  - **The cause:** the importer's party filter drops "referred to as" but not "referred to herein as". It is not changed, because the suite is frozen.
+  - **Checked and harmless:**
+    - 11 more long or odd entries contain the real name, which matches by whole words: cuad-003, 007, 009, 055, 069, 073, 091, 098, and "Customer" in cuad-078, which never names the customer;
+    - "British Columbia, Canada", "Ontario, Canada" and "England and Wales, UK" are handled by the trailing-country rule.
+- **Checks run:**
+  - **backend:** ruff, and 473 pytest tests. These include:
+    - the judge: 63 tests on real answers from cuad-049 and cuad-019, each kind and result, format problems, parsing and quotes;
+    - the self-test, and a broken judge that fails it;
+    - Re-check and Re-price: costs change and nothing else;
+    - label fixes: drafts refused, the deadline rule, the version rule, "Owner fix";
+    - results on a hand-made run of 2 targets × 4 cases × 3 repeats, every measure against a hand calculation in the test, with a failed attempt, a cut-off parse failure, an unjudged attempt and a possibly-billed try;
+    - 1,500 attempts read in under 1 s;
+    - one attempt with locate on a PDF, compare, the CSV and the filters.
+  - **frontend:** `gen:api`, lint, typecheck.
+  - **stack:** `docker compose up --build -d` healthy; Vision on 5480 healthy.
+- **On the real stack** (no model calls, no spend):
+  - **Self-test on `contracts_cuad_v1`:** passed in 0.1 s. The true answers were 100/100. Broken answers caught, out of the cases each applied to:
+    - date moved 93/93, yes/no swapped 100/100, other jurisdiction 85/85;
+    - renewal doubled 50/50, notice changed 50/50, party removed 97/97;
+    - made up 53/53, removed 100/100, date in the wrong form 93/93, invalid JSON 100/100.
+  - **Re-check of runs 1 and 2** matched the hand-worked verdicts:
+    - run 1: all 5 models fully right on `cuad-049` (9 of 9; expiration date skipped);
+    - run 2: Qwen3.8 8 of 10 on `cuad-019`. Termination for convenience and cap on liability are wrong: "The model said No; the expected answer is Yes."
+  - **Run 1's results, checked by hand:**
+    - the targets' spends add up to $0.026683, CL-004's $0.0267;
+    - each passed rate is 1 ÷ 1, with the Wilson range 20.7%–100%;
+    - consistency says it needs 2 repeats;
+    - the pair defaults to 1017 against 1214;
+    - the message says the run was sent with version 1 and its answers are judged against 1.1.
+  - **`GET /attempts/6`:** every expected passage and every quote was found in the PDF, on its page.
+    - Qwen3.8's quote for termination for convenience is on page 23; CUAD's passage is on page 37.
+    - Its cap-on-liability quote is on page 22, one of CUAD's three passages, yet it said No.
+    - The first call took 1.04 s (the PDF parsed once), later ones 0.11–0.15 s.
+  - **The CSV:** run 2 downloads with 61 columns.
+- **Lessons:**
+  - **The self-test proves the judge against the labels; it cannot find a wrong label.** The spot-checks in CL-007 are still needed.
+  - **"1 year" against "12 months" needed a same-months rule**, besides same-days (§4.4).
 
 ---
 
@@ -1356,8 +1467,8 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
    - a wrong CUAD label;
    - a judge bug.
 
-   Judge bugs are fixed, then **Re-check** (free). Wrong labels are noted for the builder, who marks them `unlabelled` with a reason. In the MVP this is done through the endpoint; the screen for it comes in CL-009.
-3. **Freeze:** label fixes are allowed until the full run starts. After that, a fix makes suite version 1.1, and runs are re-checked against it.
+   Judge bugs are fixed, then **Re-check** (free). Wrong labels are noted for the builder, who marks them `unlabelled` with a reason through `PUT /cases/{id}/expected/{item}` (built in CL-005), adds the same fix to `label_overrides.json`, and presses Re-check. The screen for it comes in CL-009.
+3. **Versions:** the suite is frozen (CL-003), and at version 1.1 after CL-005's fixes. A fix moves the version on only when a run has used the current one (CD-22). Fixes after the pilot make 1.2, and the pilot is re-checked against it. Fixes made before the full run share that version, so the full run uses one version.
 4. **Full run:** 5 models × 100 cases × 3 repeats = 1,500 calls, cap $50. Raise the cap only if the estimate needs it, and only with the owner's go-ahead.
 5. **Second spot-check** of 10 failures on the full run.
 
@@ -1490,6 +1601,7 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 | Q-C6 | The lab's port and data folder | `5490` and `~/VisionAIStdData/demo-lab/`. |
 | Q-C7 | Does the root compose include the lab, or does `.env` list its compose file? | **Settled (CL-001):** the root `docker-compose.yml` has `include: [demo-lab/compose.yml]`. |
 | Q-C8 | Is `max_tokens` 16,000 enough for long contracts? | Qwen3.8 used 15,501 of the 16,000 (15,065 of them reasoning) on `cuad-019` in CL-004's one-call check, and still finished with `stop`. **Kept at 16,000 (CD-11).** An answer that ends with `length` is recorded as such. The pilot (CL-007) shows how often that happens, and the owner decides before the full run whether to raise it for every model. |
+| Q-C9 | Four more cases have party entries that are not names (`cuad-046`, `cuad-054`, `cuad-072`, `cuad-088`; CL-005's notes). Mark their parties `unlabelled`, as with the five fixed in CL-005? | Left as labelled: a right answer on these 4 scores "Missing party". No run has used version 1.1 yet, so fixing them before the pilot keeps the suite at 1.1. |
 
 ### 7.2 Risks
 
@@ -1521,3 +1633,5 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 | 2026-12-18 | CL-004 | Started | Plan approved, with four owner decisions: Resume after a restart, the one-call check after the freeze, migration `0003` (`tries`, `response_id`), and the builder sends the check. Provider, prices, estimate, runs and worker built; 359 backend tests pass. Prices read from Bitdeer's page. Waiting for the freeze, then the one-call check. |
 | 2026-12-19 | CL-003 | Completed | Owner checked 5 cases and pressed **Approve and freeze**; `contracts_cuad_v1` frozen with no label fixes. |
 | 2026-12-19 | CL-004 | Completed | One-call check, after the owner's OK: 6 real calls, all done. 1214 answers under its id; all five accept `json_object`; costs recompute exactly; Qwen3.8 took the longest contract; restart and Resume worked on the real stack; key search 0. Spent $0.07 (plus at most $0.05 possibly billed). New Q-C8: `max_tokens` headroom on long contracts. |
+| 2026-12-19 | CL-005 | Started | Plan approved, with two owner decisions: fix broken labels now through a new endpoint (CD-22), and strict format (CD-21). |
+| 2026-12-19 | CL-005 | Completed | Judge, self-test, Re-check, Re-price, results with calculations, compare, CSV and the proof view's attempt built; 473 backend tests pass. On the real stack the self-test passed on all 100 cases, 5 labels were fixed (suite version 1.1), and Re-check of the one-call check matched the hand-worked verdicts. No model calls. New Q-C9: 4 more party labels for the owner. |

@@ -1,76 +1,71 @@
 """`LegalContracts`: the `legal_contracts` family (Demo_lab_mvp_implementation_phases.md §4.3,
 §4.4). CL-002 gives it items, the prompt and request, the expected view, the estimate and the CUAD
-importer; CL-003 gives it `locate` and the owner's label fixes. `judge` and `selftest` (CL-005)
-and `pick_examples` (CL-008) come later.
+importer; CL-003 gives it `locate` and the owner's label fixes before freezing; CL-005 gives it
+`judge`, `selftest` and `fix_label` (fixes after freezing). `pick_examples` (CL-008) comes later.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
-from datetime import date
+from functools import lru_cache
 from math import ceil
 from pathlib import Path
 from typing import Any
 
+from app.core.textmatch import normalise
 from app.families.base import (
     CaseData,
     ChatRequest,
     ExpectedEntry,
+    ExpectedStatus,
     Family,
     Importer,
     Item,
+    JudgeResult,
     LocateResult,
+    SelfTestResult,
     Source,
     SuiteData,
 )
 from app.families.legal_contracts import fields
 from app.families.legal_contracts.cuad import CuadImporter
-from app.families.legal_contracts.deadline import notice_shown
-from app.families.legal_contracts.fields import DEFAULT_AS_OF, FIELDS, FIELDS_BY_ID, Field
+from app.families.legal_contracts.fields import DEFAULT_AS_OF, FIELDS, FIELDS_BY_ID
+from app.families.legal_contracts.judge import judge_answer
 from app.families.legal_contracts.locate import locate
 from app.families.legal_contracts.prompt import CONTRACT_PLACEHOLDER, USER_TEMPLATE
+from app.families.legal_contracts.selftest import selftest
+from app.families.legal_contracts.shown import value_shown
 
 # The deadline is worked out from these three answers, so their sources and clauses are its own.
 _DEADLINE_INPUTS = ("expiration_date", "renewal_term", "notice_period")
+
+_logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=128)
+def _normalised_text(path: str, size: int, mtime_ns: int) -> str:
+    return normalise(Path(path).read_text(encoding="utf-8"))
+
+
+def contract_text_of(case: CaseData, data_dir: Path) -> str | None:
+    """The case's contract text, normalised for finding quotes (cached); None when unreadable."""
+    relative = case.inputs.get("text")
+    if not relative:
+        return None
+    path = data_dir / str(relative)
+    try:
+        stat = path.stat()
+        return _normalised_text(str(path), stat.st_size, stat.st_mtime_ns)
+    except (OSError, UnicodeDecodeError) as exc:
+        _logger.warning("judge: cannot read %s: %s", path, exc)
+        return None
 
 
 def _as_of(suite: SuiteData | None) -> str:
     if suite is None:
         return DEFAULT_AS_OF
     return str(suite.settings.get("as_of_date", DEFAULT_AS_OF))
-
-
-def _date_shown(value: str) -> str:
-    day = date.fromisoformat(value)
-    return f"{day.day} {day:%B %Y}"
-
-
-def value_shown(field: Field, entry: Mapping[str, Any]) -> str:
-    """An expected value in plain words, e.g. "2 October 2027" or "12 months"."""
-    status = entry.get("status")
-    if status == "unlabelled":
-        return "Unlabelled"
-    value = entry.get("value")
-    if value is None:
-        return "Not stated"
-    kind = field.value_kind
-    if kind == "names":
-        return "; ".join(value)
-    if kind == "date":
-        return _date_shown(value)
-    if kind == "date_or_perpetual":
-        return "Perpetual" if value == "perpetual" else _date_shown(value)
-    if kind == "months":
-        months = int(value["months"])
-        shown = f"{months} month{'' if months == 1 else 's'}"
-        if entry.get("limit") is not None:
-            shown += f" (at most {entry['limit']} renewals)"
-        return shown
-    if kind == "duration":
-        return notice_shown(value)
-    if kind == "bool":
-        return "Yes" if value else "No"
-    return str(value)
 
 
 def _passages(raw: Any) -> list[str]:
@@ -86,6 +81,7 @@ class LegalContracts(Family):
     title = "Contract key terms"
     input_kind = "document_text"
     output_kind = "json_fields"
+    judge_version = "1"
 
     def __init__(self) -> None:
         self._importers: dict[str, Importer] = {"cuad_v1": CuadImporter()}
@@ -153,6 +149,33 @@ class LegalContracts(Family):
 
     def locate(self, case: CaseData, text: str, data_dir: Path) -> LocateResult:
         return locate(case, text, data_dir)
+
+    def judge(
+        self, suite: SuiteData, case: CaseData, output_text: str, data_dir: Path
+    ) -> JudgeResult:
+        return judge_answer(case, output_text, lambda: contract_text_of(case, data_dir))
+
+    def selftest(self, suite: SuiteData, cases: list[CaseData], data_dir: Path) -> SelfTestResult:
+        return selftest(cases, lambda case, text: self.judge(suite, case, text, data_dir))
+
+    def fix_label(
+        self, case: CaseData, item: str, status: ExpectedStatus, reason: str, fixed_on: str
+    ) -> dict[str, dict[str, Any]]:
+        """Also fixes the deadline it is worked out from: a derived deadline, or any deadline
+        when the renewal term is fixed (no renewal is what makes it `not_stated`).
+        """
+        expected = super().fix_label(case, item, status, reason, fixed_on)
+        deadline = dict(case.expected.get("notice_deadline") or {})
+        follows = deadline.get("status") == "derived" or item == "renewal_term"
+        if item in _DEADLINE_INPUTS and follows and deadline.get("status") != "unlabelled":
+            label = FIELDS_BY_ID[item].label.lower()
+            because = f"It is worked out from the {label}, which was marked unlabelled: {reason}"
+            expected["notice_deadline"] = {
+                "status": "unlabelled",
+                "reason": because,
+                "fix": {"reason": because, "fixed_on": fixed_on, "was": deadline},
+            }
+        return expected
 
     def estimate_units(self, suite: SuiteData, case: CaseData) -> dict[str, int]:
         """Characters ÷ 4, for the contract and the prompt around it."""

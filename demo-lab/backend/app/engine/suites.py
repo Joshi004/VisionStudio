@@ -8,7 +8,10 @@ when they already do, so an import can be run again safely:
 - **a draft:** cases are updated in place by case key (ids stay), added or removed; files are
   written only when missing or different, and case folders no longer used are removed;
 - **frozen:** nothing may change. An identical draft is `unchanged`; any difference fails,
-  because a change to a frozen suite is a new version (CL-007).
+  because a change to a frozen suite is a new version (CL-007). The suite's `version` is not
+  compared: after the freeze, label fixes move it on (`1` → `1.1`, CL-005), and the importer
+  always builds `1`. With the same fixes in the family's overrides file, the import is still
+  `unchanged`.
 """
 
 from __future__ import annotations
@@ -175,6 +178,9 @@ async def save_suite(session: AsyncSession, draft: SuiteDraft, data_dir: Path) -
     new_suite = _suite_values(draft)
     new_cases = {case.case_key: (case, _case_values(case)) for case in draft.cases}
     same_suite = suite is not None and _same(_suite_values(suite), new_suite)
+    same_but_version = suite is not None and _same(
+        {**_suite_values(suite), "version": None}, {**new_suite, "version": None}
+    )
     same_cases = set(rows) == set(new_cases) and all(
         _same(_case_values(rows[key]), values) for key, (_, values) in new_cases.items()
     )
@@ -183,7 +189,7 @@ async def save_suite(session: AsyncSession, draft: SuiteDraft, data_dir: Path) -
     stale = await asyncio.to_thread(stale_case_folders, draft, data_dir)
 
     if suite is not None and suite.status == "frozen":
-        if not (same_suite and same_cases) or pending:
+        if not (same_but_version and same_cases) or pending:
             raise TaskFailed(
                 f"The suite {draft.key} is frozen, and this import would change it. A change to "
                 "a frozen suite needs a new version (CL-007)."

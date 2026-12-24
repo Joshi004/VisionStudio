@@ -302,28 +302,68 @@ def normalise_party_name(name: str) -> str:
     return " ".join(words)
 
 
-_JURISDICTION_PREFIXES = ("the laws of ", "laws of ", "the state of ", "state of ")
+_JURISDICTION_PREFIXES = (
+    "the laws of ",
+    "laws of ",
+    "internal laws of ",
+    "federal laws of ",
+    "the state of ",
+    "state of ",
+    "province of ",
+    "commonwealth of ",
+    "the ",
+)
+# A country after a comma, dropped when something comes before it: "Ontario, Canada" is
+# Ontario, and "England and Wales, UK" is England and Wales (CL-005).
+_TRAILING_COUNTRY = re.compile(
+    r",\s*(?:canada|uk|u\.k\.|united kingdom|usa|u\.s\.a\.?|us|u\.s\.?"
+    r"|united states(?: of america)?)\s*\.?$"
+)
 _JURISDICTION_ALIASES = {
     "ny": "new york",
     "england": "england and wales",
     "prc": "people's republic of china",
     "china": "people's republic of china",
     "uk": "united kingdom",
+    "federal republic of germany": "germany",
+    "republic of kazakhstan": "kazakhstan",
+    "hong kong sar": "hong kong",
+    "hong kong special administrative region": "hong kong",
+    "washington state": "washington",
 }
 
 
 def normalise_jurisdiction(text: str) -> str:
-    """Lower case; "the", "state of", "laws of", "commonwealth of" and punctuation dropped; a
-    few aliases. "the State of New York" and "NY" both become "new york".
+    """Lower case; "the", "state of", "laws of", "province of", "commonwealth of", a trailing
+    country after a comma, and punctuation dropped; a few aliases. "the State of New York",
+    "New York, USA" and "NY" all become "new york".
     """
-    value = unicodedata.normalize("NFKC", text).casefold().replace("’", "'")
+    value = unicodedata.normalize("NFKC", text).casefold().replace("’", "'").strip()
+    stripped = _TRAILING_COUNTRY.sub("", value)
+    if stripped.strip(" ,."):
+        value = stripped
     value = value.replace(".", "")
     value = " ".join(re.sub(r"[^\w\s']", " ", value).split())
     changed = True
     while changed:
         changed = False
-        for prefix in (*_JURISDICTION_PREFIXES, "commonwealth of ", "the "):
+        for prefix in _JURISDICTION_PREFIXES:
             if value.startswith(prefix):
                 value = value[len(prefix) :]
                 changed = True
     return _JURISDICTION_ALIASES.get(value, value)
+
+
+def party_words_match(expected: str, given: str) -> bool:
+    """Whether two party names are the same party: after `normalise_party_name`, the words of
+    one appear as consecutive words of the other. Whole words only, so "Co" never matches
+    "Cooper". "NETGEAR, Inc." matches "Netgear" and "NETGEAR Inc. (Delaware)".
+    """
+    a = normalise_party_name(expected).split()
+    b = normalise_party_name(given).split()
+    if not a or not b:
+        return False
+    short, long = (a, b) if len(a) <= len(b) else (b, a)
+    return any(
+        long[start : start + len(short)] == short for start in range(len(long) - len(short) + 1)
+    )

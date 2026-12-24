@@ -250,6 +250,10 @@ async def test_a_frozen_suite_cannot_change(
         await session.commit()
 
     assert await _save(draft, tmp_path) == ("unchanged", 0)
+    async with SessionLocal() as session:  # a label fix moved the version on (CL-005)
+        await session.execute(update(Suite).values(version="1.1"))
+        await session.commit()
+    assert await _save(draft, tmp_path) == ("unchanged", 0)
     changed = await _run(fake_zip, tmp_path, seed=7)
     with pytest.raises(TaskFailed, match="frozen"):
         await _save(changed, tmp_path)

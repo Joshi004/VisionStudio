@@ -19,6 +19,7 @@ from app.families.legal_contracts.normalise import (
     parse_notice,
     parse_renewal,
     parse_yes_no,
+    party_words_match,
     split_parties,
 )
 
@@ -275,15 +276,46 @@ def test_normalise_party_name(name: str, want: str) -> None:
         ("NY", "new york"),
         ("N.Y.", "new york"),
         ("England", "england and wales"),
-        ("Ontario, Canada", "ontario canada"),
         ("People’s Republic of China", "people's republic of china"),
         ("PRC", "people's republic of china"),
         ("Commonwealth of Massachusetts", "massachusetts"),
         ("the laws of the State of Delaware", "delaware"),
+        # CL-005: a trailing country, more prefixes, more aliases (the suite's real values).
+        ("Ontario, Canada", "ontario"),
+        ("British Columbia, Canada", "british columbia"),
+        ("the Province of British Columbia", "british columbia"),
+        ("England and Wales, UK", "england and wales"),
+        ("New York, United States of America", "new york"),
+        ("Delaware, U.S.A.", "delaware"),
+        ("the internal laws of the State of Illinois", "illinois"),
+        ("Federal Republic of Germany", "germany"),
+        ("Republic of Kazakhstan", "kazakhstan"),
+        ("Hong Kong SAR", "hong kong"),
+        ("Washington State", "washington"),
+        ("United States", "united states"),  # a country alone stays
+        (", Canada", "canada"),
     ],
 )
 def test_normalise_jurisdiction(text: str, want: str) -> None:
     assert normalise_jurisdiction(text) == want
+
+
+@pytest.mark.parametrize(
+    ("expected", "given", "match"),
+    [
+        ("NETGEAR, Inc.", "Netgear", True),
+        ("NETGEAR, Inc.", "NETGEAR Inc. (Delaware)", True),
+        ("INSTITUTE OF GRASSLAND AND ENVIRONMENTAL RESEARCH", "Institute of Grassland", True),
+        ("Ceres, Inc.", "CERES, INC.", True),
+        ("Smith & Sons Co.", "Smith and Sons", True),
+        ("Co", "Cooper Industries", False),  # whole words only
+        ("Lifeway Foods, Inc.", "Ludmila Smolyansky", False),
+        ("Acme", "", False),
+        ("", "Acme", False),
+    ],
+)
+def test_party_words_match(expected: str, given: str, match: bool) -> None:
+    assert party_words_match(expected, given) is match
 
 
 def test_governing_law() -> None:

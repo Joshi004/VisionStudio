@@ -130,18 +130,33 @@ class LocateResult:
     exact: bool = False
 
 
+ItemResult = Literal["right", "wrong", "made_up", "missed", "skipped"]
+ITEM_RESULTS: tuple[ItemResult, ...] = ("right", "wrong", "made_up", "missed", "skipped")
+
+
 @dataclass(frozen=True)
 class ItemVerdict:
-    """One item's verdict, with its why (§4.7). CL-005 fills it in and may extend it."""
+    """One item's verdict, with its why (§4.7, CL-005).
+
+    `answer` is the model's value as it gave it. `quote_found` says whether the model's quote is
+    in the input (None when it gave none); it never changes the result. `format_problem` marks a
+    value not in the form the prompt asks for (owner decision, 2026-12-19: scored as not right).
+    `answer_key` is the answer in a normalised form, so two answers that the judge treats as
+    the same have the same key (used for consistency across repeats).
+    """
 
     item: str
-    result: Literal["right", "wrong", "made_up", "missed", "skipped"]
+    result: ItemResult
     expected: Any
     answer: Any
     expected_shown: str
     answer_shown: str
     why: str
     quote_found: bool | None
+    expected_status: ExpectedStatus | None = None
+    quote: str | None = None
+    format_problem: bool = False
+    answer_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -268,13 +283,33 @@ class Family(ABC):
         model's quote in the proof view. Blocking: call it from a thread.
         """
 
-    def judge(self, suite: SuiteData, case: CaseData, output_text: str) -> JudgeResult:
-        """A verdict per item, with its why (CL-005)."""
-        raise NotImplementedError("judge comes with CL-005")
+    def judge(
+        self, suite: SuiteData, case: CaseData, output_text: str, data_dir: Path
+    ) -> JudgeResult:
+        """A verdict per item, with its why (CL-005). `data_dir` gives the case's input, to
+        check the model's quotes. Blocking: call it from a thread.
+        """
+        raise NotImplementedError(f"{self.key} has no judge yet")
 
-    def selftest(self, suite: SuiteData, cases: list[CaseData]) -> SelfTestResult:
-        """Proves the judge on the true answers and on broken ones (CL-005)."""
-        raise NotImplementedError("selftest comes with CL-005")
+    def selftest(self, suite: SuiteData, cases: list[CaseData], data_dir: Path) -> SelfTestResult:
+        """Proves the judge on the true answers and on broken ones (CL-005). Blocking."""
+        raise NotImplementedError(f"{self.key} has no self-test yet")
+
+    def fix_label(
+        self, case: CaseData, item: str, status: ExpectedStatus, reason: str, fixed_on: str
+    ) -> dict[str, dict[str, Any]]:
+        """The case's expected answers with one item fixed by the owner (CL-005). The fixed
+        entry keeps `fix: {reason, fixed_on, was}`. A family whose items depend on each other
+        (a derived value) fixes those too.
+        """
+        expected = {key: dict(entry) for key, entry in case.expected.items()}
+        was = dict(expected.get(item) or {})
+        expected[item] = {
+            "status": status,
+            "reason": reason,
+            "fix": {"reason": reason, "fixed_on": fixed_on, "was": was},
+        }
+        return expected
 
     def pick_examples(self, results: Any) -> list[dict[str, Any]]:
         """The video pack's examples (CL-008)."""

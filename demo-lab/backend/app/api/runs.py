@@ -1,27 +1,36 @@
 """Runs (§4.9, §4.14): `POST /api/runs/estimate`, `POST /api/runs`, `GET /api/runs`,
-`GET /api/runs/{id}`, `POST /api/runs/{id}/stop`, `POST /api/runs/{id}/resume` and
-`GET /api/runs/{id}/attempts`.
+`GET /api/runs/{id}`, `POST /api/runs/{id}/stop`, `POST /api/runs/{id}/resume`,
+`POST /api/runs/{id}/recheck`, `POST /api/runs/{id}/reprice` and `GET /api/runs/{id}/attempts`.
 
 A run is created and started in one step, after the same checks the estimate shows: the suite is
 frozen, every target has a confirmed price (unless `allow_unconfirmed_prices`, for tests and the
-one-call check) and the estimate is under the cap. The worker does the rest. Re-check, re-price,
-results, one attempt, compare and the CSV come with CL-005.
+one-call check) and the estimate is under the cap. The worker does the rest.
+
+Re-check and re-price (CL-005) cost nothing: Re-check judges every answer again (a background
+task), and re-price works the costs out again with another date's prices. The results, one
+attempt, compare and the CSV are in `api/results.py` and `api/attempts.py`.
 """
 
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.orm import defer
 
+from app.api.families import BusyOut
+from app.api.tasks import TaskOut, task_out
 from app.core.data_folder import require_data_folder
-from app.db.models import Attempt, Run
+from app.db.models import Attempt, Run, Suite, TestCase
 from app.db.session import SessionDep
-from app.engine import runs, worker
+from app.engine import judging, runs, tasks, worker
+from app.families.base import ItemResult
+from app.families.registry import get_family
 from app.providers.base import usage_counts
 
 router = APIRouter(tags=["runs"])
@@ -122,6 +131,11 @@ class ResumeIn(BaseModel):
     retry_failed: bool = False
 
 
+class RepriceIn(BaseModel):
+    prices_on: date  # the prices valid on this date are used
+    allow_unconfirmed_prices: bool = False
+
+
 class AttemptRow(BaseModel):
     id: int
     provider: str
@@ -142,6 +156,16 @@ class AttemptRow(BaseModel):
     cost_estimated: bool | None
     response_id: str | None
     tries: list[dict[str, Any]]
+    # The verdict (CL-005): null until judged.
+    case_key: str
+    judged: bool
+    stale: bool
+    passed: bool | None
+    parse_failed: bool | None
+    right: int | None
+    scored: int | None
+    format_problems: int | None
+    results: dict[str, str]  # item → right, wrong, made_up, missed or skipped
 
 
 def _plan(body: RunIn) -> runs.RunPlan:
@@ -287,27 +311,112 @@ async def resume_run(run_id: int, session: SessionDep, body: ResumeIn | None = N
     return await _detail(session, run)
 
 
+@router.post(
+    "/runs/{run_id}/recheck",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=TaskOut,
+    responses={
+        404: {"description": "No such run."},
+        409: {"model": BusyOut, "description": "A Re-check of this run is already running."},
+        503: {"description": "The data folder is not available."},
+    },
+)
+async def recheck_run(run_id: int, session: SessionDep) -> TaskOut | JSONResponse:
+    """Judges every finished answer of the run again, free: after a judge fix or a label fix.
+    Poll `GET /api/tasks/{id}` for its progress. Allowed while the run is sending calls.
+    """
+    try:
+        await runs.get_run(session, run_id)
+    except runs.RunNotFound as exc:
+        raise _http_error(exc) from None
+    try:
+        row = await judging.start_recheck(run_id)
+    except tasks.TaskBusy as exc:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content=BusyOut(
+                detail="A Re-check of this run is already running.", task_id=exc.task_id
+            ).model_dump(),
+        )
+    return task_out(row)
+
+
+@router.post(
+    "/runs/{run_id}/reprice",
+    response_model=RunDetail,
+    responses={
+        404: {"description": "No such run."},
+        409: {"description": "The run is sending calls, or a price is missing or unconfirmed."},
+    },
+)
+async def reprice_run(run_id: int, body: RepriceIn, session: SessionDep) -> RunDetail:
+    """Works every attempt's cost out again with the prices valid on `prices_on`. Only the
+    costs and the spend change.
+    """
+    try:
+        run = await runs.reprice_run(
+            session,
+            await runs.get_run(session, run_id),
+            body.prices_on,
+            allow_unconfirmed_prices=body.allow_unconfirmed_prices,
+        )
+    except (runs.RunNotFound, runs.RunStateError, runs.RunRefused) as exc:
+        raise _http_error(exc) from None
+    return await _detail(session, run)
+
+
 @router.get("/runs/{run_id}/attempts", response_model=list[AttemptRow])
 async def list_attempts(
     run_id: int,
     session: SessionDep,
     status: str | None = Query(default=None, description="e.g. failed"),
     model: str | None = None,
+    case_id: int | None = None,
+    passed: bool | None = None,
+    result: ItemResult | None = None,
+    item: str | None = None,
 ) -> list[AttemptRow]:
-    """The run's attempts in order, without their answers (CL-005 adds the verdicts and one
-    attempt with everything the proof view shows).
+    """The run's attempts in order, with their verdicts but without their answers (those are in
+    `GET /api/attempts/{id}`). Filters: `passed` (judged attempts that passed, or not),
+    `result` (attempts with an item of this result, e.g. `made_up`) and `item` (with `result`,
+    only that item).
     """
     try:
-        await runs.get_run(session, run_id)
+        run = await runs.get_run(session, run_id)
     except runs.RunNotFound as exc:
         raise _http_error(exc) from None
-    query = select(Attempt).where(Attempt.run_id == run_id).order_by(Attempt.id)
+    query = (
+        select(Attempt)
+        .options(defer(Attempt.output_text))
+        .where(Attempt.run_id == run_id)
+        .order_by(Attempt.id)
+    )
     if status is not None:
         query = query.where(Attempt.status == status)
     if model is not None:
         query = query.where(Attempt.model == model)
+    if case_id is not None:
+        query = query.where(Attempt.case_id == case_id)
+    attempts = list(await session.scalars(query))
+    judgements = await judging.code_judgements(session, [attempt.id for attempt in attempts])
+    suite = await session.get(Suite, run.suite_id)
+    family = get_family(suite.family_key) if suite is not None else None
+    cases = {
+        case.id: case
+        for case in await session.scalars(select(TestCase).where(TestCase.id.in_(run.case_ids)))
+    }
+    fixed = {case_id: judging.last_label_fix(case) for case_id, case in cases.items()}
+
     rows = []
-    for attempt in await session.scalars(query):
+    for attempt in attempts:
+        judgement = judgements.get(attempt.id)
+        verdicts = list(judgement.items) if judgement is not None else []
+        if passed is not None and (judgement is None or judgement.passed is not passed):
+            continue
+        if result is not None and not any(
+            v.get("result") == result and (item is None or v.get("item") == item) for v in verdicts
+        ):
+            continue
         cost = attempt.cost or {}
         if attempt.usage_missing and cost:
             tokens: dict[str, int | None] = {
@@ -318,6 +427,8 @@ async def list_attempts(
             }
         else:
             tokens = usage_counts(attempt.usage)
+        scored = [v for v in verdicts if v.get("result") != "skipped"]
+        case = cases.get(attempt.case_id)
         rows.append(
             AttemptRow(
                 id=attempt.id,
@@ -339,6 +450,21 @@ async def list_attempts(
                 cost_estimated=cost.get("estimated") if cost else None,
                 response_id=attempt.response_id,
                 tries=list(attempt.tries or []),
+                case_key=case.case_key if case is not None else "",
+                judged=judgement is not None,
+                stale=judgement is not None
+                and family is not None
+                and judging.is_stale(judgement, family, fixed.get(attempt.case_id)),
+                passed=judgement.passed if judgement is not None else None,
+                parse_failed=judgement.parse_failed if judgement is not None else None,
+                right=sum(1 for v in scored if v.get("result") == "right")
+                if judgement is not None
+                else None,
+                scored=len(scored) if judgement is not None else None,
+                format_problems=sum(1 for v in verdicts if v.get("format_problem"))
+                if judgement is not None
+                else None,
+                results={str(v.get("item")): str(v.get("result")) for v in verdicts},
             )
         )
     return rows

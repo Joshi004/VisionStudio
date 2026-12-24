@@ -179,6 +179,23 @@ def test_import_then_read(client: TestClient, fake_importer: None, data_dir: Pat
     assert [t["id"] for t in tasks] == [again["id"], task["id"]]
 
 
+def test_selftest_on_an_imported_suite(
+    client: TestClient, fake_importer: None, data_dir: Path
+) -> None:
+    """CL-005: the judge's self-test on the fake CUAD suite, through the endpoint."""
+    assert _import(client)["status"] == "done"
+    suite_id = client.get("/api/suites").json()[0]["id"]
+    response = client.post(f"/api/suites/{suite_id}/selftest")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["passed"], body["judge_version"], body["suite_version"]) == (True, "1", "1")
+    checks = {check["key"]: check for check in body["checks"]}
+    assert checks["true_answers"]["cases"] == 8
+    for key in ("date_moved", "renewal_doubled", "notice_changed", "value_made_up"):
+        assert checks[key]["cases"] >= 1 and checks[key]["caught"] == checks[key]["cases"]
+    assert client.post("/api/suites/999/selftest").status_code == 404
+
+
 @pytest.mark.parametrize(
     ("path", "params"),
     [

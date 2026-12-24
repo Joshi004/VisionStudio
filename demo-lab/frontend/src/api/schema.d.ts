@@ -129,6 +129,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/suites/{suite_id}/selftest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Selftest Suite
+         * @description Proves the judge: the true answers of every case must score 100%, and each kind of broken
+         *     answer must be caught. No model calls; nothing is saved.
+         */
+        post: operations["selftest_suite_api_suites__suite_id__selftest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/suites/{suite_id}/cases": {
         parameters: {
             query?: never;
@@ -160,6 +181,28 @@ export interface paths {
         /** Get Case */
         get: operations["get_case_api_cases__case_id__get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/expected/{item}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Fix Label
+         * @description The owner's fix to a wrong label of a frozen test set (CL-005): the item becomes
+         *     unlabelled, with the reason; what it was is kept. The first fix after a run used the
+         *     current version moves the test set to the next version (1 → 1.1). Then press Re-check.
+         */
+        put: operations["fix_label_api_cases__case_id__expected__item__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -414,6 +457,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recheck Run
+         * @description Judges every finished answer of the run again, free: after a judge fix or a label fix.
+         *     Poll `GET /api/tasks/{id}` for its progress. Allowed while the run is sending calls.
+         */
+        post: operations["recheck_run_api_runs__run_id__recheck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/reprice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reprice Run
+         * @description Works every attempt's cost out again with the prices valid on `prices_on`. Only the
+         *     costs and the spend change.
+         */
+        post: operations["reprice_run_api_runs__run_id__reprice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}/attempts": {
         parameters: {
             query?: never;
@@ -423,10 +508,93 @@ export interface paths {
         };
         /**
          * List Attempts
-         * @description The run's attempts in order, without their answers (CL-005 adds the verdicts and one
-         *     attempt with everything the proof view shows).
+         * @description The run's attempts in order, with their verdicts but without their answers (those are in
+         *     `GET /api/attempts/{id}`). Filters: `passed` (judged attempts that passed, or not),
+         *     `result` (attempts with an item of this result, e.g. `made_up`) and `item` (with `result`,
+         *     only that item).
          */
         get: operations["list_attempts_api_runs__run_id__attempts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Results
+         * @description Every measure per target, with its calculation; the breakdowns; the side by side of two
+         *     targets (1017 against 1214 by default); the at-scale figures. Worked out when read.
+         */
+        get: operations["get_results_api_runs__run_id__results_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/cases/{case_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare Case
+         * @description One case, every target's answers side by side, item by item, repeat by repeat.
+         */
+        get: operations["compare_case_api_runs__run_id__cases__case_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/attempts.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Attempts Csv
+         * @description One row per attempt: its status, tokens, cost, time, and each item's verdict.
+         */
+        get: operations["attempts_csv_api_runs__run_id__attempts_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attempts/{attempt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Attempt
+         * @description Everything the proof view shows for one attempt.
+         */
+        get: operations["get_attempt_api_attempts__attempt_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -439,6 +607,72 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AttemptDetail */
+        AttemptDetail: {
+            /** Id */
+            id: number;
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Label */
+            label: string;
+            /** Repeat */
+            repeat: number;
+            /** Status */
+            status: string;
+            /** Started At */
+            started_at: string | null;
+            /** Ttft S */
+            ttft_s: number | null;
+            /** Total S */
+            total_s: number | null;
+            /** Http Status */
+            http_status: number | null;
+            /** Finish Reason */
+            finish_reason: string | null;
+            /** Error */
+            error: string | null;
+            /** Transport Retries */
+            transport_retries: number;
+            /** Usage */
+            usage: {
+                [key: string]: unknown;
+            } | null;
+            /** Usage Missing */
+            usage_missing: boolean;
+            /** Tokens */
+            tokens: {
+                [key: string]: number | null;
+            };
+            /** Cost */
+            cost: {
+                [key: string]: unknown;
+            } | null;
+            /** Response Id */
+            response_id: string | null;
+            /** Tries */
+            tries: {
+                [key: string]: unknown;
+            }[];
+            /** Output Text */
+            output_text: string | null;
+            /** Reasoning Url */
+            reasoning_url: string | null;
+            /** Settings */
+            settings: {
+                [key: string]: unknown;
+            };
+            price: components["schemas"]["app__api__results__PriceOut"] | null;
+            run: components["schemas"]["RunRef"];
+            suite: components["schemas"]["SuiteRef"];
+            case: components["schemas"]["CompareCase"];
+            judgement: components["schemas"]["JudgementOut"] | null;
+            /** Items */
+            items: components["schemas"]["ItemProof"][];
+            /** Repeats */
+            repeats: components["schemas"]["RepeatRef"][];
+        };
         /** AttemptRow */
         AttemptRow: {
             /** Id */
@@ -483,6 +717,40 @@ export interface components {
             tries: {
                 [key: string]: unknown;
             }[];
+            /** Case Key */
+            case_key: string;
+            /** Judged */
+            judged: boolean;
+            /** Stale */
+            stale: boolean;
+            /** Passed */
+            passed: boolean | null;
+            /** Parse Failed */
+            parse_failed: boolean | null;
+            /** Right */
+            right: number | null;
+            /** Scored */
+            scored: number | null;
+            /** Format Problems */
+            format_problems: number | null;
+            /** Results */
+            results: {
+                [key: string]: string;
+            };
+        };
+        /** BucketOut */
+        BucketOut: {
+            /** Bucket */
+            bucket: string;
+            /** Cases */
+            cases: number;
+            /** Judged */
+            judged: number;
+            passed_rate: components["schemas"]["MeasureOut"];
+            item_accuracy: components["schemas"]["MeasureOut"];
+            cost_mean: components["schemas"]["MeasureOut"];
+            completion_mean: components["schemas"]["MeasureOut"];
+            total_median: components["schemas"]["MeasureOut"];
         };
         /** BusyOut */
         BusyOut: {
@@ -553,6 +821,98 @@ export interface components {
             status_counts: {
                 [key: string]: number;
             };
+        };
+        /** CompareAnswer */
+        CompareAnswer: {
+            /** Attempt Id */
+            attempt_id: number;
+            /** Repeat */
+            repeat: number;
+            /** Status */
+            status: string;
+            /** Judged */
+            judged: boolean;
+            /** Result */
+            result: string | null;
+            /** Answer Shown */
+            answer_shown: string | null;
+            /** Why */
+            why: string | null;
+            /** Quote Found */
+            quote_found: boolean | null;
+        };
+        /** CompareAttempt */
+        CompareAttempt: {
+            /** Attempt Id */
+            attempt_id: number;
+            /** Repeat */
+            repeat: number;
+            /** Status */
+            status: string;
+            /** Judged */
+            judged: boolean;
+            /** Stale */
+            stale: boolean;
+            /** Passed */
+            passed: boolean | null;
+            /** Right */
+            right: number | null;
+            /** Scored */
+            scored: number | null;
+        };
+        /** CompareCase */
+        CompareCase: {
+            /** Id */
+            id: number;
+            /** Case Key */
+            case_key: string;
+            /** Position */
+            position: number;
+            /** Meta */
+            meta: {
+                [key: string]: unknown;
+            };
+            /** Source Url */
+            source_url: string | null;
+            /** Files */
+            files: components["schemas"]["CaseFile"][];
+        };
+        /** CompareOut */
+        CompareOut: {
+            /** Run Id */
+            run_id: number;
+            case: components["schemas"]["CompareCase"];
+            /** Targets */
+            targets: components["schemas"]["CompareTarget"][];
+            /** Items */
+            items: components["schemas"]["CompareRow"][];
+        };
+        /** CompareRow */
+        CompareRow: {
+            /** Item */
+            item: string;
+            /** Label */
+            label: string;
+            /** Level */
+            level: number;
+            /** Question */
+            question: string;
+            expected: components["schemas"]["ExpectedOut"];
+            /** Answers */
+            answers: components["schemas"]["CompareAnswer"][][];
+        };
+        /** CompareTarget */
+        CompareTarget: {
+            /** Index */
+            index: number;
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Label */
+            label: string;
+            /** Attempts */
+            attempts: components["schemas"]["CompareAttempt"][];
         };
         /** DataFolderStatus */
         DataFolderStatus: {
@@ -699,6 +1059,79 @@ export interface components {
             /** Value Kind */
             value_kind: string;
         };
+        /** ItemProof */
+        ItemProof: {
+            /** Item */
+            item: string;
+            /** Label */
+            label: string;
+            /** Level */
+            level: number;
+            /** Question */
+            question: string;
+            expected: components["schemas"]["ExpectedOut"];
+            verdict: components["schemas"]["VerdictOut"] | null;
+            /** Expected Locations */
+            expected_locations: components["schemas"]["LocateOut"][];
+            quote_location: components["schemas"]["LocateOut"] | null;
+        };
+        /** ItemResultsOut */
+        ItemResultsOut: {
+            /** Item */
+            item: string;
+            /** Label */
+            label: string;
+            /** Level */
+            level: number;
+            /** Results */
+            results: {
+                [key: string]: number;
+            };
+            /** Format Problems */
+            format_problems: number;
+            /** Quotes Not Found */
+            quotes_not_found: number;
+            accuracy: components["schemas"]["MeasureOut"];
+        };
+        /** JudgementOut */
+        JudgementOut: {
+            /** Judge Version */
+            judge_version: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Passed */
+            passed: boolean;
+            /** Parse Failed */
+            parse_failed: boolean;
+            /** Stale */
+            stale: boolean;
+            /** Right */
+            right: number;
+            /** Scored */
+            scored: number;
+        };
+        /** LabelFixIn */
+        LabelFixIn: {
+            /**
+             * Status
+             * @default unlabelled
+             * @constant
+             */
+            status: "unlabelled";
+            /** Reason */
+            reason: string;
+        };
+        /** LevelOut */
+        LevelOut: {
+            /** Level */
+            level: number;
+            /** Items */
+            items: string[];
+            item_accuracy: components["schemas"]["MeasureOut"];
+        };
         /** LiveResponse */
         LiveResponse: {
             /** Ok */
@@ -744,6 +1177,65 @@ export interface components {
             /** Exact */
             exact: boolean;
         };
+        /** MeasureOut */
+        MeasureOut: {
+            /** Value */
+            value: number | null;
+            /** Formula */
+            formula: string;
+            /** Inputs */
+            inputs: {
+                [key: string]: unknown;
+            };
+            /** Shown */
+            shown: string;
+        };
+        /** PairMeasureOut */
+        PairMeasureOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            a: components["schemas"]["MeasureOut"];
+            b: components["schemas"]["MeasureOut"];
+            /** Difference */
+            difference: number | null;
+            /** Ratio */
+            ratio: number | null;
+        };
+        /** PairOut */
+        PairOut: {
+            /** A */
+            a: number;
+            /** B */
+            b: number;
+            /** A Label */
+            a_label: string;
+            /** B Label */
+            b_label: string;
+            /** Difference Is */
+            difference_is: string;
+            /** Measures */
+            measures: components["schemas"]["PairMeasureOut"][];
+            paired: components["schemas"]["PairedOut"];
+        };
+        /** PairedOut */
+        PairedOut: {
+            /** Compared */
+            compared: number;
+            /** Both */
+            both: number;
+            /** Only A */
+            only_a: number;
+            /** Only B */
+            only_b: number;
+            /** Neither */
+            neither: number;
+            /** Formula */
+            formula: string;
+            /** Shown */
+            shown: string;
+        };
         /** PriceChange */
         PriceChange: {
             /** Rates */
@@ -786,47 +1278,66 @@ export interface components {
             /** Note */
             note?: string | null;
         };
-        /** PriceOut */
-        PriceOut: {
-            /** Id */
-            id: number;
-            /** Provider */
-            provider: string;
-            /** Model */
-            model: string;
-            /** Unit Kind */
-            unit_kind: string;
-            /** Rates */
-            rates: {
-                [key: string]: unknown;
-            };
-            /**
-             * Valid From
-             * Format: date
-             */
-            valid_from: string;
-            /** Source Url */
-            source_url: string | null;
-            /** Read On */
-            read_on: string | null;
-            /** Note */
-            note: string | null;
-            /** Confirmed At */
-            confirmed_at: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** In Use */
-            in_use: boolean;
-        };
         /** Refusal */
         Refusal: {
             /** Code */
             code: string;
             /** Message */
             message: string;
+        };
+        /** RepeatRef */
+        RepeatRef: {
+            /** Attempt Id */
+            attempt_id: number;
+            /** Repeat */
+            repeat: number;
+            /** Status */
+            status: string;
+            /** Passed */
+            passed: boolean | null;
+        };
+        /** RepriceIn */
+        RepriceIn: {
+            /**
+             * Prices On
+             * Format: date
+             */
+            prices_on: string;
+            /**
+             * Allow Unconfirmed Prices
+             * @default false
+             */
+            allow_unconfirmed_prices: boolean;
+        };
+        /** ResultsOut */
+        ResultsOut: {
+            /** Run Id */
+            run_id: number;
+            /** Label */
+            label: string | null;
+            /** Status */
+            status: string;
+            /** Suite Id */
+            suite_id: number;
+            /** Suite Key */
+            suite_key: string;
+            /** Suite Version Sent */
+            suite_version_sent: string;
+            /** Suite Version Now */
+            suite_version_now: string;
+            /** Judge Version */
+            judge_version: string;
+            /** Judging */
+            judging: {
+                [key: string]: number;
+            };
+            /** Messages */
+            messages: string[];
+            /** Scales */
+            scales: number[];
+            /** Targets */
+            targets: components["schemas"]["TargetResultsOut"][];
+            pair: components["schemas"]["PairOut"] | null;
         };
         /** ResumeIn */
         ResumeIn: {
@@ -945,6 +1456,19 @@ export interface components {
             /** Stop Message */
             stop_message: string | null;
         };
+        /** RunRef */
+        RunRef: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string | null;
+            /** Status */
+            status: string;
+            /** Repeats */
+            repeats: number;
+            /** Suite Version */
+            suite_version: string;
+        };
         /** RunSummary */
         RunSummary: {
             /** Id */
@@ -982,6 +1506,43 @@ export interface components {
             attempts: number;
             /** Finished */
             finished: number;
+        };
+        /** ScaleOut */
+        ScaleOut: {
+            /** Cases */
+            cases: number;
+            bill: components["schemas"]["MeasureOut"];
+            human_fixes: components["schemas"]["MeasureOut"];
+        };
+        /** SelfTestCheck */
+        SelfTestCheck: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Cases */
+            cases: number;
+            /** Caught */
+            caught: number;
+            /** Passed */
+            passed: boolean;
+            /** Failures */
+            failures: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** SelfTestOut */
+        SelfTestOut: {
+            /** Suite Id */
+            suite_id: number;
+            /** Suite Version */
+            suite_version: string;
+            /** Judge Version */
+            judge_version: string;
+            /** Passed */
+            passed: boolean;
+            /** Checks */
+            checks: components["schemas"]["SelfTestCheck"][];
         };
         /** SourceOut */
         SourceOut: {
@@ -1045,6 +1606,21 @@ export interface components {
                 };
             };
         };
+        /** SuiteRef */
+        SuiteRef: {
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /** Version */
+            version: string;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Prompt Text */
+            prompt_text: string;
+            /** As Of Date */
+            as_of_date: string | null;
+        };
         /** SuiteSummary */
         SuiteSummary: {
             /** Id */
@@ -1103,6 +1679,46 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** TargetResultsOut */
+        TargetResultsOut: {
+            /** Index */
+            index: number;
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Label */
+            label: string;
+            price: components["schemas"]["app__api__results__PriceOut"] | null;
+            /** Counts */
+            counts: {
+                [key: string]: unknown;
+            };
+            /** Quality */
+            quality: {
+                [key: string]: components["schemas"]["MeasureOut"];
+            };
+            /** Tokens */
+            tokens: {
+                [key: string]: components["schemas"]["MeasureOut"];
+            };
+            /** Money */
+            money: {
+                [key: string]: components["schemas"]["MeasureOut"];
+            };
+            /** Time */
+            time: {
+                [key: string]: components["schemas"]["MeasureOut"];
+            };
+            /** At Scale */
+            at_scale: components["schemas"]["ScaleOut"][];
+            /** By Bucket */
+            by_bucket: components["schemas"]["BucketOut"][];
+            /** By Level */
+            by_level: components["schemas"]["LevelOut"][];
+            /** By Item */
+            by_item: components["schemas"]["ItemResultsOut"][];
+        };
         /** TaskOut */
         TaskOut: {
             /** Id */
@@ -1158,6 +1774,25 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** VerdictOut */
+        VerdictOut: {
+            /** Result */
+            result: string;
+            /** Answer */
+            answer: unknown;
+            /** Answer Shown */
+            answer_shown: string;
+            /** Expected Shown */
+            expected_shown: string;
+            /** Why */
+            why: string;
+            /** Quote */
+            quote: string | null;
+            /** Quote Found */
+            quote_found: boolean | null;
+            /** Format Problem */
+            format_problem: boolean;
+        };
         /** WorkerStatus */
         WorkerStatus: {
             /** Running */
@@ -1167,6 +1802,58 @@ export interface components {
              * @default 0
              */
             in_flight: number;
+        };
+        /** PriceOut */
+        app__api__prices__PriceOut: {
+            /** Id */
+            id: number;
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Unit Kind */
+            unit_kind: string;
+            /** Rates */
+            rates: {
+                [key: string]: unknown;
+            };
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Read On */
+            read_on: string | null;
+            /** Note */
+            note: string | null;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** In Use */
+            in_use: boolean;
+        };
+        /** PriceOut */
+        app__api__results__PriceOut: {
+            /** Id */
+            id: number;
+            /** Valid From */
+            valid_from: string;
+            /** Rates */
+            rates: {
+                [key: string]: unknown;
+            };
+            /** Confirmed */
+            confirmed: boolean;
+            /** Source Url */
+            source_url: string | null;
+            /** Priced On */
+            priced_on: string | null;
         };
     };
     responses: never;
@@ -1397,6 +2084,51 @@ export interface operations {
             };
         };
     };
+    selftest_suite_api_suites__suite_id__selftest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suite_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfTestOut"];
+                };
+            };
+            /** @description No such suite. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The suite's family has no judge yet. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_cases_api_suites__suite_id__cases_get: {
         parameters: {
             query?: {
@@ -1453,6 +2185,56 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CaseDetail"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fix_label_api_cases__case_id__expected__item__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabelFixIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseDetail"];
+                };
+            };
+            /** @description No such case or item. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The test set is a draft, or the item is already unlabelled. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -1643,7 +2425,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PriceOut"][];
+                    "application/json": components["schemas"]["app__api__prices__PriceOut"][];
                 };
             };
             /** @description Validation Error */
@@ -1676,7 +2458,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PriceOut"];
+                    "application/json": components["schemas"]["app__api__prices__PriceOut"];
                 };
             };
             /** @description Validation Error */
@@ -1711,7 +2493,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PriceOut"];
+                    "application/json": components["schemas"]["app__api__prices__PriceOut"];
                 };
             };
             /** @description A run or an attempt uses this price. */
@@ -1749,7 +2531,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PriceOut"];
+                    "application/json": components["schemas"]["app__api__prices__PriceOut"];
                 };
             };
             /** @description Validation Error */
@@ -1960,12 +2742,119 @@ export interface operations {
             };
         };
     };
+    recheck_run_api_runs__run_id__recheck_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description No such run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A Re-check of this run is already running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The data folder is not available. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reprice_run_api_runs__run_id__reprice_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepriceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description No such run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The run is sending calls, or a price is missing or unconfirmed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_attempts_api_runs__run_id__attempts_get: {
         parameters: {
             query?: {
                 /** @description e.g. failed */
                 status?: string | null;
                 model?: string | null;
+                case_id?: number | null;
+                passed?: boolean | null;
+                result?: ("right" | "wrong" | "made_up" | "missed" | "skipped") | null;
+                item?: string | null;
             };
             header?: never;
             path: {
@@ -1992,6 +2881,169 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_results_api_runs__run_id__results_get: {
+        parameters: {
+            query?: {
+                /** @description Target index for the side by side */
+                a?: number | null;
+                /** @description The other target index */
+                b?: number | null;
+            };
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultsOut"];
+                };
+            };
+            /** @description No such run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad a or b. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    compare_case_api_runs__run_id__cases__case_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareOut"];
+                };
+            };
+            /** @description No such run, or the case is not in it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attempts_csv_api_runs__run_id__attempts_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One row per attempt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description No such run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_attempt_api_attempts__attempt_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptDetail"];
+                };
+            };
+            /** @description No such attempt. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The data folder is not available. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

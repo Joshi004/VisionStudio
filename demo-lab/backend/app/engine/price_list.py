@@ -8,8 +8,8 @@ later `valid_from`, never an edit to an old one, so old runs keep their own pric
 **How the figures were read (2026-12-18).** https://www.bitdeer.ai/en/pricing/ai-models fills its
 table from `POST https://www.bitdeer.ai/api/model/v1/ListPublicModelPricings` with `{}`. That
 endpoint gives US **cents** per 1M tokens; the page's own code shows `$` + value ÷ 100. The values
-below are in dollars. Five of the six prices are discounts, and the note keeps the full price, so
-a change when a discount ends can be seen.
+below are in dollars. Most are discounts, and the note keeps the full price, so a change when a
+discount ends can be seen. A row read on another day carries its own dates (GLM-5.4: 2026-12-24).
 """
 
 from __future__ import annotations
@@ -68,6 +68,16 @@ PRICE_LIST: tuple[ListedPrice, ...] = (
         1.98,
         0.117,
         "55% off the full price ($1.40 in, $4.40 out, $0.26 cached).",
+    ),
+    ListedPrice(
+        "bitdeer",
+        "zai-org/GLM-5.4",
+        1.40,
+        4.40,
+        0.18,
+        "Full price in and out; cached is 31% off ($0.26). An optional extra model.",
+        valid_from=date(2026, 12, 24),
+        read_on=date(2026, 12, 24),
     ),
     ListedPrice(
         "bitdeer",

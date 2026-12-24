@@ -1,27 +1,35 @@
 """Test sets and their cases: `GET /api/suites`, `GET /api/suites/{id}`,
-`POST /api/suites/{id}/freeze`, `GET /api/suites/{id}/cases` and `GET /api/cases/{id}`.
+`POST /api/suites/{id}/freeze`, `POST /api/suites/{id}/selftest`, `GET /api/suites/{id}/cases`,
+`GET /api/cases/{id}` and `PUT /api/cases/{id}/expected/{item}`.
 
 The answers come from the case's family (`expected_view`), so these endpoints show any family's
 cases without knowing what a contract is.
 
-Freezing (CL-003) is the owner's approval of the test set: from then on its cases, answers and
-prompt never change, and runs may use it. It happens once. A later change is a new version.
+Freezing (CL-003) is the owner's approval of the test set: from then on its cases and prompt
+never change, and runs may use it. It happens once. A label fix after that moves the suite to a
+new version (CL-005, `PUT /api/cases/{id}/expected/{item}`).
+
+The self-test (CL-005) proves the family's judge on the suite's own expected answers, with no
+model calls. It is worked out when asked for, and not saved.
 """
 
 from __future__ import annotations
 
+import asyncio
 from collections import Counter
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app.api.families import ItemOut, item_out
+from app.core.config import get_config
 from app.db.models import Suite, Task, TestCase
 from app.db.session import SessionDep
 from app.db.types import utcnow
+from app.engine import labels
 from app.engine.imports import task_key
 from app.engine.suites import to_case_data, to_suite_data
 from app.engine.tasks import ACTIVE_STATUSES
@@ -219,6 +227,56 @@ async def freeze_suite(suite_id: int, session: SessionDep) -> SuiteDetail:
     return await _suite_detail(session, suite)
 
 
+class SelfTestCheck(BaseModel):
+    key: str
+    label: str
+    cases: int  # how many cases it applied to
+    caught: int
+    passed: bool
+    failures: list[dict[str, Any]]  # the first ones: case_key, item, problem
+
+
+class SelfTestOut(BaseModel):
+    suite_id: int
+    suite_version: str
+    judge_version: str
+    passed: bool
+    checks: list[SelfTestCheck]
+
+
+@router.post(
+    "/suites/{suite_id}/selftest",
+    response_model=SelfTestOut,
+    responses={
+        404: {"description": "No such suite."},
+        501: {"description": "The suite's family has no judge yet."},
+    },
+)
+async def selftest_suite(suite_id: int, session: SessionDep) -> SelfTestOut:
+    """Proves the judge: the true answers of every case must score 100%, and each kind of broken
+    answer must be caught. No model calls; nothing is saved.
+    """
+    suite = await _suite_or_404(session, suite_id)
+    rows = await session.scalars(
+        select(TestCase).where(TestCase.suite_id == suite.id).order_by(TestCase.position)
+    )
+    cases = [to_case_data(row) for row in rows]
+    family = get_family(suite.family_key)
+    try:
+        result = await asyncio.to_thread(
+            family.selftest, to_suite_data(suite), cases, get_config().data_dir
+        )
+    except NotImplementedError as exc:
+        raise HTTPException(status_code=501, detail=f"{exc}.") from None
+    return SelfTestOut(
+        suite_id=suite.id,
+        suite_version=suite.version,
+        judge_version=family.judge_version,
+        passed=result.passed,
+        checks=[SelfTestCheck(**check) for check in result.checks],
+    )
+
+
 async def _suite_detail(session: SessionDep, suite: Suite) -> SuiteDetail:
     cases = list(await session.scalars(select(TestCase).where(TestCase.suite_id == suite.id)))
     by_bucket = Counter(str(case.meta.get("bucket")) for case in cases if case.meta.get("bucket"))
@@ -316,3 +374,34 @@ async def get_case(case_id: int, session: SessionDep) -> CaseDetail:
         expected=[_expected_out(entry) for entry in entries],
         label_notes=list(row.label_notes or []),
     )
+
+
+class LabelFixIn(BaseModel):
+    # The MVP marks a wrong label unlabelled; editing a value comes with CL-009.
+    status: Literal["unlabelled"] = "unlabelled"
+    reason: str = Field(min_length=5, max_length=500)
+
+
+@router.put(
+    "/cases/{case_id}/expected/{item}",
+    response_model=CaseDetail,
+    responses={
+        404: {"description": "No such case or item."},
+        409: {"description": "The test set is a draft, or the item is already unlabelled."},
+    },
+)
+async def fix_label(case_id: int, item: str, body: LabelFixIn, session: SessionDep) -> CaseDetail:
+    """The owner's fix to a wrong label of a frozen test set (CL-005): the item becomes
+    unlabelled, with the reason; what it was is kept. The first fix after a run used the
+    current version moves the test set to the next version (1 → 1.1). Then press Re-check.
+    """
+    row = await session.get(TestCase, case_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="No such case.")
+    try:
+        await labels.fix_label(session, row, item, body.status, body.reason)
+    except labels.UnknownItem as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except labels.LabelFixRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return await get_case(case_id, session)

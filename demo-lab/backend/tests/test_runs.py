@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from app.engine import attempts, worker
 from app.engine.runs import DEFAULT_COMPLETION_TOKENS
-from app.families.base import ItemVerdict, JudgeResult
+from app.families.base import JudgeResult
 from app.families.registry import FAMILIES
 from tests.conftest import DATA_DIR, DB_PATH
 from tests.fake_bitdeer import ANSWER, USAGE, FakeBitdeer, Reply
@@ -544,23 +544,35 @@ def test_attempts_left_running_by_a_crash_are_interrupted(
 
 
 def test_the_judge_hook(client: TestClient, suite: tuple[int, list[int]], monkeypatch: Any) -> None:
+    """A finished attempt is judged straight away (CL-005). A family without a judge leaves it
+    for Re-check, and a judge that fails never changes the attempt.
+    """
     import sqlite3
 
     run = _create(client, run_body(suite[0], (MODELS[0],), cases=[suite[1][0]]))
     wait_for(client, run["id"], _finished)
     with sqlite3.connect(DB_PATH) as connection:
-        assert connection.execute("SELECT count(*) FROM judgement").fetchone() == (0,)
+        rows = connection.execute("SELECT judge, judge_version FROM judgement").fetchall()
+    assert rows == [("code", "1")]
 
     family = FAMILIES["legal_contracts"]
-    verdict = ItemVerdict("parties", "right", ["A"], ["A"], "A", "A", "Same.", True)
-    monkeypatch.setattr(
-        family, "judge", lambda suite, case, text: JudgeResult((verdict,), True, False)
-    )
+
+    def not_built(*args: Any) -> JudgeResult:
+        raise NotImplementedError("no judge")
+
+    monkeypatch.setattr(family, "judge", not_built)
     run = _create(client, run_body(suite[0], (MODELS[0],), cases=[suite[1][1]]))
     wait_for(client, run["id"], _finished)
+
+    def broken(*args: Any) -> JudgeResult:
+        raise RuntimeError("judge bug")
+
+    monkeypatch.setattr(family, "judge", broken)
+    run = _create(client, run_body(suite[0], (MODELS[0],), cases=[suite[1][2]]))
+    done = wait_for(client, run["id"], _finished)
+    assert done["status"] == "done"
     with sqlite3.connect(DB_PATH) as connection:
-        rows = connection.execute("SELECT judge, judge_version, passed FROM judgement").fetchall()
-    assert rows == [("code", "0", 1)]
+        assert connection.execute("SELECT count(*) FROM judgement").fetchone() == (1,)
 
 
 def test_the_key_is_never_written(

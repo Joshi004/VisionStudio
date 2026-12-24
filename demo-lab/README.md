@@ -106,13 +106,13 @@ When a passage is not in the PDF's text layer, the viewer switches to **Text**: 
 
 `status` is `stated` or `derived` (each with `value`; derived also needs `calculation`), `not_stated`, or `unlabelled`. A fix to `expiration_date`, `renewal_term` or `notice_period` needs a `notice_deadline` fix too. Then rebuild the backend (`docker compose up -d --build demo-backend`) and press **Import again**. The cases stay the same, the fixed answer shows a **Fixed** badge with the reason, and the import's report lists `label_fixes`. A broken file fails the import with a sentence saying which entry is wrong.
 
-**Approve and freeze** (on the suite) asks once more, then freezes the suite for good. It is refused while an import runs, and a second time. From then on an identical import says "nothing changed", and any difference fails. A later label fix makes a new version (CL-007, CL-009).
+**Approve and freeze** (on the suite) asks once more, then freezes the suite for good. It is refused while an import runs, and a second time. From then on an identical import says "nothing changed", and any difference fails. A label fix after the freeze goes through the API and makes a new version (see "Judging and results").
 
 ## Prices and runs (CL-004)
 
 The screens for these come in CL-006. Until then they are used through the API (`/api/docs`).
 
-**Prices** (`GET /api/prices`) are dated, per 1M tokens, with their source address and the date it was read. The lab starts with Bitdeer's public prices (`backend/app/engine/price_list.py`, read 2026-12-18 from https://www.bitdeer.ai/en/pricing/ai-models). That page fills its table from `POST https://www.bitdeer.ai/api/model/v1/ListPublicModelPricings`, which gives US cents. Missing rows are added at every start, and an edit is never overwritten. Every price starts **unconfirmed**; the owner confirms it (`POST /api/prices/{id}/confirm`). A price a run uses never changes (409). When Bitdeer changes a price, add a new row with a later `valid_from` (`POST /api/prices`).
+**Prices** (`GET /api/prices`) are dated, per 1M tokens, with their source address and the date it was read. The lab starts with Bitdeer's public prices (`backend/app/engine/price_list.py`, read 2026-12-18 from https://www.bitdeer.ai/en/pricing/ai-models; GLM-5.4 on 2026-12-24). That page fills its table from `POST https://www.bitdeer.ai/api/model/v1/ListPublicModelPricings`, which gives US cents. Missing rows are added at every start, and an edit is never overwritten. Every price starts **unconfirmed**; the owner confirms it (`POST /api/prices/{id}/confirm`). A price a run uses never changes (409). When Bitdeer changes a price, add a new row with a later `valid_from` (`POST /api/prices`).
 
 **A run** is targets × cases × repeats:
 
@@ -133,6 +133,45 @@ GET  /api/runs/{id}/attempts?status=failed
 - **Retries:** a 429, a 5xx or a cut-off stream is retried up to 3 times. A refused request (400, 404) is not. A refused or missing key stops the run (`auth`) after one try, so every attempt does not fail one by one.
 - **A restart** (or `docker compose up --build`) during a run marks the calls in flight **interrupted** and stops the run (`restart`). Nothing more is spent until **Resume**, which sends them again.
 - **What each attempt keeps:** the answer, `usage`, timings and the cost with its calculation. It also keeps every try in `tries`: a retry, a cut-off stream or an interruption, and whether it may have been billed. The reasoning goes to `runs/<run id>/reasoning/<attempt id>.txt`.
+
+## Judging and results (CL-005)
+
+The screens for these come in CL-006. Until then they are used through the API (`/api/docs`).
+
+**The judge** is code, not a model. Each answer is judged as soon as it is `done`. Each of the 10 items gets `right`, `wrong`, `made_up` (a value where the contract states none), `missed` (no value where it states one) or `skipped` (unlabelled), with a sentence saying why. The rules are in the phases doc §4.4 and §4.7. In short:
+- **Values must be in the asked form:** a date as `YYYY-MM-DD`, `true`/`false`, `{"months": 12}`. Any other form is not right, and is counted as a format problem.
+- **Parties:** every expected party must be named. Names match on whole words ("Netgear" matches "NETGEAR, Inc."; "Co" never matches "Cooper"), and extra names are allowed.
+- **Laws:** "State of New York", "New York" and "NY" are the same. A trailing country ("Ontario, Canada") is dropped.
+- **Notice periods:** the same if the amount and unit match, the days match (a month is 30 days, a year 365) or the months match (a year is 12).
+- **Quotes:** each item's quote is looked up in the contract, but this never changes the result.
+- **Not JSON:** an answer that is not a JSON object is a parse failure, and every item is wrong.
+
+```
+POST /api/suites/{id}/selftest            proves the judge on the suite (below)
+POST /api/runs/{id}/recheck               judges every done answer again (a task: GET /api/tasks/{id})
+POST /api/runs/{id}/reprice               {"prices_on": "2026-12-20"}: costs again from the saved tokens
+PUT  /api/cases/{id}/expected/{item}      {"status": "unlabelled", "reason": "…"}: a label fix
+GET  /api/runs/{id}/results?a=0&b=1       every measure, with its formula, inputs and shown line
+GET  /api/runs/{id}/cases/{case_id}       one case: the expected answers against each target's repeats
+GET  /api/runs/{id}/attempts.csv          one row per attempt, three columns per item
+GET  /api/attempts/{id}                   the proof view: the answer, verdicts, cost, and where each passage and quote is in the PDF
+GET  /api/runs/{id}/attempts?passed=false&result=made_up&item=renewal_term&case_id=19
+```
+
+- **The self-test** runs the judge on the suite's own answers. The true answers must score 100%. Ten kinds of broken answer must each be caught, with the other items still right: a date moved by a day, yes swapped for no, another law, the renewal doubled, the notice changed, a party removed, a value made up, a value removed, a date in the wrong form, and invalid JSON. It takes about 0.1 s and saves nothing.
+- **Re-check** is needed after the judge changes or a label is fixed. The results say how many answers are behind. It is allowed while a run is running.
+- **Re-price** changes only costs, each target's `price_id` and the run's spend, never tokens or verdicts. It is refused while a run is running, and for a missing or unconfirmed price (`"allow_unconfirmed_prices": true` allows that).
+- **A label fix** (frozen suites only; the MVP allows `unlabelled` only):
+  - the item stops being scored, and the case shows **Owner fix** with the reason;
+  - fixing `renewal_term`, or an input of a derived notice deadline, unlabels the deadline too;
+  - the suite moves to the next version (`1` → `1.1`) when a run already used the current one;
+  - then Re-check the runs. Also add the same fix to `label_overrides.json`, so a rebuild from scratch gives the same labels.
+- **The results** are worked out on every read; nothing is cached (1,500 answers take well under a second):
+  - quality comes from judged `done` answers only: fully right rate (with its Wilson 95% range), items right, made-up rate, and consistency across repeats;
+  - tokens; money: mean, median and 90th-percentile cost, the total, and cost per fully right answer, with possibly billed tries beside it, not in it; time;
+  - the bill and the human fixes at 1,000 and 100,000 cases;
+  - breakdowns by length, by level and by item;
+  - a side by side of two targets (DeepSeek 1017 against 1214 by default).
 
 ## How the pack reaches a video
 

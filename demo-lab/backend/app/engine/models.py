@@ -96,9 +96,19 @@ MVP_MODELS: tuple[ModelInfo, ...] = (
 )
 
 
-# Can be added to a run (CD-10), but never limits the import's contract length: no source gives
-# its window on Bitdeer.
+# Can be added to a run, but are not part of the MVP's five (CD-10) and never limit the import's
+# contract length: no source gives their windows on Bitdeer.
 OPTIONAL_MODELS: tuple[ModelInfo, ...] = (
+    ModelInfo(
+        "bitdeer",
+        "zai-org/GLM-5.4",
+        "GLM-5.4",
+        1_000_000,
+        "https://docs.z.ai/guides/llm/glm-5.4",
+        "2026-12-24",
+        confirmed=False,
+        note="Z.ai gives 1M for the model. Its context window on Bitdeer is not known.",
+    ),
     ModelInfo(
         "bitdeer",
         "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B",

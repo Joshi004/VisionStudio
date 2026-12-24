@@ -26,6 +26,7 @@ from app.core.pdf import PageOutOfRange, render_page_png
 from app.db.models import Suite, TestCase
 from app.db.session import SessionDep
 from app.engine.suites import to_case_data
+from app.families.base import LocateResult
 from app.families.registry import get_family
 
 router = APIRouter(tags=["cases"])
@@ -60,6 +61,18 @@ class LocateOut(BaseModel):
     text_spans: list[tuple[int, int]]
     exact: bool
     found: Literal["pdf", "text", "none"]
+
+
+def locate_out(result: LocateResult) -> LocateOut:
+    return LocateOut(
+        locations=[
+            LocationOut(page=loc.page, boxes=list(loc.boxes), exact=loc.exact)
+            for loc in result.locations
+        ],
+        text_spans=list(result.text_spans),
+        exact=result.exact,
+        found="pdf" if result.locations else "text" if result.text_spans else "none",
+    )
 
 
 async def _case_and_suite(session: SessionDep, case_id: int) -> tuple[TestCase, Suite]:
@@ -145,20 +158,6 @@ async def locate(case_id: int, body: LocateIn, session: SessionDep) -> list[Loca
     data_dir = get_config().data_dir
 
     def run() -> list[LocateOut]:
-        found = []
-        for text in body.texts:
-            result = family.locate(case, text, data_dir)
-            found.append(
-                LocateOut(
-                    locations=[
-                        LocationOut(page=loc.page, boxes=list(loc.boxes), exact=loc.exact)
-                        for loc in result.locations
-                    ],
-                    text_spans=list(result.text_spans),
-                    exact=result.exact,
-                    found="pdf" if result.locations else "text" if result.text_spans else "none",
-                )
-            )
-        return found
+        return [locate_out(family.locate(case, text, data_dir)) for text in body.texts]
 
     return await asyncio.to_thread(run)
