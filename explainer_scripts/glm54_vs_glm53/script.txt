@@ -1,0 +1,47 @@
+A few weeks ago, somebody on YouTube asked an AI for a lampshade. It worked on that lampshade for 3 hours and 37 minutes. And at the end there was no lampshade. Not even a bad one.
+
+Now, this is not a stupid AI. It's called GLM-5.4, it's from a company in China, and it's the same kind of thing as ChatGPT. In the same video it also made a cat phone, that's a thing this person tests AIs with, and they say it's the most impressive one they've got so far. They called the video "GLM-5.4 Is Insanely Good. So Why Won't I Use It?"
+
+I'm Naresh, by the way. At Techsergy we've just added this model to our own system, so I really wanted to know the answer to that. I haven't tested it properly myself yet, so this is what other people found. And I think I get it now.
+
+It wasn't only the lampshade. Another YouTuber, Max Blade, gave it 4 things to build. One of them was a lawnmower game, where you drive around with a beer in one hand and a cigar in the other. All 4 together took 20 hours. At 4 in the morning they had to pay for a bigger plan, just so it could finish. It came to about $170. One of the games had some of the best graphics they've ever seen in that test. And there was a fidget spinner, which they printed on a real 3D printer, and they said it came out as a coaster.
+
+So what's going on here? The model came out in late November, from a company called Z.ai. The one before it, GLM-5.3, is from August, and a lot of people were very happy with that one. The big change inside is that every word now goes through the middle part of the model twice. But that's not what makes it slow. The 2 of them write at the same speed.
+
+What takes so long is that these models talk to themselves before they answer you. They write down what they think, then they doubt it, then they write some more, and you pay for all of that. And this one has a lot of doubts.
+
+Z.ai knows about this. Look, it's in their own launch post. They say it "tends to get caught in overly long 'marathon thinking' loops." In the Chinese version they call it thunderous thinking. They also say that all this thinking makes the answers better. And I thought, well, of course you'd say that. It's slow and it eats money, so for me that was it, no thanks.
+
+And then I got to the chicken.
+
+There's a channel called NiceKate AI, and they gave it a photo of the inside of a fridge. It had to look at what's in there and plan the meals for a week. It looked at the photo and it saw a melon. But there was no melon, it was a pack of chicken. And then, nobody told it to do this, it zoomed in on the label, saw that it's chicken, and went back and changed the menu for the whole week.
+
+I love that. I'd hire that person. But I think it's the same thing that happened with the lampshade. It keeps going back to check its own work. This time it found a mistake, and that time it just kept going. I'm sure you know somebody who works like this.
+
+So is it worth waiting for? The best test I found is from a channel in Spanish, Conciencia Artificial. They gave the old one and the new one the same jobs, word for word, and they wrote down what counts as a pass before they started. It's only 1 try each, so don't take it as the final word.
+
+The first job was a bowling game. The old one was done in 15 minutes, and out of the 7 things they checked, 4 worked. The new one took 76 minutes, and all 7 worked. I'd take the 76. I can go and have lunch. With the other one I have a bowling game where 3 things are broken, and now I'm the one who has to sit there and fix it.
+
+The second job was a kids' football league with mistakes hidden in it. Both got 8 out of 8. The old one needed less than 4 minutes, and the new one needed 14. So this time you waited, and you got the same score. There was a third job too, and the new one won that one, but it took about 3 times as long.
+
+Now, there was one thing I couldn't understand. There's a company called Artificial Analysis, and all they do is test these models. By their numbers the new one is faster. About 15 minutes for a task, and 24 for the old one. But the people who timed it themselves say it's a lot slower.
+
+So we looked at how they get that number, and they don't time it. They count how much the model writes, and they work out the minutes from that. In their tests the new one wrote less than the old one. In the Spanish tests it wrote 3 to 5 times more. So it really depends on the job you give it.
+
+I think it's worst when the job is vague, like a lampshade. When is a lampshade finished? You can always do something more to it. That doesn't explain everything, because the football league had right answers and it was slow there too. But a developer on a Chinese forum says the same about vague jobs. It takes forever, and the mistakes pile up.
+
+So if you use it, tell it when to stop. If you just say "make me a nice lampshade", you'll be waiting the whole evening. Say how big it should be, say which colour, and tell it to stop there.
+
+There's also a setting for how hard it thinks before it answers. It comes on the highest one, and the bowling and the football were both on that. One reviewer, AICodeKing, gave it small jobs with a limit of 3 minutes. On the lowest setting it got everything right, in about a minute. On the highest one it ran out of time. For the really big jobs it's the opposite, the highest setting did best.
+
+But be careful when you turn it down. There's a test where the AI is allowed to say "I don't know", and it doesn't lose anything for that. When the old one didn't know, it made something up about 39% of the time. The new one, only 12%. It says "I don't know" a lot, it only answered 36% of the questions, but I prefer that to a made-up answer. That's on the highest setting, though. If you turn it down, it goes over 50%. So you get your time back, but it's not going to read the label on the chicken for you.
+
+When you've done this kind of work for a few years, you know which job needs 3 hours and which one needs 10 minutes. This one doesn't know. For it, every job is a big job. So you have to decide that yourself.
+
+If it's something people are going to look at, like a website or a game, I'd use the new one and go do something else while it works. If there are pictures in your job, you'll need the new one anyway, because the old one can't look at pictures at all. For the small everyday stuff I'd stay with the old one, or put the new one on the lowest setting. Somebody on Hacker News who uses it a lot said it's a little bit smarter, but it way overthinks some problems. I think that's about right.
+
+And check the price where you buy it. On Z.ai's own price list the 2 cost the same. Where we buy them, the new one is more than double.
+
+So that person from the beginning, why won't they use it? They answer it themselves. They say it's an incredibly capable model, "I'm just not ready to rely on it." And I understand that now. It's really good, but it doesn't know when to stop, so you have to keep an eye on it.
+
+And if you want me to test the 2 side by side myself, tell me what I should give them. Just please, not a lampshade.
