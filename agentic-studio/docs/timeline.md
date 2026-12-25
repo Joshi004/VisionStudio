@@ -112,7 +112,7 @@ fx("pop", word("hello", 2, 0.3))            # when word number 2 (counted from 0
 pop("hello", 0.3, y=1200, size=96)          # letters the line into the picture word by word, as in a Short
 ```
 
-`pop` draws at height `y`, which is 1700 without it: right for an upright film, below the edge of a wide one. Use about 1200 there.
+`pop` draws at height `y`, which is 1700 without it. In a Short use about 1550, so that YouTube's own text does not cover it ([shorts.md](shorts.md)). In a wide film 1700 is below the edge: use about 1200.
 
 ## say
 
@@ -156,6 +156,7 @@ Lays a card over the picture from `a` to `b`, with its middle at `x`, `y`. `turn
 | `"tag"` | `text`, `big`: a small swing tag, for a counter in the corner |
 | `"torn"` | A sign that tears at `tear`: `caps`, `big`, `turn` (must be given) |
 | `"dots"` | `steps`: when each of three dots appears; somebody is about to speak |
+| `"words"` | Words that pop up one by one: `say`, `steps` (when each word appears), `size` (about 90). `/` starts a new line, `*word*` is yellow. For live lines in a Short, where `say()` sits too low |
 
 ```python
 mark("sign", 1, 3, 700, 440, caps="DISCOUNT", big="NO", small="not today", turn=-3)
@@ -164,9 +165,38 @@ mark("stamp", 7, 8, 700, 440, text="SOLD", sub="final", size=190, turn=-8)
 mark("tag", 8, 10, 2300, 200, text="SHOPS", big="3")
 mark("torn", 11, 12.4, 800, 600, caps="NO", big="DEAL", tear=11.6, turn=1)
 mark("dots", 13, 14.4, 1280, 1200, steps=[13.1, 13.4, 13.7])
+mark("words", 15, 17, 624, 1500, say="Any *discount?* / Not today", steps=[15, 15.2, 16, 16.2], size=90)      # upright film
 ```
 
 Stamps and slapped cards give the picture a small kick by themselves. Their sound is a separate `fx`.
+
+## Graphics of your own
+
+The cards of `mark` were drawn for a film about a mall. For another look, draw your own graphics in the film's folder: a still for [`scene(..., "picture")`](#scene), or a video with a see-through background that is laid over the drawn film.
+
+```python
+# own.py in the film folder. Run: uv run python "$FILM/own.py"
+import subprocess
+from pathlib import Path
+from PIL import Image, ImageDraw
+
+W, H, FPS = 2560, 1440, 30                      # the size of the film
+to = Path(__file__).parent / "work/own.mov"
+out = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "qtrle", str(to)], stdin=subprocess.PIPE)
+for k in range(60):                             # two seconds: a ball flies through the picture
+    pic = Image.new("RGBA", (W, H))
+    ImageDraw.Draw(pic).ellipse([100 + k * 30, 500, 220 + k * 30, 620], outline="white", width=12)
+    out.stdin.write(pic.tobytes())
+out.stdin.close()
+out.wait()
+```
+
+```bash
+# 12.5 is the film second at which it starts
+ffmpeg -y -i "$FILM/work/picture.mp4" -itsoffset 12.5 -i "$FILM/work/own.mov" -filter_complex "[0:v][1:v]overlay=eof_action=pass" -c:v libx264 -crf 16 -pix_fmt yuv420p "$FILM/work/picture_own.mp4"
+```
+
+Then join the sound to `picture_own.mp4` instead of `picture.mp4`. Do this again after every new drawing of the film.
 
 ## Sound
 

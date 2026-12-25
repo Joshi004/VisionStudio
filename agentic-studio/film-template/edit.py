@@ -1,4 +1,7 @@
-"""The film: what is seen and heard, and when. Every word used here is explained in docs/timeline.md of Agentic Studio."""
+"""The film: what is seen and heard, and when. Every word used here is explained in docs/timeline.md of Agentic Studio.
+
+These lines only show how the words are used. Replace all of them, also the stamp and the moves: they are no starting point for a look.
+"""
 from agentic_studio.project.timeline import *  # noqa: F403
 
 vo("hello", 0.3)

@@ -50,7 +50,9 @@ The first use of the speech tools also downloads their models (about 3 GB in all
 
 ## Make a film
 
-Open Claude Code or Cursor in this folder and say what you want, for example: *"Make a 3-minute film from the clips in ~/Movies/Bangkok. Talk the story through with me first."* The agent follows [AGENTS.md](AGENTS.md).
+Open Claude Code or Cursor in this folder and say what you want, for example: *"Make a 3-minute film from the clips in ~/Movies/Bangkok. Talk the story through with me first."* The agent follows [AGENTS.md](AGENTS.md) and uses the two skills by itself.
+
+The skills also work on their own. In Claude Code, type `/film-idea <folder with clips>` for ideas, or `/film-review <video>` for an honest opinion on any video.
 
 By hand: follow the same steps in AGENTS.md yourself.
 
@@ -59,8 +61,12 @@ By hand: follow the same steps in AGENTS.md yourself.
 | | |
 |---|---|
 | [AGENTS.md](AGENTS.md) | The steps from raw clips to finished film, and the house rules |
+| [film-idea](.claude/skills/film-idea/SKILL.md) | Skill: finds the idea and pitches three, each built differently from our earlier films |
+| [film-review](.claude/skills/film-review/SKILL.md) | Skill: a fresh agent looks at the film like a first-time viewer and reports what to fix |
+| [docs/film-log.md](docs/film-log.md) | How our finished films are made and what else was pitched, so that no two look alike |
 | [docs/tools.md](docs/tools.md) | Every tool: purpose, command, what it reads and writes, limits |
-| [docs/timeline.md](docs/timeline.md) | Every word `edit.py` can use |
+| [docs/timeline.md](docs/timeline.md) | Every word `edit.py` can use, and how to add graphics of your own |
+| [docs/shorts.md](docs/shorts.md) | What is different in a Short |
 | [docs/lessons.md](docs/lessons.md) | Mistakes already made once |
 | [film-template/](film-template/) | Copy this to start a film |
 | `src/agentic_studio/project/` | Finds the film; the words of the timeline |

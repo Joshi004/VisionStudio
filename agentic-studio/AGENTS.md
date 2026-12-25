@@ -4,6 +4,8 @@ You make one film end to end: story, edit, sound, checks. You are the director a
 
 Read [docs/timeline.md](docs/timeline.md) before writing `edit.py`, and [docs/lessons.md](docs/lessons.md) before cutting speech. [docs/tools.md](docs/tools.md) has every command in full. Every source file also starts with what it does, when to use it and how to run it (there is no `--help`).
 
+Two skills cover what the agent that makes a film cannot see by itself: [film-idea](.claude/skills/film-idea/SKILL.md) knows how our last films were built, so that the next one is different (step 2), and [film-review](.claude/skills/film-review/SKILL.md) looks at the film with fresh eyes (steps 7 and 9). Claude Code and Cursor find them by themselves; any other agent opens the file and follows it.
+
 ## House rules
 
 - **Agree on the story before editing.** Stop at the points marked **ASK**.
@@ -40,7 +42,9 @@ Write down for yourself what each clip shows, its best seconds, what is said, an
 
 ### 2. ASK: the story
 
-Bring the owner a proposal, not a list of questions: the idea in one sentence, the opening ten seconds, the turning points, the ending, the length, wide or upright. Then ask only what the footage cannot tell you:
+Follow the [film-idea](.claude/skills/film-idea/SKILL.md) skill. It reads the [log of our earlier films](docs/film-log.md) and ends with three pitches for the owner. For a Short, read [docs/shorts.md](docs/shorts.md) too.
+
+With the pitches, ask only what the footage cannot tell you:
 
 - Who must not be recognisable?
 - What happened that is not in the clips? Which facts are right?
@@ -52,10 +56,10 @@ Bring the owner a proposal, not a list of questions: the idea in one sentence, t
 ### 3. Start the film folder
 
 ```bash
-cp -R film-template "$FILM" && mkdir -p "$FILM/sounds"
+mkdir -p "$FILM/sounds" && cp -R film-template/. "$FILM/"
 ```
 
-Set `CLIPS`, `RECORDING` and `SIZE` in `film.py`. Copy the music and any sound files into `sounds/`: `sounds/market.mp3` is then `song("market", ...)` in `edit.py`.
+Write the agreed idea into `idea.md` there, as the skill describes. Set `CLIPS`, `RECORDING` and `SIZE` in `film.py`. Copy the music and any sound files into `sounds/`: `sounds/market.mp3` is then `song("market", ...)` in `edit.py`.
 
 ### 4. Narration
 
@@ -106,7 +110,9 @@ uv run python -m agentic_studio.sound.mix_sound
 ffmpeg -y -i "$FILM/work/rough.mp4" -i "$FILM/work/sound.wav" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 320k "$FILM/work/rough_with_sound.mp4"
 ```
 
-Judge it like a viewer: make a contact sheet with a picture every half second, transcribe it, and ask where someone would stop watching. Improve it before you show it.
+Let fresh eyes judge it: run the [film-review](.claude/skills/film-review/SKILL.md) skill on `rough_with_sound.mp4`. You cannot do this yourself, because you know what the film is meant to say. Claude Code starts a fresh agent for it by itself; elsewhere, start a new agent or chat and give it only the skill file and the video.
+
+Improve the film before you show it. After big changes, let another fresh agent look: the last one has seen it already. Tell the owner about points you decided not to follow.
 
 **ASK: show the rough version** and collect what should change.
 
@@ -129,8 +135,10 @@ uv run python -m agentic_studio.speech.transcribe "$FILM/final.mp4"          # c
 uv run python -m agentic_studio.footage.contact_sheet "$FILM/final.mp4" "$FILM/work/final_sheet.jpg" 0 60 0.5     # first minute, a picture every 0.5 s; then 60 120 0.5 and so on
 ```
 
-The usual one picture every 2 s misses short shots and cards. Go through the sheets for faces that must not be seen, wrong spellings and cards that cover something. After a fix that changes no shot's length, `render_film patch` draws only the pieces you name.
+The usual one picture every 2 s misses short shots and cards. Go through the sheets for faces that must not be seen, wrong spellings and cards that cover something. Then run [film-review](.claude/skills/film-review/SKILL.md) on `final.mp4` too, again with a fresh agent. After a fix that changes no shot's length, `render_film patch` draws only the pieces you name.
 
 ### 10. ASK: hand it over
 
-Give the owner the film, the subtitle file, and thumbnails if they want some (example in [docs/tools.md](docs/tools.md#thumbnail_parts)). Say what you checked and what you could not check. If you cannot hear, say so, and ask them to listen to the whole film once. Delete nothing in the film folder without asking.
+Give the owner everything an upload needs: the film, the subtitle file, thumbnails (example in [docs/tools.md](docs/tools.md#thumbnail_parts)), and a text to paste with a title and two others to choose from, a description with chapters, tags, and three hashtags. Say what you checked and what you could not check. If you cannot hear, say so, and ask them to listen to the whole film once. Delete nothing in the film folder without asking.
+
+Then add the film to [docs/film-log.md](docs/film-log.md), so that the next one is made differently.
