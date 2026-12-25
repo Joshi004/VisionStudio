@@ -1,23 +1,32 @@
 import { createReadStream } from "node:fs";
 import Fastify from "fastify";
 
-import { counts, enqueue, fileOf, MAX_PARALLEL, prepareRenderDir, remove, statusOf, sweep } from "./renders.ts";
+import {
+  counts,
+  enqueue,
+  enqueueTrace,
+  fileOf,
+  MAX_PARALLEL,
+  prepareRenderDir,
+  remove,
+  statusOf,
+  sweep,
+} from "./renders.ts";
+import type { JobKind } from "./renders.ts";
 import { checkComponent, ServiceError } from "./checks.ts";
-import { measureLayout } from "./layout.ts";
 import {
   checksProblem,
   checksRequestSchema,
   EVIDENCE_BODY_LIMIT_BYTES,
   EVIDENCE_ENGINE,
+  FOOTAGE_ENGINE,
   evidenceRenderRequestSchema,
   idParamsSchema,
-  layoutProblem,
-  layoutRequestSchema,
   renderRequestSchema,
   requestProblem,
+  traceRequestSchema,
 } from "./schema.ts";
-import type { ChecksRequest, LayoutRequest, RenderRequest } from "./schema.ts";
-import { BLOCKS_VERSION } from "../blocks/scene.ts";
+import type { ChecksRequest, RenderRequest, TraceRequest } from "./schema.ts";
 import { CALLOUT_VERSION } from "../callout/version.ts";
 import { GENERATED_VERSION } from "../generated/version.ts";
 import { CATALOGUE_VERSION } from "../templates/spec.ts";
@@ -42,7 +51,6 @@ app.get("/health", async () => ({
   chrome: versions.chrome,
   node: process.version,
   templates: CATALOGUE_VERSION,
-  blocks: BLOCKS_VERSION,
   generated: GENERATED_VERSION,
   callout: CALLOUT_VERSION,
   max_parallel: MAX_PARALLEL,
@@ -55,6 +63,9 @@ app.post<{ Body: RenderRequest }>(
   async (request, reply) => {
     if (request.body.engine === EVIDENCE_ENGINE) {
       return reply.code(400).send({ error: "An evidence clip is asked for on /evidence-renders." });
+    }
+    if (request.body.engine === FOOTAGE_ENGINE) {
+      return reply.code(400).send({ error: "A footage clip is asked for on /evidence-renders." });
     }
     const problem = requestProblem(request.body);
     if (problem !== null) return reply.code(400).send({ error: problem });
@@ -73,22 +84,6 @@ app.post<{ Body: RenderRequest }>(
     if (problem !== null) return reply.code(400).send({ error: problem });
     const renderId = enqueue(request.body);
     return reply.code(202).send({ render_id: renderId });
-  },
-);
-
-// The texts of a block scene as the browser lays them out, at the frames asked for (GFX-009).
-app.post<{ Body: LayoutRequest }>(
-  "/layout",
-  { schema: { body: layoutRequestSchema } },
-  async (request, reply) => {
-    const problem = layoutProblem(request.body);
-    if (problem !== null) return reply.code(400).send({ error: problem });
-    try {
-      return await measureLayout(request.body);
-    } catch (error) {
-      const text = error instanceof Error ? error.message : String(error);
-      return reply.code(422).send({ error: text.slice(0, 2000) });
-    }
   },
 );
 
@@ -111,36 +106,54 @@ app.post<{ Body: ChecksRequest }>(
   },
 );
 
-app.get<{ Params: { id: string } }>(
-  "/renders/:id",
-  { schema: { params: idParamsSchema } },
+// A motion trace (SND-002): the generated component is played once more and every element of every
+// frame is recorded. It waits in the renders' queue, and is read and removed on /traces/:id.
+app.post<{ Body: TraceRequest }>(
+  "/traces",
+  { schema: { body: traceRequestSchema } },
   async (request, reply) => {
-    const status = statusOf(request.params.id);
-    return status ?? reply.code(404).send({ error: "No render has this id." });
+    const traceId = enqueueTrace(request.body);
+    return reply.code(202).send({ render_id: traceId });
   },
 );
 
-app.get<{ Params: { id: string } }>(
-  "/renders/:id/file",
-  { schema: { params: idParamsSchema } },
-  async (request, reply) => {
-    const file = fileOf(request.params.id);
-    if (file === null) return reply.code(404).send({ error: "The render has no finished file." });
-    return reply
-      .header("Content-Type", file.contentType)
-      .header("Content-Length", String(file.size))
-      .send(createReadStream(file.path));
-  },
-);
+// The status, the finished file and the removal of a render (`/renders`) or a trace (`/traces`).
+// Each prefix finds only the jobs of its own kind.
+function jobRoutes(prefix: string, kind: JobKind, noun: string): void {
+  app.get<{ Params: { id: string } }>(
+    `${prefix}/:id`,
+    { schema: { params: idParamsSchema } },
+    async (request, reply) => {
+      const status = statusOf(request.params.id, kind);
+      return status ?? reply.code(404).send({ error: `No ${noun} has this id.` });
+    },
+  );
 
-app.delete<{ Params: { id: string } }>(
-  "/renders/:id",
-  { schema: { params: idParamsSchema } },
-  async (request, reply) => {
-    if (!remove(request.params.id)) return reply.code(404).send({ error: "No render has this id." });
-    return reply.code(204).send();
-  },
-);
+  app.get<{ Params: { id: string } }>(
+    `${prefix}/:id/file`,
+    { schema: { params: idParamsSchema } },
+    async (request, reply) => {
+      const file = fileOf(request.params.id, kind);
+      if (file === null) return reply.code(404).send({ error: `The ${noun} has no finished file.` });
+      return reply
+        .header("Content-Type", file.contentType)
+        .header("Content-Length", String(file.size))
+        .send(createReadStream(file.path));
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    `${prefix}/:id`,
+    { schema: { params: idParamsSchema } },
+    async (request, reply) => {
+      if (!remove(request.params.id, kind)) return reply.code(404).send({ error: `No ${noun} has this id.` });
+      return reply.code(204).send();
+    },
+  );
+}
+
+jobRoutes("/renders", "render", "render");
+jobRoutes("/traces", "trace", "trace");
 
 setInterval(() => sweep(), 60_000).unref();
 

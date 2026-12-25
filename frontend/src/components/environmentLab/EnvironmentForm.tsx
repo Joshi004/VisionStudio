@@ -7,6 +7,7 @@ import {
   type LibraryEnvironment,
 } from "../../api/environmentLab";
 import { describeError } from "../../api/errors";
+import { useUnsavedChanges } from "../../ui/forms";
 import {
   DEFAULT_FORM,
   formFromEnvironment,
@@ -16,6 +17,15 @@ import {
   type EnvironmentFormState,
   type EraKind,
 } from "./environmentLabView";
+
+/** What closing the drawer or leaving the page asks while the profile has unsaved changes. */
+const PROFILE_DISCARD = {
+  title: "Discard the changes to this environment?",
+  body: "The changes to this profile are not saved. They are lost if you go on.",
+  confirmLabel: "Discard changes",
+  cancelLabel: "Keep editing",
+  destructive: true,
+} as const;
 
 type EnvironmentFormProps = {
   /** The environment to edit, or null to make a new one. */
@@ -38,10 +48,13 @@ export function EnvironmentForm({ environment, onSaved }: EnvironmentFormProps) 
     environment === null ? DEFAULT_FORM : formFromEnvironment(environment),
   );
   const create = useCreateEnvironment();
-  const edit = useEditEnvironment();
+  const edit = useEditEnvironment({ errorShownInline: true });
   const saving = create.isPending || edit.isPending;
   const failure = create.isError ? create.error : edit.isError ? edit.error : null;
   const problem = formProblem(form);
+  // Closing the drawer or leaving the page asks before unsaved changes are lost (UX-030).
+  const [start] = useState(() => JSON.stringify(form));
+  useUnsavedChanges(JSON.stringify(form) !== start && !(create.isSuccess || edit.isSuccess), PROFILE_DISCARD);
 
   function update(changes: Partial<EnvironmentFormState>) {
     setForm((current) => ({ ...current, ...changes }));

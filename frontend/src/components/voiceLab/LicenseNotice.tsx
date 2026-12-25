@@ -6,7 +6,7 @@ import { Text } from "@mantine/core";
  */
 export function LicenseNotice() {
   return (
-    <Text size="xs" c="orange.8">
+    <Text size="xs" c="orange">
       Breeze TTS 2 is licensed for research and non-commercial use only. Only clone a voice you
       have the right and the consent to use.
     </Text>

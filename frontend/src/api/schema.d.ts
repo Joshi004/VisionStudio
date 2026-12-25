@@ -53,6 +53,9 @@ export interface paths {
          * List Projects
          * @description Projects, newest first: all of them, or one page (`limit`, `offset`). The header
          *     `X-Total-Count` is how many projects there are in all.
+         *
+         *     With `steps=true` each project also carries its step counts (UI/UX revamp B-1), from a cache
+         *     that is filled in the background (`services/project_summaries.py`).
          */
         get: operations["list_projects_api_projects_get"];
         put?: never;
@@ -101,6 +104,28 @@ export interface paths {
          */
         put: operations["set_graphic_suggestions_api_projects__project_id__graphic_suggestions_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/story-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Story
+         * @description What saving this story would do, before it is saved (UI/UX revamp B-7): the graphics it
+         *     drops and the claims, footage and graphic suggestions that would lose their words. Reads
+         *     only; a POST because the draft can be long.
+         */
+        post: operations["preview_story_api_projects__project_id__story_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -542,28 +567,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/callout-graphics/{callout_id}/{engine}/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Run Callout Graphic Version
-         * @description Makes what is missing for one version of one callout. A version that is being made is
-         *     refused with 422.
-         */
-        post: operations["run_callout_graphic_version_api_projects__project_id__callout_graphics__callout_id___engine__run_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{project_id}/callout-graphics/{callout_id}/{engine}/ask-again": {
+    "/api/projects/{project_id}/callout-graphics/{callout_id}/ask-again": {
         parameters: {
             query?: never;
             header?: never;
@@ -574,31 +578,9 @@ export interface paths {
         put?: never;
         /**
          * Ask Callout Graphic Again
-         * @description A paid model call: makes one version again as a new attempt.
+         * @description A paid model call: makes the callout's component again as a new attempt.
          */
-        post: operations["ask_callout_graphic_again_api_projects__project_id__callout_graphics__callout_id___engine__ask_again_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{project_id}/callout-graphics/{callout_id}/choice": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Callout Graphic Choice
-         * @description Chooses the version the video uses for a callout, or `null` for the rule (the component,
-         *     and the blocks only when it failed outright). A version needs a current preview. A callout
-         *     whose type, items, unit or phrase change is back on the rule.
-         */
-        put: operations["set_callout_graphic_choice_api_projects__project_id__callout_graphics__callout_id__choice_put"];
-        post?: never;
+        post: operations["ask_callout_graphic_again_api_projects__project_id__callout_graphics__callout_id__ask_again_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -682,7 +664,8 @@ export interface paths {
         head?: never;
         /**
          * Edit Evidence Claim
-         * @description Changes a claim's note or kind, or keeps or drops a proposal of GLM.
+         * @description Changes a claim's note, kind, `want` or `speaker`, or keeps or drops a proposal of GLM.
+         *     `kept: null` takes a proposal back to undecided.
          */
         patch: operations["edit_evidence_claim_api_projects__project_id__evidence_claims__claim_id__patch"];
         trace?: never;
@@ -826,6 +809,527 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/evidence/review/items/{item_key}/trim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Clip Trim
+         * @description The cut for a sound bite clip whose quote runs from heard word `first_word` to heard word
+         *     `last_word` (positions in the clip's heard words), found in the clip's own audio. Nothing is
+         *     stored. 422 when the piece is not a clip with words of the newest import or the words are
+         *     not words of the clip.
+         */
+        get: operations["get_clip_trim_api_projects__project_id__evidence_review_items__item_key__trim_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Footage */
+        get: operations["get_footage_api_projects__project_id__footage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write Footage Brief
+         * @description Starts the job that writes the next round's brief. If one is already waiting or running
+         *     for the project, its id is returned and no second job is made.
+         */
+        post: operations["write_footage_brief_api_projects__project_id__footage_brief_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Footage
+         * @description Starts the job that imports the newest round's results. If one is already waiting or
+         *     running for the project, its id is returned and no second job is made.
+         */
+        post: operations["import_footage_api_projects__project_id__footage_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage/continue-without": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue Without Footage
+         * @description Sets "no footage here" on every mark that is waiting, as one decision version.
+         */
+        post: operations["continue_without_footage_api_projects__project_id__footage_continue_without_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage/marks/{mark_id}/no-footage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo No Footage
+         * @description Takes "no footage here" off one mark, so it waits for research again.
+         */
+        delete: operations["undo_no_footage_api_projects__project_id__footage_marks__mark_id__no_footage_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage-marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Footage Marks */
+        get: operations["get_footage_marks_api_projects__project_id__footage_marks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage-marks/marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Footage
+         * @description Marks words of the saved story as footage, as a new version written by the owner.
+         */
+        post: operations["mark_footage_api_projects__project_id__footage_marks_marks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage-marks/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Footage Marks
+         * @description Starts the job that asks GLM for more footage marks. If one is already waiting or running
+         *     for the project, its id is returned and no second job is made.
+         */
+        post: operations["suggest_footage_marks_api_projects__project_id__footage_marks_suggest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage-marks/{mark_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Footage Mark
+         * @description Removes one of the owner's marks. A proposal of GLM is dropped instead (PATCH).
+         */
+        delete: operations["remove_footage_mark_api_projects__project_id__footage_marks__mark_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit Footage Mark
+         * @description Changes a mark's note or kind, or keeps or drops a proposal of GLM. `kept: null` takes a
+         *     proposal back to undecided.
+         */
+        patch: operations["edit_footage_mark_api_projects__project_id__footage_marks__mark_id__patch"];
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphic-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Graphic Proposals */
+        get: operations["get_graphic_proposals_api_projects__project_id__graphic_proposals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphic-proposals/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Graphic Proposals
+         * @description Starts the job that asks GLM for graphics. If one is already waiting or running for the
+         *     project, its id is returned and no second job is made.
+         */
+        post: operations["suggest_graphic_proposals_api_projects__project_id__graphic_proposals_suggest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphic-proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Decide Graphic Proposal
+         * @description Keeps or drops a proposal of GLM. A kept one becomes one of the project's graphic
+         *     suggestions.
+         */
+        patch: operations["decide_graphic_proposal_api_projects__project_id__graphic_proposals__proposal_id__patch"];
+        trace?: never;
+    };
+    "/api/projects/{project_id}/visuals-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Visuals Preview */
+        get: operations["get_visuals_preview_api_projects__project_id__visuals_preview_get"];
+        put?: never;
+        /** Preview Visuals Draft */
+        post: operations["preview_visuals_draft_api_projects__project_id__visuals_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Footage Files */
+        get: operations["get_footage_files_api_projects__project_id__footage_files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage-marks/{mark_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Footage File
+         * @description Adds a photo (PNG, JPEG or WebP) or a video (MP4, MOV, MKV or WebM), sent as the raw request
+         *     body, to a footage mark. It is accepted at once and shown after the mark's other files.
+         */
+        post: operations["upload_footage_file_api_projects__project_id__footage_marks__mark_id__files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage-files/{item_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Footage File
+         * @description Takes a file off its mark. The stored file stays.
+         */
+        delete: operations["remove_footage_file_api_projects__project_id__footage_files__item_key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage-marks/{mark_id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder Footage Files
+         * @description Puts the files shown on a mark in a new order. The list must hold exactly the files shown
+         *     now, once each.
+         */
+        put: operations["reorder_footage_files_api_projects__project_id__footage_marks__mark_id__order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage-files/{item_key}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Footage File Use
+         * @description Moves where a video starts and ends: steps of half a second, 2 to 30 seconds.
+         */
+        put: operations["set_footage_file_use_api_projects__project_id__footage_files__item_key__use_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage-files/{item_key}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Footage Preview
+         * @description Queues a 6 second preview of a file shown on a mark, drawn the way it will be over the
+         *     shots. Asking again while one is being made answers the same job.
+         */
+        post: operations["start_footage_preview_api_projects__project_id__footage_files__item_key__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Footage Review */
+        get: operations["get_footage_review_api_projects__project_id__footage_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage/review/items/{item_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Decide Footage Piece
+         * @description Accepts or rejects a piece of the agent. An accepted piece is shown on its mark. A null
+         *     verdict makes the piece undecided again and takes it off the mark (the review's Undo).
+         */
+        put: operations["decide_footage_piece_api_projects__project_id__footage_review_items__item_key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage/review/items/{item_key}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Footage Piece Use
+         * @description Moves where a video starts and ends, in seconds of the stored video: inside the video,
+         *     2 to 15 seconds.
+         */
+        put: operations["set_footage_piece_use_api_projects__project_id__footage_review_items__item_key__use_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage/review/marks/{mark_id}/framing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Footage Framing
+         * @description Sets the portrait crop of a mark; null fits the picture over a blurred copy.
+         */
+        put: operations["set_footage_framing_api_projects__project_id__footage_review_marks__mark_id__framing_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage/review/marks/{mark_id}/no-footage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Footage Review No Footage
+         * @description Sets or clears "no footage here" on a mark.
+         */
+        put: operations["set_footage_review_no_footage_api_projects__project_id__footage_review_marks__mark_id__no_footage_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/footage/review/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Footage Review
+         * @description Marks the newest round reviewed. Refused while a piece is undecided.
+         */
+        post: operations["finish_footage_review_api_projects__project_id__footage_review_done_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/graphic-theme/run": {
         parameters: {
             query?: never;
@@ -910,9 +1414,74 @@ export interface paths {
         /**
          * Run Graphic Brief
          * @description Starts the job that writes the brief of one graphic shot. If the shot already has a job
-         *     waiting or running, its id is returned and no second job is made.
+         *     waiting or running, its id is returned and no second job is made; with a note or `then_make`
+         *     that is refused (422) instead. `then_make`: the job starts a new graphic once the brief is
+         *     saved, with the note (REV-008).
          */
         post: operations["run_graphic_brief_api_projects__project_id__graphic_briefs__scene_id___shot_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphic-briefs/{scene_id}/overlays/{overlay_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Overlay Brief
+         * @description Starts the job that writes the brief of one graphic overlay (OVL-004). If it already has
+         *     a job waiting or running, its id is returned and no second job is made.
+         */
+        post: operations["run_overlay_brief_api_projects__project_id__graphic_briefs__scene_id__overlays__overlay_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphic-briefs/{scene_id}/{shot_id}/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Manual Graphic Brief
+         * @description Saves the owner's edit of the newest brief of one graphic shot as the next version
+         *     (`source` `manual`), then starts a new graphic when `then_make` is true. A graphic that cannot
+         *     be started does not undo the save: why is in `then_make_error`.
+         */
+        post: operations["save_manual_graphic_brief_api_projects__project_id__graphic_briefs__scene_id___shot_id__manual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphic-briefs/{scene_id}/overlays/{overlay_id}/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Manual Overlay Brief
+         * @description Saves the owner's edit of the newest brief of one graphic overlay, like the shot's.
+         */
+        post: operations["save_manual_overlay_brief_api_projects__project_id__graphic_briefs__scene_id__overlays__overlay_id__manual_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -929,18 +1498,14 @@ export interface paths {
         /** Get Thumbnails */
         get: operations["get_thumbnails_api_projects__project_id__thumbnails_get"];
         put?: never;
-        /**
-         * Make Thumbnails
-         * @description Starts one picture for each chosen concept of a version.
-         */
-        post: operations["make_thumbnails_api_projects__project_id__thumbnails_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/thumbnail-concepts/run": {
+    "/api/projects/{project_id}/thumbnail-ideas/run": {
         parameters: {
             query?: never;
             header?: never;
@@ -950,18 +1515,18 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Run Thumbnail Concepts
-         * @description Starts the job that writes the four thumbnail concepts. If one is already waiting or
-         *     running for the project, its id is returned and no second job is made.
+         * Run Thumbnail Ideas
+         * @description Starts the job that writes one idea or four. Refused while ideas are being written, so
+         *     what was asked for is never dropped.
          */
-        post: operations["run_thumbnail_concepts_api_projects__project_id__thumbnail_concepts_run_post"];
+        post: operations["run_thumbnail_ideas_api_projects__project_id__thumbnail_ideas_run_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/thumbnail-concepts": {
+    "/api/projects/{project_id}/thumbnail-ideas/{idea_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -970,11 +1535,92 @@ export interface paths {
         };
         get?: never;
         /**
-         * Save Thumbnail Concepts
-         * @description Saves the owner's edit of the four concepts as the next version.
+         * Save Thumbnail Idea
+         * @description Saves the owner's edit of an idea as a new idea, and hides the edited one.
          */
-        put: operations["save_thumbnail_concepts_api_projects__project_id__thumbnail_concepts_put"];
+        put: operations["save_thumbnail_idea_api_projects__project_id__thumbnail_ideas__idea_id__put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide Thumbnail Idea
+         * @description Hides an idea from the list, or shows it again. Its pictures stay.
+         */
+        post: operations["hide_thumbnail_idea_api_projects__project_id__thumbnail_ideas__idea_id__hidden_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/prompts/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Thumbnail Prompt
+         * @description Starts the job that writes the idea's next prompt, and draws it when `then` is
+         *     `picture`. Refused while a prompt of the idea is being written.
+         */
+        post: operations["run_thumbnail_prompt_api_projects__project_id__thumbnail_ideas__idea_id__prompts_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Thumbnail Prompt
+         * @description Saves a prompt the owner wrote as the idea's next version.
+         */
+        put: operations["save_thumbnail_prompt_api_projects__project_id__thumbnail_ideas__idea_id__prompt_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnail-ideas/{idea_id}/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draw Thumbnail
+         * @description Draws one prompt of the idea (its newest when none is named).
+         */
+        post: operations["draw_thumbnail_api_projects__project_id__thumbnail_ideas__idea_id__pictures_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1015,6 +1661,47 @@ export interface paths {
          * @description Makes a finished thumbnail the project's chosen one (`chosen` false clears the choice).
          */
         post: operations["choose_thumbnail_api_projects__project_id__thumbnails__thumbnail_id__choose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnails/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Thumbnail Upload
+         * @description Makes a picture the owner uploaded a thumbnail: cropped to the thumbnail size where the
+         *     crop was placed (the middle when it was not), with no headline, and chosen. No GPU work.
+         */
+        post: operations["add_thumbnail_upload_api_projects__project_id__thumbnails_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/thumbnails/{thumbnail_id}/crop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Crop
+         * @description Moves the crop of an uploaded thumbnail and draws it again. No GPU work.
+         */
+        put: operations["change_crop_api_projects__project_id__thumbnails__thumbnail_id__crop_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1183,6 +1870,194 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/sound-effects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sound Effects */
+        get: operations["get_sound_effects_api_projects__project_id__sound_effects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/sound-effects/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Sound Effects
+         * @description Queues the sounds that have no takes, or the sound named by `role` (a new round, also for
+         *     a sound that is done, unless it is locked). Paid calls start only from here (or from a
+         *     pipeline run), never by themselves.
+         */
+        post: operations["run_sound_effects_api_projects__project_id__sound_effects_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/sound-effects/{take_id}/select": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Select Sound Effect Take
+         * @description Selects a take, also one that failed its check. The sound's automatic retries stop.
+         */
+        post: operations["select_sound_effect_take_api_projects__project_id__sound_effects__take_id__select_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/sound-effects/{take_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Sound Effect Take
+         * @description Rejects a take with a note. The model rewrites the sound's prompt from the note (a paid
+         *     language model call) and a new take is made from it.
+         */
+        post: operations["reject_sound_effect_take_api_projects__project_id__sound_effects__take_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/sound-effects/{take_id}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lock Sound Effect Take
+         * @description Locks the selected take: it is never regenerated.
+         */
+        post: operations["lock_sound_effect_take_api_projects__project_id__sound_effects__take_id__lock_post"];
+        /**
+         * Unlock Sound Effect Take
+         * @description Removes the lock of a take.
+         */
+        delete: operations["unlock_sound_effect_take_api_projects__project_id__sound_effects__take_id__lock_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lab/sound-kit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sound Kit */
+        get: operations["get_sound_kit_api_lab_sound_kit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lab/sound-kit/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Sound Kit Batch
+         * @description Starts `calls` Stable Audio 3 runs on the GPU server for one role, a seed each. Each
+         *     recording is sliced into takes when it is stored. Only sent after the owner confirmed the
+         *     number of calls.
+         */
+        post: operations["start_sound_kit_batch_api_lab_sound_kit_batches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lab/sound-kit/app-takes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Sound Kit App Takes
+         * @description Copies every passed graphic sound effect take of the projects in as a swish source, once
+         *     each, and queues its slicing. No GPU call.
+         */
+        post: operations["copy_sound_kit_app_takes_api_lab_sound_kit_app_takes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lab/sound-kit/takes/{take_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Sound Kit Take
+         * @description Drops one take for good: its row and its file are deleted. It cannot be undone.
+         */
+        delete: operations["delete_sound_kit_take_api_lab_sound_kit_takes__take_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Set Sound Kit Take State
+         * @description Keeps or puts back one take. A take that failed its checks can be kept too.
+         */
+        patch: operations["set_sound_kit_take_state_api_lab_sound_kit_takes__take_id__patch"];
         trace?: never;
     };
     "/api/projects/{project_id}/music-placement/run": {
@@ -2422,7 +3297,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Voice
+         * @description Deletes a saved voice for good, with its recording unless a Voice lab run stores the same
+         *     file. Refused while a character or a project's narrator speaks with it.
+         */
+        delete: operations["delete_voice_api_voices__voice_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -2430,6 +3310,26 @@ export interface paths {
          * @description Changes a voice's name and/or transcript. The recording stays.
          */
         patch: operations["update_voice_api_voices__voice_id__patch"];
+        trace?: never;
+    };
+    "/api/voices/{voice_id}/deletion-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Voice Deletion Preview
+         * @description Where a saved voice is still used, and why it cannot be deleted now, if so.
+         */
+        get: operations["get_voice_deletion_preview_api_voices__voice_id__deletion_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/lab/music/models": {
@@ -2951,6 +3851,71 @@ export interface paths {
          *     the run.
          */
         post: operations["render_again_api_lab_graphics_renders__render_id__render_again_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lab/graphics/renders/{render_id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trace Render
+         * @description Free, no model: queues the motion trace (SND-002) of a render, also one whose trace failed
+         *     before. A new render is traced by itself; this is for one made before, or to try again. 409
+         *     when it is traced already, has no video yet, or is not a generated component.
+         */
+        post: operations["trace_render_api_lab_graphics_renders__render_id__trace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lab/graphics/renders/{render_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Render Events
+         * @description The motion events of a traced render (SND-003): what moves on it, frame by frame, and how.
+         *     404 when the render does not exist, is not traced or its events are not worked out yet.
+         */
+        get: operations["render_events_api_lab_graphics_renders__render_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lab/graphics/renders/{render_id}/sounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Render Sounds
+         * @description Free, no model: makes the render's sound preview again (SND-006), from today's kit. A
+         *     render gets one by itself when its events are found; this is for after the kit changed. 409
+         *     when it has no motion events yet.
+         */
+        post: operations["preview_render_sounds_api_lab_graphics_renders__render_id__sounds_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4706,6 +5671,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/speech-audio/{scene_id}/words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Scene Words
+         * @description The timed words of one scene's stored speech, for the players' word track (UX-021). A
+         *     speech whose words are not timed (yet) is left out. Read-only.
+         */
+        get: operations["get_scene_words_api_projects__project_id__speech_audio__scene_id__words_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/speech-audio/run": {
         parameters: {
             query?: never;
@@ -4721,6 +5707,28 @@ export interface paths {
          *     with the reason.
          */
         post: operations["run_all_api_projects__project_id__speech_audio_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/speech-audio/{scene_id}/take/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Take Source
+         * @description Switches one scene of a recorded project between its recorded take and its generated
+         *     take. Nothing is made and nothing is deleted. Refused for a project whose voice is not
+         *     recorded.
+         */
+        put: operations["put_take_source_api_projects__project_id__speech_audio__scene_id__take_source_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4961,6 +5969,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/speech-audio/{scene_id}/reading-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get Reading Text
+         * @description The scene's take text laid out as Markdown, for reading it aloud while recording. It starts
+         *     the paid job when the scene's current text has none yet, so it can be called again and again:
+         *     a saved answer or a running job is returned as it is. A job that failed is only started again
+         *     with `retry=true`.
+         */
+        post: operations["get_reading_text_api_projects__project_id__speech_audio__scene_id__reading_text_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/graphics": {
         parameters: {
             query?: never;
@@ -5000,7 +6031,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/{engine}/ask-again": {
+    "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/ask-again": {
         parameters: {
             query?: never;
             header?: never;
@@ -5011,9 +6042,11 @@ export interface paths {
         put?: never;
         /**
          * Ask Shot Graphic Again
-         * @description A paid model call: makes one version again as a new attempt, from the same brief.
+         * @description A paid model call: makes the graphic again as a new attempt, from the same brief (**New
+         *     try** on the card). With a `note`, the model is given it with the code of `from_attempt`
+         *     (REV-005); an empty or unusable note is refused with 422.
          */
-        post: operations["ask_shot_graphic_again_api_projects__project_id__graphics__scene_id___shot_id___engine__ask_again_post"];
+        post: operations["ask_shot_graphic_again_api_projects__project_id__graphics__scene_id___shot_id__ask_again_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5030,12 +6063,181 @@ export interface paths {
         get?: never;
         /**
          * Set Shot Graphic Choice
-         * @description Chooses the version the video uses for a shot, or `null` for the rule (the generated
-         *     component, and the blocks only when it failed outright). A version needs a current video.
-         *     A new brief puts the shot back on the rule.
+         * @description Pins one attempt of any of the shot's briefs (`attempt_id`, REV-006), or None for the rule
+         *     (the newest current video). A pinned attempt must fit, and holds across new briefs while it
+         *     fits.
          */
         put: operations["set_shot_graphic_choice_api_projects__project_id__graphics__scene_id___shot_id__choice_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphics/{scene_id}/{shot_id}/reviewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Shot Graphic Reviewed
+         * @description Marks a graphic shot as reviewed, or removes the mark (REV-003). The mark records the
+         *     video used now, worked out here; it lapses when that video changes. A shot with no video used
+         *     cannot be marked. Nothing in the pipeline reads the mark.
+         */
+        put: operations["set_shot_graphic_reviewed_api_projects__project_id__graphics__scene_id___shot_id__reviewed_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Overlay Graphics
+         * @description Makes what is missing for one graphic overlay, like `run_shot_graphics` (OVL-004).
+         */
+        post: operations["run_overlay_graphics_api_projects__project_id__graphics__scene_id__overlays__overlay_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/ask-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Overlay Graphic Again
+         * @description A paid model call: makes the graphic of an overlay again as a new attempt, with the
+         *     owner's note when the body has one (REV-005).
+         */
+        post: operations["ask_overlay_graphic_again_api_projects__project_id__graphics__scene_id__overlays__overlay_id__ask_again_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Overlay Graphic Choice
+         * @description Pins one attempt of an overlay (`attempt_id`, REV-006), or None for the rule.
+         */
+        put: operations["set_overlay_graphic_choice_api_projects__project_id__graphics__scene_id__overlays__overlay_id__choice_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphics/{scene_id}/overlays/{overlay_id}/reviewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Overlay Graphic Reviewed
+         * @description Marks a graphic overlay as reviewed, or removes the mark, like
+         *     `set_shot_graphic_reviewed`. An overlay's mark also covers its full-screen drawing (TRN-005).
+         */
+        put: operations["set_overlay_graphic_reviewed_api_projects__project_id__graphics__scene_id__overlays__overlay_id__reviewed_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphics/attempts/{attempt_id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trace Shot Graphic
+         * @description Queues the motion trace (SND-002) of one attempt, also one whose trace failed before. A
+         *     render queues the traces it needs by itself; this is for tracing a graphic now. Local and
+         *     free: nothing is paid for.
+         */
+        post: operations["trace_shot_graphic_api_projects__project_id__graphics_attempts__attempt_id__trace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphics/attempts/{attempt_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shot Graphic Events
+         * @description The motion events of a traced attempt (SND-003): what moves on it, frame by frame, and
+         *     how. Frames count from the graphic's own first frame.
+         */
+        get: operations["shot_graphic_events_api_projects__project_id__graphics_attempts__attempt_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/graphics/attempts/{attempt_id}/sounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Shot Graphic Sounds
+         * @description Makes the attempt's sound preview again (SND-006), from today's kit: its video with the
+         *     planned sounds and no voice. An attempt gets one by itself when its events are found; this is
+         *     for after the kit changed. Local and free: nothing is paid for.
+         */
+        post: operations["preview_shot_graphic_sounds_api_projects__project_id__graphics_attempts__attempt_id__sounds_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6059,6 +7261,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Project Overview */
+        get: operations["get_project_overview_api_projects__project_id__overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/cast": {
         parameters: {
             query?: never;
@@ -6134,6 +7353,66 @@ export interface paths {
          * @description Keeps one out-of-date artifact as it is, then answers what is still out of date.
          */
         post: operations["accept_as_is_api_projects__project_id__staleness_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/mix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Mix
+         * @description The estimated share of the story's words for each kind of picture.
+         */
+        get: operations["get_mix_api_projects__project_id__mix_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/poster/{folder}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Poster
+         * @description The poster frame of one stored video, made on the first request and cached on disk.
+         */
+        get: operations["get_poster_api_media_poster__folder___name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media/small/{folder}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Small Picture
+         * @description A stored picture at most 720 px wide, made on the first request and cached on disk.
+         */
+        get: operations["get_small_picture_api_media_small__folder___name__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6572,6 +7851,10 @@ export interface components {
             scene_id: string;
             /** Music */
             music: string;
+            /** Role */
+            role?: string | null;
+            /** Energy */
+            energy?: string | null;
         };
         /** ArcEntryIn */
         ArcEntryIn: {
@@ -6579,6 +7862,10 @@ export interface components {
             scene_id: string;
             /** Music */
             music: string;
+            /** Role */
+            role?: string | null;
+            /** Energy */
+            energy?: string | null;
         };
         /** AudioInputIn */
         AudioInputIn: {
@@ -6960,6 +8247,8 @@ export interface components {
             preview_job: components["schemas"]["JobSummary"] | null;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Metrics */
             metrics: unknown | null;
             /** Warnings */
@@ -7006,29 +8295,17 @@ export interface components {
             blocked_reason: string | null;
             /** Length S */
             length_s: number | null;
-            /** Choice */
-            choice: ("generated_component" | "remotion_blocks") | null;
             used: components["schemas"]["CalloutGraphicUsedOut"] | null;
             /** Engines */
             engines: components["schemas"]["CalloutGraphicEngineOut"][];
-        };
-        /** CalloutGraphicChoiceIn */
-        CalloutGraphicChoiceIn: {
-            /** Engine */
-            engine: ("generated_component" | "remotion_blocks") | null;
-        };
-        /** CalloutGraphicChoiceOut */
-        CalloutGraphicChoiceOut: {
-            /** Engine */
-            engine: ("generated_component" | "remotion_blocks") | null;
         };
         /** CalloutGraphicEngineOut */
         CalloutGraphicEngineOut: {
             /**
              * Key
-             * @enum {string}
+             * @constant
              */
-            key: "generated_component" | "remotion_blocks";
+            key: "generated_component";
             /** Label */
             label: string;
             /**
@@ -7046,14 +8323,14 @@ export interface components {
         /**
          * CalloutGraphicUsedOut
          * @description What the story render draws for a callout. `box` is today's text box, for a callout whose
-         *     two versions both failed outright.
+         *     component failed outright.
          */
         CalloutGraphicUsedOut: {
             /**
              * Engine
              * @enum {string}
              */
-            engine: "generated_component" | "remotion_blocks" | "box";
+            engine: "generated_component" | "box";
             /** Attempt Id */
             attempt_id: number | null;
             /** Attempt */
@@ -7062,7 +8339,7 @@ export interface components {
              * Because
              * @enum {string}
              */
-            because: "chosen" | "default" | "component_failed" | "both_failed";
+            because: "default" | "component_failed";
         };
         /** CalloutGraphicsRun */
         CalloutGraphicsRun: {
@@ -7897,112 +9174,6 @@ export interface components {
             /** No Proof On Screen */
             no_proof_on_screen: boolean;
         };
-        /**
-         * ConceptIn
-         * @description One concept as the owner saves it. The service checks it again with the model's rules.
-         */
-        ConceptIn: {
-            /** Label */
-            label: string;
-            /** Idea */
-            idea: string;
-            /** Composition */
-            composition: string;
-            /** Background */
-            background: string;
-            /** Mood */
-            mood: string;
-            /** Headline */
-            headline: string;
-            /**
-             * Text Area
-             * @enum {string}
-             */
-            text_area: "left" | "right" | "top" | "bottom" | "top_left" | "top_right" | "bottom_left" | "bottom_right";
-            /** People */
-            people: components["schemas"]["PersonIn"][];
-            /** Environment */
-            environment?: string | null;
-            /** People Reason */
-            people_reason: string;
-        };
-        /** ConceptOut */
-        ConceptOut: {
-            /** Label */
-            label: string;
-            /** Idea */
-            idea: string;
-            /** Composition */
-            composition: string;
-            /** Background */
-            background: string;
-            /** Mood */
-            mood: string;
-            /** Headline */
-            headline: string;
-            /**
-             * Text Area
-             * @enum {string}
-             */
-            text_area: "left" | "right" | "top" | "bottom" | "top_left" | "top_right" | "bottom_left" | "bottom_right";
-            /** People */
-            people: components["schemas"]["PersonOut"][];
-            /** Environment */
-            environment?: string | null;
-            /** People Reason */
-            people_reason: string;
-        };
-        /** ConceptsContent */
-        ConceptsContent: {
-            /** Concepts */
-            concepts: components["schemas"]["ConceptOut"][];
-        };
-        /** ConceptsIn */
-        ConceptsIn: {
-            /** Concepts */
-            concepts: components["schemas"]["ConceptIn"][];
-        };
-        /** ConceptsOut */
-        ConceptsOut: {
-            /** Version */
-            version: number;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "ai" | "manual";
-            /** Job Id */
-            job_id: number | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Feedback */
-            feedback: string | null;
-            /** Id */
-            id: number;
-            content: components["schemas"]["ConceptsContent"];
-        };
-        /** ConceptsVersionOut */
-        ConceptsVersionOut: {
-            /** Version */
-            version: number;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "ai" | "manual";
-            /** Job Id */
-            job_id: number | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Feedback */
-            feedback: string | null;
-        };
         /** ConfigProblemOut */
         ConfigProblemOut: {
             /** Name */
@@ -8232,6 +9403,8 @@ export interface components {
             /** End Style */
             end_style?: string | null;
             sound_request?: components["schemas"]["SoundRequestIn"] | null;
+            /** Posts */
+            posts?: string[] | null;
         };
         /** CueOut */
         CueOut: {
@@ -8265,11 +9438,24 @@ export interface components {
             rerouted: components["schemas"]["ReroutedOut"] | null;
             /** Reason */
             reason: string;
+            /** Posts */
+            posts?: components["schemas"]["PostOut"][] | null;
         };
         /** CurrentLookIn */
         CurrentLookIn: {
             /** Look Id */
             look_id: number;
+        };
+        /**
+         * CutWordsIn
+         * @description The first and last heard word of the cut the owner chose for a clip (SB-017). The app finds
+         *     the cut's times in the clip's audio and fills in the other details itself.
+         */
+        CutWordsIn: {
+            /** First Word */
+            first_word: number;
+            /** Last Word */
+            last_word: number;
         };
         /** DatabaseStatus */
         DatabaseStatus: {
@@ -8366,6 +9552,11 @@ export interface components {
             active: number;
             /** Todo */
             todo: number;
+            /**
+             * Lost
+             * @default 0
+             */
+            lost: number;
             /** Manual Shot Ids */
             manual_shot_ids: string[];
         };
@@ -8387,6 +9578,10 @@ export interface components {
             archived: boolean;
             /** In Cast */
             in_cast: boolean;
+            /** Owned */
+            owned: boolean;
+            /** Owner Project Name */
+            owner_project_name: string | null;
             /** Other Projects */
             other_projects: string[];
             /** Blocked Reason */
@@ -8597,6 +9792,77 @@ export interface components {
             total_bytes: number;
             /** Resumed From */
             resumed_from: number;
+        };
+        /** DraftClaimIn */
+        DraftClaimIn: {
+            /** Id */
+            id?: string | null;
+            /** Start */
+            start?: number | null;
+            /** End */
+            end?: number | null;
+            /** Text */
+            text: string;
+            /**
+             * Hint
+             * @default
+             */
+            hint: string;
+            /**
+             * Want
+             * @default evidence
+             * @enum {string}
+             */
+            want: "evidence" | "soundbite";
+            /** Speaker */
+            speaker?: string | null;
+            /** Kind Hint */
+            kind_hint?: ("number" | "quote" | "statement" | "event" | "other") | null;
+        };
+        /** DraftGraphicIn */
+        DraftGraphicIn: {
+            /** Id */
+            id?: string | null;
+            /** Start */
+            start?: number | null;
+            /** End */
+            end?: number | null;
+            /** Text */
+            text: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** DraftMarkIn */
+        DraftMarkIn: {
+            /** Id */
+            id?: string | null;
+            /** Start */
+            start?: number | null;
+            /** End */
+            end?: number | null;
+            /** Text */
+            text: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Kind Hint
+             * @default any
+             * @enum {string}
+             */
+            kind_hint: "any" | "video" | "photo" | "page";
+            /** Pieces */
+            pieces?: number | null;
+        };
+        /** DrawIn */
+        DrawIn: {
+            /** Prompt Id */
+            prompt_id?: number | null;
         };
         /** EditModelOut */
         EditModelOut: {
@@ -9203,6 +10469,10 @@ export interface components {
             kind_hint?: ("number" | "quote" | "statement" | "event" | "other") | null;
             /** Kept */
             kept?: boolean | null;
+            /** Want */
+            want?: ("evidence" | "soundbite") | null;
+            /** Speaker */
+            speaker?: string | null;
         };
         /** EvidenceClaimOut */
         EvidenceClaimOut: {
@@ -9226,12 +10496,27 @@ export interface components {
              * @enum {string}
              */
             kind_hint: "number" | "quote" | "statement" | "event" | "other";
+            /**
+             * Want
+             * @enum {string}
+             */
+            want: "evidence" | "soundbite";
+            /** Speaker */
+            speaker: string | null;
+            /** Want By */
+            want_by: ("owner" | "glm") | null;
             /** Reason */
             reason: string;
             /** Kept */
             kept: boolean | null;
             /** Words Changed */
             words_changed: boolean;
+            /** Soundbite Block */
+            soundbite_block: string | null;
+            /** Soundbite Warnings */
+            soundbite_warnings: components["schemas"]["SoundbiteWarningOut"][];
+            /** Soundbite Hints */
+            soundbite_hints: string[];
         };
         /**
          * EvidenceClaimsJobOut
@@ -9358,6 +10643,10 @@ export interface components {
             wanted: boolean;
             /** Claims Count */
             claims_count: number;
+            /** Reviewed Claims */
+            reviewed_claims: number;
+            /** Waiting Claims */
+            waiting_claims: number;
             /** Pending */
             pending: string[];
             /** Awaiting */
@@ -9476,6 +10765,567 @@ export interface components {
             };
             /** Warnings */
             warnings: string[];
+        };
+        /**
+         * FootageBriefJobOut
+         * @description The newest `write_footage_brief` job of the project, whatever its status.
+         */
+        FootageBriefJobOut: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+            /** Phase */
+            phase: string | null;
+            /** Error */
+            error: string | null;
+        };
+        /** FootageBriefRun */
+        FootageBriefRun: {
+            /** Job Id */
+            job_id: number;
+        };
+        /** FootageFileOut */
+        FootageFileOut: {
+            /** Item Key */
+            item_key: string;
+            /** Mark Id */
+            mark_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "image" | "video";
+            /** Credit */
+            credit: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "preparing" | "ready" | "failed";
+            /** Error */
+            error: string | null;
+            /** Media Url */
+            media_url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
+            /** Strip Url */
+            strip_url: string | null;
+            strip: components["schemas"]["FootageFileStripOut"] | null;
+            /** Width */
+            width: number | null;
+            /** Height */
+            height: number | null;
+            /** Duration S */
+            duration_s: number | null;
+            use: components["schemas"]["FootageFileUseOut"] | null;
+            preview: components["schemas"]["FootagePreviewOut"] | null;
+        };
+        /** FootageFileStored */
+        FootageFileStored: {
+            /** Item Key */
+            item_key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "image" | "video";
+            /** Job Id */
+            job_id: number | null;
+        };
+        /**
+         * FootageFileStripOut
+         * @description How the strip image of a video is laid out: tile `n` (from 0) is the frame at
+         *     `n * every_s` seconds, `columns` tiles to a row, each `tile_w` wide and `tile_h` high.
+         */
+        FootageFileStripOut: {
+            /** Every S */
+            every_s: number;
+            /** Columns */
+            columns: number;
+            /** Rows */
+            rows: number;
+            /** Tile W */
+            tile_w: number;
+            /** Tile H */
+            tile_h: number;
+            /** Frames */
+            frames: number;
+        };
+        /**
+         * FootageFileUseOut
+         * @description The part of a video that is shown, in seconds of the prepared video.
+         */
+        FootageFileUseOut: {
+            /** Start S */
+            start_s: number;
+            /** End S */
+            end_s: number;
+        };
+        /** FootageFilesState */
+        FootageFilesState: {
+            /** Wanted */
+            wanted: boolean;
+            /** Files */
+            files: components["schemas"]["FootageFileOut"][];
+            /** Preparing */
+            preparing: boolean;
+        };
+        /**
+         * FootageImportItemOut
+         * @description One piece of the newest import.
+         */
+        FootageImportItemOut: {
+            /** Piece Id */
+            piece_id: string;
+            /** Kind */
+            kind: ("video" | "image" | "page" | "pdf") | null;
+            /** Usable */
+            usable: boolean;
+            /** Reasons */
+            reasons: string[];
+            /** Warnings */
+            warnings: string[];
+        };
+        /** FootageImportMarkOut */
+        FootageImportMarkOut: {
+            /** Mark Id */
+            mark_id: string;
+            /** Status */
+            status: ("found" | "not_found" | "blocked") | null;
+            /**
+             * Result State
+             * @enum {string}
+             */
+            result_state: "ok" | "no_result" | "invalid";
+            /** Problems */
+            problems: string[];
+            /** Warnings */
+            warnings: string[];
+            /** Items */
+            items: components["schemas"]["FootageImportItemOut"][];
+        };
+        /**
+         * FootageImportOut
+         * @description The newest import of the newest round.
+         */
+        FootageImportOut: {
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            report: components["schemas"]["FootageImportReportOut"];
+            /** Marks */
+            marks: components["schemas"]["FootageImportMarkOut"][];
+        };
+        /** FootageImportReportOut */
+        FootageImportReportOut: {
+            /** Marks */
+            marks: number;
+            /** By Status */
+            by_status: {
+                [key: string]: number;
+            };
+            /** Items */
+            items: number;
+            /** Usable Items */
+            usable_items: number;
+        };
+        /** FootageMarkEditIn */
+        FootageMarkEditIn: {
+            /** Note */
+            note?: string | null;
+            /** Kind Hint */
+            kind_hint?: ("any" | "video" | "photo" | "page") | null;
+            /** Kept */
+            kept?: boolean | null;
+        };
+        /** FootageMarkIn */
+        FootageMarkIn: {
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Text */
+            text: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Kind Hint */
+            kind_hint?: ("any" | "video" | "photo" | "page") | null;
+        };
+        /** FootageMarkOut */
+        FootageMarkOut: {
+            /** Id */
+            id: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "owner" | "glm";
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Text */
+            text: string;
+            /** Note */
+            note: string;
+            /**
+             * Kind Hint
+             * @enum {string}
+             */
+            kind_hint: "any" | "video" | "photo" | "page";
+            /** Reason */
+            reason: string;
+            /** Kept */
+            kept: boolean | null;
+            /** Words Changed */
+            words_changed: boolean;
+        };
+        /** FootageMarkStateOut */
+        FootageMarkStateOut: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "owner_file" | "reviewed" | "no_footage" | "waiting";
+        };
+        /**
+         * FootageMarksJobOut
+         * @description The newest `suggest_footage_marks` job of the project, whatever its status.
+         */
+        FootageMarksJobOut: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+            /** Phase */
+            phase: string | null;
+            /** Error */
+            error: string | null;
+        };
+        /** FootageMarksRun */
+        FootageMarksRun: {
+            /** Job Id */
+            job_id: number;
+        };
+        /** FootageMarksState */
+        FootageMarksState: {
+            /** Version */
+            version: number | null;
+            /** Marks */
+            marks: components["schemas"]["FootageMarkOut"][];
+            job: components["schemas"]["FootageMarksJobOut"] | null;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Wanted */
+            wanted: boolean;
+            /** Has Ai Version */
+            has_ai_version: boolean;
+        };
+        /** FootageOrderIn */
+        FootageOrderIn: {
+            /** Shown */
+            shown: string[];
+        };
+        /**
+         * FootagePreviewOut
+         * @description The newest preview video of a file (FTG-005).
+         */
+        FootagePreviewOut: {
+            /** Job Id */
+            job_id: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+            /** Error */
+            error: string | null;
+            /** Video Url */
+            video_url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
+            /** Warnings */
+            warnings: string[];
+            /** Out Of Date */
+            out_of_date: boolean;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /** FootagePreviewStarted */
+        FootagePreviewStarted: {
+            /** Job Id */
+            job_id: number;
+        };
+        /** FootageReviewAttemptOut */
+        FootageReviewAttemptOut: {
+            /** What */
+            what: string;
+            /** Outcome */
+            outcome: string;
+        };
+        /** FootageReviewFramingIn */
+        FootageReviewFramingIn: {
+            /** Framing */
+            framing: ("left" | "centre" | "right") | null;
+        };
+        /** FootageReviewMarkOut */
+        FootageReviewMarkOut: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /** Sentence */
+            sentence: string;
+            /** Note */
+            note: string;
+            /** Kind Hint */
+            kind_hint: string;
+            /** Live */
+            live: boolean;
+            /** No Footage */
+            no_footage: boolean;
+            /** Framing */
+            framing: ("left" | "centre" | "right") | null;
+            /** Status */
+            status: ("found" | "not_found" | "blocked") | null;
+            /** Summary */
+            summary: string;
+            /** Attempts */
+            attempts: components["schemas"]["FootageReviewAttemptOut"][];
+            /** Pieces */
+            pieces: components["schemas"]["FootageReviewPieceOut"][];
+            /** Shown */
+            shown: components["schemas"]["FootageReviewPieceOut"][];
+            /** Undecided */
+            undecided: number;
+            /** Decided */
+            decided: boolean;
+        };
+        /** FootageReviewNoFootageIn */
+        FootageReviewNoFootageIn: {
+            /** No Footage */
+            no_footage: boolean;
+        };
+        /** FootageReviewOut */
+        FootageReviewOut: {
+            /** Wanted */
+            wanted: boolean;
+            /** Round Id */
+            round_id: string | null;
+            /** Import Version */
+            import_version: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "brief_written" | "imported" | "reviewed";
+            /** Importing */
+            importing: boolean;
+            /**
+             * Orientation
+             * @enum {string}
+             */
+            orientation: "landscape" | "portrait";
+            /** Undecided */
+            undecided: number;
+            /** Can Finish */
+            can_finish: boolean;
+            /** Finish Blocked Reason */
+            finish_blocked_reason: string | null;
+            /** Marks */
+            marks: components["schemas"]["FootageReviewMarkOut"][];
+        };
+        /** FootageReviewPieceOut */
+        FootageReviewPieceOut: {
+            /** Item Key */
+            item_key: string;
+            /** Piece Id */
+            piece_id: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "agent" | "owner";
+            /** Kind */
+            kind: ("video" | "image" | "page" | "pdf") | null;
+            /** Usable */
+            usable: boolean;
+            /** Reasons */
+            reasons: string[];
+            /** Tier */
+            tier: string | null;
+            source: components["schemas"]["FootageReviewSourceOut"] | null;
+            /** What It Shows */
+            what_it_shows: string | null;
+            /** Same Event */
+            same_event: ("yes" | "no" | "unknown") | null;
+            /** Event Date */
+            event_date: string | null;
+            /** On Screen Text */
+            on_screen_text: ("none" | "small" | "large") | null;
+            /** Credit */
+            credit: string | null;
+            /** Warnings */
+            warnings: components["schemas"]["FootageReviewWarningOut"][];
+            /** Verdict */
+            verdict: ("accepted" | "rejected") | null;
+            /** Shown At */
+            shown_at: number | null;
+            /** Image Url */
+            image_url: string | null;
+            /** Video Url */
+            video_url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
+            /** Strip Url */
+            strip_url: string | null;
+            strip: components["schemas"]["FootageFileStripOut"] | null;
+            /** Width */
+            width: number | null;
+            /** Height */
+            height: number | null;
+            /** Window S */
+            window_s: number | null;
+            use: components["schemas"]["FootageFileUseOut"] | null;
+            /** Moment S */
+            moment_s: number | null;
+            /** Cuts */
+            cuts: number[];
+            /** Focus Rects */
+            focus_rects: number[][];
+            /** Focus Text */
+            focus_text: string | null;
+            /** Page */
+            page: number | null;
+            preview: components["schemas"]["FootagePreviewOut"] | null;
+        };
+        /**
+         * FootageReviewSourceOut
+         * @description Where a piece came from, as the agent wrote it. Plain text.
+         */
+        FootageReviewSourceOut: {
+            /** Url */
+            url: string | null;
+            /** Final Url */
+            final_url: string | null;
+            /** Publisher */
+            publisher: string | null;
+            /** Title */
+            title: string | null;
+            /** Published */
+            published: string | null;
+            /** Licence */
+            licence: string | null;
+        };
+        /** FootageReviewUseIn */
+        FootageReviewUseIn: {
+            /** Start S */
+            start_s: number;
+            /** End S */
+            end_s: number;
+        };
+        /** FootageReviewVerdictIn */
+        FootageReviewVerdictIn: {
+            /** Verdict */
+            verdict: ("accepted" | "rejected") | null;
+        };
+        /** FootageReviewWarningOut */
+        FootageReviewWarningOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** FootageRoundOut */
+        FootageRoundOut: {
+            /** Round Id */
+            round_id: string;
+            /** Round No */
+            round_no: number;
+            /** Host Folder */
+            host_folder: string | null;
+            /** Folder */
+            folder: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "brief_written" | "imported" | "reviewed";
+            /** Out Of Date */
+            out_of_date: boolean;
+            /** Marks */
+            marks: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** FootageStateOut */
+        FootageStateOut: {
+            /** Wanted */
+            wanted: boolean;
+            /** Marks Count */
+            marks_count: number;
+            /** Covered Marks */
+            covered_marks: number;
+            /** Skipped Marks */
+            skipped_marks: number;
+            /** Waiting Marks */
+            waiting_marks: number;
+            /** Pending */
+            pending: string[];
+            /** Awaiting */
+            awaiting: string | null;
+            /** Done */
+            done: boolean;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Can Write Brief */
+            can_write_brief: boolean;
+            /** Can Continue Without */
+            can_continue_without: boolean;
+            /** Marks */
+            marks: components["schemas"]["FootageMarkStateOut"][];
+            round: components["schemas"]["FootageRoundOut"] | null;
+            job: components["schemas"]["FootageBriefJobOut"] | null;
+            /** Prompt */
+            prompt: string;
+            /** Skill */
+            skill: string;
+            /** Can Import */
+            can_import: boolean;
+            /** Import Blocked Reason */
+            import_blocked_reason: string | null;
+            import_job: components["schemas"]["FootageBriefJobOut"] | null;
+            latest_import: components["schemas"]["FootageImportOut"] | null;
+        };
+        /** FootageUseIn */
+        FootageUseIn: {
+            /** Start S */
+            start_s: number;
+            /** End S */
+            end_s: number;
         };
         /** FullRecordingOut */
         FullRecordingOut: {
@@ -9702,6 +11552,28 @@ export interface components {
             /** Bottom */
             bottom: number;
         };
+        /** GraphicBriefManualIn */
+        GraphicBriefManualIn: {
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /** Base Version */
+            base_version: number;
+            /**
+             * Then Make
+             * @default false
+             */
+            then_make: boolean;
+        };
+        /** GraphicBriefManualOut */
+        GraphicBriefManualOut: {
+            brief: components["schemas"]["BriefOut"];
+            /** Then Make Jobs */
+            then_make_jobs: number[];
+            /** Then Make Error */
+            then_make_error: string | null;
+        };
         /**
          * GraphicBriefOut
          * @description What the director decided (§4.3).
@@ -9724,6 +11596,49 @@ export interface components {
             beats: components["schemas"]["GraphicBeatOut"][];
             theme: components["schemas"]["GraphicBriefThemeOut"];
         };
+        /**
+         * GraphicBriefOverlayOut
+         * @description A graphic over words the owner suggested a graphic for (OVL-004), read like a graphic shot.
+         *     `id` is `{first}-{last}`, `description` says it has no planner, `spoken_text` is its words and
+         *     `start_s` and `end_s` are its place on the scene's clock, in seconds.
+         */
+        GraphicBriefOverlayOut: {
+            /** Id */
+            id: string;
+            /** Description */
+            description: string;
+            /** Spoken Text */
+            spoken_text: string;
+            /** Start S */
+            start_s: number;
+            /** End S */
+            end_s: number;
+            /** Words Before */
+            words_before: string;
+            /** Words After */
+            words_after: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "writing" | "ready" | "failed" | "out_of_date";
+            /** Reasons */
+            reasons: string[];
+            /** Last Error */
+            last_error: string | null;
+            /** Can Run */
+            can_run: boolean;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            job: components["schemas"]["BriefJobOut"] | null;
+            brief: components["schemas"]["BriefOut"] | null;
+            /** Suggestion Id */
+            suggestion_id: string;
+            /** Shot Ids */
+            shot_ids: string[];
+            /** Note */
+            note: string | null;
+        };
         /** GraphicBriefRun */
         GraphicBriefRun: {
             /** Job Id */
@@ -9733,6 +11648,11 @@ export interface components {
         GraphicBriefRunIn: {
             /** Feedback */
             feedback?: string | null;
+            /**
+             * Then Make
+             * @default false
+             */
+            then_make: boolean;
         };
         /** GraphicBriefSceneOut */
         GraphicBriefSceneOut: {
@@ -9746,6 +11666,8 @@ export interface components {
             blocked_reason: string | null;
             /** Shots */
             shots: components["schemas"]["GraphicShotOut"][];
+            /** Overlays */
+            overlays: components["schemas"]["GraphicBriefOverlayOut"][];
         };
         /** GraphicBriefThemeOut */
         GraphicBriefThemeOut: {
@@ -9808,7 +11730,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "remotion_templates" | "python_templates" | "remotion_blocks" | "generated_component";
+            key: "remotion_templates" | "python_templates" | "generated_component";
             /** Label */
             label: string;
             /** Built */
@@ -9838,6 +11760,92 @@ export interface components {
             /** Said As */
             said_as: string;
         };
+        /**
+         * GraphicOverlayOut
+         * @description Words the owner suggested a graphic for, placed over the shots under them (OVL-003). The
+         *     key is `{scene_id}/{first_word}-{last_word}`, the words counted from 1 in the scene's take.
+         */
+        GraphicOverlayOut: {
+            /** Key */
+            key: string;
+            /** Suggestion Id */
+            suggestion_id: string;
+            /** Text */
+            text: string;
+            /** First Word */
+            first_word: number;
+            /** Last Word */
+            last_word: number;
+            /** Start Seconds */
+            start_seconds: number;
+            /** End Seconds */
+            end_seconds: number;
+            /** Shot Ids */
+            shot_ids: string[];
+        };
+        /** GraphicProposalDecisionIn */
+        GraphicProposalDecisionIn: {
+            /** Kept */
+            kept: boolean | null;
+        };
+        /** GraphicProposalOut */
+        GraphicProposalOut: {
+            /** Id */
+            id: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Text */
+            text: string;
+            /**
+             * Kind Hint
+             * @enum {string}
+             */
+            kind_hint: "chart" | "diagram" | "text";
+            /** Reason */
+            reason: string;
+            /** Kept */
+            kept: boolean | null;
+            /** Words Changed */
+            words_changed: boolean;
+        };
+        /**
+         * GraphicProposalsJobOut
+         * @description The newest `suggest_graphic_suggestions` job of the project, whatever its status.
+         */
+        GraphicProposalsJobOut: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+            /** Phase */
+            phase: string | null;
+            /** Error */
+            error: string | null;
+        };
+        /** GraphicProposalsRun */
+        GraphicProposalsRun: {
+            /** Job Id */
+            job_id: number;
+        };
+        /** GraphicProposalsState */
+        GraphicProposalsState: {
+            /** Version */
+            version: number | null;
+            /** Proposals */
+            proposals: components["schemas"]["GraphicProposalOut"][];
+            job: components["schemas"]["GraphicProposalsJobOut"] | null;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Wanted */
+            wanted: boolean;
+            /** Has Ai Version */
+            has_ai_version: boolean;
+        };
         /** GraphicRenderOut */
         GraphicRenderOut: {
             /** Id */
@@ -9853,7 +11861,7 @@ export interface components {
              * Engine
              * @enum {string}
              */
-            engine: "remotion_templates" | "python_templates" | "remotion_blocks" | "generated_component";
+            engine: "remotion_templates" | "python_templates" | "generated_component";
             /** Attempt */
             attempt: number;
             /** Input */
@@ -9865,6 +11873,8 @@ export interface components {
             render_job: components["schemas"]["JobSummary"] | null;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Metrics */
             metrics: unknown | null;
             /** Warnings */
@@ -9875,6 +11885,16 @@ export interface components {
             note: string | null;
             /** Last Error */
             last_error: string | null;
+            /** Traced */
+            traced: boolean;
+            /** Trace Error */
+            trace_error: string | null;
+            /** Events Count */
+            events_count: number | null;
+            /** Events Error */
+            events_error: string | null;
+            /** Sounds Url */
+            sounds_url: string | null;
         };
         /**
          * GraphicRenderUpdate
@@ -10072,7 +12092,8 @@ export interface components {
         /**
          * GraphicSuggestionIn
          * @description Words of the story the owner suggests a graphic for: `start` and `end` are character
-         *     positions in the story (`end` not included) and `text` is the story between them.
+         *     positions in the story (`end` not included) and `text` is the story between them. `note`
+         *     is what the owner wants the graphic to show (REV-009), given to its brief writer.
          */
         GraphicSuggestionIn: {
             /** Start */
@@ -10081,6 +12102,8 @@ export interface components {
             end: number;
             /** Text */
             text: string;
+            /** Note */
+            note?: string | null;
         };
         /** GraphicSuggestionOut */
         GraphicSuggestionOut: {
@@ -10092,22 +12115,8 @@ export interface components {
             end: number;
             /** Text */
             text: string;
-        };
-        /**
-         * GraphicSuggestionResultOut
-         * @description What became of one graphic the owner suggested: it was followed when a graphic shot covers
-         *     some of its words, and `reason` is the planner's reason when it was not (None when it gave
-         *     none).
-         */
-        GraphicSuggestionResultOut: {
-            /** Id */
-            id: string;
-            /** Text */
-            text: string;
-            /** Followed */
-            followed: boolean;
-            /** Reason */
-            reason?: string | null;
+            /** Note */
+            note?: string | null;
         };
         /**
          * GraphicSuggestionsSet
@@ -10153,6 +12162,8 @@ export interface components {
             frames: number;
             /** Url */
             url: string;
+            /** Poster Url */
+            poster_url: string | null;
             /** Size Bytes */
             size_bytes: number;
             /** Metrics */
@@ -10296,6 +12307,11 @@ export interface components {
             /** Feedback */
             feedback: string | null;
         };
+        /** GraphicTraceRun */
+        GraphicTraceRun: {
+            /** Job Id */
+            job_id: number;
+        };
         /**
          * GraphicTrialCostOut
          * @description What a trial will do, shown and confirmed before it starts.
@@ -10331,7 +12347,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "remotion_templates" | "python_templates" | "remotion_blocks" | "generated_component";
+            key: "remotion_templates" | "python_templates" | "generated_component";
             /** Label */
             label: string;
             /** Runs */
@@ -10573,22 +12589,179 @@ export interface components {
             description: string;
             at: components["schemas"]["AnchorOut"];
         };
-        /** IdeasState */
-        IdeasState: {
-            latest: components["schemas"]["ConceptsOut"] | null;
-            /** Versions */
-            versions: components["schemas"]["ConceptsVersionOut"][];
-            job: components["schemas"]["ThumbnailJobOut"] | null;
-            /** Out Of Date */
-            out_of_date: boolean;
+        /**
+         * HookOut
+         * @description One thing in the video that would make the viewer press play.
+         */
+        HookOut: {
+            /** Id */
+            id: string;
+            /** Hook */
+            hook: string;
+            /** Strategy */
+            strategy: string;
+            /** Emotion */
+            emotion: string;
+            /** Visual */
+            visual: string;
+            /** Delivered By */
+            delivered_by: string;
+        };
+        /**
+         * HooksOut
+         * @description What the model found clickable: who the viewer is, what the video promises, and the hooks.
+         */
+        HooksOut: {
+            /** Id */
+            id: number;
+            /** Version */
+            version: number;
+            /** Viewer */
+            viewer: string;
+            /** Promise */
+            promise: string;
+            /** Hooks */
+            hooks: components["schemas"]["HookOut"][];
+        };
+        /**
+         * IdeaContentOut
+         * @description What an idea says. `strategy`, `hook_id` and `click_reason` are None only in an idea
+         *     converted from before the click hooks.
+         */
+        IdeaContentOut: {
+            /** Label */
+            label: string;
+            /** Strategy */
+            strategy?: string | null;
+            /** Hook Id */
+            hook_id?: string | null;
+            /** Click Reason */
+            click_reason?: string | null;
+            /** Scene */
+            scene: string;
+            /** Headline */
+            headline: string;
+            /**
+             * Text Area
+             * @enum {string}
+             */
+            text_area: "left" | "right" | "top" | "bottom" | "top_left" | "top_right" | "bottom_left" | "bottom_right";
+            /** People */
+            people: components["schemas"]["PersonOut"][];
+            /** Environment */
+            environment?: string | null;
+            /**
+             * People Reason
+             * @default
+             */
+            people_reason: string;
+        };
+        /** IdeaHiddenIn */
+        IdeaHiddenIn: {
+            /** Hidden */
+            hidden: boolean;
+        };
+        /**
+         * IdeaIn
+         * @description One idea as the owner saves it. The service checks it again with the model's rules.
+         */
+        IdeaIn: {
+            /** Label */
+            label: string;
+            /** Strategy */
+            strategy?: string | null;
+            /** Hook Id */
+            hook_id?: string | null;
+            /** Click Reason */
+            click_reason?: string | null;
+            /** Scene */
+            scene: string;
+            /** Headline */
+            headline: string;
+            /**
+             * Text Area
+             * @enum {string}
+             */
+            text_area: "left" | "right" | "top" | "bottom" | "top_left" | "top_right" | "bottom_left" | "bottom_right";
+            /** People */
+            people: components["schemas"]["PersonIn"][];
+            /** Environment */
+            environment?: string | null;
+            /**
+             * People Reason
+             * @default
+             */
+            people_reason: string;
+        };
+        /** IdeaOut */
+        IdeaOut: {
+            /** Id */
+            id: number;
+            /** Number */
+            number: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ai" | "manual";
+            /** Hidden */
+            hidden: boolean;
+            /** Edited From Id */
+            edited_from_id: number | null;
+            request: components["schemas"]["IdeaRequestOut"] | null;
+            content: components["schemas"]["IdeaContentOut"];
             /** Reasons */
             reasons: string[];
-            /** Blocked Reason */
-            blocked_reason: string | null;
-            /** Cast */
-            cast: components["schemas"]["CastOptionOut"][];
-            /** Places */
-            places: components["schemas"]["PlaceOptionOut"][];
+            /** Prompts */
+            prompts: components["schemas"]["PromptOut"][];
+            prompt_job: components["schemas"]["ThumbnailJobOut"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * IdeaRequestOut
+         * @description What the owner asked for when the idea was written.
+         */
+        IdeaRequestOut: {
+            /** Hint */
+            hint?: string | null;
+            /**
+             * Presenter
+             * @default auto
+             * @enum {string}
+             */
+            presenter: "with" | "without" | "auto";
+            /**
+             * Count
+             * @default 4
+             */
+            count: number;
+        };
+        /** IdeasRunIn */
+        IdeasRunIn: {
+            /**
+             * Count
+             * @default 1
+             * @enum {integer}
+             */
+            count: 1 | 4;
+            /** Hint */
+            hint?: string | null;
+            /**
+             * Presenter
+             * @default auto
+             * @enum {string}
+             */
+            presenter: "with" | "without" | "auto";
+            /**
+             * Then
+             * @default prompt
+             * @enum {string}
+             */
+            then: "prompt" | "picture";
         };
         /**
          * ImageEntryOut
@@ -10789,6 +12962,8 @@ export interface components {
              * @enum {string}
              */
             verdict: "accepted" | "rejected";
+            soundbite?: components["schemas"]["SoundbiteDecisionIn"] | null;
+            cut?: components["schemas"]["CutWordsIn"] | null;
         };
         /** JobCapacity */
         JobCapacity: {
@@ -10826,7 +13001,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "trace_shot_graphic" | "trace_lab_graphic" | "slice_sound_kit" | "preview_graphic_sounds" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /**
              * Status
              * @enum {string}
@@ -10911,7 +13086,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "trace_shot_graphic" | "trace_lab_graphic" | "slice_sound_kit" | "preview_graphic_sounds" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /**
              * Kind
              * @enum {string}
@@ -10962,7 +13137,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "trace_shot_graphic" | "trace_lab_graphic" | "slice_sound_kit" | "preview_graphic_sounds" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /**
              * Status
              * @enum {string}
@@ -11018,6 +13193,178 @@ export interface components {
             start_s: number;
             /** End S */
             end_s: number;
+        };
+        /** KitBatchIn */
+        KitBatchIn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "pop" | "thump" | "tick" | "swish_short" | "swish" | "draw" | "shimmer" | "riser" | "ding";
+            /** Prompt */
+            prompt: string;
+            /** Calls */
+            calls: number;
+            /** Seconds */
+            seconds: number;
+            /** Energy */
+            energy?: ("soft" | "medium" | "bold") | null;
+        };
+        /** KitBatchOut */
+        KitBatchOut: {
+            /** Calls */
+            calls: number;
+            /** Source Ids */
+            source_ids: number[];
+        };
+        /** KitCopyOut */
+        KitCopyOut: {
+            /** Copied */
+            copied: number;
+        };
+        /** KitRoleOut */
+        KitRoleOut: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "pop" | "thump" | "tick" | "swish_short" | "swish" | "draw" | "shimmer" | "riser" | "ding";
+            /** Label */
+            label: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hit" | "texture";
+            /** Target Min */
+            target_min: number;
+            /** Target Max */
+            target_max: number;
+            /** Min S */
+            min_s: number;
+            /** Max S */
+            max_s: number;
+            /** Starter Prompt */
+            starter_prompt: string;
+            /** Default Seconds */
+            default_seconds: number;
+            /** Kept */
+            kept: number;
+            /** Candidates */
+            candidates: number;
+            /** Dropped */
+            dropped: number;
+            /** Target Met */
+            target_met: boolean;
+        };
+        /** KitSourceOut */
+        KitSourceOut: {
+            /** Id */
+            id: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "pop" | "thump" | "tick" | "swish_short" | "swish" | "draw" | "shimmer" | "riser" | "ding";
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "generated" | "app";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "generating" | "waiting" | "slicing" | "done" | "failed";
+            /** Problem */
+            problem: string | null;
+            /** Prompt */
+            prompt: string | null;
+            /** Seed */
+            seed: number | null;
+            /** Requested S */
+            requested_s: number | null;
+            /** Energy */
+            energy: ("soft" | "medium" | "bold") | null;
+            /** Batch Key */
+            batch_key: string;
+            /** Takes */
+            takes: number;
+            job: components["schemas"]["JobSummary"] | null;
+            /** Project Id */
+            project_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** KitTakeOut */
+        KitTakeOut: {
+            /** Id */
+            id: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "pop" | "thump" | "tick" | "swish_short" | "swish" | "draw" | "shimmer" | "riser" | "ding";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "candidate" | "kept" | "dropped";
+            /** State At */
+            state_at: string | null;
+            /** Url */
+            url: string;
+            /** Source Id */
+            source_id: number;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "generated" | "app";
+            /** Hit Index */
+            hit_index: number;
+            /** Duration S */
+            duration_s: number;
+            /** Peak S */
+            peak_s: number;
+            /** Level Lufs */
+            level_lufs: number | null;
+            /** True Peak Dbtp */
+            true_peak_dbtp: number | null;
+            /** Gain Db */
+            gain_db: number;
+            /** Passed */
+            passed: boolean;
+            /** Problems */
+            problems: string[];
+            /** Facts */
+            facts: {
+                [key: string]: unknown;
+            };
+            /** Prompt */
+            prompt: string | null;
+            /** Seed */
+            seed: number | null;
+            /** Energy */
+            energy: ("soft" | "medium" | "bold") | null;
+            /** Project Id */
+            project_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** KitTakeStateIn */
+        KitTakeStateIn: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "candidate" | "kept";
         };
         /** LabImageOut */
         LabImageOut: {
@@ -11388,6 +13735,8 @@ export interface components {
             estimated_run_seconds: number | null;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Size Bytes */
             size_bytes: number | null;
             /** Width */
@@ -11756,6 +14105,20 @@ export interface components {
              */
             created_at: string;
         };
+        /** LostMarkOut */
+        LostMarkOut: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "owner" | "glm";
+            /** Kept */
+            kept: boolean | null;
+        };
         /** LoudestMomentOut */
         LoudestMomentOut: {
             /** Time S */
@@ -11793,13 +14156,6 @@ export interface components {
              */
             kind: "younger_self" | "older_self" | "twin";
         };
-        /** MakeThumbnailsIn */
-        MakeThumbnailsIn: {
-            /** Concept Version */
-            concept_version: number;
-            /** Indexes */
-            indexes: number[];
-        };
         /** MapIn */
         MapIn: {
             /** Character Id */
@@ -11836,6 +14192,32 @@ export interface components {
              * Format: date-time
              */
             deleted_at: string;
+        };
+        /** MixMeterOut */
+        MixMeterOut: {
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Total Words */
+            total_words: number;
+            /** Slices */
+            slices: components["schemas"]["MixMeterSliceOut"][];
+            /** Undecided */
+            undecided: number;
+            /** Planned Scenes */
+            planned_scenes: number;
+            /** Scenes */
+            scenes: number;
+        };
+        /** MixMeterSliceOut */
+        MixMeterSliceOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Words */
+            words: number;
+            /** Percent */
+            percent: number;
         };
         /** MixOut */
         MixOut: {
@@ -11884,6 +14266,73 @@ export interface components {
             middle: string;
             /** End */
             end: string;
+        };
+        /**
+         * MotionEventOut
+         * @description One motion of a graphic. Frames count from the graphic's own first frame.
+         */
+        MotionEventOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pop" | "scale_in" | "fade" | "fade_slide" | "slide" | "grow" | "draw" | "count" | "swarm" | "exit" | "pulse" | "fade_slow" | "draw_long";
+            /**
+             * Family
+             * @enum {string}
+             */
+            family: "accent" | "gesture" | "continuous" | "silent";
+            /** Sync */
+            sync: number;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Box */
+            box: number[];
+            /** Sig */
+            sig: number;
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+            /** Facts */
+            facts: {
+                [key: string]: unknown;
+            };
+            /** Loop */
+            loop: boolean;
+            /** Beat */
+            beat: string | null;
+            /** Group */
+            group: number | null;
+            /** Group Index */
+            group_index: number | null;
+            /** Children */
+            children: number;
+            /** Merged */
+            merged: number;
+        };
+        /**
+         * MotionEventsOut
+         * @description The motion events of one traced drawing.
+         */
+        MotionEventsOut: {
+            /** Events Version */
+            events_version: number;
+            /** Current */
+            current: boolean;
+            /** Fps */
+            fps: number;
+            /** Frames */
+            frames: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Events */
+            events: components["schemas"]["MotionEventOut"][];
+            sounds: components["schemas"]["SoundPreviewOut"];
         };
         /** MoveIn */
         MoveIn: {
@@ -12039,6 +14488,8 @@ export interface components {
             music_enabled: boolean;
             /** Max Themes */
             max_themes: number;
+            /** Explainer */
+            explainer: boolean;
             /** Scenes */
             scenes: components["schemas"]["SceneRef"][];
             /** Characters */
@@ -12465,6 +14916,8 @@ export interface components {
             timeline: components["schemas"]["TimelineOut"] | null;
             /** Themes */
             themes: components["schemas"]["ThemeRef"][];
+            /** Explainer */
+            explainer: boolean;
         };
         /** MusicPlanVersionOut */
         MusicPlanVersionOut: {
@@ -13146,6 +15599,138 @@ export interface components {
             threshold_db: number;
         };
         /**
+         * OverviewActivityOut
+         * @description Jobs of one type that ended one after another, newest first.
+         */
+        OverviewActivityOut: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "trace_shot_graphic" | "trace_lab_graphic" | "slice_sound_kit" | "preview_graphic_sounds" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
+            /** Succeeded */
+            succeeded: number;
+            /** Failed */
+            failed: number;
+            /** Job Id */
+            job_id: number;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+        };
+        /**
+         * OverviewCellOut
+         * @description Where one scene stands in one step: the step's targets in that scene (B-4).
+         */
+        OverviewCellOut: {
+            /** Key */
+            key: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "off" | "running" | "attention" | "owner" | "out_of_date" | "done" | "waiting" | "ready";
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+            /** Reason */
+            reason: string | null;
+        };
+        /**
+         * OverviewConsentOut
+         * @description A target the newest run left alone because replacing it needs the owner's consent.
+         */
+        OverviewConsentOut: {
+            /** Step */
+            step: string;
+            /** Target */
+            target: string;
+        };
+        /**
+         * OverviewRenderOut
+         * @description The newest full render.
+         */
+        OverviewRenderOut: {
+            /** Render Number */
+            render_number: number;
+            /** Url */
+            url: string;
+            /** Poster Url */
+            poster_url: string | null;
+            /** Duration S */
+            duration_s: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Out Of Date */
+            out_of_date: boolean;
+            /** Reasons */
+            reasons: string[];
+        };
+        /**
+         * OverviewReviewOut
+         * @description The review point the newest run waits at.
+         */
+        OverviewReviewOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Items */
+            items: number;
+        };
+        /**
+         * OverviewSceneOut
+         * @description One scene of the newest list of scenes, with a cell for each step that has targets in it,
+         *     in the order of the steps. A step that is off, or has nothing for the scene, has no cell.
+         */
+        OverviewSceneOut: {
+            /** Id */
+            id: string;
+            /** Index */
+            index: number | null;
+            /** Title */
+            title: string;
+            /** Cells */
+            cells: components["schemas"]["OverviewCellOut"][];
+        };
+        /**
+         * OverviewSceneReviewOut
+         * @description A scene that waits at a review point of its own (SCN-010).
+         */
+        OverviewSceneReviewOut: {
+            /** Scene Id */
+            scene_id: string;
+            /** Index */
+            index: number | null;
+            /** Title */
+            title: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Items */
+            items: number;
+        };
+        /**
+         * OverviewSuggestionsOut
+         * @description The model's proposals that are neither kept nor dropped. 0 for a kind the project does
+         *     not use.
+         */
+        OverviewSuggestionsOut: {
+            /** Claims */
+            claims: number;
+            /** Footage */
+            footage: number;
+            /** Graphics */
+            graphics: number;
+        };
+        /**
          * PartIn
          * @description A part marked for video: the words from `start_word` to `end_word` (included), counted
          *     from 0 in the text split at spaces and line breaks.
@@ -13221,10 +15806,6 @@ export interface components {
             id: string;
             /** Look */
             look: string;
-            /** Expression */
-            expression: string;
-            /** Pose */
-            pose: string;
         };
         /** PersonOut */
         PersonOut: {
@@ -13232,10 +15813,6 @@ export interface components {
             id: string;
             /** Look */
             look: string;
-            /** Expression */
-            expression: string;
-            /** Pose */
-            pose: string;
         };
         /** PhotoDescribeIn */
         PhotoDescribeIn: {
@@ -13865,11 +16442,25 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip";
+            type: "lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "trace_shot_graphic" | "trace_lab_graphic" | "slice_sound_kit" | "preview_graphic_sounds" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt";
             /** Running */
             running: number;
             /** Queued */
             queued: number;
+        };
+        /**
+         * PostOut
+         * @description A planned rise of an explainer's music in the pause after one spoken line.
+         */
+        PostOut: {
+            /** After */
+            after: string;
+            /** Start S */
+            start_s: number;
+            /** End S */
+            end_s: number;
+            /** Length S */
+            length_s: number;
         };
         /** PresenceIn */
         PresenceIn: {
@@ -13908,6 +16499,8 @@ export interface components {
             error: string | null;
             /** Video Url */
             video_url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Warnings */
             warnings: string[];
             /** Out Of Date */
@@ -13980,6 +16573,15 @@ export interface components {
             graphics?: boolean | null;
             /** Evidence */
             evidence?: boolean | null;
+            /** Sound Effects */
+            sound_effects?: boolean | null;
+            /** Footage */
+            footage?: boolean | null;
+            /**
+             * Ai Suggestions
+             * @default false
+             */
+            ai_suggestions: boolean;
             /** Presenter Staging */
             presenter_staging?: string | null;
             /** Presenter Outfit */
@@ -13989,7 +16591,8 @@ export interface components {
         };
         /**
          * ProjectDeleteIn
-         * @description The library items to delete with the project. Anything left out stays in the library.
+         * @description The library items to delete with the project. Anything left out stays in the library. Only
+         *     items the project made itself are accepted; any other is refused (422).
          *     `purge_server` also asks the GPU server to delete what it still holds for them.
          */
         ProjectDeleteIn: {
@@ -14102,6 +16705,18 @@ export interface components {
             graphics: boolean;
             /** Evidence */
             evidence: boolean;
+            /** Sound Effects */
+            sound_effects: boolean;
+            /** Footage */
+            footage: boolean;
+            /** Ai Suggestions */
+            ai_suggestions: boolean;
+            /** Evidence Decided */
+            evidence_decided: boolean;
+            /** Footage Decided */
+            footage_decided: boolean;
+            /** Graphics Decided */
+            graphics_decided: boolean;
             /** Graphic Suggestions */
             graphic_suggestions: components["schemas"]["GraphicSuggestionOut"][];
             story_length: components["schemas"]["StoryLengthOut"];
@@ -14133,6 +16748,43 @@ export interface components {
             /** Frames */
             frames: components["schemas"]["ProjectFrameOut"][];
         };
+        /** ProjectOverviewOut */
+        ProjectOverviewOut: {
+            /** Revision */
+            revision: string;
+            /** Scenes */
+            scenes: components["schemas"]["OverviewSceneOut"][];
+            render: components["schemas"]["OverviewRenderOut"] | null;
+            review: components["schemas"]["OverviewReviewOut"] | null;
+            /** Scene Reviews */
+            scene_reviews: components["schemas"]["OverviewSceneReviewOut"][];
+            /** Consent */
+            consent: components["schemas"]["OverviewConsentOut"][];
+            /** Consent Total */
+            consent_total: number;
+            suggestions: components["schemas"]["OverviewSuggestionsOut"];
+            /** Activity */
+            activity: components["schemas"]["OverviewActivityOut"][];
+        };
+        /**
+         * ProjectStepsOut
+         * @description The project's pipeline steps, counted from its board. `total` leaves out the steps that
+         *     are off for the project.
+         */
+        ProjectStepsOut: {
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+            /** Needs You */
+            needs_you: number;
+            /** Problems */
+            problems: number;
+            /** Out Of Date */
+            out_of_date: number;
+            /** Running */
+            running: number;
+        };
         /** ProjectSummary */
         ProjectSummary: {
             /** Id */
@@ -14145,12 +16797,37 @@ export interface components {
              */
             orientation: "landscape" | "portrait";
             /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "story" | "explainer";
+            /**
              * Created At
              * Format: date-time
              */
             created_at: string;
             /** Has Script */
             has_script: boolean;
+            /**
+             * Last Activity At
+             * Format: date-time
+             */
+            last_activity_at: string;
+            /** Picture Url */
+            picture_url: string | null;
+            /** Picture Source */
+            picture_source: ("thumbnail" | "render" | "presenter") | null;
+            /** Render Seconds */
+            render_seconds: number | null;
+            /** Queued */
+            queued: number;
+            /** Running */
+            running: number;
+            /** Pipeline Active */
+            pipeline_active: boolean;
+            steps: components["schemas"]["ProjectStepsOut"] | null;
+            /** Steps Current */
+            steps_current: boolean;
         };
         /**
          * ProjectUpdate
@@ -14191,6 +16868,18 @@ export interface components {
             take_source?: ("generated" | "recorded") | null;
             /** Evidence */
             evidence?: boolean | null;
+            /** Sound Effects */
+            sound_effects?: boolean | null;
+            /** Footage */
+            footage?: boolean | null;
+            /** Ai Suggestions */
+            ai_suggestions?: boolean | null;
+            /** Evidence Decided */
+            evidence_decided?: boolean | null;
+            /** Footage Decided */
+            footage_decided?: boolean | null;
+            /** Graphics Decided */
+            graphics_decided?: boolean | null;
             /** Presenter Staging */
             presenter_staging?: string | null;
             /** Presenter Outfit */
@@ -14247,12 +16936,48 @@ export interface components {
              */
             target_model: "ltx-2.3" | "ltx-2.5" | "minimax-h3";
         };
+        /** PromptIn */
+        PromptIn: {
+            /** Prompt */
+            prompt: string;
+        };
         /** PromptMessageOut */
         PromptMessageOut: {
             /** Role */
             role: string;
             /** Content */
             content: string;
+        };
+        /**
+         * PromptOut
+         * @description One version of an idea's image prompt.
+         */
+        PromptOut: {
+            /** Id */
+            id: number;
+            /** Version */
+            version: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ai" | "manual";
+            /** Prompt */
+            prompt: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PromptRunIn */
+        PromptRunIn: {
+            /** Note */
+            note?: string | null;
+            /** Then */
+            then?: "picture" | null;
         };
         /** PromptShotSkeletonOut */
         PromptShotSkeletonOut: {
@@ -14262,7 +16987,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence";
+            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence" | "soundbite";
             /** Description */
             description: string;
             /** Duration Seconds */
@@ -14390,6 +17115,22 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** ReadingTextOut */
+        ReadingTextOut: {
+            /** Scene Id */
+            scene_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "working" | "failed";
+            /** Markdown */
+            markdown: string | null;
+            /** Error */
+            error: string | null;
+            /** Job Id */
+            job_id: number | null;
+        };
         /** ReferenceCandidateOut */
         ReferenceCandidateOut: {
             /** Id */
@@ -14474,6 +17215,8 @@ export interface components {
             step: string;
             /** Target */
             target: string;
+            /** Note */
+            note?: string | null;
         };
         /** RelationCharacterOut */
         RelationCharacterOut: {
@@ -14561,11 +17304,8 @@ export interface components {
         RenderGraphicOut: {
             /** Id */
             id: number;
-            /**
-             * Engine
-             * @enum {string}
-             */
-            engine: "generated_component" | "remotion_blocks";
+            /** Engine */
+            engine: string;
             /** Attempt */
             attempt: number;
         };
@@ -14672,7 +17412,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "take_out_of_date" | "take_without_sound" | "caption_timing_estimated" | "callout_at_unit_start" | "callout_dropped" | "callout_fallback" | "shot_placeholder" | "dialogue_not_heard" | "scene_start_unknown" | "card_without_clip" | "evidence_split_empty";
+            code: "take_out_of_date" | "take_without_sound" | "caption_timing_estimated" | "callout_at_unit_start" | "callout_dropped" | "callout_fallback" | "shot_placeholder" | "dialogue_not_heard" | "scene_start_unknown" | "card_without_clip" | "evidence_split_empty" | "soundbite_captions_dropped" | "soundbite_music_drops" | "overlay_without_video" | "overlay_over_evidence" | "split_without_video" | "split_small_text" | "footage_without_clip" | "clip_short";
             /** Scene Id */
             scene_id?: string | null;
             /** Shot Id */
@@ -14789,7 +17529,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence";
+            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence" | "soundbite";
             /** Description */
             description: string;
             /** Duration Seconds */
@@ -14889,6 +17629,13 @@ export interface components {
              * @enum {string}
              */
             origin: "owner" | "glm";
+            /**
+             * Want
+             * @enum {string}
+             */
+            want: "evidence" | "soundbite";
+            /** Speaker */
+            speaker: string | null;
             /** Text */
             text: string;
             /** Sentence */
@@ -14932,7 +17679,7 @@ export interface components {
             /** Warnings */
             warnings: string[];
             /** Kind */
-            kind: ("web" | "pdf") | null;
+            kind: ("web" | "pdf" | "video") | null;
             /** Relation */
             relation: ("supports" | "partly_supports" | "contradicts" | "context") | null;
             /** Source Tier */
@@ -14960,6 +17707,7 @@ export interface components {
             verdict: ("accepted" | "rejected") | null;
             readability: components["schemas"]["ReadabilityOut"] | null;
             preview: components["schemas"]["PreviewOut"] | null;
+            soundbite: components["schemas"]["SoundbiteOut"] | null;
         };
         /**
          * ReviewOut
@@ -15033,6 +17781,16 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+            /** Scene Id */
+            scene_id?: string | null;
+            /** Picture Url */
+            picture_url?: string | null;
+            /** Video Url */
+            video_url?: string | null;
+            /** Poster Url */
+            poster_url?: string | null;
+            /** Note */
+            note?: string | null;
         };
         /**
          * RewriteJobOut
@@ -15676,6 +18434,8 @@ export interface components {
             reasons: string[];
             /** Url */
             url: string;
+            /** Poster Url */
+            poster_url: string | null;
             /** Duration S */
             duration_s: number | null;
             /** Frame Count */
@@ -15875,6 +18635,11 @@ export interface components {
             active: number;
             /** Todo */
             todo: number;
+            /**
+             * Lost
+             * @default 0
+             */
+            lost: number;
         };
         /** SceneSpanOut */
         SceneSpanOut: {
@@ -15888,7 +18653,18 @@ export interface components {
             start_s: number;
             /** End S */
             end_s: number;
-            mood: components["schemas"]["MoodOut"];
+            mood?: components["schemas"]["MoodOut"] | null;
+        };
+        /** SceneSpeechWordsOut */
+        SceneSpeechWordsOut: {
+            /** Scene Id */
+            scene_id: string;
+            take: components["schemas"]["SpeechWordsOut"] | null;
+            other_take: components["schemas"]["SpeechWordsOut"] | null;
+            /** Take Spans */
+            take_spans: components["schemas"]["app__api__speech_audio__UnitSpanOut"][];
+            /** Units */
+            units: components["schemas"]["UnitWordsOut"][];
         };
         /** SceneStagingOut */
         SceneStagingOut: {
@@ -15920,6 +18696,17 @@ export interface components {
             current: string;
             /** After */
             after: string;
+        };
+        /**
+         * SceneTakeSourceIn
+         * @description Which take of a scene of a recorded project goes into the video (REC-007).
+         */
+        SceneTakeSourceIn: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "generated" | "recorded";
         };
         /** SceneTimeIn */
         SceneTimeIn: {
@@ -16011,6 +18798,8 @@ export interface components {
             audio_url: string | null;
             /** Clip Url */
             clip_url: string | null;
+            /** Clip Poster Url */
+            clip_poster_url: string | null;
             /** Clip Duration S */
             clip_duration_s: number | null;
             /** Clip Has Sound */
@@ -16438,7 +19227,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence";
+            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence" | "soundbite";
             /** Target Duration */
             target_duration: number;
             /**
@@ -16463,10 +19252,37 @@ export interface components {
             /** Piece */
             piece: number;
         };
+        /**
+         * ShotGraphicAskIn
+         * @description **New try with a note…** (REV-005). No body, or no note, is a plain **New try**.
+         */
+        ShotGraphicAskIn: {
+            /** Note */
+            note?: string | null;
+            /** From Attempt */
+            from_attempt?: number | null;
+        };
         /** ShotGraphicAskRun */
         ShotGraphicAskRun: {
             /** Job Id */
             job_id: number;
+        };
+        /**
+         * ShotGraphicAttemptBriefOut
+         * @description The brief an attempt was drawn from (REV-004). Its content is in the shot's `briefs`.
+         */
+        ShotGraphicAttemptBriefOut: {
+            /** Id */
+            id: number;
+            /** Version */
+            version: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ai" | "manual";
+            /** Note */
+            note: string | null;
         };
         /**
          * ShotGraphicAttemptOut
@@ -16482,6 +19298,7 @@ export interface components {
             created_at: string;
             /** Attempt */
             attempt: number;
+            brief: components["schemas"]["ShotGraphicAttemptBriefOut"];
             /** Current */
             current: boolean;
             /** Stage */
@@ -16493,6 +19310,8 @@ export interface components {
             render_job: components["schemas"]["JobSummary"] | null;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Metrics */
             metrics: unknown | null;
             /** Warnings */
@@ -16505,24 +19324,45 @@ export interface components {
             rerender_of: number | null;
             /** Repair Of */
             repair_of: number | null;
+            /** Note */
+            note: string | null;
+            /** Earlier */
+            earlier: boolean;
+            /** Fits */
+            fits: boolean;
+            /** Misfit */
+            misfit: string | null;
+            /** Traced */
+            traced: boolean;
+            /** Trace Error */
+            trace_error: string | null;
+            /** Events Count */
+            events_count: number | null;
+            /** Events Error */
+            events_error: string | null;
+            /** Sounds Url */
+            sounds_url: string | null;
         };
-        /** ShotGraphicChoiceIn */
+        /**
+         * ShotGraphicChoiceIn
+         * @description One attempt (`attempt_id`, REV-006), or None for Automatic.
+         */
         ShotGraphicChoiceIn: {
-            /** Engine */
-            engine: ("generated_component" | "remotion_blocks") | null;
+            /** Attempt Id */
+            attempt_id?: number | null;
         };
         /** ShotGraphicChoiceOut */
         ShotGraphicChoiceOut: {
-            /** Engine */
-            engine: ("generated_component" | "remotion_blocks") | null;
+            /** Attempt Id */
+            attempt_id: number | null;
         };
         /** ShotGraphicEngineOut */
         ShotGraphicEngineOut: {
             /**
              * Key
-             * @enum {string}
+             * @constant
              */
-            key: "generated_component" | "remotion_blocks";
+            key: "generated_component";
             /** Label */
             label: string;
             /**
@@ -16537,6 +19377,112 @@ export interface components {
             /** Attempts */
             attempts: components["schemas"]["ShotGraphicAttemptOut"][];
         };
+        /**
+         * ShotGraphicOverlayOut
+         * @description A graphic overlay (OVL-004), read like a graphic shot. `id` is `{first}-{last}`,
+         *     `spoken_text` its words, and `start_s` and `end_s` its place on the scene's clock.
+         */
+        ShotGraphicOverlayOut: {
+            /** Id */
+            id: string;
+            /** Description */
+            description: string;
+            /** Spoken Text */
+            spoken_text: string;
+            /** Start S */
+            start_s: number;
+            /** End S */
+            end_s: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "working" | "ready" | "out_of_date" | "failed";
+            /** Reasons */
+            reasons: string[];
+            /** Last Error */
+            last_error: string | null;
+            /** Can Run */
+            can_run: boolean;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Brief Id */
+            brief_id: number | null;
+            /** Brief Version */
+            brief_version: number | null;
+            /**
+             * Brief Status
+             * @enum {string}
+             */
+            brief_status: "none" | "writing" | "ready" | "failed" | "out_of_date";
+            /** Brief Then Make */
+            brief_then_make: boolean;
+            /** Then Make Error */
+            then_make_error: string | null;
+            /** Briefs */
+            briefs: components["schemas"]["BriefOut"][];
+            /** Missing */
+            missing: boolean;
+            resolved: components["schemas"]["GraphicResolvedOut"] | null;
+            voice: components["schemas"]["ShotVoiceOut"] | null;
+            pick: components["schemas"]["ShotGraphicPickOut"] | null;
+            /** Pick Problem */
+            pick_problem: string | null;
+            used: components["schemas"]["ShotGraphicUsedOut"] | null;
+            /** Engines */
+            engines: components["schemas"]["ShotGraphicEngineOut"][];
+            /** Reviewed */
+            reviewed: boolean;
+            /** Review Lapsed */
+            review_lapsed: boolean;
+            /** Suggestion Id */
+            suggestion_id: string;
+            /** Shot Ids */
+            shot_ids: string[];
+            /** Note */
+            note: string | null;
+            /** Split */
+            split: boolean;
+            /** Full Screen Note */
+            full_screen_note: string | null;
+            /** Full Attempt Id */
+            full_attempt_id: number | null;
+            /** Full Traced */
+            full_traced: boolean;
+            /** Full Trace Error */
+            full_trace_error: string | null;
+        };
+        /**
+         * ShotGraphicPickOut
+         * @description The attempt the owner picked (REV-006), whether it still fits or not.
+         */
+        ShotGraphicPickOut: {
+            /** Attempt Id */
+            attempt_id: number;
+            /**
+             * Engine
+             * @constant
+             */
+            engine: "generated_component";
+            /** Attempt */
+            attempt: number;
+            /** Brief Version */
+            brief_version: number;
+            /** Fits */
+            fits: boolean;
+        };
+        /** ShotGraphicReviewedIn */
+        ShotGraphicReviewedIn: {
+            /** Reviewed */
+            reviewed: boolean;
+        };
+        /** ShotGraphicReviewedOut */
+        ShotGraphicReviewedOut: {
+            /** Reviewed */
+            reviewed: boolean;
+            /** Review Lapsed */
+            review_lapsed: boolean;
+        };
         /** ShotGraphicSceneOut */
         ShotGraphicSceneOut: {
             /** Id */
@@ -16549,6 +19495,8 @@ export interface components {
             blocked_reason: string | null;
             /** Shots */
             shots: components["schemas"]["ShotGraphicShotOut"][];
+            /** Overlays */
+            overlays: components["schemas"]["ShotGraphicOverlayOut"][];
         };
         /** ShotGraphicShotOut */
         ShotGraphicShotOut: {
@@ -16584,13 +19532,31 @@ export interface components {
              * @enum {string}
              */
             brief_status: "none" | "writing" | "ready" | "failed" | "out_of_date";
+            /** Brief Then Make */
+            brief_then_make: boolean;
+            /** Then Make Error */
+            then_make_error: string | null;
+            /** Briefs */
+            briefs: components["schemas"]["BriefOut"][];
+            /** Missing */
+            missing: boolean;
             resolved: components["schemas"]["GraphicResolvedOut"] | null;
             voice: components["schemas"]["ShotVoiceOut"] | null;
-            /** Choice */
-            choice: ("generated_component" | "remotion_blocks") | null;
+            pick: components["schemas"]["ShotGraphicPickOut"] | null;
+            /** Pick Problem */
+            pick_problem: string | null;
             used: components["schemas"]["ShotGraphicUsedOut"] | null;
             /** Engines */
             engines: components["schemas"]["ShotGraphicEngineOut"][];
+            /** Reviewed */
+            reviewed: boolean;
+            /** Review Lapsed */
+            review_lapsed: boolean;
+        };
+        /** ShotGraphicTraceRun */
+        ShotGraphicTraceRun: {
+            /** Job Id */
+            job_id: number;
         };
         /**
          * ShotGraphicUsedOut
@@ -16599,18 +19565,20 @@ export interface components {
         ShotGraphicUsedOut: {
             /**
              * Engine
-             * @enum {string}
+             * @constant
              */
-            engine: "generated_component" | "remotion_blocks";
+            engine: "generated_component";
             /** Attempt Id */
             attempt_id: number;
             /** Attempt */
             attempt: number;
+            /** Brief Version */
+            brief_version: number;
             /**
              * Because
              * @enum {string}
              */
-            because: "chosen" | "default" | "component_failed";
+            because: "default" | "picked";
         };
         /** ShotGraphicsRun */
         ShotGraphicsRun: {
@@ -16678,7 +19646,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence";
+            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence" | "soundbite";
             /** Target Duration */
             target_duration: number;
             /**
@@ -16706,6 +19674,7 @@ export interface components {
             /** Spoken Text */
             spoken_text?: string | null;
             evidence?: components["schemas"]["ShotEvidenceOut"] | null;
+            soundbite?: components["schemas"]["ShotSoundbiteOut"] | null;
         };
         /** ShotPlacementOut */
         ShotPlacementOut: {
@@ -16729,15 +19698,15 @@ export interface components {
             /** Shots */
             shots: components["schemas"]["ShotOut"][];
             /**
-             * Graphic Suggestions
-             * @default []
-             */
-            graphic_suggestions: components["schemas"]["GraphicSuggestionResultOut"][];
-            /**
              * Evidence
              * @default []
              */
             evidence: components["schemas"]["EvidenceResultOut"][];
+            /**
+             * Soundbites
+             * @default []
+             */
+            soundbites: components["schemas"]["SoundbiteResultOut"][];
         };
         /** ShotPlanEditIn */
         ShotPlanEditIn: {
@@ -16784,6 +19753,12 @@ export interface components {
             generation_blocked_reason: string | null;
             /** Needs Confirmation */
             needs_confirmation: boolean;
+            /** Overlays */
+            overlays: components["schemas"]["GraphicOverlayOut"][];
+            /** Unplaced Overlays */
+            unplaced_overlays: components["schemas"]["UnplacedOverlayOut"][];
+            /** Hidden Shot Ids */
+            hidden_shot_ids: string[];
         };
         /**
          * ShotPlanRunIn
@@ -17078,7 +20053,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence";
+            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence" | "soundbite";
             /** Description */
             description: string;
             /** Duration Seconds */
@@ -17154,7 +20129,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence";
+            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence" | "soundbite";
             /** Description */
             description: string;
             /** Source Event Ids */
@@ -17167,6 +20142,13 @@ export interface components {
             start_seconds: number | null;
             /** Place */
             place?: string | null;
+        };
+        /** ShotSoundbiteOut */
+        ShotSoundbiteOut: {
+            /** Claim Id */
+            claim_id: string;
+            /** Item Key */
+            item_key: string;
         };
         /** ShotSpanOut */
         ShotSpanOut: {
@@ -17214,6 +20196,8 @@ export interface components {
             seed: number;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             /** Duration S */
             duration_s: number | null;
             /** Frame Count */
@@ -17426,6 +20410,205 @@ export interface components {
             /** Stale */
             stale: boolean;
         };
+        /**
+         * SoundDecisionOut
+         * @description What the sound plan decided for one event, in the order of `MotionEventsOut.events`.
+         */
+        SoundDecisionOut: {
+            /** Event */
+            event: number;
+            /** Sounds */
+            sounds: components["schemas"]["SoundOut"][];
+            /** Reason */
+            reason: ("silent_kind" | "loop" | "small" | "short_move" | "list_build" | "list_tail" | "no_takes" | "density" | "one_texture" | "one_count") | null;
+            /** Detail */
+            detail: string | null;
+            /** Beat */
+            beat: string | null;
+        };
+        /**
+         * SoundEffectOut
+         * @description One of the project's sounds and where its takes stand.
+         */
+        SoundEffectOut: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "graphic" | "evidence";
+            /** Label */
+            label: string;
+            /** Takes */
+            takes: components["schemas"]["SoundEffectTakeOut"][];
+            /** Selected Take Id */
+            selected_take_id: number | null;
+            /** Locked */
+            locked: boolean;
+            /** Round */
+            round: number;
+            /** Retries Used */
+            retries_used: number;
+            prompt_job: components["schemas"]["RewriteJobOut"] | null;
+            /** Done */
+            done: boolean;
+            /** Active */
+            active: boolean;
+            /** Action */
+            action: ("generate" | "retry") | null;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Last Error */
+            last_error: string | null;
+        };
+        /** SoundEffectRejectIn */
+        SoundEffectRejectIn: {
+            /** Note */
+            note: string;
+        };
+        /** SoundEffectRejectOut */
+        SoundEffectRejectOut: {
+            /** Job Id */
+            job_id: number;
+        };
+        /** SoundEffectTakeOut */
+        SoundEffectTakeOut: {
+            /** Id */
+            id: number;
+            /** Round */
+            round: number;
+            /** Seed */
+            seed: number;
+            /** Fields */
+            fields: {
+                [key: string]: unknown;
+            };
+            /** Requested S */
+            requested_s: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "generating" | "checking" | "passed" | "check_failed" | "failed";
+            run: components["schemas"]["LabMusicRunOut"] | null;
+            check: components["schemas"]["TakeCheckOut"] | null;
+            /** Problems */
+            problems: string[];
+            /** Selected */
+            selected: boolean;
+            /** Selected By */
+            selected_by: ("auto" | "owner") | null;
+            /** Rejected */
+            rejected: boolean;
+            /** Reject Note */
+            reject_note: string | null;
+            /** Locked */
+            locked: boolean;
+            /** Of Take Id */
+            of_take_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** SoundEffectsRun */
+        SoundEffectsRun: {
+            /** Job Ids */
+            job_ids: number[];
+        };
+        /** SoundEffectsState */
+        SoundEffectsState: {
+            /** Sound Effects */
+            sound_effects: boolean;
+            /** Wanted */
+            wanted: boolean;
+            /** Sounds */
+            sounds: components["schemas"]["SoundEffectOut"][];
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Max Retries */
+            max_retries: number;
+            /** Takes Per Prompt */
+            takes_per_prompt: number;
+        };
+        /** SoundKitOut */
+        SoundKitOut: {
+            /** Roles */
+            roles: components["schemas"]["KitRoleOut"][];
+            /** Takes */
+            takes: components["schemas"]["KitTakeOut"][];
+            /** Sources */
+            sources: components["schemas"]["KitSourceOut"][];
+            /** Active */
+            active: boolean;
+            /** Max Calls Per Batch */
+            max_calls_per_batch: number;
+            /** Min Seconds */
+            min_seconds: number;
+            /** Max Seconds */
+            max_seconds: number;
+            /** Kit Level Lufs */
+            kit_level_lufs: number;
+            /** Model Label */
+            model_label: string;
+        };
+        /**
+         * SoundOut
+         * @description One sound the plan gives an event: the role played, the kit take, and which of the event's
+         *     sounds it is (its main sound, the tick that ends a draw, a count's tick or its ding).
+         */
+        SoundOut: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "pop" | "thump" | "tick" | "swish_short" | "swish" | "draw" | "shimmer" | "riser" | "ding";
+            /** Take Id */
+            take_id: number;
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "main" | "end_tick" | "count_tick" | "ding";
+        };
+        /**
+         * SoundPreviewOut
+         * @description The graphic's sound preview (SND-006): its video with the planned sounds, the job that
+         *     makes it, and the plan it plays.
+         */
+        SoundPreviewOut: {
+            /** Url */
+            url: string | null;
+            /** Job Id */
+            job_id: number | null;
+            /** Job Status */
+            job_status: string | null;
+            /** Error */
+            error: string | null;
+            /** Current */
+            current: boolean;
+            /** Stale Reason */
+            stale_reason: string | null;
+            /** Audible */
+            audible: number | null;
+            /** Cues */
+            cues: number | null;
+            /** Fallbacks */
+            fallbacks: {
+                [key: string]: string;
+            };
+            /** Missing */
+            missing: string[];
+            /** Voice */
+            voice: boolean;
+            /** Decisions */
+            decisions: components["schemas"]["SoundDecisionOut"][];
+        };
+        /** SoundPreviewRun */
+        SoundPreviewRun: {
+            /** Job Id */
+            job_id: number;
+        };
         /** SoundRequestIn */
         SoundRequestIn: {
             /** Shot */
@@ -17462,6 +20645,230 @@ export interface components {
             instruments: string[];
             /** Avoid */
             avoid: string[];
+        };
+        /**
+         * SoundbiteDecisionIn
+         * @description What the owner says about an accepted clip of a sound bite claim (SB-007). The cut is not
+         *     sent: the app finds it in the clip's audio from the first and last word.
+         */
+        SoundbiteDecisionIn: {
+            /** First Word */
+            first_word: number;
+            /** Last Word */
+            last_word: number;
+            /** Speaker */
+            speaker: string;
+            /** Role */
+            role: string;
+            /** Venue */
+            venue: string;
+            /** Recorded */
+            recorded: string;
+            /** Acknowledged Flags */
+            acknowledged_flags: string[];
+            /**
+             * Rights Note
+             * @default
+             */
+            rights_note: string;
+            /**
+             * Music Drop
+             * @default false
+             */
+            music_drop: boolean;
+        };
+        /**
+         * SoundbiteDecisionOut
+         * @description The owner's details of an accepted clip (SB-007), as stored. The cut is in seconds from the
+         *     start of the downloaded window; `first_word` and `last_word` are positions in the heard
+         *     words.
+         */
+        SoundbiteDecisionOut: {
+            /** First Word */
+            first_word: number;
+            /** Last Word */
+            last_word: number;
+            /** In S */
+            in_s: number;
+            /** Out S */
+            out_s: number;
+            /** In Clean */
+            in_clean: boolean;
+            /** Out Clean */
+            out_clean: boolean;
+            /** Speaker */
+            speaker: string;
+            /** Role */
+            role: string;
+            /** Venue */
+            venue: string;
+            /** Recorded */
+            recorded: string;
+            /** Acknowledged Flags */
+            acknowledged_flags: string[];
+            /** Rights Note */
+            rights_note: string;
+            /** Music Drop */
+            music_drop: boolean;
+        };
+        /**
+         * SoundbiteDiffOut
+         * @description One difference between the claim's words and the heard words (normalised words).
+         */
+        SoundbiteDiffOut: {
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "replace" | "delete" | "insert";
+            /** Script */
+            script: string;
+            /** Heard */
+            heard: string;
+        };
+        /** SoundbiteFlagOut */
+        SoundbiteFlagOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Acknowledge */
+            acknowledge: boolean;
+        };
+        /** SoundbiteHeardOut */
+        SoundbiteHeardOut: {
+            /** Text */
+            text: string;
+            /** Words */
+            words: components["schemas"]["SoundbiteWordOut"][];
+            match: components["schemas"]["SoundbiteMatchOut"] | null;
+        };
+        /**
+         * SoundbiteMatchOut
+         * @description Where the claim's words are among the heard words: positions in `heard.words`, both
+         *     included.
+         */
+        SoundbiteMatchOut: {
+            /** First */
+            first: number;
+            /** Last */
+            last: number;
+            /** Percent */
+            percent: number;
+            /** Missing */
+            missing: number;
+            /** Extra */
+            extra: number;
+            /** Diff */
+            diff: components["schemas"]["SoundbiteDiffOut"][];
+        };
+        /**
+         * SoundbiteOut
+         * @description What the app knows about an imported clip of a `video` piece (SB-006), and the owner's
+         *     details when the clip is accepted (SB-007).
+         */
+        SoundbiteOut: {
+            /** Video Url */
+            video_url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
+            /** Video Id */
+            video_id: string | null;
+            /** Channel */
+            channel: string | null;
+            /** Upload Date */
+            upload_date: string | null;
+            /** Licence */
+            licence: ("standard" | "creative_commons" | "unknown") | null;
+            /** Role */
+            role: string | null;
+            /** Venue */
+            venue: string | null;
+            window: components["schemas"]["SoundbiteWindowOut"] | null;
+            quote_at_s: components["schemas"]["SoundbiteQuoteAtOut"] | null;
+            heard: components["schemas"]["SoundbiteHeardOut"] | null;
+            /** Fidelity */
+            fidelity: ("exact" | "near" | "paraphrase" | "mismatch") | null;
+            proposed_trim: components["schemas"]["SoundbiteTrimOut"] | null;
+            /** Flags */
+            flags: components["schemas"]["SoundbiteFlagOut"][];
+            decision: components["schemas"]["SoundbiteDecisionOut"] | null;
+        };
+        /**
+         * SoundbiteQuoteAtOut
+         * @description Where the captions put the quote in the source video, a first guess only.
+         */
+        SoundbiteQuoteAtOut: {
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        };
+        /**
+         * SoundbiteResultOut
+         * @description What became of one sound bite of a scene (SB-008): it got its shot (`planned`), or it did
+         *     not, and `left_out` is a code and `reason` a sentence.
+         */
+        SoundbiteResultOut: {
+            /** Claim Id */
+            claim_id: string;
+            /** Text */
+            text: string;
+            /** Planned */
+            planned: boolean;
+            /** Left Out */
+            left_out?: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * SoundbiteTrimOut
+         * @description The proposed in and out points, seconds from the start of the downloaded window. A point
+         *     is clean when a quiet gap was found next to the word there.
+         */
+        SoundbiteTrimOut: {
+            /** In S */
+            in_s: number;
+            /** Out S */
+            out_s: number;
+            /** In Clean */
+            in_clean: boolean;
+            /** Out Clean */
+            out_clean: boolean;
+        };
+        /**
+         * SoundbiteWarningOut
+         * @description One script rule a sound bite breaks without being blocked (SB-005).
+         */
+        SoundbiteWarningOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Words */
+            words: string[];
+        };
+        /**
+         * SoundbiteWindowOut
+         * @description A stretch of the video, in seconds of the source video.
+         */
+        SoundbiteWindowOut: {
+            /** Start S */
+            start_s: number;
+            /** End S */
+            end_s: number;
+        };
+        /**
+         * SoundbiteWordOut
+         * @description A word of the source's captions, in seconds from the start of the downloaded window.
+         */
+        SoundbiteWordOut: {
+            /** Text */
+            text: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
         };
         /** SourceApprovalOut */
         SourceApprovalOut: {
@@ -17571,6 +20978,12 @@ export interface components {
             /** Units */
             units: components["schemas"]["SpeechUnitAudioOut"][];
             take: components["schemas"]["SpeechTakeOut"] | null;
+            /**
+             * Take Source
+             * @enum {string}
+             */
+            take_source: "generated" | "recorded";
+            other_take: components["schemas"]["SpeechTakeOut"] | null;
         };
         /**
          * SpeechTakeOut
@@ -17602,6 +21015,8 @@ export interface components {
             blocked_reason: string | null;
             job: components["schemas"]["DiscoveryJobOut"] | null;
             word_timing: components["schemas"]["WordTimingOut"] | null;
+            /** Awaiting Recording */
+            awaiting_recording: boolean;
         };
         /**
          * SpeechUnitAudioOut
@@ -17791,6 +21206,22 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * SpeechWordsOut
+         * @description The timed words of one stored speech (EXPLAINER-007). `estimated` means too few words
+         *     matched what was heard, so each word got its share of the speech's length.
+         */
+        SpeechWordsOut: {
+            /** Url */
+            url: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "timed" | "estimated";
+            /** Words */
+            words: components["schemas"]["TimedWordOut"][];
         };
         /** SpliceOut */
         SpliceOut: {
@@ -18169,6 +21600,32 @@ export interface components {
             /** Remake Steps */
             remake_steps: components["schemas"]["PipelineStepOut"][];
         };
+        /**
+         * StoryPreviewIn
+         * @description The story as it would be saved: the editor's draft.
+         */
+        StoryPreviewIn: {
+            /** Script Text */
+            script_text: string | null;
+        };
+        /**
+         * StoryPreviewOut
+         * @description What saving the story would do to the words marked on it (B-7). Nothing is saved.
+         */
+        StoryPreviewOut: {
+            /** Changed */
+            changed: boolean;
+            /** Graphics Dropped */
+            graphics_dropped: components["schemas"]["GraphicSuggestionOut"][];
+            /** Graphics Kept */
+            graphics_kept: number;
+            /** Claims Lost */
+            claims_lost: components["schemas"]["LostMarkOut"][];
+            /** Footage Lost */
+            footage_lost: components["schemas"]["LostMarkOut"][];
+            /** Proposals Lost */
+            proposals_lost: components["schemas"]["LostMarkOut"][];
+        };
         /** StoryRenderOut */
         StoryRenderOut: {
             /** Id */
@@ -18184,6 +21641,8 @@ export interface components {
             reasons: string[];
             /** Url */
             url: string;
+            /** Poster Url */
+            poster_url: string | null;
             /** Duration S */
             duration_s: number | null;
             /** Frame Count */
@@ -18452,6 +21911,11 @@ export interface components {
              * @default false
              */
             report_only: boolean;
+            /**
+             * Warn Only
+             * @default false
+             */
+            warn_only: boolean;
         };
         /** TakeIn */
         TakeIn: {
@@ -18528,6 +21992,8 @@ export interface components {
             run_id: number;
             /** Url */
             url: string | null;
+            /** Poster Url */
+            poster_url: string | null;
             job: components["schemas"]["JobSummary"] | null;
             /** Duration S */
             duration_s?: number | null;
@@ -18624,7 +22090,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence";
+            type: "establishing" | "action" | "reaction" | "dialogue" | "insert" | "transition" | "presenter" | "graphic" | "evidence" | "soundbite";
             /** Description */
             description: string;
             /** Duration Seconds */
@@ -18646,6 +22112,13 @@ export interface components {
             checked_at: string | null;
             /** Accepted */
             accepted: boolean;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: components["schemas"]["TakeProblemOut"][];
+            /** Expected Frames */
+            expected_frames?: number | null;
         };
         /** TakesOut */
         TakesOut: {
@@ -18729,6 +22202,10 @@ export interface components {
             mixed_url: string | null;
             /** Tts Only Url */
             tts_only_url: string | null;
+            /** Mixed Poster Url */
+            mixed_poster_url: string | null;
+            /** Tts Only Poster Url */
+            tts_only_poster_url: string | null;
             render: components["schemas"]["RenderInfoOut"] | null;
             /** Can Render */
             can_render: boolean;
@@ -18851,6 +22328,13 @@ export interface components {
              */
             chosen: boolean;
         };
+        /** ThumbnailCropIn */
+        ThumbnailCropIn: {
+            /** Crop X */
+            crop_x?: number | null;
+            /** Crop Y */
+            crop_y?: number | null;
+        };
         /** ThumbnailHeadlineIn */
         ThumbnailHeadlineIn: {
             /** Headline */
@@ -18884,10 +22368,22 @@ export interface components {
         ThumbnailOut: {
             /** Id */
             id: number;
-            /** Concept Version */
-            concept_version: number;
-            /** Concept Index */
-            concept_index: number;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "generated" | "upload";
+            /** Crop X */
+            crop_x: number | null;
+            /** Crop Y */
+            crop_y: number | null;
+            source: components["schemas"]["ThumbnailSourceOut"] | null;
+            /** Idea Id */
+            idea_id: number | null;
+            /** Prompt Id */
+            prompt_id: number | null;
+            /** Prompt Version */
+            prompt_version: number | null;
             /** Headline */
             headline: string;
             /**
@@ -18916,25 +22412,83 @@ export interface components {
             /** Reasons */
             reasons: string[];
         };
-        /** ThumbnailRunIn */
-        ThumbnailRunIn: {
-            /** Feedback */
-            feedback?: string | null;
-        };
         /** ThumbnailRunOut */
         ThumbnailRunOut: {
             /** Job Id */
             job_id: number;
         };
-        /** ThumbnailsState */
-        ThumbnailsState: {
-            ideas: components["schemas"]["IdeasState"];
+        /**
+         * ThumbnailSourceOut
+         * @description The picture an uploaded thumbnail is cropped from, so its crop can be placed again.
+         */
+        ThumbnailSourceOut: {
+            /** Url */
+            url: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /** ThumbnailUploadIn */
+        ThumbnailUploadIn: {
+            /** Image Id */
+            image_id: number;
+            /** Crop X */
+            crop_x?: number | null;
+            /** Crop Y */
+            crop_y?: number | null;
+        };
+        /** ThumbnailUploadOut */
+        ThumbnailUploadOut: {
+            hooks: components["schemas"]["HooksOut"] | null;
+            /** Ideas */
+            ideas: components["schemas"]["IdeaOut"][];
+            job: components["schemas"]["ThumbnailJobOut"] | null;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Cast */
+            cast: components["schemas"]["CastOptionOut"][];
+            /** Places */
+            places: components["schemas"]["PlaceOptionOut"][];
             /** Thumbnails */
             thumbnails: components["schemas"]["ThumbnailOut"][];
             /** Width */
             width: number;
             /** Height */
             height: number;
+            /** Warnings */
+            warnings: string[];
+        };
+        /** ThumbnailsState */
+        ThumbnailsState: {
+            hooks: components["schemas"]["HooksOut"] | null;
+            /** Ideas */
+            ideas: components["schemas"]["IdeaOut"][];
+            job: components["schemas"]["ThumbnailJobOut"] | null;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Cast */
+            cast: components["schemas"]["CastOptionOut"][];
+            /** Places */
+            places: components["schemas"]["PlaceOptionOut"][];
+            /** Thumbnails */
+            thumbnails: components["schemas"]["ThumbnailOut"][];
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /**
+         * TimedWordOut
+         * @description One script word of a speech and when it is said, in seconds from the start of the file.
+         */
+        TimedWordOut: {
+            /** Text */
+            text: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
         };
         /**
          * TimelineOut
@@ -18948,7 +22502,7 @@ export interface components {
             /** Shots */
             shots: components["schemas"]["ShotSpanOut"][];
             /** Units */
-            units: components["schemas"]["UnitSpanOut"][];
+            units: components["schemas"]["app__api__music_plan__UnitSpanOut"][];
             /** Events */
             events: components["schemas"]["EventSpanOut"][];
             /** Gaps */
@@ -19125,27 +22679,46 @@ export interface components {
             /** Label */
             label: string;
         };
-        /** UnitSpanOut */
-        UnitSpanOut: {
-            /** Ref */
-            ref: string;
-            /** Scene Id */
-            scene_id: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "narration" | "dialogue";
-            /** Speaker */
-            speaker: string | null;
-            /** Off Screen */
-            off_screen: boolean;
+        /**
+         * TrimPreviewOut
+         * @description A cut the owner is trying, found in the clip's audio (SB-007). `flags` are the ones that
+         *     depend on the cut: the length, and the admission words (which must be ticked).
+         */
+        TrimPreviewOut: {
+            /** In S */
+            in_s: number;
+            /** Out S */
+            out_s: number;
+            /** In Clean */
+            in_clean: boolean;
+            /** Out Clean */
+            out_clean: boolean;
+            /** Length S */
+            length_s: number;
+            /** Flags */
+            flags: components["schemas"]["SoundbiteFlagOut"][];
+            /** Warnings */
+            warnings: string[];
+        };
+        /** UnitWordsOut */
+        UnitWordsOut: {
+            /** Unit Id */
+            unit_id: string;
+            words: components["schemas"]["SpeechWordsOut"];
+        };
+        /**
+         * UnplacedOverlayOut
+         * @description A suggestion (or the part of one) that got no graphic, and why.
+         */
+        UnplacedOverlayOut: {
+            /** Suggestion Id */
+            suggestion_id: string;
             /** Text */
             text: string;
-            /** Start S */
-            start_s: number;
-            /** End S */
-            end_s: number;
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
         };
         /**
          * UploadProgressOut
@@ -19328,6 +22901,107 @@ export interface components {
             /** Distinctive Features */
             distinctive_features: string;
         };
+        /** VisualsDraftIn */
+        VisualsDraftIn: {
+            /** Evidence */
+            evidence?: components["schemas"]["DraftClaimIn"][] | null;
+            /** Footage */
+            footage?: components["schemas"]["DraftMarkIn"][] | null;
+            /** Graphics */
+            graphics?: components["schemas"]["DraftGraphicIn"][] | null;
+        };
+        /** VisualsEntryOut */
+        VisualsEntryOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "evidence" | "soundbite" | "footage" | "graphic" | "presenter";
+            /** Id */
+            id: string | null;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Text */
+            text: string;
+            /** Words */
+            words: number;
+            /** Start S */
+            start_s: number;
+            /** End S */
+            end_s: number;
+            /** Length S */
+            length_s: number;
+            /** Shown S */
+            shown_s: number;
+            /** Estimated */
+            estimated: boolean;
+            /** Note */
+            note: string;
+            /** Speaker */
+            speaker: string | null;
+            /** Kind Hint */
+            kind_hint: string | null;
+            /** Pieces */
+            pieces: number | null;
+            /** Undecided */
+            undecided: boolean;
+            /** Shares */
+            shares: string[];
+        };
+        /** VisualsPreviewOut */
+        VisualsPreviewOut: {
+            /** Entries */
+            entries: components["schemas"]["VisualsEntryOut"][];
+            /** Warnings */
+            warnings: components["schemas"]["VisualsProblemOut"][];
+            /** Errors */
+            errors: components["schemas"]["VisualsProblemOut"][];
+            totals: components["schemas"]["VisualsTotalsOut"];
+            /** Words Per Second */
+            words_per_second: number;
+            /** Draft */
+            draft: string[];
+        };
+        /** VisualsProblemOut */
+        VisualsProblemOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Ids */
+            ids: string[];
+        };
+        /** VisualsTotalsOut */
+        VisualsTotalsOut: {
+            /** Words */
+            words: number;
+            /** Story S */
+            story_s: number;
+            /** Estimated */
+            estimated: boolean;
+            /** Evidence Words */
+            evidence_words: number;
+            /** Soundbite Words */
+            soundbite_words: number;
+            /** Footage Words */
+            footage_words: number;
+            /** Graphic Words */
+            graphic_words: number;
+            /** Presenter Words */
+            presenter_words: number;
+            /** Evidence S */
+            evidence_s: number;
+            /** Soundbite S */
+            soundbite_s: number;
+            /** Footage S */
+            footage_s: number;
+            /** Graphic S */
+            graphic_s: number;
+            /** Presenter S */
+            presenter_s: number;
+        };
         /** VoiceBrief */
         VoiceBrief: {
             /** Id */
@@ -19355,6 +23029,22 @@ export interface components {
             voice_run_id?: number | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * VoiceDeletionPreviewOut
+         * @description What the delete dialog of a saved voice shows.
+         */
+        VoiceDeletionPreviewOut: {
+            /** Voice Id */
+            voice_id: number;
+            /** Name */
+            name: string;
+            /** Used By */
+            used_by: string[];
+            /** Shares File */
+            shares_file: boolean;
+            /** Blocked Reason */
+            blocked_reason: string | null;
         };
         /** VoiceDescriptionIn */
         VoiceDescriptionIn: {
@@ -19830,6 +23520,40 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** UnitSpanOut */
+        app__api__music_plan__UnitSpanOut: {
+            /** Ref */
+            ref: string;
+            /** Scene Id */
+            scene_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "narration" | "dialogue";
+            /** Speaker */
+            speaker: string | null;
+            /** Off Screen */
+            off_screen: boolean;
+            /** Text */
+            text: string;
+            /** Start S */
+            start_s: number;
+            /** End S */
+            end_s: number;
+        };
+        /**
+         * UnitSpanOut
+         * @description Where one speech unit sits inside its scene's take, in seconds from the take's start.
+         */
+        app__api__speech_audio__UnitSpanOut: {
+            /** Unit Id */
+            unit_id: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -19922,6 +23646,7 @@ export interface operations {
             query?: {
                 limit?: number | null;
                 offset?: number;
+                steps?: boolean;
             };
             header?: never;
             path?: never;
@@ -20088,6 +23813,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            /** @description No project has this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A value breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_story_api_projects__project_id__story_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoryPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryPreviewOut"];
                 };
             };
             /** @description No project has this id. */
@@ -21208,56 +24977,13 @@ export interface operations {
             };
         };
     };
-    run_callout_graphic_version_api_projects__project_id__callout_graphics__callout_id___engine__run_post: {
+    ask_callout_graphic_again_api_projects__project_id__callout_graphics__callout_id__ask_again_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 project_id: number;
                 callout_id: string;
-                engine: "generated_component" | "remotion_blocks";
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CalloutGraphicsRun"];
-                };
-            };
-            /** @description No such project. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not a motion callouts project, the callout plan or the callout look is missing, out of date or being written, no such callout, or the version is already being made. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    ask_callout_graphic_again_api_projects__project_id__callout_graphics__callout_id___engine__ask_again_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-                callout_id: string;
-                engine: "generated_component" | "remotion_blocks";
             };
             cookie?: never;
         };
@@ -21270,51 +24996,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalloutGraphicAskRun"];
-                };
-            };
-            /** @description No such project. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not a motion callouts project, the callout plan or the callout look is missing, out of date or being written, no such callout, or the version is already being made. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    set_callout_graphic_choice_api_projects__project_id__callout_graphics__callout_id__choice_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-                callout_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CalloutGraphicChoiceIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CalloutGraphicChoiceOut"];
                 };
             };
             /** @description No such project. */
@@ -21896,6 +25577,1271 @@ export interface operations {
             };
         };
     };
+    get_clip_trim_api_projects__project_id__evidence_review_items__item_key__trim_get: {
+        parameters: {
+            query: {
+                first_word: number;
+                last_word: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+                item_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrimPreviewOut"];
+                };
+            };
+            /** @description No such project, or no such claim in the round. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The results are being imported. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The decision is not allowed, there is nothing to review, the claims changed since the round's brief, or (Review done) a claim is not decided yet. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_footage_api_projects__project_id__footage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageStateOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_footage_brief_api_projects__project_id__footage_brief_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageBriefRun"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the marks are not ready, nothing changed, nothing is waiting, or the files folder is not available. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    import_footage_api_projects__project_id__footage_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageBriefRun"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The results cannot be imported now: the project has no footage, there is no round, the marks changed since the round's brief, nothing was written in results yet, or the files folder is not available. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    continue_without_footage_api_projects__project_id__footage_continue_without_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageStateOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the marks are not ready, nothing changed, nothing is waiting, or the files folder is not available. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    undo_no_footage_api_projects__project_id__footage_marks__mark_id__no_footage_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                mark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageStateOut"];
+                };
+            };
+            /** @description No such project or footage mark. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the marks are not ready, nothing changed, nothing is waiting, or the files folder is not available. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_footage_marks_api_projects__project_id__footage_marks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageMarksState"];
+                };
+            };
+            /** @description No such project or footage mark. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_footage_api_projects__project_id__footage_marks_marks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootageMarkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageMarksState"];
+                };
+            };
+            /** @description No such project or footage mark. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description GLM is proposing footage. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the story is not saved, or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    suggest_footage_marks_api_projects__project_id__footage_marks_suggest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageMarksRun"];
+                };
+            };
+            /** @description No such project or footage mark. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description GLM is proposing footage. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the story is not saved, or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_footage_mark_api_projects__project_id__footage_marks__mark_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                mark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageMarksState"];
+                };
+            };
+            /** @description No such project or footage mark. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description GLM is proposing footage. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the story is not saved, or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    edit_footage_mark_api_projects__project_id__footage_marks__mark_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                mark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootageMarkEditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageMarksState"];
+                };
+            };
+            /** @description No such project or footage mark. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description GLM is proposing footage. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the story is not saved, or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_graphic_proposals_api_projects__project_id__graphic_proposals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphicProposalsState"];
+                };
+            };
+            /** @description No such project or proposal. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_graphic_proposals_api_projects__project_id__graphic_proposals_suggest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphicProposalsRun"];
+                };
+            };
+            /** @description No such project or proposal. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description GLM is proposing graphics. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no graphics, the story is not saved, or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decide_graphic_proposal_api_projects__project_id__graphic_proposals__proposal_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphicProposalDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphicProposalsState"];
+                };
+            };
+            /** @description No such project or proposal. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description GLM is proposing graphics. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no graphics, the story is not saved, or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_visuals_preview_api_projects__project_id__visuals_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualsPreviewOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The story is not saved. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_visuals_draft_api_projects__project_id__visuals_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisualsDraftIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualsPreviewOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The story is not saved. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_footage_files_api_projects__project_id__footage_files_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageFilesState"];
+                };
+            };
+            /** @description No such project, mark or file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_footage_file_api_projects__project_id__footage_marks__mark_id__files_post: {
+        parameters: {
+            query: {
+                kind: "image" | "video";
+                credit?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+                mark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageFileStored"];
+                };
+            };
+            /** @description No such project, mark or file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The file is larger than the limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The body is not sent as application/octet-stream. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the file or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_footage_file_api_projects__project_id__footage_files__item_key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                item_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageFilesState"];
+                };
+            };
+            /** @description No such project, mark or file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the file or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reorder_footage_files_api_projects__project_id__footage_marks__mark_id__order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                mark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootageOrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageFilesState"];
+                };
+            };
+            /** @description No such project, mark or file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the file or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_footage_file_use_api_projects__project_id__footage_files__item_key__use_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                item_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootageUseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageFilesState"];
+                };
+            };
+            /** @description No such project, mark or file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the file or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_footage_preview_api_projects__project_id__footage_files__item_key__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                item_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootagePreviewStarted"];
+                };
+            };
+            /** @description No such project, mark or file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, the file or the request breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_footage_review_api_projects__project_id__footage_review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageReviewOut"];
+                };
+            };
+            /** @description No such project, mark or piece. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_footage_piece_api_projects__project_id__footage_review_items__item_key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                item_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootageReviewVerdictIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageReviewOut"];
+                };
+            };
+            /** @description No such project, mark or piece. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, nothing is imported, or the change breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_footage_piece_use_api_projects__project_id__footage_review_items__item_key__use_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                item_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootageReviewUseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageReviewOut"];
+                };
+            };
+            /** @description No such project, mark or piece. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, nothing is imported, or the change breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_footage_framing_api_projects__project_id__footage_review_marks__mark_id__framing_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                mark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootageReviewFramingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageReviewOut"];
+                };
+            };
+            /** @description No such project, mark or piece. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, nothing is imported, or the change breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_footage_review_no_footage_api_projects__project_id__footage_review_marks__mark_id__no_footage_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                mark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootageReviewNoFootageIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageReviewOut"];
+                };
+            };
+            /** @description No such project, mark or piece. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, nothing is imported, or the change breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    finish_footage_review_api_projects__project_id__footage_review_done_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootageReviewOut"];
+                };
+            };
+            /** @description No such project, mark or piece. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project has no footage, nothing is imported, or the change breaks a rule. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     run_graphic_theme_api_projects__project_id__graphic_theme_run_post: {
         parameters: {
             query?: never;
@@ -22107,6 +27053,162 @@ export interface operations {
             };
         };
     };
+    run_overlay_brief_api_projects__project_id__graphic_briefs__scene_id__overlays__overlay_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                overlay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GraphicBriefRunIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphicBriefRun"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a continuous explainer with graphics on, the Story Bible is missing, the scene's shots are not planned and current, the shot is not a graphic shot, or the note cannot be used. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_manual_graphic_brief_api_projects__project_id__graphic_briefs__scene_id___shot_id__manual_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                shot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphicBriefManualIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphicBriefManualOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The newest brief is no longer the version that was edited. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The brief cannot be edited now (see the run's refusals, or a brief job is waiting or running), there is no brief, the edit breaks a rule of the briefs (the checker's sentence), or it changes nothing. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_manual_overlay_brief_api_projects__project_id__graphic_briefs__scene_id__overlays__overlay_id__manual_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                overlay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphicBriefManualIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphicBriefManualOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The newest brief is no longer the version that was edited. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The brief cannot be edited now (see the run's refusals, or a brief job is waiting or running), there is no brief, the edit breaks a rule of the briefs (the checker's sentence), or it changes nothing. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_thumbnails_api_projects__project_id__thumbnails_get: {
         parameters: {
             query?: never;
@@ -22147,51 +27249,7 @@ export interface operations {
             };
         };
     };
-    make_thumbnails_api_projects__project_id__thumbnails_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MakeThumbnailsIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThumbnailsState"];
-                };
-            };
-            /** @description No such project. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The Story Bible is missing, the ideas or the note cannot be used, or the thumbnail cannot be made. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    run_thumbnail_concepts_api_projects__project_id__thumbnail_concepts_run_post: {
+    run_thumbnail_ideas_api_projects__project_id__thumbnail_ideas_run_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -22202,7 +27260,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["ThumbnailRunIn"] | null;
+                "application/json": components["schemas"]["IdeasRunIn"] | null;
             };
         };
         responses: {
@@ -22224,7 +27282,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The Story Bible is missing, the ideas or the note cannot be used, or the thumbnail cannot be made. */
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -22235,18 +27293,19 @@ export interface operations {
             };
         };
     };
-    save_thumbnail_concepts_api_projects__project_id__thumbnail_concepts_put: {
+    save_thumbnail_idea_api_projects__project_id__thumbnail_ideas__idea_id__put: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 project_id: number;
+                idea_id: number;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ConceptsIn"];
+                "application/json": components["schemas"]["IdeaIn"];
             };
         };
         responses: {
@@ -22268,7 +27327,187 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The Story Bible is missing, the ideas or the note cannot be used, or the thumbnail cannot be made. */
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    hide_thumbnail_idea_api_projects__project_id__thumbnail_ideas__idea_id__hidden_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                idea_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdeaHiddenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailsState"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_thumbnail_prompt_api_projects__project_id__thumbnail_ideas__idea_id__prompts_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                idea_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PromptRunIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailsState"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_thumbnail_prompt_api_projects__project_id__thumbnail_ideas__idea_id__prompt_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                idea_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailsState"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    draw_thumbnail_api_projects__project_id__thumbnail_ideas__idea_id__pictures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                idea_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DrawIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailsState"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -22313,7 +27552,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The Story Bible is missing, the ideas or the note cannot be used, or the thumbnail cannot be made. */
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -22358,7 +27597,96 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The Story Bible is missing, the ideas or the note cannot be used, or the thumbnail cannot be made. */
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_thumbnail_upload_api_projects__project_id__thumbnails_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThumbnailUploadIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailUploadOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_crop_api_projects__project_id__thumbnails__thumbnail_id__crop_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                thumbnail_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThumbnailCropIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThumbnailsState"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The Story Bible is missing, the idea, the prompt or the note cannot be used, the work is already running, or the thumbnail cannot be made. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -22730,6 +28058,403 @@ export interface operations {
                 };
             };
             /** @description Music is off, the cues are not ready, or the request cannot be done now. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_sound_effects_api_projects__project_id__sound_effects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundEffectsState"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_sound_effects_api_projects__project_id__sound_effects_run_post: {
+        parameters: {
+            query?: {
+                role?: ("graphic" | "evidence") | null;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundEffectsRun"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sound effects are off, the Story Bible is missing, or the request cannot be done now. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    select_sound_effect_take_api_projects__project_id__sound_effects__take_id__select_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                take_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sound effects are off, the Story Bible is missing, or the request cannot be done now. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reject_sound_effect_take_api_projects__project_id__sound_effects__take_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                take_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoundEffectRejectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundEffectRejectOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sound effects are off, the Story Bible is missing, or the request cannot be done now. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    lock_sound_effect_take_api_projects__project_id__sound_effects__take_id__lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                take_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sound effects are off, the Story Bible is missing, or the request cannot be done now. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unlock_sound_effect_take_api_projects__project_id__sound_effects__take_id__lock_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                take_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sound effects are off, the Story Bible is missing, or the request cannot be done now. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_sound_kit_api_lab_sound_kit_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundKitOut"];
+                };
+            };
+        };
+    };
+    start_sound_kit_batch_api_lab_sound_kit_batches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KitBatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitBatchOut"];
+                };
+            };
+            /** @description The request is not valid, or the GPU server cannot make the sound now. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    copy_sound_kit_app_takes_api_lab_sound_kit_app_takes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitCopyOut"];
+                };
+            };
+        };
+    };
+    delete_sound_kit_take_api_lab_sound_kit_takes__take_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                take_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such take. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_sound_kit_take_state_api_lab_sound_kit_takes__take_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                take_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KitTakeStateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such take. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request is not valid, or the GPU server cannot make the sound now. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -24447,7 +30172,7 @@ export interface operations {
                 /** @description Only jobs with one of these statuses (repeat it). */
                 status?: ("queued" | "running" | "succeeded" | "failed" | "cancelled")[] | null;
                 /** @description Only jobs of one of these types (repeat it). */
-                type?: ("lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_block_scene" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "write_shot_graphic_scene" | "render_shot_graphic" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "write_callout_scene" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip")[] | null;
+                type?: ("lab_video" | "write_lab_video_prompt" | "lab_voice" | "lab_image" | "write_character_look_prompt" | "write_character_take_prompt" | "write_story_bible" | "discover_characters" | "discover_environments" | "discover_scenes" | "define_character" | "discover_relations" | "design_voice" | "write_environment_prompt" | "define_environment" | "define_scene" | "extract_events" | "resolve_looks_states" | "synthesize_speech_unit" | "plan_shots" | "define_shot" | "check_shot_continuity" | "repair_shot_cut" | "compile_shot_prompt" | "generate_shot" | "render_story" | "check_shot_takes" | "story_pipeline" | "check_take_dialogue" | "select_shot_references" | "lab_music" | "write_lab_music_prompt" | "stage_scene" | "plan_environment_views" | "write_environment_view_prompt" | "write_music_bible" | "write_music_theme_prompt" | "write_music_plan" | "write_music_cue" | "audit_music_cues" | "rewrite_music_prompt" | "write_sound_effect" | "place_music" | "preview_music_mix" | "time_speech_words" | "write_callout_plan" | "time_lab_speech_words" | "render_av_test" | "write_lab_graphic_brief" | "write_lab_graphic_template_spec" | "write_lab_graphic_component" | "render_lab_graphic" | "time_lab_graphic_words" | "write_graphic_theme" | "write_shot_graphic_brief" | "write_shot_graphic_component" | "render_shot_graphic" | "trace_shot_graphic" | "trace_lab_graphic" | "slice_sound_kit" | "preview_graphic_sounds" | "describe_photo" | "render_scene" | "write_thumbnail_concepts" | "write_callout_look" | "write_callout_component" | "render_callout_preview" | "time_voice_recording" | "split_voice_recording" | "splice_voice_recording" | "write_chat_reply" | "write_youtube_draft" | "publish_youtube" | "suggest_evidence_claims" | "write_evidence_brief" | "import_evidence" | "render_evidence_clip" | "transcribe_evidence_clip" | "suggest_footage_marks" | "write_footage_brief" | "import_footage" | "prepare_footage_file" | "render_footage_clip" | "suggest_graphic_suggestions" | "format_reading_text" | "write_thumbnail_ideas" | "write_thumbnail_prompt")[] | null;
                 limit?: number;
                 offset?: number;
             };
@@ -25429,6 +31154,53 @@ export interface operations {
             };
         };
     };
+    delete_voice_api_voices__voice_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voice_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such run or voice. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A character or a project's narrator speaks with it, or a speech is being made with it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_voice_api_voices__voice_id__patch: {
         parameters: {
             query?: never;
@@ -25469,6 +31241,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_voice_deletion_preview_api_voices__voice_id__deletion_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voice_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceDeletionPreviewOut"];
+                };
+            };
+            /** @description There is no such run or voice. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -26624,7 +32436,7 @@ export interface operations {
             header?: never;
             path: {
                 run_id: number;
-                engine: "remotion_templates" | "python_templates" | "remotion_blocks" | "generated_component";
+                engine: "remotion_templates" | "python_templates" | "generated_component";
             };
             cookie?: never;
         };
@@ -26686,6 +32498,153 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphicRunOut"];
+                };
+            };
+            /** @description No run or render has this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The run's state does not allow it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trace_render_api_lab_graphics_renders__render_id__trace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                render_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphicTraceRun"];
+                };
+            };
+            /** @description No run or render has this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The run's state does not allow it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    render_events_api_lab_graphics_renders__render_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                render_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MotionEventsOut"];
+                };
+            };
+            /** @description No run or render has this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The events could not be worked out. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_render_sounds_api_lab_graphics_renders__render_id__sounds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                render_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundPreviewRun"];
                 };
             };
             /** @description No run or render has this id. */
@@ -30646,6 +36605,47 @@ export interface operations {
             };
         };
     };
+    get_scene_words_api_projects__project_id__speech_audio__scene_id__words_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneSpeechWordsOut"];
+                };
+            };
+            /** @description No such project or scene. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_all_api_projects__project_id__speech_audio_run_post: {
         parameters: {
             query?: never;
@@ -30665,6 +36665,49 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SpeechAudioRunAllOut"];
                 };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The scene or unit is not in the newest plan, the plan is out of date, or the unit has no voice to speak with yet. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_take_source_api_projects__project_id__speech_audio__scene_id__take_source_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SceneTakeSourceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description No such project. */
             404: {
@@ -31306,6 +37349,49 @@ export interface operations {
             };
         };
     };
+    get_reading_text_api_projects__project_id__speech_audio__scene_id__reading_text_post: {
+        parameters: {
+            query?: {
+                retry?: boolean;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingTextOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The project is not recorded, or the scene has no speech to read. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_shot_graphics_api_projects__project_id__graphics_get: {
         parameters: {
             query?: never;
@@ -31388,7 +37474,7 @@ export interface operations {
             };
         };
     };
-    ask_shot_graphic_again_api_projects__project_id__graphics__scene_id___shot_id___engine__ask_again_post: {
+    ask_shot_graphic_again_api_projects__project_id__graphics__scene_id___shot_id__ask_again_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -31396,11 +37482,14 @@ export interface operations {
                 project_id: number;
                 scene_id: string;
                 shot_id: string;
-                engine: "generated_component" | "remotion_blocks";
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ShotGraphicAskIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -31473,6 +37562,382 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_shot_graphic_reviewed_api_projects__project_id__graphics__scene_id___shot_id__reviewed_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                shot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotGraphicReviewedIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotGraphicReviewedOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a continuous explainer with graphics on, the shot is not a graphic shot, the theme or the brief is missing or out of date, or a version is already being made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_overlay_graphics_api_projects__project_id__graphics__scene_id__overlays__overlay_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                overlay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotGraphicsRun"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a continuous explainer with graphics on, the shot is not a graphic shot, the theme or the brief is missing or out of date, or a version is already being made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ask_overlay_graphic_again_api_projects__project_id__graphics__scene_id__overlays__overlay_id__ask_again_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                overlay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ShotGraphicAskIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotGraphicAskRun"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a continuous explainer with graphics on, the shot is not a graphic shot, the theme or the brief is missing or out of date, or a version is already being made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_overlay_graphic_choice_api_projects__project_id__graphics__scene_id__overlays__overlay_id__choice_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                overlay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotGraphicChoiceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotGraphicChoiceOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a continuous explainer with graphics on, the shot is not a graphic shot, the theme or the brief is missing or out of date, or a version is already being made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_overlay_graphic_reviewed_api_projects__project_id__graphics__scene_id__overlays__overlay_id__reviewed_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                scene_id: string;
+                overlay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotGraphicReviewedIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotGraphicReviewedOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a continuous explainer with graphics on, the shot is not a graphic shot, the theme or the brief is missing or out of date, or a version is already being made. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    trace_shot_graphic_api_projects__project_id__graphics_attempts__attempt_id__trace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotGraphicTraceRun"];
+                };
+            };
+            /** @description No such project or attempt. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The attempt is traced already, has no video yet, or is not a generated component. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shot_graphic_events_api_projects__project_id__graphics_attempts__attempt_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MotionEventsOut"];
+                };
+            };
+            /** @description No such project or attempt, or it has no motion events yet. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The events could not be worked out. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_shot_graphic_sounds_api_projects__project_id__graphics_attempts__attempt_id__sounds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundPreviewRun"];
+                };
+            };
+            /** @description No such project or attempt. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The attempt has no motion events yet. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -33606,6 +40071,46 @@ export interface operations {
             };
         };
     };
+    get_project_overview_api_projects__project_id__overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOverviewOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_cast_api_projects__project_id__cast_get: {
         parameters: {
             query?: never;
@@ -33807,6 +40312,160 @@ export interface operations {
             };
             /** @description The artifact is not out of date, cannot be accepted as it is, or its stage refused (for example because the stage before it is not ready). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_mix_api_projects__project_id__mix_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixMeterOut"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_poster_api_media_poster__folder___name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The poster, a JPEG. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description The poster the browser holds is still the right one. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a stored video, the video is gone, or it has no picture FFmpeg can read. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The files folder is not available. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_small_picture_api_media_small__folder___name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The small picture, a WebP. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": unknown;
+                };
+            };
+            /** @description The small picture the browser holds is still the right one. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a stored picture, the picture is gone, or it cannot be read. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The files folder is not available. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

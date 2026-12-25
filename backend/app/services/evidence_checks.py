@@ -14,7 +14,9 @@ again. Beyond `validate` it is a little stricter, because the app shows the valu
 - a link anywhere in a claim folder makes every piece of that claim unusable.
 
 A failure in checks 1 to 4 makes that piece unusable and gives its reason. Check 5 (a number the
-claim says that the quote does not) is a warning only.
+claim says that the quote does not) is a warning only. The strips of a web piece (CNT-005) are
+checked as `validate` checks them, and their junction is measured again, but a strip that fails
+is only dropped with a warning: the piece and its `item_key` are not affected.
 
 The agent's words (the quote, `what_it_says`, `agent_notes`, the summary) are data: they are
 tidied and length-checked here and stored as text. They are never used as a path or as HTML.
@@ -30,19 +32,23 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Any, Final
+from urllib.parse import urlsplit
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageChops, ImageStat, UnidentifiedImageError
 
 from app.services import evidence_text
 from app.services.number_words import numbers_in
 
-RESULT_SCHEMA: Final = "visio.evidence.result"
+RESULT_SCHEMA: Final = "vision.evidence.result"
 RESULT_VERSION: Final = 1
-TOOL_NAME: Final = "visio-evidence-capture"
+TOOL_NAME: Final = "vision-evidence-capture"
+# Names written before the rename from Visio Studio (2026-12). Rounds made then are still read.
+RESULT_SCHEMAS: Final = (RESULT_SCHEMA, "visio.evidence.result")
+TOOL_NAMES: Final = (TOOL_NAME, "visio-evidence-capture")
 
 STATUSES: Final = ("found", "partial", "not_found", "contradicted", "blocked")
 STATUSES_WITH_EVIDENCE: Final = ("found", "partial", "contradicted")
-KINDS: Final = ("web", "pdf")
+KINDS: Final = ("web", "pdf", "video")
 RELATIONS: Final = ("supports", "partly_supports", "contradicts", "context")
 TIERS: Final = ("primary", "secondary", "other")
 
@@ -79,6 +85,44 @@ SLOTS: Final = (
 )
 SLOT_ORDER: Final = tuple(slot for _, slot, _, _ in SLOTS)
 
+# The files of a `video` piece (SB-006): the downloaded window, YouTube's caption track and the
+# captions' plain text. The slot names are the ones the import stores them under; the text copy
+# is the same `text` slot a web page has.
+MAX_VIDEO_BYTES: Final = 150 * 1024 * 1024
+MAX_CAPTIONS_BYTES: Final = 5 * 1024 * 1024
+VIDEO_SLOTS: Final = (
+    ("media", "video", "mp4", MAX_VIDEO_BYTES),
+    ("captions", "captions", "json", MAX_CAPTIONS_BYTES),
+    ("context_text", "text", "text", MAX_TEXT_BYTES),
+)
+VIDEO_SLOT_ORDER: Final = tuple(slot for _, slot, _, _ in VIDEO_SLOTS)
+
+# The limits of the capture tool for a video (`vision_evidence_capture`), so that a clip which
+# passes its `validate` imports.
+MAX_WINDOW_S: Final = 90.0
+VIDEO_DURATION_TOLERANCE_S: Final = 0.5
+MAX_VIDEO_HEIGHT: Final = 1080
+LICENCES: Final = ("standard", "creative_commons", "unknown")
+# The most characters of a clip's role and venue, the lines of the lower third (SB-016).
+LINE_MAX_CHARS: Final = 80
+VIDEO_ID: Final = re.compile(r"^[A-Za-z0-9_-]{11}$")
+YOUTUBE_HOSTS: Final = ("youtube.com", "youtu.be")
+
+
+def slots_for(kind: object) -> tuple[tuple[str, str, str, int], ...]:
+    """The file slots of a kind of evidence: result key, short slot name, kind of file, limit."""
+    return VIDEO_SLOTS if kind == "video" else SLOTS
+
+
+# Strips of a web page (CNT-005): the capture tool's names and limits (`rounds.strip_name`,
+# `STRIP_MAX_SCREENS`, `JOIN_MAX_DIFF`), so that a strip which passes its `validate` imports.
+STRIP_FILE: Final = re.compile(r"^(e\d{1,2})-strip-(e\d{1,2})\.png$")
+STRIP_MAX_SCREENS: Final = 6
+# The most mean grey difference (0 to 255) of a piece's own image and its screen in a strip.
+JOIN_MAX_DIFF: Final = 4.0
+SHA256_TEXT: Final = re.compile(r"^[0-9a-f]{64}$")
+STRIP_DROPPED: Final = "strip_dropped"
+
 PLAIN_NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 EVIDENCE_ID: Final = re.compile(r"^e\d{1,2}$")
 DATE_TEXT: Final = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -96,6 +140,21 @@ class FileProblem:
 
 # A file the reader read (its bytes), or why it could not.
 FileRead = bytes | FileProblem
+
+
+@dataclass(frozen=True)
+class StripCheck:
+    """A strip of a web piece that passed the checks (CNT-005). `partner` is the other piece's
+    evidence id in the same claim; `box` and `partner_box` are the two screens, as fractions of
+    the strip."""
+
+    name: str
+    sha256: str
+    partner: str
+    image_px: tuple[int, int]
+    box: tuple[float, float, float, float]
+    partner_box: tuple[float, float, float, float]
+    partner_diff: float
 
 
 @dataclass
@@ -123,6 +182,9 @@ class PieceCheck:
     # slot -> (file name in the claim folder, real SHA-256). The files that were read as the
     # right type; the import copies them only when the piece is usable.
     files: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # The strips of a usable web piece that passed their checks. They are not slots: they are
+    # stored apart (`evidence_strip`) and never count in `item_key`.
+    strips: list[StripCheck] = field(default_factory=list)
 
 
 @dataclass
@@ -217,7 +279,7 @@ def check_claim(
     claim_id = claim["id"]
     problems: list[str] = []
     # Check 1 for the whole result. Any failure here makes the whole result unusable.
-    if result.get("schema") != RESULT_SCHEMA or result.get("version") != RESULT_VERSION:
+    if result.get("schema") not in RESULT_SCHEMAS or result.get("version") != RESULT_VERSION:
         problems.append("result.json is not a version 1 evidence result.")
     if result.get("round_id") != round_id:
         problems.append(f"round_id is {shown(result.get('round_id'))}, not {shown(round_id)}.")
@@ -284,6 +346,7 @@ def check_claim(
             else:
                 seen_keys[piece.item_key] = piece.evidence_id
         pieces.append(piece)
+    _check_strips(examined, pieces, files)
 
     warnings: list[str] = []
     if status in ("found", "partial") and not any(
@@ -366,6 +429,8 @@ def _check_piece(
     if tier is None:
         shape(f"source_tier must be one of: {', '.join(TIERS)}.")
     source = _tidy_source(item.get("source"), shape)
+    if kind == "video" and source is not None:
+        _check_youtube_source(source, shape)
     quote = _tidy_quote(item.get("quote"), shape)
     what_it_says = item.get("what_it_says")
     if not _is_text(what_it_says):
@@ -386,25 +451,29 @@ def _check_piece(
     if not isinstance(capture, dict):
         shape("capture is missing.")
         capture = {}
-    elif capture.get("tool") != TOOL_NAME:
+    elif capture.get("tool") not in TOOL_NAMES:
         shape(f"The capture was not made by {TOOL_NAME} (coordinates are never written by hand).")
 
     # Check 2: files.
     if folder_problem is not None:
         file_problems(folder_problem)
-    data, named = _check_files(capture, files, file_problems)
+    slots = slots_for(kind)
+    data, named = _check_files(capture, files, file_problems, slots)
     image_size = _check_image(data.get("image"), capture, file_problems)
     context_box = None
     if "context_image" in data:
         context_box = _check_context_box(capture.get("context_box"), file_problems)
+    if kind == "video":
+        _check_video_capture(capture, file_problems)
 
-    # Check 3: the quote is in the source.
+    # Check 3: the quote is in the source. For a video the words are proved by the app's own
+    # transcription of the clip (SB-006), not here.
     page = None
-    if quote is not None:
+    if quote is not None and kind != "video":
         page = _check_quote(kind, quote, capture, data, quote_problems)
 
-    # Check 4: rectangles.
-    rects = _check_rects(capture.get("rects"), rect_problems)
+    # Check 4: rectangles. A video has none.
+    rects = None if kind == "video" else _check_rects(capture.get("rects"), rect_problems)
 
     checks = {
         "shape": shape.result(),
@@ -430,7 +499,7 @@ def _check_piece(
                 }
             )
 
-    hashes = {slot: _sha(data.get(key)) for key, slot, _, _ in SLOTS}
+    hashes = {slot: _sha(data.get(key)) for key, slot, _, _ in slots}
     values = {
         "kind": kind,
         "relation": relation,
@@ -461,11 +530,28 @@ def _check_piece(
     if usable:
         piece.files = {
             slot: (named[key], hashes[slot] or "")
-            for key, slot, _, _ in SLOTS
+            for key, slot, _, _ in slots
             if key in named and hashes[slot] is not None
         }
-        piece.capture = _tidy_capture(capture, kind, image_size, context_box, page, rects)
+        if kind == "video":
+            piece.capture = _tidy_video_capture(capture)
+        else:
+            piece.capture = _tidy_capture(capture, kind, image_size, context_box, page, rects)
     return piece
+
+
+def mark_unusable(claim_id: str, piece: PieceCheck, check: str, reason: str) -> None:
+    """Makes a piece that passed the checks unusable for a reason found later (the media check of
+    a video, which needs ffprobe). Its files are not copied, and its key becomes the key of an
+    unusable piece, as for a duplicate."""
+    label = f"evidence {piece.evidence_id}" if not piece.evidence_id.startswith("?") else "evidence"
+    piece.usable = False
+    piece.files = {}
+    piece.strips = []
+    piece.capture = None
+    piece.checks[check] = {"ok": False, "reason": reason}
+    piece.reasons.append(f"{label}: {reason}")
+    piece.item_key = _item_key(claim_id, piece_values={}, unusable_id=piece.evidence_id)
 
 
 def _sha(content: bytes | None) -> str | None:
@@ -529,6 +615,15 @@ def _tidy_source(source: object, shape: _Reasons) -> dict[str, Any] | None:
     return out if ok else None
 
 
+def _check_youtube_source(source: dict[str, Any], shape: _Reasons) -> None:
+    """A video piece comes from YouTube only (SB-5): its two addresses must be on a YouTube
+    host."""
+    for key in ("url", "final_url"):
+        host = (urlsplit(source[key]).hostname or "").lower() if key in source else ""
+        if not any(host == name or host.endswith(f".{name}") for name in YOUTUBE_HOSTS):
+            shape(f"source.{key} must be a YouTube address for a video.")
+
+
 def _tidy_quote(quote: object, shape: _Reasons) -> str | None:
     if not _is_text(quote):
         shape("quote is missing.")
@@ -551,6 +646,13 @@ def _file_type_ok(kind: str, content: bytes) -> bool:
         return content.startswith(PNG_SIGNATURE)
     if kind == "pdf":
         return b"%PDF-" in content[:1024]
+    if kind == "mp4":
+        return content[4:8] == b"ftyp"
+    if kind == "json":
+        try:
+            return isinstance(json.loads(content.decode("utf-8")), dict)
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            return False
     try:
         text = content.decode("utf-8")
     except UnicodeDecodeError:
@@ -559,7 +661,10 @@ def _file_type_ok(kind: str, content: bytes) -> bool:
 
 
 def _check_files(
-    capture: dict[str, Any], files: dict[str, FileRead], problem: _Reasons
+    capture: dict[str, Any],
+    files: dict[str, FileRead],
+    problem: _Reasons,
+    slots: tuple[tuple[str, str, str, int], ...] = SLOTS,
 ) -> tuple[dict[str, bytes], dict[str, str]]:
     """Checks the files a capture names. Returns the bytes of those read as the right type, by
     result key, and the names the capture gave, by result key.
@@ -571,11 +676,13 @@ def _check_files(
     data: dict[str, bytes] = {}
     named: dict[str, str] = {}
     used: set[str] = set()
-    for key, _slot, kind, limit in SLOTS:
+    # A web page or PDF must name its image; a video must name all of its three files.
+    required = {key for key, _slot, _kind, _limit in slots} if slots is VIDEO_SLOTS else {"image"}
+    for key, _slot, kind, limit in slots:
         name = capture.get(key)
         if name is None:
-            if key == "image":
-                problem("capture.image is missing.")
+            if key in required:
+                problem(f"capture.{key} is missing.")
             continue
         if not isinstance(name, str) or not PLAIN_NAME.match(name):
             problem(f"capture.{key}: the file name {shown(name)} is not a plain name.")
@@ -736,7 +843,307 @@ def _check_rects(rects: object, problem: _Reasons) -> list[list[float]] | None:
     return good if valid else None
 
 
+# --- A video's own details (SB-006) -------------------------------------------------------------
+
+
+def _check_video_capture(capture: dict[str, Any], problem: _Reasons) -> None:
+    """The details the capture tool wrote for a video, as its `validate` checks them: the video
+    id, the licence, the dates, the window in the video, where the quote is in it, and the size.
+    The media itself (codec, streams, length) is probed by the import (`evidence_import`).
+    """
+    video_id = capture.get("video_id")
+    if not (isinstance(video_id, str) and VIDEO_ID.match(video_id)):
+        problem("capture.video_id must be 11 characters.")
+    if capture.get("licence") not in LICENCES:
+        problem(f"capture.licence must be one of: {', '.join(LICENCES)}.")
+    upload_date = capture.get("upload_date")
+    if upload_date is not None:
+        try:
+            if not (isinstance(upload_date, str) and DATE_TEXT.match(upload_date)):
+                raise ValueError
+            date.fromisoformat(upload_date)
+        except ValueError:
+            problem("capture.upload_date must be a date written YYYY-MM-DD, or null.")
+    for key in ("channel", "channel_id"):
+        value = capture.get(key)
+        if value is not None and not (isinstance(value, str) and len(value) <= 200):
+            problem(f"capture.{key} is not text or is too long.")
+    for key in ("role", "venue"):
+        line = capture.get(key)
+        if line is not None and not (
+            isinstance(line, str) and 0 < len(line) <= LINE_MAX_CHARS and line.isprintable()
+        ):
+            problem(
+                f"capture.{key} must be one printable line of at most "
+                f"{LINE_MAX_CHARS} characters, or null."
+            )
+
+    duration = capture.get("duration_s")
+    window = capture.get("window")
+    if not _is_number(duration) or duration <= 0:
+        problem("capture.duration_s must be a number above 0.")
+        return
+    if (
+        not isinstance(window, dict)
+        or not _is_number(window.get("start_s"))
+        or not _is_number(window.get("end_s"))
+    ):
+        problem("capture.window must have start_s and end_s.")
+        return
+    start, end = window["start_s"], window["end_s"]
+    if not 0 <= start < end:
+        problem("the window must start at 0 or later and end after it starts.")
+        return
+    if end > duration + EPSILON:
+        problem(f"the window ends at {end} s, after the video ends ({duration} s).")
+    if end - start > MAX_WINDOW_S + EPSILON:
+        problem(f"the window is {end - start:.1f} s long, the limit is {MAX_WINDOW_S:.0f} s.")
+    at = capture.get("quote_at_s")
+    if (
+        not isinstance(at, dict)
+        or not _is_number(at.get("start"))
+        or not _is_number(at.get("end"))
+        or not at["start"] < at["end"]
+    ):
+        problem("capture.quote_at_s must have a start and a later end.")
+    elif at["start"] < start - EPSILON or at["end"] > end + EPSILON:
+        problem("capture.quote_at_s is outside the window.")
+    size = capture.get("video_px")
+    if (
+        not isinstance(size, list)
+        or len(size) != 2
+        or not all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in size)
+    ):
+        problem("capture.video_px must be [width, height].")
+    elif size[1] > MAX_VIDEO_HEIGHT:
+        problem(f"the video is {size[1]} px high, the limit is {MAX_VIDEO_HEIGHT}.")
+
+
+# --- Strips of a web page (CNT-005) ------------------------------------------------------------
+
+
+class _StripRefused(Exception):
+    """Why a strip is not used, in a few words, for a sentence."""
+
+
+_READ_ERRORS: Final = (
+    UnidentifiedImageError,
+    OSError,
+    Image.DecompressionBombError,
+    Image.DecompressionBombWarning,
+)
+
+
+def _check_strips(
+    examined: list[Any], pieces: list[PieceCheck], files: dict[str, FileRead]
+) -> None:
+    """Keeps the strips of each usable web piece that pass the checks the capture tool's
+    `validate` makes, with the junction measured again from the files (`PieceCheck.strips`). A
+    strip that fails is dropped with a warning on its piece; the piece itself is not affected.
+    """
+    partners = {
+        piece.evidence_id: piece for piece in pieces if piece.usable and piece.kind == "web"
+    }
+    for item, piece in zip(examined, pieces, strict=True):
+        capture = item.get("capture") if isinstance(item, dict) else None
+        raw = capture.get("strips") if isinstance(capture, dict) else None
+        if raw is None or not piece.usable:
+            continue
+        assert isinstance(capture, dict)
+        if piece.kind != "web" or not isinstance(raw, list) or not raw:
+            piece.warnings.append(
+                {
+                    "code": STRIP_DROPPED,
+                    "message": "The strips are not used: only a web piece has a list of them.",
+                }
+            )
+            continue
+        hashes = capture.get("sha256") if isinstance(capture.get("sha256"), dict) else {}
+        seen: set[str] = set()
+        for strip in raw:
+            partner_id = strip.get("partner") if isinstance(strip, dict) else None
+            label = (
+                partner_id if isinstance(partner_id, str) and EVIDENCE_ID.match(partner_id) else "?"
+            )
+            try:
+                piece.strips.append(_check_strip(strip, piece, partners, hashes, files, seen))
+            except _StripRefused as error:
+                piece.warnings.append(
+                    {
+                        "code": STRIP_DROPPED,
+                        "message": f"The strip with {label} is not used: {error}.",
+                    }
+                )
+
+
+def _check_strip(
+    strip: object,
+    piece: PieceCheck,
+    partners: dict[str, PieceCheck],
+    hashes: dict[str, Any],
+    files: dict[str, FileRead],
+    seen: set[str],
+) -> StripCheck:
+    """One strip of `piece`, checked. Raises _StripRefused."""
+    if not isinstance(strip, dict):
+        raise _StripRefused("it is not an object")
+    partner_id = strip.get("partner")
+    if not isinstance(partner_id, str) or not EVIDENCE_ID.match(partner_id):
+        raise _StripRefused("it has no valid partner")
+    if partner_id == piece.evidence_id or partner_id in seen:
+        raise _StripRefused("it names the piece itself or is listed twice")
+    seen.add(partner_id)
+
+    # The partner: a usable web piece of this claim, of the same page and screen size.
+    partner = partners.get(partner_id)
+    if partner is None:
+        raise _StripRefused(f"{partner_id} is not a usable web piece of this claim")
+    own_capture = piece.capture or {}
+    viewport = own_capture.get("viewport")
+    if (partner.source or {}).get("final_url") != (piece.source or {}).get("final_url") or (
+        partner.capture or {}
+    ).get("viewport") != viewport:
+        raise _StripRefused(f"{partner_id} is not of the same page and screen size")
+    try:
+        scale = viewport["device_scale"]
+        width = viewport["width"] * scale
+        screen = viewport["height"] * scale
+        if not all(
+            isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in (scale, width, screen)
+        ):
+            raise TypeError
+    except (KeyError, TypeError):
+        raise _StripRefused("the piece has no viewport") from None
+    partner_sha = strip.get("partner_image_sha256")
+    if (
+        not isinstance(partner_sha, str)
+        or not SHA256_TEXT.match(partner_sha)
+        or partner_sha != partner.files["image"][1]
+    ):
+        raise _StripRefused(f"{partner_id}'s image changed after the strip was made")
+
+    # The file.
+    name = strip.get("image")
+    if name != f"{piece.evidence_id}-strip-{partner_id}.png":
+        raise _StripRefused(f"its image must be {piece.evidence_id}-strip-{partner_id}.png")
+    content = files.get(name)
+    if content is None:
+        raise _StripRefused(f"{name} was not read")
+    if isinstance(content, FileProblem):
+        raise _StripRefused(f"{name} {content.reason}")
+    if len(content) > MAX_IMAGE_BYTES:
+        raise _StripRefused(f"{name} is too large (the limit is {MAX_IMAGE_BYTES} bytes)")
+    sha256 = hashlib.sha256(content).hexdigest()
+    if hashes.get(name) != sha256:
+        raise _StripRefused(f"{name} does not match its recorded SHA-256 (it was changed)")
+    if not content.startswith(PNG_SIGNATURE):
+        raise _StripRefused(f"{name} is not a real png file")
+
+    # Its size and the two screens in it.
+    try:
+        with Image.open(io.BytesIO(content)) as opened:
+            real = opened.size
+            if real[0] * real[1] > MAX_IMAGE_PIXELS:
+                raise _StripRefused(f"{name} has too many pixels")
+            grey = opened.convert("L")
+    except _READ_ERRORS:
+        raise _StripRefused(f"{name} cannot be read") from None
+    if strip.get("image_px") != list(real):
+        raise _StripRefused(f"image_px is not the strip's real size {list(real)}")
+    if real[0] != width:
+        raise _StripRefused(f"the strip is {real[0]} pixels wide, the viewport says {width}")
+    # The tool cuts a strip at whole CSS pixels, so it may be up to 2 of them taller.
+    if not screen <= real[1] <= (STRIP_MAX_SCREENS * viewport["height"] + 2) * scale:
+        raise _StripRefused(f"the strip is not 1 to {STRIP_MAX_SCREENS} screens tall")
+    box = _strip_box(strip.get("box"), screen, real[1])
+    partner_box = _strip_box(strip.get("partner_box"), screen, real[1])
+    if box is None or partner_box is None:
+        raise _StripRefused("a box is not one screen [0, y, 1, height] inside the strip")
+    recorded = strip.get("partner_diff")
+    if not _is_number(recorded) or not 0 <= recorded <= JOIN_MAX_DIFF:
+        raise _StripRefused(f"partner_diff must be a number from 0 to {JOIN_MAX_DIFF:g}")
+
+    # The junction, measured again: both pieces' own images against their screens in the strip.
+    for who, owner, at in ((piece.evidence_id, piece, box), (partner_id, partner, partner_box)):
+        image = files.get(owner.files["image"][0])
+        assert isinstance(image, bytes)  # a usable piece's image was read
+        diff = _screen_diff(grey, image, at)
+        if diff > JOIN_MAX_DIFF:
+            raise _StripRefused(
+                f"{who}'s image differs from its screen in the strip by {diff:.1f} "
+                f"(the limit is {JOIN_MAX_DIFF:g})"
+            )
+    return StripCheck(
+        name=name,
+        sha256=sha256,
+        partner=partner_id,
+        image_px=(real[0], real[1]),
+        box=box,
+        partner_box=partner_box,
+        partner_diff=float(recorded),
+    )
+
+
+def _strip_box(
+    box: object, screen: int, strip_height: int
+) -> tuple[float, float, float, float] | None:
+    """`[0, y, 1, h]` inside the strip, with `h` one screen tall (to a pixel), or None."""
+    if not isinstance(box, list) or len(box) != 4 or not all(_is_number(v) for v in box):
+        return None
+    x, y, w, h = (float(v) for v in box)
+    if (
+        abs(x) <= EPSILON
+        and abs(w - 1) <= EPSILON
+        and y >= -EPSILON
+        and y + h <= 1 + EPSILON
+        and abs(h * strip_height - screen) <= 1
+    ):
+        return (x, y, w, h)
+    return None
+
+
+def _screen_diff(
+    strip: Image.Image, picture: bytes, box: tuple[float, float, float, float]
+) -> float:
+    """The mean difference, from 0 to 255, of a grey `strip` cut at `box`'s row and a screenshot
+    as wide as the strip (the capture tool's measure). Raises _StripRefused."""
+    try:
+        with Image.open(io.BytesIO(picture)) as opened:
+            wanted = opened.convert("L")
+    except _READ_ERRORS:
+        raise _StripRefused("an image cannot be read") from None
+    top = round(box[1] * strip.height)
+    if wanted.width != strip.width or top < 0 or top + wanted.height > strip.height:
+        raise _StripRefused("a screen is not inside the strip")
+    cut = strip.crop((0, top, strip.width, top + wanted.height))
+    return float(ImageStat.Stat(ImageChops.difference(cut, wanted)).mean[0])
+
+
 # --- The stored values -------------------------------------------------------------------------
+
+
+def _tidy_video_capture(capture: dict[str, Any]) -> dict[str, Any]:
+    """The `capture` block of a video as stored: what the review (SB-007) and the render (SB-009)
+    draw from. File names and hashes are left out (they are columns of the item).
+    """
+    window = capture["window"]
+    at = capture["quote_at_s"]
+    version = capture.get("tool_version")
+    return {
+        "tool": TOOL_NAME,
+        "tool_version": version if isinstance(version, str) and len(version) <= 20 else None,
+        "video_id": capture["video_id"],
+        "channel": capture.get("channel"),
+        "channel_id": capture.get("channel_id"),
+        "upload_date": capture.get("upload_date"),
+        "licence": capture["licence"],
+        "role": capture.get("role"),
+        "venue": capture.get("venue"),
+        "duration_s": float(capture["duration_s"]),
+        "window": {"start_s": float(window["start_s"]), "end_s": float(window["end_s"])},
+        "quote_at_s": {"start": float(at["start"]), "end": float(at["end"])},
+        "video_px": list(capture["video_px"]),
+    }
 
 
 def _tidy_capture(
@@ -779,6 +1186,9 @@ def _item_key(claim_id: str, *, piece_values: dict[str, Any], unusable_id: str |
     rects = piece_values.get("rects")
     quote = piece_values.get("quote")
     hashes = piece_values.get("hashes") or {}
+    # The slots of a web page or PDF are the same list as before sound bites, so the key of
+    # such a piece (and the owner's decisions that name it) does not change.
+    order = VIDEO_SLOT_ORDER if piece_values.get("kind") == "video" else SLOT_ORDER
     payload: dict[str, Any] = {
         "claim": claim_id,
         "kind": piece_values.get("kind"),
@@ -786,7 +1196,7 @@ def _item_key(claim_id: str, *, piece_values: dict[str, Any], unusable_id: str |
         "quote": evidence_text.normalise(quote) if isinstance(quote, str) else None,
         "page": piece_values.get("page"),
         "rects": [[round(v, 6) for v in rect] for rect in rects] if rects else None,
-        "files": [hashes.get(slot) for slot in SLOT_ORDER],
+        "files": [hashes.get(slot) for slot in order],
     }
     if unusable_id is not None:
         payload["unusable"] = unusable_id

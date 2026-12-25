@@ -43,6 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import settings as settings_service
 from app.db.models import (
+    FootageItem,
     Job,
     Project,
     StoryRender,
@@ -57,15 +58,20 @@ from app.services import (
     discovery,
     evidence_review,
     evidence_rounds,
+    explainer,
+    footage_clips,
+    footage_decisions,
     provenance,
     story_bible,
     story_renders,
-    thumbnail_concepts,
+    thumbnail_idea_writer,
+    thumbnail_ideas,
     thumbnails,
     user_feedback,
     youtube_auth,
     youtube_sources,
 )
+from app.services import youtube_chapters_writer as chapters_writer
 from app.services import youtube_draft_writer as writer
 
 _logger = logging.getLogger(__name__)
@@ -190,6 +196,22 @@ class _Target:
     duration_s: float | None
     width: int | None
     height: int | None
+    # The frozen caption track of the render or of the render job's timeline, as stored (the
+    # chapters are made from it), or None.
+    captions: Any = None
+    # The item keys of the footage the render lays over its shots (FTG-006), in order, each once.
+    footage_keys: tuple[str, ...] = ()
+
+
+def _footage_keys(timeline: Any) -> tuple[str, ...]:
+    """The item keys of the `footage_overlays` of a frozen timeline, in order, each once."""
+    entries = timeline.get("footage_overlays") if isinstance(timeline, dict) else None
+    keys: list[str] = []
+    for entry in entries if isinstance(entries, list) else []:
+        key = entry.get("item_key") if isinstance(entry, dict) else None
+        if isinstance(key, str) and key not in keys:
+            keys.append(key)
+    return tuple(keys)
 
 
 def _render_target(render: StoryRender) -> _Target:
@@ -199,6 +221,8 @@ def _render_target(render: StoryRender) -> _Target:
         duration_s=render.duration_s,
         width=render.width,
         height=render.height,
+        captions=story_renders.recorded_captions(render),
+        footage_keys=_footage_keys(render.inputs),
     )
 
 
@@ -220,7 +244,15 @@ def _job_target(job: Job) -> _Target:
     width, height = _whole(timeline.get("width")), _whole(timeline.get("height"))
     if frames is None or fps is None or width is None or height is None:
         raise YouTubeDraftError(BAD_TIMELINE_MESSAGE)
-    return _Target(render=None, job=job, duration_s=frames / fps, width=width, height=height)
+    return _Target(
+        render=None,
+        job=job,
+        duration_s=frames / fps,
+        width=width,
+        height=height,
+        captions=timeline.get("captions"),
+        footage_keys=_footage_keys(timeline),
+    )
 
 
 async def _target_of(session: AsyncSession, project_id: int, render_number: int | None) -> _Target:
@@ -232,10 +264,10 @@ async def _target_of(session: AsyncSession, project_id: int, render_number: int 
         job = await active_render_job(session, project_id)
         if job is not None:
             return _job_target(job)
-        if await thumbnail_concepts.newest_render(session, project_id) is None:
+        if await thumbnail_ideas.newest_render(session, project_id) is None:
             raise YouTubeDraftError(NO_RENDER_MESSAGE)
         raise YouTubeDraftError(NO_RENDERING_MESSAGE)
-    if await thumbnail_concepts.newest_render(session, project_id) is None:
+    if await thumbnail_ideas.newest_render(session, project_id) is None:
         raise YouTubeDraftError(NO_RENDER_MESSAGE)
     return _render_target(await _find_render(session, project_id, render_number))
 
@@ -263,14 +295,20 @@ def _render_keys(target: _Target) -> dict[str, int]:
 
 
 async def _evidence_review_row(session: AsyncSession, project: Project) -> Any:
-    """The newest evidence review of the newest round, or None. Also None when evidence does not
-    apply to the project or the claims changed since the round's brief (then the review no longer
-    describes the video, and no Sources section is written).
+    """The newest evidence review among the rounds that cover the claims (OVL-006), or None.
+    Also None when evidence does not apply to the project or no round covers a claim (then no
+    review describes the video, and no Sources section is written). Reviews count the project's
+    versions, so the highest version is the one changed last.
     """
     current = await evidence_rounds.state(session, project)
-    if not current.wanted or current.round is None or not current.current:
+    if not current.wanted:
         return None
-    return await evidence_review.latest_review(session, current.round.id)
+    rows = [
+        await evidence_review.latest_review(session, round_id)
+        for round_id in sorted({row.id for row in current.covered.values()})
+    ]
+    found = [row for row in rows if row is not None]
+    return max(found, key=lambda row: row.version) if found else None
 
 
 async def _evidence_sources(session: AsyncSession, project: Project) -> list[dict[str, Any]]:
@@ -278,9 +316,45 @@ async def _evidence_sources(session: AsyncSession, project: Project) -> list[dic
     evidence does not apply or nothing is accepted.
     """
     current = await evidence_rounds.state(session, project)
-    if not current.wanted or current.round is None or not current.current:
+    if not current.wanted or not current.covered:
         return []
-    return youtube_sources.entries_from_review(await evidence_review.view(session, project))
+    return youtube_sources.entries_from_review(await evidence_review.shown_view(session, project))
+
+
+async def _footage_sources(
+    session: AsyncSession, project: Project, keys: tuple[str, ...]
+) -> list[dict[str, Any]]:
+    """The sources of the footage a render lays over its shots (FTG-006), as the entries the
+    Sources section lists after those of the evidence, in the order the footage is shown. Empty
+    for a render without footage, which reads nothing."""
+    if not keys:
+        return []
+    statement = (
+        select(FootageItem)
+        .where(FootageItem.project_id == project.id, FootageItem.item_key.in_(keys))
+        .order_by(FootageItem.id.desc())
+        .execution_options(populate_existing=True)
+    )
+    items: dict[str, FootageItem] = {}
+    for item in (await session.execute(statement)).scalars():
+        items.setdefault(item.item_key, item)
+    decided = await footage_decisions.latest(session, project.id)
+    content = decided.content if decided is not None else None
+    entries: list[dict[str, Any]] = []
+    for key in keys:
+        item = items.get(key)
+        if item is None:
+            continue
+        use_start_s: float | None = None
+        if item.kind == footage_clips.KIND_VIDEO:
+            entry = footage_decisions.mark_entry(content, item.mark_id)
+            moved = entry["use"].get(key) if entry is not None else None
+            times = footage_clips.video_times(item, moved)
+            use_start_s = times.use_start_s if times is not None else None
+        piece = youtube_sources.footage_piece(item, footage_clips.credit_line(item), use_start_s)
+        if piece is not None:
+            entries.append(piece)
+    return entries
 
 
 def _saved_inputs(
@@ -322,6 +396,8 @@ def _feedback_on(text: str, newest: YouTubeDraft | None) -> user_feedback.Feedba
         key: newest.content.get(key, [] if key == "tags" else "")
         for key in ("title", "description", "hashtags", "tags")
     }
+    # The chapters and the sources are added by a program, so the model is shown only its text.
+    previous["description"] = writer.without_added_blocks(str(previous["description"]))
     return user_feedback.Feedback(text=note, previous=previous, base_version=newest.version)
 
 
@@ -339,38 +415,35 @@ class ThumbnailSituation:
     reasons: list[str]
     # The last failure when no usable thumbnail is being made, or None.
     error: str | None
-    # Whether a picture of the newest thumbnail ideas is still being made (YTF-003). Upload waits
-    # for it even when a thumbnail is already chosen.
+    # Whether a thumbnail picture is still being made, or will be by a running ideas or prompt
+    # job (YTF-003). Upload waits for it even when a thumbnail is already chosen.
     pictures_making: bool = False
 
 
 async def thumbnail_situation(session: AsyncSession, project: Project) -> ThumbnailSituation:
-    """The chosen thumbnail and whether it is current (its ideas were written from the present
+    """The chosen thumbnail and whether it is current (its idea was written from the present
     Story Bible and script; a render does not matter), and whether a thumbnail is being made
     now. Worked out on every read; nothing is stored.
     """
     state = await thumbnails.state(session, project)
-    bible = await story_bible.latest(session, project.id)
     chosen_entry = next((e for e in state.thumbnails if e.row.chosen and e.row.path), None)
-    reasons: list[str] = []
-    if chosen_entry is not None:
-        version = next(
-            (v for v in state.concepts.versions if v.version == chosen_entry.row.concept_version),
-            None,
-        )
-        if version is not None:
-            reasons = thumbnail_concepts.out_of_date_reasons(
-                version, bible, project.script_text or ""
-            )
-    making = _job_active(state.concepts.job) or any(_job_active(e.job) for e in state.thumbnails)
-    newest_ideas = state.concepts.latest
-    pictures_making = newest_ideas is not None and any(
-        e.row.concept_version == newest_ideas.version and _job_active(e.job)
-        for e in state.thumbnails
+    reasons = list(chosen_entry.reasons) if chosen_entry is not None else []
+    ideas = state.ideas
+    prompt_jobs = [entry.prompt_job for entry in ideas.ideas]
+    picture_jobs = [entry.job for entry in state.thumbnails]
+    making = (
+        _job_active(ideas.job)
+        or any(_job_active(job) for job in prompt_jobs)
+        or any(_job_active(job) for job in picture_jobs)
+    )
+    # Upload waits for every picture that is being made or that a running ideas or prompt job
+    # will make (YTF-003), even when a thumbnail is already chosen.
+    pictures_making = any(_job_active(job) for job in picture_jobs) or any(
+        _job_active(job) and _will_draw(job) for job in [ideas.job, *prompt_jobs]
     )
     error: str | None = None
-    if state.concepts.job is not None and state.concepts.job.status == "failed":
-        error = state.concepts.job.error
+    if ideas.job is not None and ideas.job.status == "failed":
+        error = ideas.job.error
     elif state.thumbnails and state.thumbnails[0].error:
         error = state.thumbnails[0].error
 
@@ -393,36 +466,84 @@ async def thumbnail_situation(session: AsyncSession, project: Project) -> Thumbn
     )
 
 
+def _will_draw(job: Job | None) -> bool:
+    """Whether an ideas or prompt job goes on to draw the picture once its result is stored."""
+    return (
+        job is not None
+        and isinstance(job.input, dict)
+        and job.input.get("then") == thumbnail_ideas.THEN_PICTURE
+    )
+
+
 async def _start_thumbnail(session: AsyncSession, project: Project) -> str | None:
     """Makes sure the project has a chosen thumbnail (§4.5). Nothing is done when the chosen
-    thumbnail is current, or when thumbnail work is already running. Otherwise, when the newest
-    ideas are current, a picture is started for every idea that has none; or the thumbnail
-    concepts are written from the script and, when they are stored, the pictures of all of them
-    are made (YTF-003). The first picture to finish is chosen, unless the owner chooses one
-    meanwhile. A render takes no part (YTF-006). Commits. Returns a sentence when the thumbnail
-    could not be started (the draft is not affected), else None.
+    thumbnail is current, or when thumbnail work is already running. Otherwise, when there are
+    current ideas (the newest four shown ones), each of them without a picture is drawn (or its
+    prompt written, then drawn); or four ideas are written from the script, then their prompts,
+    then their pictures (YTF-003). The first picture to finish is chosen, unless the owner
+    chooses one meanwhile. A render takes no part (YTF-006). Commits. Returns a sentence when the
+    thumbnail could not be started (the draft is not affected), else None.
     """
     situation = await thumbnail_situation(session, project)
     if situation.status in ("ready", "making"):
         return None
     marker = {"chosen_before": situation.chosen.id if situation.chosen is not None else None}
     bible = await story_bible.latest(session, project.id)
-    newest = await thumbnail_concepts.latest(session, project.id)
+    script = project.script_text or ""
+    current = [
+        idea
+        for idea in await thumbnail_ideas.list_ideas(session, project.id)
+        if not idea.hidden and not thumbnail_ideas.out_of_date_reasons(idea.inputs, bible, script)
+    ][: thumbnail_idea_writer.FULL_SET]
     try:
-        if newest is not None and not thumbnail_concepts.out_of_date_reasons(
-            newest, bible, project.script_text or ""
-        ):
-            missing = await thumbnails.indexes_without_picture(session, project.id, newest)
-            if not missing:
-                return _ALL_PICTURES_MADE_MESSAGE
-            await thumbnails.start_images(
-                session, project, newest.version, missing, choose_when_ready=marker
+        if not current:
+            await thumbnail_ideas.start_ideas(
+                session,
+                project,
+                count=thumbnail_idea_writer.FULL_SET,
+                presenter="auto",
+                then=thumbnail_ideas.THEN_PICTURE,
+                choose_when_ready=marker,
+                refuse_if_busy=False,
             )
-        else:
-            await thumbnail_concepts.start_run(session, project, then_picture=marker)
-    except (thumbnails.ThumbnailError, thumbnail_concepts.ThumbnailConceptsError) as exc:
+            return None
+        waiting = {idea.id for idea in await thumbnails.ideas_without_picture(session, project)}
+        prompts = await thumbnail_ideas.prompts_of(session, [idea.id for idea in current])
+        started = 0
+        for idea in current:
+            if idea.id in waiting:
+                await thumbnails.start_picture(session, project, idea, choose_when_ready=marker)
+                started += 1
+            elif idea.id not in prompts:
+                await thumbnail_ideas.start_prompt(
+                    session,
+                    project,
+                    idea,
+                    then=thumbnail_ideas.THEN_PICTURE,
+                    choose_when_ready=marker,
+                    refuse_if_busy=False,
+                )
+                started += 1
+    except (thumbnails.ThumbnailError, thumbnail_ideas.ThumbnailIdeasError) as exc:
         return str(exc)
-    return None
+    return None if started else _ALL_PICTURES_MADE_MESSAGE
+
+
+# --- The chapters ----------------------------------------------------------------------------
+
+
+def _chapter_lines(project: Project, target: _Target, short: bool) -> list[dict[str, Any]]:
+    """The numbered spoken sentences the chapters are chosen from, or `[]` when the video gets no
+    chapters: only an explainer has them, a Short has none, the video must be at least
+    `MIN_VIDEO_S` long, and its caption track must be readable with enough sentences.
+    """
+    duration = target.duration_s
+    if not explainer.is_explainer(project) or short or duration is None:
+        return []
+    if duration < chapters_writer.MIN_VIDEO_S:
+        return []
+    lines = chapters_writer.timed_lines(target.captions)
+    return lines if len(lines) >= chapters_writer.CHAPTERS_MIN else []
 
 
 # --- Starting a run --------------------------------------------------------------------------
@@ -446,28 +567,38 @@ async def _queue_draft(
     note = _feedback_on(feedback, await latest(session, project_id)) if feedback else None
     script = project.script_text or ""
     scenes = await _scenes_row(session, project_id)
-    cast = await thumbnail_concepts.cast_options(session, project)
+    cast = await thumbnail_ideas.cast_options(session, project)
+    short = writer.is_short(target.width, target.height, target.duration_s)
     context = writer.context_for_model(
         bible.content,
         script,
-        await thumbnail_concepts.scene_titles(session, project_id),
+        await thumbnail_ideas.scene_titles(session, project_id),
         [option.name for option in cast],
         kind=project.kind,
         orientation=project.orientation,
         duration_s=target.duration_s,
-        short=writer.is_short(target.width, target.height, target.duration_s),
+        short=short,
     )
     review = await _evidence_review_row(session, project)
     job_input: dict[str, Any] = {
         **_render_keys(target),
         "context": context,
         "sources": await _evidence_sources(session, project),
+        "footage_sources": await _footage_sources(session, project, target.footage_keys),
         "saved_inputs": _saved_inputs(
             bible, script, scenes, review, target, note, started_at_render=started_at_render
         ),
     }
     if note is not None:
         job_input["feedback"] = note.for_job()
+    lines = _chapter_lines(project, target, short)
+    if lines:
+        job_input["chapter_lines"] = lines
+        job_input["chapter_duration_s"] = target.duration_s
+        if note is not None:
+            earlier = await latest(session, project_id)
+            description = str(earlier.content.get("description", "")) if earlier else ""
+            job_input["previous_chapters"] = chapters_writer.titles_of(description)
     job, created = await store.create_job(
         session, project_id=project_id, type=JOB_TYPE, provider="llm", input=job_input
     )

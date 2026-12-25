@@ -1,0 +1,73 @@
+# Film log
+
+How our finished films are made, so that the next one is made differently. The [film-idea](../.claude/skills/film-idea/SKILL.md) skill reads this page before every pitch, and [film-review](../.claude/skills/film-review/SKILL.md) compares each new film with it.
+
+When a film is finished, add it at the top of the list, in the same lines. Say how it is built, not how good it is, and what the owner liked or did not like.
+
+## Habits
+
+What agents do in pitch after pitch unless something stops them. On 25 December 2026, five agents without this page pitched films for five different trips:
+
+- They open with a striking moment from later, then go back to the beginning (5 of 5).
+- One thing runs from the first shot to the last: a counter, a list, a drawn line, credits (5 of 5).
+- The last shot finishes what the opening started (5 of 5).
+- Music and voice stop for the big moment (3 of 5).
+
+Three more agents were told about the first three habits. They dropped most of those, but not the one nobody had named, and a new one appeared:
+
+- Music and voice stop for the big moment (3 of 3).
+- The pictures interrupt the narrator or prove them wrong, until the narrator falls silent (2 of 3).
+
+On 26 December, three agents followed the skill. Their favourites had at most one of the habits above, but the three sets of pitches looked alike:
+
+- One film with nothing added: no music, no narrator, hardly a word on the screen (3 of 3 sets).
+- One in which the travellers talk over their own clips (3 of 3).
+- One that runs backwards (2 of 3).
+
+None of these is bad once. Add a habit when you see it in several films or pitches.
+
+## Pitched
+
+Every idea the owner was offered, newest first: the date, the title, how it was built, what they said.
+
+(none yet)
+
+## Films
+
+### Any Discount? (wide, 4:30, December 2026)
+
+A shopping mall in Bangkok, as a comedy about bargaining.
+
+- **Opens:** a seller stands on a suitcase to prove how strong it is, a moment from later. The title is on a shop sign, then the film goes back to the arrival.
+- **Built:** one question, asked 18 times and counted. The answers are sorted into three kinds. In the middle is one long scene, the bargaining over a suitcase, played like a duel in a western.
+- **Told by:** the owner, as if to a friend, and the real talk with the sellers.
+- **On screen:** white price signs with red numbers, red stamps, a counter on a swing tag, black bars, a grey picture with one thing in colour.
+- **Sound:** live talk, music that stops dead before a punchline, stamp and pop effects.
+- **Ends:** "Does it fit?" stays without an answer, then one more look back at the suitcase.
+- **Title and thumbnail:** "I Asked for a Discount 18 Times at Platinum Mall Bangkok", a number and a challenge. Feet on the suitcase, with "NORMAL?".
+- **Owner said:** the open ending was their own idea. They would rather show something quietly than say it.
+
+### Al Quoz Short (upright, 0:58, December 2026)
+
+An arts district in Dubai, told in under a minute.
+
+- **Opens:** a puzzle. "It looks like fabric", the picture rushes in, and it is bottle caps.
+- **Built:** one place after the other, in the order the owner tells it. Some lines get a small joke in the picture: the old factory looks like an old film, and "his car broke down" stops a passing car and the music.
+- **Told by:** the owner, from the first second to the last.
+- **On screen:** the spoken words pop up, key words in yellow; white place labels with a map pin; three strips that drop in.
+- **Sound:** music under the voice; it dies once, for the car.
+- **Ends:** with a tip for the visit, and "I'm sure I missed a lot".
+- **Title and thumbnail:** "It's not fabric 👀 Alserkal Avenue, Dubai".
+- **Owner said:** the first lines written for them sounded like "AI generated slop". They want to sound like somebody who is just talking, so they now talk freely and the film uses the best parts.
+
+### Al Quoz (wide, 3:13, December 2026)
+
+One afternoon in the same arts district, three days before Christmas.
+
+- **Opens:** a wish tag on a Christmas tree, "Dubai, three days before Christmas."
+- **Built:** a walk in six chapters by kind of place: streets, makers, art, skate park, evening, wish.
+- **Told by:** nobody. Short texts give one surprising fact for each place.
+- **On screen:** white capitals and small text at the lower left, with a thin yellow line.
+- **Sound:** the real street in front, five pieces of music for the quiet rooms.
+- **Ends:** back at the tree, where somebody writes a wish. "What would you wish for?"
+- **Title and thumbnail:** "Alserkal Avenue, Dubai: From Marble Factory to Arts District". A green café front with "HIDDEN DUBAI".

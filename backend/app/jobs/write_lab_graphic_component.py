@@ -23,9 +23,10 @@ A component is never lost to the check: when the motion service cannot be reache
 saved as "not checked" and the render then reports the service's message.
 
 In the transaction that marks the job succeeded, the component becomes the `input` of the render
-row, `{code, checks, warnings}`, and its render job is queued. The warnings are the numbers that
-are not traced to a fact (G-7): a fact's value typed in the code, and a number in the text the
-browser showed that the line does not say.
+row, `{code, checks, warnings, stage}`, and its render job is queued. `stage` is the version of
+the moving background the component is drawn on (GRX-002); it is checked on it too. The warnings
+are the numbers that are not traced to a fact (G-7): a fact's value typed in the code, and a
+number in the text the browser showed that the line does not say.
 
 The model is the **story role**. A paid job, so the rules in `jobs/llm_call.py` hold: a refusal
 is never retried, every answer is saved the moment it arrives, and a restart queues it again
@@ -63,7 +64,7 @@ _logger = logging.getLogger(__name__)
 
 JOB_TYPE: Final = graphics_component_engine.COMPONENT_JOB_TYPE
 # The longest one call may take: a component is long.
-REQUEST_TIMEOUT_S: Final = 900.0
+REQUEST_TIMEOUT_S: Final = 1500.0
 
 _BAD_INPUT = "This job has no run to read."
 _NO_BRIEF = "The run has no brief to write a component for."
@@ -175,7 +176,15 @@ class WriteLabGraphicComponentHandler(JobHandler):
             await store.update_input(session, job_id, job_input)
 
         read = _code_reader()
-        first = await llm_call.ask_model(job_id, target, body, read, timeout_s=REQUEST_TIMEOUT_S)
+        first = await llm_call.ask_model(
+            job_id,
+            target,
+            body,
+            read,
+            timeout_s=REQUEST_TIMEOUT_S,
+            cut_off_correction=graphics_component_writer.CUT_OFF_CORRECTION,
+            keep_thinking=True,
+        )
         code: str | None = first.value
         if code is None:
             await self._fail(job_id, f"The component could not be written: {first.failure}")
@@ -200,6 +209,7 @@ class WriteLabGraphicComponentHandler(JobHandler):
                 timeout_s=REQUEST_TIMEOUT_S,
                 keep={"calls": dict(calls)},
                 max_attempts=1,
+                keep_thinking=True,
             )
             calls["repair"] = second.record()
             usage = _sum_usage(first.usage, second.usage)
@@ -211,7 +221,12 @@ class WriteLabGraphicComponentHandler(JobHandler):
 
         warnings = _warnings(task, code, checked)
         checks = _checks_record(checked, asked_again)
-        saved = {"code": code, "checks": checks, "warnings": warnings}
+        saved = {
+            "code": code,
+            "checks": checks,
+            "warnings": warnings,
+            "stage": graphics_component_writer.STAGE_VERSION,
+        }
 
         if checked.failed:
             assert checked.answer is not None
@@ -237,6 +252,7 @@ class WriteLabGraphicComponentHandler(JobHandler):
             "frames": int(resolved["frames"]),
             "resolved": resolved,
             "code": code,
+            "stage": graphics_component_writer.STAGE_VERSION,
         }
         try:
             async with SessionLocal() as session:

@@ -76,6 +76,7 @@ export function useGraphicThemeVersion(projectId: number, version: number | null
 export function useRunGraphicTheme(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the graphics look" },
     mutationFn: async (input: { feedback?: string }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/graphic-theme/run",

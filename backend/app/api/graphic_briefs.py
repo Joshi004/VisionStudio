@@ -6,7 +6,13 @@ explainer (EXG-004).
   why it is out of date), the newest job and the brief itself. "Out of date" is worked out on
   every read.
 - `POST .../{scene_id}/{shot_id}/run` starts the `write_shot_graphic_brief` job of one shot: one
-  model call writes the brief. The body may hold `feedback`, the owner's note on the newest brief.
+  model call writes the brief. The body may hold `feedback`, the owner's note on the newest brief,
+  and `then_make`, true to make the graphic once the brief is saved (**Redo…**, REV-008).
+- Each scene also lists its graphic **overlays** (OVL-004): the words the owner suggested a graphic
+  for. `POST .../{scene_id}/overlays/{overlay_id}/run` writes the brief of one, the same way.
+- `POST .../{scene_id}/{shot_id}/manual` (and `.../overlays/{overlay_id}/manual`) saves the
+  owner's edit of the newest brief as the next version (REV-007), checked like the model's, and
+  may then start a new graphic when `then_make` is true.
 
 The rows and the job are made by `app/services/shot_graphic_briefs.py`. The answers never return
 ORM objects.
@@ -15,9 +21,9 @@ ORM objects.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal, cast
+from typing import Annotated, Any, Literal, cast
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Path, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,12 +31,16 @@ from app.api.environment_links import DiscoveryId
 from app.api.errors import ErrorResponse
 from app.api.jobs import JobStatus
 from app.api.projects import load_project
-from app.db.models import Project
+from app.db.models import Project, ShotGraphicBrief
 from app.db.session import SessionDep
 from app.jobs import dispatcher
-from app.services import shot_graphic_briefs, user_feedback
+from app.services import shot_graphic_briefs, shot_graphics, user_feedback
 
 router = APIRouter()
+
+# The id of an overlay in its scene: its first and last word in the take, counted from 1
+# (`graphic_overlays.Overlay.overlay_id`). Checked here so a stray value never reaches a service.
+OverlayId = Annotated[str, Path(pattern=r"^[1-9][0-9]*-[1-9][0-9]*$", max_length=20)]
 
 _NOT_FOUND = {404: {"model": ErrorResponse, "description": "No such project."}}
 _INVALID = {
@@ -47,6 +57,21 @@ Kind = Literal["kpi", "comparison", "trend", "process", "list", "statement", "co
 Unit = Literal["usd", "inr", "percent", "points", "multiple", "count", "none"]
 Scale = Literal["none", "thousand", "lakh", "million", "crore", "billion", "trillion"]
 Op = Literal["pct_change", "difference", "ratio", "sum"]
+
+_CONFLICT = {
+    409: {
+        "model": ErrorResponse,
+        "description": "The newest brief is no longer the version that was edited.",
+    }
+}
+_INVALID_EDIT = {
+    422: {
+        "model": ErrorResponse,
+        "description": "The brief cannot be edited now (see the run's refusals, or a brief job "
+        "is waiting or running), there is no brief, the edit breaks a rule of the briefs (the "
+        "checker's sentence), or it changes nothing.",
+    }
+}
 
 
 # --- What the brief holds --------------------------------------------------------------------
@@ -129,12 +154,25 @@ class GraphicShotOut(BaseModel):
     brief: BriefOut | None
 
 
+class GraphicBriefOverlayOut(GraphicShotOut):
+    """A graphic over words the owner suggested a graphic for (OVL-004), read like a graphic shot.
+    `id` is `{first}-{last}`, `description` says it has no planner, `spoken_text` is its words and
+    `start_s` and `end_s` are its place on the scene's clock, in seconds."""
+
+    suggestion_id: str
+    # The shots it is laid over.
+    shot_ids: list[str]
+    # The owner's note on the suggested graphic (REV-009), None when there is none.
+    note: str | None
+
+
 class GraphicBriefSceneOut(BaseModel):
     id: str
     index: int | None
     title: str
     blocked_reason: str | None
     shots: list[GraphicShotOut]
+    overlays: list[GraphicBriefOverlayOut]
 
 
 class GraphicBriefsState(BaseModel):
@@ -154,19 +192,38 @@ class GraphicBriefRunIn(BaseModel):
 
     # The owner's note on the newest brief. `user_feedback.clean` checks it again.
     feedback: str | None = Field(default=None, max_length=user_feedback.MAX_CHARS)
+    # Make a new graphic once the brief is saved, with the note (**Redo…**, REV-008; a paid call).
+    then_make: bool = False
+
+
+class GraphicBriefManualIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The whole brief as edited: kind, intent, visual_brief, facts, derived, beats. Kept as an
+    # object here on purpose: `check_answer` checks it and answers in sentences for the user.
+    content: dict[str, Any]
+    # The version the owner edited; refused (409) when it is no longer the newest.
+    base_version: int = Field(ge=1)
+    # Make a new graphic from the saved brief at once (a paid call).
+    then_make: bool = False
+
+
+class GraphicBriefManualOut(BaseModel):
+    brief: BriefOut
+    # The jobs started for `then_make`, and why the graphic could not be started (the brief is
+    # saved either way).
+    then_make_jobs: list[int]
+    then_make_error: str | None
 
 
 # --- Mapping ---------------------------------------------------------------------------------
 
 
-def _brief_out(entry: shot_graphic_briefs.ShotEntry) -> BriefOut | None:
-    row = entry.row
-    if row is None:
-        return None
+def brief_out(row: ShotGraphicBrief, beat_times: dict[str, float]) -> BriefOut:
+    """One version of a brief, with the second each beat starts (`beat_times`, by beat id). The
+    Graphics step maps the briefs its attempts were drawn from with it too (REV-004)."""
     content: dict[str, Any] = dict(row.content)
-    beats = [
-        {**beat, "at_s": entry.beat_times.get(beat["id"])} for beat in content.get("beats", [])
-    ]
+    beats = [{**beat, "at_s": beat_times.get(beat["id"])} for beat in content.get("beats", [])]
     return BriefOut(
         id=row.id,
         version=row.version,
@@ -178,24 +235,55 @@ def _brief_out(entry: shot_graphic_briefs.ShotEntry) -> BriefOut | None:
     )
 
 
+def _brief_out(
+    entry: shot_graphic_briefs.ShotEntry | shot_graphic_briefs.OverlayEntry,
+) -> BriefOut | None:
+    return brief_out(entry.row, entry.beat_times) if entry.row is not None else None
+
+
 def _shot_out(entry: shot_graphic_briefs.ShotEntry) -> GraphicShotOut:
     shot = entry.shot
-    job = entry.job
-    context = entry.context
     return GraphicShotOut(
         id=shot["id"],
         description=shot["description"],
         spoken_text=shot["spoken_text"],
         start_s=shot["start_s"],
         end_s=shot["end_s"],
-        words_before=context.before if context is not None else "",
-        words_after=context.after if context is not None else "",
-        status=cast(Status, entry.status),
-        reasons=entry.reasons,
-        last_error=entry.last_error,
-        can_run=entry.can_run,
-        blocked_reason=entry.blocked_reason,
-        job=(
+        **_common_fields(entry),
+    )
+
+
+def _overlay_out(entry: shot_graphic_briefs.OverlayEntry) -> GraphicBriefOverlayOut:
+    overlay = entry.overlay
+    return GraphicBriefOverlayOut(
+        id=overlay.overlay_id,
+        description=shot_graphic_briefs.OVERLAY_DESCRIPTION,
+        spoken_text=overlay.text,
+        start_s=overlay.start_s,
+        end_s=overlay.end_s,
+        suggestion_id=overlay.suggestion_id,
+        shot_ids=list(overlay.shot_ids),
+        note=overlay.note,
+        **_common_fields(entry),
+    )
+
+
+def _common_fields(
+    entry: shot_graphic_briefs.ShotEntry | shot_graphic_briefs.OverlayEntry,
+) -> dict[str, Any]:
+    """What a shot and an overlay share in the answer: the words around it, where its brief
+    stands, its newest job and the brief."""
+    job = entry.job
+    context = entry.context
+    return {
+        "words_before": context.before if context is not None else "",
+        "words_after": context.after if context is not None else "",
+        "status": cast(Status, entry.status),
+        "reasons": entry.reasons,
+        "last_error": entry.last_error,
+        "can_run": entry.can_run,
+        "blocked_reason": entry.blocked_reason,
+        "job": (
             BriefJobOut(
                 id=job.id,
                 status=cast(JobStatus, job.status),
@@ -205,8 +293,8 @@ def _shot_out(entry: shot_graphic_briefs.ShotEntry) -> GraphicShotOut:
             if job is not None
             else None
         ),
-        brief=_brief_out(entry),
-    )
+        "brief": _brief_out(entry),
+    }
 
 
 async def _state(session: AsyncSession, project: Project) -> GraphicBriefsState:
@@ -219,10 +307,11 @@ async def _state(session: AsyncSession, project: Project) -> GraphicBriefsState:
                 title=str(scene.item.get("title", scene.item["id"])),
                 blocked_reason=scene.blocked_reason,
                 shots=[_shot_out(entry) for entry in scene.shots],
+                overlays=[_overlay_out(entry) for entry in scene.overlays],
             )
             for scene in state.entries
-            # A scene with no graphic shot has nothing to show.
-            if scene.shots
+            # A scene with no graphic shot and no overlay has nothing to show.
+            if scene.shots or scene.overlays
         ],
         blocked_reason=state.blocked_reason,
         wanted=state.wanted,
@@ -255,7 +344,9 @@ async def run_graphic_brief(
     body: GraphicBriefRunIn | None = None,
 ) -> GraphicBriefRun:
     """Starts the job that writes the brief of one graphic shot. If the shot already has a job
-    waiting or running, its id is returned and no second job is made.
+    waiting or running, its id is returned and no second job is made; with a note or `then_make`
+    that is refused (422) instead. `then_make`: the job starts a new graphic once the brief is
+    saved, with the note (REV-008).
     """
     project = await load_project(session, project_id)
     try:
@@ -265,8 +356,132 @@ async def run_graphic_brief(
             scene_id,
             shot_id,
             feedback=body.feedback if body is not None else None,
+            then_make=body.then_make if body is not None else False,
         )
     except shot_graphic_briefs.ShotGraphicBriefError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     dispatcher.nudge()
     return GraphicBriefRun(job_id=job.id)
+
+
+@router.post(
+    "/projects/{project_id}/graphic-briefs/{scene_id}/overlays/{overlay_id}/run",
+    response_model=GraphicBriefRun,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={**_NOT_FOUND, **_INVALID},
+)
+async def run_overlay_brief(
+    project_id: int,
+    scene_id: DiscoveryId,
+    overlay_id: OverlayId,
+    session: SessionDep,
+    body: GraphicBriefRunIn | None = None,
+) -> GraphicBriefRun:
+    """Starts the job that writes the brief of one graphic overlay (OVL-004). If it already has
+    a job waiting or running, its id is returned and no second job is made.
+    """
+    project = await load_project(session, project_id)
+    try:
+        job = await shot_graphic_briefs.start_overlay(
+            session,
+            project,
+            scene_id,
+            overlay_id,
+            feedback=body.feedback if body is not None else None,
+            then_make=body.then_make if body is not None else False,
+        )
+    except shot_graphic_briefs.ShotGraphicBriefError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    dispatcher.nudge()
+    return GraphicBriefRun(job_id=job.id)
+
+
+async def _then_make(
+    session: AsyncSession,
+    project: Project,
+    scene_id: str,
+    item_id: str,
+    then_make: bool,
+    target: str,
+) -> tuple[list[int], str | None]:
+    """Starts a new graphic from the brief just saved when `then_make` is true (REV-007)."""
+    if not then_make:
+        return [], None
+    jobs, problems = await shot_graphics.start_new_try(
+        session, project, scene_id, item_id, target=target
+    )
+    dispatcher.nudge()
+    return [job.id for job in jobs], " ".join(problems) or None
+
+
+def _edit_refused(exc: shot_graphic_briefs.ShotGraphicBriefError) -> HTTPException:
+    if isinstance(exc, shot_graphic_briefs.BriefChangedError):
+        return HTTPException(status.HTTP_409_CONFLICT, str(exc))
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc))
+
+
+@router.post(
+    "/projects/{project_id}/graphic-briefs/{scene_id}/{shot_id}/manual",
+    response_model=GraphicBriefManualOut,
+    responses={**_NOT_FOUND, **_CONFLICT, **_INVALID_EDIT},
+)
+async def save_manual_graphic_brief(
+    project_id: int,
+    scene_id: DiscoveryId,
+    shot_id: DiscoveryId,
+    body: GraphicBriefManualIn,
+    session: SessionDep,
+) -> GraphicBriefManualOut:
+    """Saves the owner's edit of the newest brief of one graphic shot as the next version
+    (`source` `manual`), then starts a new graphic when `then_make` is true. A graphic that cannot
+    be started does not undo the save: why is in `then_make_error`.
+    """
+    project = await load_project(session, project_id)
+    try:
+        row = await shot_graphic_briefs.save_manual(
+            session,
+            project,
+            scene_id,
+            shot_id,
+            content=body.content,
+            base_version=body.base_version,
+        )
+    except shot_graphic_briefs.ShotGraphicBriefError as exc:
+        raise _edit_refused(exc) from exc
+    brief = brief_out(row, shot_graphic_briefs.beat_times(row))
+    jobs, error = await _then_make(
+        session, project, scene_id, shot_id, body.then_make, shot_graphic_briefs.TARGET_SHOT
+    )
+    return GraphicBriefManualOut(brief=brief, then_make_jobs=jobs, then_make_error=error)
+
+
+@router.post(
+    "/projects/{project_id}/graphic-briefs/{scene_id}/overlays/{overlay_id}/manual",
+    response_model=GraphicBriefManualOut,
+    responses={**_NOT_FOUND, **_CONFLICT, **_INVALID_EDIT},
+)
+async def save_manual_overlay_brief(
+    project_id: int,
+    scene_id: DiscoveryId,
+    overlay_id: OverlayId,
+    body: GraphicBriefManualIn,
+    session: SessionDep,
+) -> GraphicBriefManualOut:
+    """Saves the owner's edit of the newest brief of one graphic overlay, like the shot's."""
+    project = await load_project(session, project_id)
+    try:
+        row = await shot_graphic_briefs.save_manual_overlay(
+            session,
+            project,
+            scene_id,
+            overlay_id,
+            content=body.content,
+            base_version=body.base_version,
+        )
+    except shot_graphic_briefs.ShotGraphicBriefError as exc:
+        raise _edit_refused(exc) from exc
+    brief = brief_out(row, shot_graphic_briefs.beat_times(row))
+    jobs, error = await _then_make(
+        session, project, scene_id, overlay_id, body.then_make, shot_graphic_briefs.TARGET_OVERLAY
+    )
+    return GraphicBriefManualOut(brief=brief, then_make_jobs=jobs, then_make_error=error)

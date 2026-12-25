@@ -6,12 +6,10 @@ import {
   ColorSwatch,
   Group,
   List,
-  Loader,
   Paper,
   Select,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import {
@@ -24,14 +22,26 @@ import {
   type CalloutRole,
   type CalloutScriptLine,
 } from "../../api/calloutPlan";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { CalloutGraphicsCard } from "./CalloutGraphicsCard";
-import { CalloutLookCard } from "./CalloutLookCard";
 import { CalloutPlanEditor } from "./CalloutPlanEditor";
 import { ReplaceManualModal } from "./ReplaceManualModal";
-import { ROLE_LABELS, TYPE_LABELS, formatClock, roleColour } from "./calloutPlanView";
+import { ROLE_LABELS, TYPE_LABELS, roleColour } from "./calloutPlanView";
+import { formatClock } from "../../format";
+import { PaidButton } from "../../ui/PaidButton";
+import type { Cost } from "../../ui/cost";
+import { StatusBadge } from "../../ui/status";
+import { SkeletonRows } from "../../ui/Skeletons";
+import {
+  OffNotice,
+  OutOfDateNotice,
+  PanelHeader,
+} from "../../ui/step";
+import { stepHelp } from "../../help";
+
+/** Writing the callout plan is one model call. */
+const RUN_COST: Cost = { paidCalls: 1 };
 
 type CalloutPlanPanelProps = {
   projectId: number;
@@ -44,7 +54,8 @@ type CalloutPlanPanelProps = {
  * off). Only the callouts that are on go to the render.
  */
 export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
-  const { data, isLoading, isError, error } = useCalloutPlan(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useCalloutPlan(projectId);
   const run = useRunCalloutPlan(projectId);
   const save = useSaveCalloutPlan(projectId);
   const [editing, setEditing] = useState(false);
@@ -69,109 +80,106 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
     run.mutate({ confirmReplaceManual });
   };
 
+  const runButton = (
+    <PaidButton
+      cost={RUN_COST}
+      confirm={{
+        title: latest ? "Regenerate the callout plan?" : "Generate the callout plan?",
+        body: "The model suggests the callouts from the script. Earlier versions stay.",
+        confirmLabel: latest ? "Regenerate" : "Generate",
+      }}
+      askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+      onConfirm={() => startRun(false)}
+      loading={run.isPending || active}
+      disabled={isLoading || isError || editing || notWanted || blocked !== null}
+    >
+      {latest ? "Regenerate" : "Generate"}
+    </PaidButton>
+  );
+  const editButton = (
+    <Button
+      variant="default"
+      onClick={() => {
+        save.reset();
+        setPicked(null);
+        setEditing(true);
+      }}
+      disabled={
+        notWanted ||
+        editing ||
+        latest === null ||
+        latest.content.callouts.length === 0 ||
+        active ||
+        blocked !== null ||
+        data?.out_of_date === true
+      }
+    >
+      Edit
+    </Button>
+  );
+
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Callout plan</Title>
-              <Text size="sm" c="dimmed">
-                Short pieces of text shown on the picture to keep the viewer watching: a hook
-                question, the key idea, the big number. The model suggests them, and you review
-                them here before the video is made.
-              </Text>
-            </Stack>
-            <Group gap="sm" align="flex-end">
-              {data && data.versions.length > 1 && (
-                <Select
-                  aria-label="Version"
-                  w={190}
-                  allowDeselect={false}
-                  data={data.versions.map((version, index) => ({
-                    value: String(version.version),
-                    label: `Version ${version.version}${index === 0 ? " (newest)" : ""}`,
-                  }))}
-                  value={shownVersion === null ? null : String(shownVersion)}
-                  onChange={(value) => value !== null && setPicked(Number(value))}
-                />
-              )}
-              <Button
-                variant="default"
-                onClick={() => {
-                  save.reset();
-                  setPicked(null);
-                  setEditing(true);
-                }}
-                disabled={
-                  notWanted ||
-                  editing ||
-                  latest === null ||
-                  latest.content.callouts.length === 0 ||
-                  active ||
-                  blocked !== null ||
-                  data?.out_of_date === true
-                }
-              >
-                Edit
-              </Button>
-              <Button
-                onClick={() => (data?.needs_confirmation ? setConfirming(true) : startRun(false))}
-                loading={run.isPending || active}
-                disabled={isLoading || isError || editing || notWanted || blocked !== null}
-              >
-                {latest ? "Re-run" : "Run"}
-              </Button>
-            </Group>
-          </Group>
-
-          {blocked !== null && (
-            <Text size="sm" c="dimmed">
-              {blocked}
-            </Text>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <Alert color="red" title="Could not load the callout plan">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the callout plan">
-              {describeError(run.error)}
-            </Alert>
+      <PanelHeader
+        title="Callout plan"
+        help={stepHelp("callout_plan")}
+        updatedAt={dataUpdatedAt}
+        blocked={notWanted ? null : blocked}
+        primary={notWanted ? undefined : runButton}
+        secondary={notWanted ? undefined : editButton}
+      />
+      {notWanted && (
+        <OffNotice
+          what="Callouts"
+          plural
+          settingsTo={`/projects/${projectId}/settings`}
+          purpose="to plan them"
+        />
+      )}
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the callout plan"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {!notWanted && ((data && data.versions.length > 1) || (job && job.status !== "succeeded")) && (
+        <Group gap="sm">
+          {data && data.versions.length > 1 && (
+            <Select
+              aria-label="Version"
+              size="xs"
+              w={190}
+              allowDeselect={false}
+              data={data.versions.map((version, index) => ({
+                value: String(version.version),
+                label: `Version ${version.version}${index === 0 ? " (newest)" : ""}`,
+              }))}
+              value={shownVersion === null ? null : String(shownVersion)}
+              onChange={(value) => value !== null && setPicked(Number(value))}
+            />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-          {job?.status === "failed" && (
-            <Alert color="red" title="The last run failed">
-              {job.error ?? "The job failed."}
-            </Alert>
-          )}
-          {data?.out_of_date && !viewingOlder && !notWanted && (
-            <Alert color="yellow" title="Out of date">
-              <Stack gap={4}>
-                <Text size="sm">
-                  Something this plan was written from has changed. Press Re-run to write a new
-                  one. Until then it cannot be edited.
-                </Text>
-                {data.reasons.length > 0 && (
-                  <List size="sm">
-                    {data.reasons.map((reason) => (
-                      <List.Item key={reason}>{reason}</List.Item>
-                    ))}
-                  </List>
-                )}
-              </Stack>
-            </Alert>
-          )}
-        </Stack>
-      </Paper>
-
-      <CalloutLookCard projectId={projectId} />
-      <CalloutGraphicsCard projectId={projectId} />
+        </Group>
+      )}
+      {job?.status === "failed" && (
+        <Alert color="red" title="The last run failed">
+          {job.error ?? "The job failed."}
+        </Alert>
+      )}
+      {data?.out_of_date && !viewingOlder && !notWanted && (
+        <OutOfDateNotice
+          message="Something this plan was written from has changed."
+          hint="Regenerate it to write a new one; until then it cannot be edited."
+          reasons={data.reasons}
+        />
+      )}
 
       {editing && latest && data && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <CalloutPlanEditor
             initial={latest.content.callouts}
             script={data.script}
@@ -184,15 +192,20 @@ export function CalloutPlanPanel({ projectId }: CalloutPlanPanelProps) {
       )}
       {shown && !editing && <CalloutPlanView plan={shown} script={data?.script ?? []} />}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
       <ReplaceManualModal
         opened={confirming}
-        title="Run the callout plan again?"
+        title="Regenerate the callout plan?"
         what="The newest callout plan"
-        confirmLabel="Re-run"
+        confirmLabel="Regenerate"
+        cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);
@@ -251,7 +264,7 @@ function CalloutPlanView({ plan, script }: { plan: CalloutPlanOut; script: Callo
   const { accent, callouts } = plan.content;
   const on = callouts.filter((callout) => callout.enabled).length;
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Group gap="xs" align="center">
@@ -291,7 +304,6 @@ function CalloutPlanView({ plan, script }: { plan: CalloutPlanOut; script: Callo
               key={callout.id}
               withBorder
               p="sm"
-              radius="md"
               style={{ opacity: callout.enabled ? 1 : 0.55 }}
             >
               <Stack gap={4}>
@@ -303,9 +315,7 @@ function CalloutPlanView({ plan, script }: { plan: CalloutPlanOut; script: Callo
                     <Badge variant="light">{TYPE_LABELS[callout.type]}</Badge>
                     {callout.role && <RoleBadge role={callout.role} accent={accent.colour} />}
                     {!callout.enabled && (
-                      <Badge color="gray" variant="outline">
-                        Off
-                      </Badge>
+                      <StatusBadge status="off" />
                     )}
                   </Group>
                   <Text size="xs" c="dimmed">
@@ -317,8 +327,8 @@ function CalloutPlanView({ plan, script }: { plan: CalloutPlanOut; script: Callo
                 <Text size="xs" c="dimmed">
                   On: “{callout.phrase}”
                 </Text>
-                {callout.warnings.map((warning) => (
-                  <Text key={warning} size="xs" c="orange">
+                {callout.warnings.map((warning, index) => (
+                  <Text key={`${index}:${warning}`} size="xs" c="orange">
                     {warning}
                   </Text>
                 ))}

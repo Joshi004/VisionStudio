@@ -43,16 +43,20 @@ CHARACTER_LAB_NAME = "Character lab"
 MUSIC_LAB_NAME = "Music lab"
 GRAPHICS_LAB_NAME = "Graphics lab"
 TEXT_LAB_NAME = "Text lab"
+SOUND_KIT_NAME = "Sound kit"
 
 # The job types of the Graphics lab (GFX-002 made them, one phase writes each handler).
 GRAPHICS_LAB_JOB_TYPES = frozenset(
     {
         "write_lab_graphic_brief",
         "write_lab_graphic_template_spec",
-        "write_lab_graphic_block_scene",
         "write_lab_graphic_component",
         "render_lab_graphic",
         "time_lab_graphic_words",
+        "trace_lab_graphic",
+        # A project's graphic previews belong to their project: only a lab render's has no
+        # project (SND-006).
+        "preview_graphic_sounds",
     }
 )
 
@@ -563,6 +567,8 @@ def owner_name(job: Job, project_name: str | None) -> str:
         return GRAPHICS_LAB_NAME
     if job.type == "write_chat_reply":
         return TEXT_LAB_NAME
+    if job.type == "slice_sound_kit":
+        return SOUND_KIT_NAME
     return IMAGE_LAB_NAME if job.type == "lab_image" else NO_PROJECT_NAME
 
 

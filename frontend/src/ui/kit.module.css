@@ -1,0 +1,555 @@
+/*
+ * The small shared parts of ui/ (UI/UX revamp UX-004). Colours come from the --app-* tokens and
+ * Mantine's colour variables only.
+ */
+
+/* --- BackLink ------------------------------------------------------------------------------ */
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.45;
+  transition: color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.backLink:hover {
+  color: var(--app-text);
+}
+
+/* --- Headers ------------------------------------------------------------------------------- */
+
+.headerIcon {
+  color: var(--app-muted);
+}
+
+.headerCount {
+  color: var(--app-faint);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+/* --- InfoHint ------------------------------------------------------------------------------ */
+
+.infoHint {
+  color: var(--app-faint);
+  vertical-align: middle;
+}
+
+.infoHint:hover,
+.infoHint[data-expanded] {
+  color: var(--app-text);
+}
+
+/* --- Markdown in a popover ----------------------------------------------------------------- */
+
+/* Markdown shown as written while its renderer loads (UX-031). */
+.markdownPlain {
+  white-space: pre-wrap;
+}
+
+.markdownCompact {
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.5;
+}
+
+.markdownCompact :where(p, ul, ol, pre, blockquote, table) {
+  margin-top: 0;
+  margin-bottom: 8px;
+}
+
+.markdownCompact :where(p, ul, ol, pre, blockquote, table):last-child {
+  margin-bottom: 0;
+}
+
+.markdownCompact :where(ul, ol) {
+  padding-left: 18px;
+}
+
+.markdownCompact :where(h1, h2, h3, h4, h5, h6) {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+/* --- EmptyState ---------------------------------------------------------------------------- */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: var(--mantine-spacing-xl) var(--mantine-spacing-lg);
+}
+
+.empty[data-size="sm"] {
+  padding: var(--mantine-spacing-md);
+  gap: 4px;
+}
+
+.empty[data-framed] {
+  border: 1px dashed var(--app-border-strong);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-canvas);
+}
+
+.emptyIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background-color: var(--app-hover);
+  color: var(--app-muted);
+}
+
+.empty[data-size="sm"] .emptyIcon {
+  width: 32px;
+  height: 32px;
+}
+
+.emptyDescription {
+  max-width: 440px;
+}
+
+/* --- Disclosure ---------------------------------------------------------------------------- */
+
+.disclosureControl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 6px 2px 2px;
+  margin-left: -2px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  transition:
+    color var(--app-motion-fast) var(--app-ease-out),
+    background-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.disclosureControl:hover:not(:disabled) {
+  color: var(--app-text);
+  background-color: var(--app-hover);
+}
+
+.disclosureControl:disabled {
+  cursor: default;
+  color: var(--app-faint);
+}
+
+.disclosureChevron {
+  transition: transform var(--app-motion-expand) var(--app-ease-out);
+}
+
+.disclosureControl[aria-expanded="true"] .disclosureChevron {
+  transform: rotate(90deg);
+}
+
+.disclosureCount {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: var(--app-hover);
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.disclosureControl:hover:not(:disabled) .disclosureCount {
+  background-color: var(--app-surface);
+}
+
+.disclosureBody {
+  padding-top: 6px;
+  padding-left: 22px;
+}
+
+/* --- KeyValueList -------------------------------------------------------------------------- */
+
+.kvList {
+  display: grid;
+  grid-template-columns: var(--kv-label-width, 160px) minmax(0, 1fr);
+  column-gap: var(--mantine-spacing-md);
+  row-gap: 6px;
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.45;
+}
+
+.kvLabel {
+  color: var(--app-muted);
+}
+
+.kvValue {
+  margin: 0;
+  min-width: 0;
+  color: var(--app-text);
+  overflow-wrap: anywhere;
+}
+
+.kvValue[data-mono] {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.6;
+}
+
+.kvMissing {
+  color: var(--app-faint);
+}
+
+/* --- CopyField ----------------------------------------------------------------------------- */
+
+.copyField {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-canvas);
+}
+
+.copyText {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 0;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.copyText[data-mono] {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.65;
+}
+
+.copyText[data-scroll] {
+  overflow-y: auto;
+}
+
+.copyText[data-empty] {
+  color: var(--app-faint);
+  font-family: inherit;
+}
+
+.copyButton {
+  flex-shrink: 0;
+}
+
+/* --- SplitButton --------------------------------------------------------------------------- */
+
+.splitMain {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.splitToggle {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+/* A thin line between the two halves of a filled split button. */
+.splitToggle[data-variant="filled"] {
+  border-left: 1px solid color-mix(in srgb, var(--mantine-color-white) 28%, transparent);
+}
+
+.splitToggle[data-variant="default"] {
+  margin-left: -1px;
+}
+
+/* --- ShortcutHint -------------------------------------------------------------------------- */
+
+.shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.kbd {
+  min-width: 20px;
+  text-align: center;
+  font-family: var(--mantine-font-family);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--app-muted);
+  background-color: var(--app-surface);
+  border-color: var(--app-border-strong);
+}
+
+/* --- TimeAgo ------------------------------------------------------------------------------- */
+
+.timeAgo {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+}
+
+/* --- FilterChips --------------------------------------------------------------------------- */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background-color: var(--app-surface);
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--app-motion-fast) var(--app-ease-out),
+    border-color var(--app-motion-fast) var(--app-ease-out),
+    color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.chip:hover:not(:disabled) {
+  background-color: var(--app-hover);
+  border-color: var(--app-border-strong);
+}
+
+.chip[data-selected] {
+  background-color: var(--mantine-primary-color-light);
+  border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 45%, transparent);
+  color: var(--mantine-primary-color-light-color);
+}
+
+.chip[data-selected]:hover:not(:disabled) {
+  background-color: var(--mantine-primary-color-light-hover);
+  border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 60%, transparent);
+}
+
+.chip:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.chipCount {
+  color: var(--app-faint);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.chip[data-selected] .chipCount {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.chip[data-empty]:not([data-selected]) {
+  color: var(--app-muted);
+}
+
+.chips[data-size="xs"] {
+  gap: 4px;
+}
+
+.chips[data-size="xs"] .chip {
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--mantine-font-size-xs);
+}
+
+/* --- Feedback: cost, confirmations, toasts (UX-005) --------------------------------------- */
+
+.costLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-canvas);
+  border: 1px solid var(--app-border);
+  color: var(--app-text);
+}
+
+.costIcon {
+  flex-shrink: 0;
+  color: var(--app-muted);
+}
+
+.confirmTitle {
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* A disabled button gets no pointer events, so its tooltip needs a wrapper that does. */
+.tooltipWrap {
+  display: inline-block;
+  cursor: not-allowed;
+}
+
+.toastMessage {
+  color: var(--app-muted);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.toastActions {
+  margin-left: -8px;
+}
+
+/* --- ErrorState ---------------------------------------------------------------------------- */
+
+.errorState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: var(--mantine-spacing-xl) var(--mantine-spacing-lg);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+}
+
+.errorState[data-size="sm"] {
+  flex-direction: row;
+  align-items: flex-start;
+  text-align: left;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.errorIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background-color: var(--mantine-color-red-light);
+  color: var(--mantine-color-red-light-color);
+}
+
+.errorState[data-size="sm"] .errorIcon {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 0;
+}
+
+.errorText {
+  min-width: 0;
+  flex: 1;
+}
+
+.errorMessage {
+  max-width: 520px;
+  color: var(--app-muted);
+  overflow-wrap: anywhere;
+}
+
+.errorState:not([data-size="sm"]) .errorMessage {
+  margin-inline: auto;
+}
+
+/* --- Skeletons ----------------------------------------------------------------------------- */
+
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.skeletonRow:last-child {
+  border-bottom: none;
+}
+
+.skeletonRows {
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+  overflow: hidden;
+}
+
+.skeletonCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+}
+
+/* --- Status (§4.11) ------------------------------------------------------------------------ */
+
+/* `off` and `cancelled`: the badge recedes. */
+.statusFaint {
+  opacity: 0.72;
+}
+
+.statusDot {
+  display: inline-block;
+  flex: none;
+  border-radius: 50%;
+  background-color: var(--status-color);
+  vertical-align: middle;
+}
+
+.statusDot[data-tone="outline"] {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--status-color);
+}
+
+.statusDot[data-tone="faint"] {
+  opacity: 0.45;
+}
+
+.statusDot[data-animated] {
+  animation: app-status-pulse 1.4s var(--app-ease-out) infinite;
+}
+
+@keyframes app-status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statusDot[data-animated] {
+    animation: none;
+  }
+}
+
+.statusIcon {
+  display: inline-flex;
+  vertical-align: middle;
+  cursor: default;
+}
+
+.statusIcon[data-tone="faint"] {
+  opacity: 0.6;
+}

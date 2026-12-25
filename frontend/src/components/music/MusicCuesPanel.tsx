@@ -1,18 +1,16 @@
-import { Link } from "react-router";
 import {
   Alert,
   Badge,
   Button,
   Group,
   List,
-  Loader,
   Paper,
   Stack,
   Text,
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useAuditMusicCues,
   useMusicCues,
@@ -32,8 +30,17 @@ import {
   MAKER_LABELS,
   cueTimes,
   describeAnchor,
-  formatSeconds,
 } from "./musicPlanView";
+import { formatClock, formatSeconds } from "../../format";
+import { PaidButton } from "../../ui/PaidButton";
+import { Disclosure } from "../../ui/Disclosure";
+import { StatusBadge } from "../../ui/status";
+import type { StatusKey } from "../../ui/status";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OffNotice, OutOfDateNotice, PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type MusicCuesPanelProps = {
   projectId: number;
@@ -53,7 +60,8 @@ const TEXT_FIELDS = ["caption", "prompt"];
  * panel only says so.
  */
 export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
-  const { data, isLoading, isError, error } = useMusicCues(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useMusicCues(projectId);
   const plan = useMusicPlan(projectId);
   const run = useRunMusicCues(projectId);
   const audit = useAuditMusicCues(projectId);
@@ -67,104 +75,100 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
   const needsRun = cues.some((entry) => entry.makes_audio && !entry.done);
   const everyCueDetailed = cues.every((entry) => !entry.makes_audio || (entry.done && entry.row));
   const objections = cues.filter((entry) => entry.waiting_for_revision);
+  const toDetail = cues.filter((entry) => entry.makes_audio && !entry.done).length;
+
+  const notes: StepNote[] =
+    data && objections.length > 0 && !musicOff
+      ? [
+          {
+            tone: "warning",
+            text: `${objections.length} cue${objections.length === 1 ? "" : "s"} say the plan cannot work for them. A run of the story pipeline revises the plan from these objections (${data.revisions_used} of ${data.revisions_allowed} revisions used).`,
+            action: { label: "Open Run", to: `/projects/${projectId}/pipeline/run` },
+          },
+        ]
+      : [];
+
+  const auditButton = (
+    <PaidButton
+      variant="default"
+      cost={{ paidCalls: 1 }}
+      confirm={{
+        title: data?.audit ? "Regenerate the audit of the cues?" : "Audit the cues?",
+        body: "The model reads every cue's prompt together against the Music Bible, in one call.",
+        confirmLabel: data?.audit ? "Regenerate" : "Audit",
+      }}
+      onConfirm={() => audit.mutate()}
+      loading={audit.isPending || (data?.audit_active ?? false)}
+      disabled={
+        isLoading ||
+        isError ||
+        musicOff ||
+        blocked !== null ||
+        busy ||
+        !everyCueDetailed ||
+        objections.length > 0 ||
+        !cues.some((entry) => entry.makes_audio)
+      }
+    >
+      {data?.audit ? "Regenerate the audit" : "Audit"}
+    </PaidButton>
+  );
+  const runButton = (
+    <PaidButton
+      cost={{ paidJobs: toDetail }}
+      confirm={{
+        title: `Generate the details of ${toDetail === 1 ? "1 cue" : `${toDetail} cues`}?`,
+        body: "For each cue the model writes its details, then a prompt for the cue and for each of its hits: a few calls per cue.",
+        confirmLabel: "Generate",
+      }}
+      onConfirm={() => run.mutate({})}
+      loading={run.isPending || anyRunning}
+      disabled={isLoading || isError || musicOff || blocked !== null || !needsRun}
+    >
+      {cues.some((entry) => entry.row) ? `Generate missing (${toDetail})` : "Generate all"}
+    </PaidButton>
+  );
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Music cues</Title>
-              <Text size="sm" c="dimmed">
-                Each cue of the plan is detailed against the story, then written as several prompts
-                for its music model. A cue that cannot work as planned says so. An audit then reads
-                every prompt together against the Music Bible.
-              </Text>
-            </Stack>
-            <Group gap="sm">
-              <Button
-                variant="default"
-                onClick={() => audit.mutate()}
-                loading={audit.isPending || (data?.audit_active ?? false)}
-                disabled={
-                  isLoading ||
-                  isError ||
-                  musicOff ||
-                  blocked !== null ||
-                  busy ||
-                  !everyCueDetailed ||
-                  objections.length > 0 ||
-                  !cues.some((entry) => entry.makes_audio)
-                }
-              >
-                {data?.audit ? "Audit again" : "Audit"}
-              </Button>
-              <Button
-                onClick={() => run.mutate({})}
-                loading={run.isPending || anyRunning}
-                disabled={isLoading || isError || musicOff || blocked !== null || !needsRun}
-              >
-                {cues.some((entry) => entry.row) ? "Detail the rest" : "Detail the cues"}
-              </Button>
-            </Group>
-          </Group>
-
-          {!musicOff && blocked !== null && (
-            <Text size="sm" c="dimmed">
-              {blocked}
-            </Text>
-          )}
-          {musicOff && (
-            <Alert color="gray" title="Music is switched off">
-              This project is made without music, so this step is skipped. Turn music on in the{" "}
-              <Link to={`/projects/${projectId}/settings`}>project settings</Link> to detail it.
-            </Alert>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <Alert color="red" title="Could not load the music cues">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the cue details">
-              {describeError(run.error)}
-            </Alert>
-          )}
-          {audit.isError && (
-            <Alert color="red" title="Could not start the audit">
-              {describeError(audit.error)}
-            </Alert>
-          )}
-          {data?.audit_job && data.audit_job.status !== "succeeded" && (
-            <Group gap="xs">
-              <Text size="sm">Audit:</Text>
-              <JobStatusBadge job={data.audit_job} />
-            </Group>
-          )}
-          {data?.audit_job?.status === "failed" && (
-            <Alert color="red" title="The last audit failed">
-              {data.audit_job.error ?? "The job failed."}
-            </Alert>
-          )}
-          {data && objections.length > 0 && (
-            <Alert color="yellow" title="Cues object to the plan">
-              <Stack gap={4}>
-                <Text size="sm">
-                  {objections.length} cue{objections.length === 1 ? "" : "s"} say the plan cannot
-                  work for them. Run the story pipeline to revise the plan from these objections (
-                  {data.revisions_used} of {data.revisions_allowed} revisions used).
-                </Text>
-              </Stack>
-            </Alert>
-          )}
-        </Stack>
-      </Paper>
+      <PanelHeader
+        title="Music cues"
+        help={stepHelp("music_cues")}
+        updatedAt={dataUpdatedAt}
+        blocked={musicOff ? null : blocked}
+        notes={notes}
+        primary={musicOff ? undefined : runButton}
+        secondary={musicOff ? undefined : auditButton}
+      />
+      {musicOff && (
+        <OffNotice what="Music" settingsTo={`/projects/${projectId}/settings`} purpose="to detail it" />
+      )}
+      {isLoading && <SkeletonRows count={5} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the music cues"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {data?.audit_job && data.audit_job.status !== "succeeded" && (
+        <Group gap="xs">
+          <Text size="sm">Audit:</Text>
+          <JobStatusBadge job={data.audit_job} />
+        </Group>
+      )}
+      {data?.audit_job?.status === "failed" && (
+        <Alert color="red" title="The last audit failed">
+          {data.audit_job.error ?? "The job failed."}
+        </Alert>
+      )}
 
       {data?.audit && <AuditView audit={data.audit} />}
 
       {cues.length > 0 && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap="md">
             {cues.map((entry) => (
               <CueEntry
@@ -172,7 +176,17 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
                 entry={entry}
                 timeline={timeline}
                 running={run.isPending || busy}
-                onRun={() => run.mutate({ cueId: entry.cue.id })}
+                onRun={() =>
+                  confirmThen(
+                    {
+                      title: entry.row ? "Regenerate the details of this cue?" : "Generate the details of this cue?",
+                      body: "The model writes the cue's details, then a prompt for the cue and for each of its hits. The earlier details stay.",
+                      cost: { paidJobs: 1 },
+                      confirmLabel: entry.row ? "Regenerate" : "Generate",
+                    },
+                    () => run.mutate({ cueId: entry.cue.id }),
+                  )
+                }
               />
             ))}
           </Stack>
@@ -184,44 +198,43 @@ export function MusicCuesPanel({ projectId }: MusicCuesPanelProps) {
 
 function AuditView({ audit }: { audit: MusicCuesAudit }) {
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap={4}>
         <Group gap="xs">
           <Title order={5}>The audit</Title>
-          <Badge size="sm" variant="light" color={audit.verdict === "ok" ? "green" : "yellow"}>
-            {audit.verdict === "ok" ? "Fine" : `${audit.fixes.length} fixed`}
-          </Badge>
-          {!audit.current && (
-            <Badge size="sm" variant="light" color="orange">
-              Older than the prompts
-            </Badge>
-          )}
+          <StatusBadge
+            status={audit.verdict === "ok" ? "done" : "warning"}
+            label={audit.verdict === "ok" ? "Fine" : `${audit.fixes.length} fixed`}
+          />
+          {!audit.current && <StatusBadge status="out_of_date" detail="Older than the prompts" />}
         </Group>
         {audit.fixes.length > 0 && (
-          <List size="sm">
-            {audit.fixes.map((fix) => (
-              <List.Item key={`${fix.item}-${fix.wording}`}>
-                <b>
-                  {fix.item}, wording {fix.wording}:
-                </b>{" "}
-                {fix.problem}
-              </List.Item>
-            ))}
-          </List>
+          <Disclosure label="What the audit fixed" count={audit.fixes.length}>
+            <List size="sm">
+              {audit.fixes.map((fix) => (
+                <List.Item key={`${fix.item}-${fix.wording}`}>
+                  <b>
+                    {fix.item}, wording {fix.wording}:
+                  </b>{" "}
+                  {fix.problem}
+                </List.Item>
+              ))}
+            </List>
+          </Disclosure>
         )}
       </Stack>
     </Paper>
   );
 }
 
-function statusBadge(entry: MusicCueEntry) {
-  if (!entry.makes_audio) return { color: "gray", label: "Nothing to write" };
-  if (entry.active) return { color: "blue", label: "Writing" };
-  if (entry.waiting_for_revision) return { color: "yellow", label: "Waiting for the plan" };
-  if (entry.out_of_date) return { color: "orange", label: "Out of date" };
-  if (entry.done) return { color: "green", label: "Done" };
-  if (entry.job?.status === "failed") return { color: "red", label: "Failed" };
-  return { color: "gray", label: "Not detailed" };
+function cueStatus(entry: MusicCueEntry): { status: StatusKey; label?: string; detail?: string } {
+  if (!entry.makes_audio) return { status: "off", label: "Nothing to write" };
+  if (entry.active) return { status: "running" };
+  if (entry.waiting_for_revision) return { status: "waiting", detail: "Waiting for the plan" };
+  if (entry.out_of_date) return { status: "out_of_date" };
+  if (entry.done) return { status: "done" };
+  if (entry.job?.status === "failed") return { status: "failed" };
+  return { status: "not_started" };
 }
 
 function CueEntry({
@@ -236,12 +249,13 @@ function CueEntry({
   onRun: () => void;
 }) {
   const { cue, row } = entry;
-  const status = statusBadge(entry);
+  const status = cueStatus(entry);
+  const warnings = row ? warningsOf(row.items) : 0;
   return (
     <Stack gap={4}>
       <Group justify="space-between" align="flex-start" wrap="nowrap">
         <Group gap="xs" wrap="nowrap" align="flex-start">
-          <Badge size="sm" variant="light" color={KIND_COLORS[cue.kind] ?? "gray"}>
+          <Badge size="sm" variant="light" color={KIND_COLORS[cue.kind] ?? "gray"} style={{ flexShrink: 0 }}>
             {KIND_LABELS[cue.kind] ?? cue.kind}
           </Badge>
           <Text size="sm">
@@ -250,13 +264,17 @@ function CueEntry({
             {cue.summary}
           </Text>
         </Group>
-        <Group gap="xs" wrap="nowrap">
-          <Badge size="sm" variant="light" color={status.color}>
-            {status.label}
-          </Badge>
+        <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+          <StatusBadge status={status.status} label={status.label} detail={status.detail} />
           {entry.makes_audio && (
-            <Button size="compact-xs" variant="default" disabled={running} onClick={onRun}>
-              {row ? "Detail again" : "Detail"}
+            <Button
+              size="compact-xs"
+              variant="default"
+              disabled={running}
+              onClick={onRun}
+              rightSection={<CostIcon cost={{ paidJobs: 1 }} size={12} />}
+            >
+              {row ? "Regenerate" : "Generate"}
             </Button>
           )}
         </Group>
@@ -274,17 +292,17 @@ function CueEntry({
         </Text>
       )}
       {entry.out_of_date && (
-        <List size="xs" c="orange">
-          {entry.reasons.map((reason) => (
-            <List.Item key={reason}>{reason}</List.Item>
-          ))}
-        </List>
+        <OutOfDateNotice
+          size="item"
+          message="Something this cue was detailed from has changed."
+          reasons={entry.reasons}
+        />
       )}
       {!entry.makes_audio && (
         <Text size="xs" c="dimmed">
           {cue.kind === "silence"
             ? "A silence: nothing is generated."
-            : "A sound H3 makes from the video: nothing is written here."}
+            : "A sound the video model makes with the clip: nothing is written here."}
         </Text>
       )}
 
@@ -300,16 +318,35 @@ function CueEntry({
           </Text>
         </Alert>
       )}
-      {row && <DetailView detail={row.detail} timeline={timeline} />}
-      {row?.items.map((item) => (
-        <ItemView key={item.id} item={item} />
-      ))}
+      {row && (
+        <Disclosure
+          label="Details and prompts"
+          count={row.items.reduce((sum, item) => sum + item.wordings.length, 0)}
+          rightSection={
+            warnings > 0 ? (
+              <StatusBadge status="warning" size="sm" label={`${warnings} ${warnings === 1 ? "warning" : "warnings"}`} />
+            ) : undefined
+          }
+        >
+          <Stack gap="xs" pt={4}>
+            <DetailView detail={row.detail} timeline={timeline} />
+            {row.items.map((item) => (
+              <ItemView key={item.id} item={item} />
+            ))}
+          </Stack>
+        </Disclosure>
+      )}
     </Stack>
   );
 }
 
+/** How many warnings the prompts of a cue carry. */
+function warningsOf(items: MusicCueItem[]): number {
+  return items.reduce((sum, item) => sum + item.wordings.reduce((count, wording) => count + wording.warnings.length, 0), 0);
+}
+
 function anchorText(timeline: MusicPlanTimeline | null, anchor: MusicPlanAnchor): string {
-  const when = formatSeconds(anchor.seconds);
+  const when = formatClock(anchor.seconds);
   return timeline ? `${describeAnchor(timeline, anchor)} (${when})` : when;
 }
 
@@ -328,7 +365,7 @@ function DetailView({
       {detail.start && detail.end && (
         <Text size="xs">
           From {anchorText(timeline, detail.start)} to {anchorText(timeline, detail.end)}
-          {detail.span_s != null ? `, ${detail.span_s.toFixed(1)} s.` : "."}
+          {detail.span_s != null ? `, ${formatSeconds(detail.span_s)}.` : "."}
         </Text>
       )}
       {order.length > 0 && <Text size="xs">Order: {order.join(", then ")}.</Text>}
@@ -361,7 +398,7 @@ function ItemView({ item }: { item: MusicCueItem }) {
         </Text>
         <Text size="xs" c="dimmed">
           {item.model}
-          {item.requested_s != null ? `, ${item.requested_s.toFixed(1)} s asked for` : ""}
+          {item.requested_s != null ? `, ${formatSeconds(item.requested_s)} asked for` : ""}
           {item.length_capped ? " (cut to the model's longest)" : ""}
         </Text>
       </Group>
@@ -394,8 +431,8 @@ function WordingView({ wording, place }: { wording: MusicCueWording; place: numb
           {others.map(([key, value]) => `${key}: ${String(value)}`).join(", ")}
         </Text>
       )}
-      {wording.warnings.map((warning) => (
-        <Text key={warning} size="xs" c="orange">
+      {wording.warnings.map((warning, index) => (
+        <Text key={`${index}:${warning}`} size="xs" c="orange">
           {warning}
         </Text>
       ))}

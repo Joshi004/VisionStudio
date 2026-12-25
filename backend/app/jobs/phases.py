@@ -174,6 +174,24 @@ SAVING_GRAPHIC_THEME: Final = "saving the graphics look"
 # `suggest_evidence_claims` also uses PREPARING_PROMPT and `asking_model` from above (one call).
 SAVING_EVIDENCE_CLAIMS: Final = "saving the evidence claims"
 
+# --- Running: the footage marks of an explainer (FTG-002) --------------------------------
+# `suggest_footage_marks` also uses PREPARING_PROMPT and `asking_model` from above (one call).
+SAVING_FOOTAGE_MARKS: Final = "saving the footage marks"
+
+# --- Running: the graphic proposals of an explainer ----------------------------------------
+# `suggest_graphic_suggestions` also uses PREPARING_PROMPT and `asking_model` from above.
+SAVING_GRAPHIC_PROPOSALS: Final = "saving the graphic proposals"
+
+# --- Running: an owner's video made ready for footage (FTG-003) --------------------------
+# `prepare_footage_file` is a local job: it makes the muted H.264 copy, then its strip and cuts.
+PREPARING_FOOTAGE_VIDEO: Final = "making the video ready"
+FINDING_FOOTAGE_CUTS: Final = "finding the cuts and the strip of frames"
+SAVING_FOOTAGE_VIDEO: Final = "saving the video"
+
+# --- Running: the research brief of the footage layer (FTG-007) --------------------------
+# `write_footage_brief` is a local job: it writes the round's folder and files, then the row.
+WRITING_FOOTAGE_BRIEF: Final = "writing the footage brief"
+
 # --- Running: the research brief of the evidence layer (EVD-003) -------------------------
 # `write_evidence_brief` is a local job: it writes the round's folder and files, then the row.
 WRITING_EVIDENCE_BRIEF: Final = "writing the research brief"
@@ -183,13 +201,23 @@ WRITING_EVIDENCE_BRIEF: Final = "writing the research brief"
 # then saves the rows.
 IMPORTING_EVIDENCE: Final = "checking and copying the evidence"
 
+# --- Running: the import of a footage round's results (FTG-011) --------------------------
+# `import_footage` is a local job: it reads and checks the round's results, copies the files,
+# then saves the rows.
+IMPORTING_FOOTAGE: Final = "checking and copying the footage"
+
 # --- Running: the callout look of a motion explainer (CMO-002) ---------------------------
 # `write_callout_look` also uses PREPARING_PROMPT and `asking_model` from above (one call).
 SAVING_CALLOUT_LOOK: Final = "saving the callout look"
 
-# --- Running: the thumbnail concepts ------------------------------------------------------
-# `write_thumbnail_concepts` also uses PREPARING_PROMPT and `asking_model` from above (one call).
-SAVING_THUMBNAIL_CONCEPTS: Final = "saving the thumbnail ideas"
+# --- Running: the thumbnail ideas and their prompts ---------------------------------------
+# `write_thumbnail_ideas` also uses PREPARING_PROMPT and `asking_model` from above (one or two
+# calls); `write_thumbnail_prompt` too (one call).
+FINDING_THUMBNAIL_HOOKS: Final = "finding what would make people click"
+WRITING_THUMBNAIL_IDEAS: Final = "designing the thumbnail ideas"
+SAVING_THUMBNAIL_IDEAS: Final = "saving the thumbnail ideas"
+WRITING_THUMBNAIL_PROMPT: Final = "writing the picture's prompt"
+SAVING_THUMBNAIL_PROMPT: Final = "saving the picture's prompt"
 
 # --- Running: the YouTube draft (YT-003) --------------------------------------------------
 # `write_youtube_draft` also uses PREPARING_PROMPT and `asking_model` from above (one call).
@@ -213,16 +241,12 @@ SAVING_GRAPHIC_BRIEF: Final = "saving the graphic brief"
 # `write_lab_graphic_template_spec` (GFX-006) also uses PREPARING_PROMPT and `asking_model` from
 # above (one call).
 SAVING_TEMPLATE_SPEC: Final = "saving the template spec"
-# `write_lab_graphic_block_scene` (GFX-009) also uses PREPARING_PROMPT and `asking_model` from
-# above (the scene, then at most one more call with the layout problems).
-CHECKING_BLOCK_LAYOUT: Final = "measuring the layout in the browser"
-SAVING_BLOCK_SCENE: Final = "saving the block scene"
 # `write_lab_graphic_component` (GFX-010) also uses PREPARING_PROMPT and `asking_model` from above
 # (the component, then at most one more call with the errors of the browser check).
 CHECKING_COMPONENT: Final = "compiling the component in the browser"
 SAVING_COMPONENT: Final = "saving the component"
-# `write_shot_graphic_component` and `write_shot_graphic_scene` (EXG-005) use the phases of the two
-# lab jobs above, and `render_shot_graphic` those of `render_lab_graphic` below (minus the voice).
+# `write_shot_graphic_component` (EXG-005) uses the phases of the lab job above, and
+# `render_shot_graphic` those of `render_lab_graphic` below (minus the voice).
 
 # --- Running: the music cues (MUSIC-009) -------------------------------------------------
 # `write_music_cue` and `audit_music_cues` also use PREPARING_PROMPT and `asking_model` from above
@@ -232,6 +256,10 @@ SAVING_MUSIC_CUES: Final = "saving the music cues"
 # --- Running: music takes (MUSIC-010) ----------------------------------------------------
 # `rewrite_music_prompt` also uses PREPARING_PROMPT and `asking_model` from above.
 SAVING_MUSIC_TAKE: Final = "saving the new prompt and starting its recording"
+
+# --- Running: a project's sound effects (EXM-006) ----------------------------------------
+# `write_sound_effect` also uses PREPARING_PROMPT and `asking_model` from above (one call).
+SAVING_SOUND_EFFECT: Final = "saving the sound effect prompt and starting its recordings"
 
 # --- Running: music placement (MUSIC-011) ------------------------------------------------
 # `place_music` also uses `asking_model` from above (once, only when code needs the model to choose
@@ -330,6 +358,11 @@ PLACING_VOICE: Final = "placing the voice"
 # MUSIC-012: the music layers, the mix of everything into the pre-master, its loudness, and the
 # loudness of the finished video. `preview_music_mix` uses the same phases.
 PLACING_MUSIC_LAYERS: Final = "placing the music layers"
+# EXM-007: only for a project with sound effects.
+PLACING_SOUND_EFFECTS: Final = "placing the sound effects"
+# TRN-002: only for a timeline with transitions; the shots that hold one are written again after
+# they are trimmed.
+DRAWING_TRANSITIONS: Final = "drawing the transitions"
 MIXING_SOUND: Final = "mixing the sound"
 MEASURING_MIX: Final = "measuring the mix"
 # EXPLAINER-008, 010: only for an explainer with burned captions or callouts, before the final
@@ -361,10 +394,39 @@ SAVING_GRAPHIC: Final = "saving the video"
 # An evidence clip (EVD-008): the screenshot is cut and shrunk before it is sent to the motion
 # service; the other phases are those of a graphic.
 PREPARING_EVIDENCE: Final = "preparing the evidence pictures"
+# A footage clip (FTG-005): the video is cut by FFmpeg, a picture is shrunk before it is sent to the
+# motion service; the other phases are those of a graphic.
+CUTTING_FOOTAGE_CLIP: Final = "cutting the footage video"
+PREPARING_FOOTAGE_PICTURE: Final = "preparing the footage picture"
+# The motion trace of a graphic (SND-002): the motion service plays it once more and records its
+# elements; the backend downloads, checks and stores the trace.
+SENDING_TRACE: Final = "sending the graphic to be traced"
+DOWNLOADING_TRACE: Final = "downloading the trace"
+CHECKING_TRACE: Final = "checking the trace"
+SAVING_TRACE: Final = "saving the trace"
+# SND-003: the trace is read for the graphic's motion events before it is saved.
+FINDING_EVENTS: Final = "finding the motion events"
+# The slicing of a sound kit source (SND-004): its recording is read for single hits, and each is
+# cut, measured, brought to the kit level and checked.
+FINDING_KIT_HITS: Final = "finding the hits"
+SAVING_KIT_TAKES: Final = "saving the takes"
+# The sound preview of a graphic (SND-006): its motion events are planned into sounds from the kit,
+# the sounds become one effects track, and the track is mixed onto the video.
+PLANNING_SOUNDS: Final = "planning the sounds"
+BUILDING_EFFECTS_TRACK: Final = "building the effects track"
+MIXING_SOUND_PREVIEW: Final = "mixing the sound preview"
 
 
 def rendering_graphic(percent: int) -> str:
     return f"rendering the graphic: {percent}%"
+
+
+def tracing_graphic(percent: int) -> str:
+    return f"tracing the graphic: {percent}%"
+
+
+def cutting_kit_take(number: int, total: int) -> str:
+    return f"cutting take {number} of {total}"
 
 
 def trimming_shot(number: int, total: int) -> str:

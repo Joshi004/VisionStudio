@@ -1,5 +1,7 @@
 # Vision Studio — Graphics Lab Phases
 
+> **Update (2026-12-09, migration `0113`):** the building-blocks engine (`remotion_blocks`, with its block scenes, layout checks and the callout and shot version choice) has been removed. Every graphic is now made only as a generated component. The text below is kept as history.
+
 The Graphics lab is a trial lab for **deterministic graphics**: charts, diagrams and text cards drawn by code instead of by H3. The owner types one line of an explainer script. A language model decides what the graphic should show and how it should move. The same graphic is then made by four engines, and the owner compares the four videos side by side.
 
 - The four engines are **Remotion with building blocks**, **Remotion with templates**, **Python templates** and **a component written by GLM-5.3**. They are described in §3 and §4.
@@ -1139,7 +1141,7 @@ What was built: `motion/src/blocks/` (`scene.ts` types and `readScene`, `ctx.ts`
 
 - **How the code reaches the browser: one host bundle.** The server transpiles the TSX with `esbuild.transform` (loader `tsx`, CommonJS, automatic JSX) and passes the result as the `compiled` prop. The `Generated` composition evaluates it with `new Function("require", "module", "exports", js)` and a `require` that knows only the allowed modules, then draws the default export. Measured on the host (warm cache): transpiling a 1.6 KB component took 28 ms; a `@remotion/bundler` bundle of the whole project took 0.5 to 0.8 s and would also write its output on every render, which the read-only container root does not allow without more `tmpfs`. A bundle per render was not built.
 - **Allowed imports:** `react`, `remotion`, `@remotion/shapes`, `@remotion/paths` (recorded in §4.5.3).
-- **`max_tokens`:** 48,000 (under Qwen3.8's 49,152) and `reasoning_effort` high; tokens are paid as used. The answer is one fenced `tsx` block (the first block with a default export; the whole answer when there is no fence). An answer cut off at the limit is refused.
+- **`max_tokens`:** 96,000 (under GLM-5.3's 128K output, which includes the thinking; Qwen3.8 ignores it and uses its own 49,152) and `reasoning_effort` max; tokens are paid as used. The call's time limit (`REQUEST_TIMEOUT_S`) is 1,500 s in both component jobs. **Update (2026-12-08):** this was 48,000, `high` and 900 s. At `high`, some heavy graphics spent all 48,000 tokens thinking (44K to 48K reasoning tokens) and wrote no code, so they failed with "cut off because it reached the token limit". GLM-5.3 takes `low`, `high` and `max` (Z.ai's GLM-5.3 guide recommends `max` for coding). Bitdeer checks the value: a test call with `max` answered HTTP 200, and an unknown value was refused with HTTP 400. The answer is one fenced `tsx` block (the first block with a default export; the whole answer when there is no fence). An answer cut off at the limit is refused.
 - **The second ask:** the static checks run inside the reader of `ask_model`, so they use its 2 attempts (the second is told the reason). The browser check's error gets one more ask of its own (`max_attempts=1`) with the code and the errors, so a component costs up to 3 paid attempts, as a scene does in GFX-009.
 
 What was built:

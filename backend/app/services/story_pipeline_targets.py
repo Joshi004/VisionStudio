@@ -45,9 +45,15 @@ from app.services import (
     environment_views,
     evidence_claims,
     evidence_clips,
+    evidence_continuity,
     evidence_rounds,
     explainer,
+    footage_clips,
+    footage_marks,
+    footage_placement,
+    footage_rounds,
     generation_requests,
+    graphic_proposals,
     graphic_theme,
     look_state_images,
     look_state_resolution,
@@ -71,12 +77,15 @@ from app.services import (
     shot_prompts,
     shot_references,
     shot_takes,
+    sound_effects,
     speech_synthesis,
     speech_units,
     story_bible,
     story_renders,
     story_voices,
     take_timings,
+    take_warnings,
+    visuals_pass,
     word_timings,
 )
 from app.services.projects import SPEECH_NO_DIALOGUE, SPEECH_NO_NARRATION
@@ -212,6 +221,25 @@ def _shot_label(scene: dict[str, Any], shot: dict[str, Any]) -> str:
 
 def _shot_key(scene_id: str, shot_id: str) -> str:
     return f"shot:{scene_id}/{shot_id}"
+
+
+# The last part of the `ref` of a target that is a graphic overlay (OVL-004): its ref is
+# `(scene id, overlay id, OVERLAY_REF)`, so the first two parts never equal a shot's.
+OVERLAY_REF: Final = "overlay"
+_OVERLAY_LABEL_WORDS: Final = 40
+
+
+def _overlay_key(scene_id: str, overlay_id: str) -> str:
+    return f"overlay:{scene_id}/{overlay_id}"
+
+
+def _overlay_label(scene: dict[str, Any], text: str) -> str:
+    index = scene.get("index")
+    prefix = f"Scene {index}" if index is not None else f"Scene {scene.get('id')}"
+    words = (
+        text if len(text) <= _OVERLAY_LABEL_WORDS else text[:_OVERLAY_LABEL_WORDS].rstrip() + "..."
+    )
+    return f"{prefix}, graphic over '{words}'"
 
 
 def _blocked_project(reason: str) -> StepView:
@@ -989,8 +1017,9 @@ def _theme_last_error(view: music_themes.ThemeView) -> str | None:
 async def _evaluate_music_themes(
     session: AsyncSession, project: Project, options: RunOptions
 ) -> StepView:
-    # With music switched off nothing is made (MD-21): one target that is already done.
-    if not project.music_enabled:
+    # With music switched off, or for a continuous explainer (its Music Bible has no themes,
+    # EXM-002), nothing is made (MD-21): one target that is already done.
+    if not music_themes.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
     state = await music_themes.state(session, project)
     if not state.themes:
@@ -1209,6 +1238,49 @@ async def _start_music_generation(
             item_id=target.ref[0],
             confirm_replace_owner=options.confirm_overwrite,
         )
+
+    return await _start_each(session, targets, deadline, make)
+
+
+# --- The project's sound effects (EXM-006) ---------------------------------------------------
+
+_SOUND_PREFIX: Final = "sound"
+
+
+async def _evaluate_sound_effects(
+    session: AsyncSession, project: Project, options: RunOptions
+) -> StepView:
+    # With the switch off, for any project that is not a continuous explainer and for one without
+    # evidence, nothing is made: one target that is already done. The graphics sound from the
+    # sound kit (SND-007), so they need nothing made here.
+    if not sound_effects.wanted(project):
+        return StepView([Target(PROJECT_KEY, "", True)])
+    state = await sound_effects.state(session, project)
+    targets: list[Target] = []
+    for view in state.roles:
+        targets.append(
+            Target(
+                f"{_SOUND_PREFIX}:{view.role}",
+                view.label,
+                view.done,
+                active=view.active,
+                block=None if view.done or view.active else view.blocked_reason or view.last_error,
+                last_error=view.last_error,
+                ref=(view.role,),
+            )
+        )
+    return StepView(targets)
+
+
+async def _start_sound_effects(
+    session: AsyncSession,
+    project: Project,
+    targets: list[Target],
+    options: RunOptions,
+    deadline: float,
+) -> list[Started]:
+    async def make(target: Target) -> tuple[int, ...]:
+        return await sound_effects.start_run(session, project, role=target.ref[0])
 
     return await _start_each(session, targets, deadline, make)
 
@@ -1509,7 +1581,7 @@ async def _evaluate_speech_synthesis(
             take = scene.take
             if take is not None:
                 # A recorded take is never made by a job: its `blocked_reason` says what to record.
-                take_kind = "recorded voice" if state.recorded else "voice take"
+                take_kind = "recorded voice" if scene.recorded else "voice take"
                 targets.append(
                     Target(
                         f"take:{scene_id}",
@@ -1600,7 +1672,7 @@ async def _evaluate_word_timings(
                         active=take.status == "in_progress",
                         block=None
                         if take.status == "in_progress"
-                        else take_timings.blocked_reason_of(take, None, recorded=state.recorded),
+                        else take_timings.blocked_reason_of(take, None, recorded=scene.recorded),
                         group=scene_id,
                     )
                 )
@@ -1619,7 +1691,7 @@ async def _evaluate_word_timings(
                         take_timings.poor_match_reason(
                             take_timing.match_percent if take_timing is not None else None,
                             take_timing.threshold if take_timing is not None else None,
-                            recorded=state.recorded,
+                            recorded=scene.recorded,
                         )
                         if take_status == "estimated"
                         else None
@@ -1746,6 +1818,28 @@ async def _call_graphic_theme(session: AsyncSession, project: Project, options: 
 # --- The evidence claims (EVD-002) ------------------------------------------------------------
 
 
+def _ai_suggestions_off(project: Project, layer: visuals_pass.Layer) -> StepView:
+    """A GLM proposal step of a project with AI suggestions off (VIS-001): GLM is never asked.
+    VIS-009: the layer waits for the visuals pass (`Target.awaiting`) until it is decided, by the
+    visuals agent's apply or by the owner; then the step is done and a run reports it as skipped.
+    """
+    if not visuals_pass.waits(project, layer):
+        return StepView(
+            [Target(PROJECT_KEY, "", True)], board_notes=[visuals_pass.decided_note(layer)]
+        )
+    return StepView(
+        [
+            Target(
+                PROJECT_KEY,
+                "",
+                False,
+                awaiting=visuals_pass.awaiting_text(project, layer),
+            )
+        ],
+        board_notes=["AI suggestions are off, so GLM is not asked."],
+    )
+
+
 async def _evaluate_evidence_claims(
     session: AsyncSession, project: Project, options: RunOptions
 ) -> StepView:
@@ -1753,6 +1847,10 @@ async def _evaluate_evidence_claims(
     # step has one target that is already done, so a run reports it as skipped and no call is made.
     if not evidence_claims.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
+    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the evidence claims are the
+    # visuals agent's and the owner's. VIS-009: the step waits until the layer is decided.
+    if not project.ai_suggestions:
+        return _ai_suggestions_off(project, "evidence")
     state = await evidence_claims.state(session, project)
     # GLM is asked once by a run, when it has never answered for the project. Asking again is
     # the owner's click, because it is a paid call. The owner's marks are never replaced here.
@@ -1778,6 +1876,142 @@ async def _call_evidence_claims(
     return await evidence_claims.start_suggest(session, project)
 
 
+# --- The footage marks (FTG-002) --------------------------------------------------------------
+
+
+def _footage_notes(plans: shot_plans.ShotPlansState) -> list[str]:
+    """One note for each footage mark that got no place over the shots, and one for each piece
+    left out or cut short (FTG-004): "Scene 2: 'the words' gets no footage: <reason>". Not a
+    failure of a step, so it is a note. Pure.
+    """
+    notes = [
+        f"{_scene_label(entry.item)}: '{missing.text}' gets no footage: {missing.message}"
+        for entry in plans.entries
+        for missing in entry.unplaced_footage
+    ]
+    notes.extend(
+        f"{_scene_label(entry.item)}: a piece of the footage for '{note.text}' is "
+        f"{'left out' if note.code == footage_placement.LEFT_OUT else 'cut short'}: "
+        f"{note.message}"
+        for entry in plans.entries
+        for note in entry.footage_notes
+    )
+    return notes
+
+
+async def _evaluate_footage_marks(
+    session: AsyncSession, project: Project, options: RunOptions
+) -> StepView:
+    # Only a continuous explainer with footage on has footage marks. For any other project the
+    # step has one target that is already done, so a run reports it as skipped and no call is made.
+    if not footage_marks.wanted(project):
+        return StepView([Target(PROJECT_KEY, "", True)])
+    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the footage marks are the
+    # visuals agent's and the owner's. VIS-009: the step waits until the layer is decided.
+    if not project.ai_suggestions:
+        return _ai_suggestions_off(project, "footage")
+    state = await footage_marks.state(session, project)
+    # GLM is asked once by a run, when it has never answered for the project. Asking again is the
+    # owner's click, because it is a paid call. The owner's marks are never replaced here.
+    done = state.has_ai_version
+    active = _active(state.job)
+    return StepView(
+        [
+            Target(
+                PROJECT_KEY,
+                "",
+                done,
+                active=active,
+                block=None if done or active else state.blocked_reason,
+                last_error=_failure(state.job),
+            )
+        ],
+    )
+
+
+async def _evaluate_graphic_suggestions(
+    session: AsyncSession, project: Project, options: RunOptions
+) -> StepView:
+    # Only a continuous explainer with graphics on has graphic proposals. For any other project the
+    # step has one target that is already done, so a run reports it as skipped and no call is made.
+    if not graphic_proposals.wanted(project):
+        return StepView([Target(PROJECT_KEY, "", True)])
+    # VIS-001 (VA-4): with AI suggestions off, GLM is never asked: the graphic proposals are the
+    # visuals agent's and the owner's. VIS-009: the step waits until the layer is decided.
+    if not project.ai_suggestions:
+        return _ai_suggestions_off(project, "graphics")
+    state = await graphic_proposals.state(session, project)
+    # GLM is asked once by a run, when it has never answered for the project. Asking again is the
+    # owner's click, because it is a paid call. Nothing the owner decided is replaced here.
+    done = state.has_ai_version
+    active = _active(state.job)
+    return StepView(
+        [
+            Target(
+                PROJECT_KEY,
+                "",
+                done,
+                active=active,
+                block=None if done or active else state.blocked_reason,
+                last_error=_failure(state.job),
+            )
+        ],
+    )
+
+
+async def _evaluate_footage_clips(
+    session: AsyncSession, project: Project, options: RunOptions
+) -> StepView:
+    # Only a continuous explainer with footage on has footage clips. For any other project the
+    # step has one target that is already done, so a run reports it as skipped and no call is made.
+    if not footage_marks.wanted(project):
+        return StepView([Target(PROJECT_KEY, "", True)])
+    state = await footage_clips.piece_state(session, project)
+    targets: list[Target] = []
+    for entry in state.entries:
+        active = entry.status == "working"
+        targets.append(
+            Target(
+                f"footage:{entry.placed_key}",
+                f"{_scene_label(entry.scene_item)}, footage {entry.piece.mark_id} "
+                f"piece {entry.piece.index + 1}",
+                entry.done,
+                active=active,
+                block=None if entry.done or active else entry.blocked_reason,
+                last_error=None if entry.done else entry.last_error,
+                ref=(entry.scene_id, entry.placed_key),
+                stale=entry.status == "out_of_date",
+                group=entry.scene_id,
+            )
+        )
+    # FTG-004: the notes on where footage got no room, and on pieces left out or cut short.
+    return StepView(targets, warnings=_footage_notes(await shot_plans.state(session, project)))
+
+
+async def _start_footage_clips(
+    session: AsyncSession,
+    project: Project,
+    targets: list[Target],
+    options: RunOptions,
+    deadline: float,
+) -> list[Started]:
+    async def make(target: Target) -> tuple[int, ...]:
+        job = await footage_clips.queue_piece_clip(session, project, target.ref[1])
+        return (job.id,)
+
+    return await _start_each(session, targets, deadline, make)
+
+
+async def _call_footage_marks(session: AsyncSession, project: Project, options: RunOptions) -> Job:
+    return await footage_marks.start_suggest(session, project)
+
+
+async def _call_graphic_suggestions(
+    session: AsyncSession, project: Project, options: RunOptions
+) -> Job:
+    return await graphic_proposals.start_suggest(session, project)
+
+
 # --- The evidence (EVD-003) -------------------------------------------------------------------
 
 
@@ -1789,6 +2023,15 @@ async def _evaluate_evidence(
     # later keeps the rows and ignores them.
     if not evidence_claims.wanted(project):
         return StepView([Target(PROJECT_KEY, "", True)])
+    # VIS-009: while the evidence waits for the visuals pass, "no claims" does not mean done.
+    if visuals_pass.waits(project, "evidence"):
+        return StepView(
+            [
+                Target(
+                    PROJECT_KEY, "", False, awaiting=visuals_pass.awaiting_text(project, "evidence")
+                )
+            ]
+        )
     state = await evidence_rounds.state(session, project)
     # Done: no claim to prove, or the newest round has the claims that count now and is reviewed.
     done = evidence_rounds.is_done(state)
@@ -1820,6 +2063,60 @@ async def _evaluate_evidence(
 
 async def _call_evidence(session: AsyncSession, project: Project, options: RunOptions) -> Job:
     return await evidence_rounds.start_brief(session, project)
+
+
+# --- The footage (FTG-007) --------------------------------------------------------------------
+
+
+async def _evaluate_footage(
+    session: AsyncSession, project: Project, options: RunOptions
+) -> StepView:
+    # Only a continuous explainer with footage on has footage research. For any other project the
+    # step has one target that is already done, so a run reports it as skipped. Turning footage
+    # off later keeps the rows and ignores them.
+    if not footage_marks.wanted(project):
+        return StepView([Target(PROJECT_KEY, "", True)])
+    # VIS-009: while the footage waits for the visuals pass, "no marks" does not mean done.
+    if visuals_pass.waits(project, "footage"):
+        return StepView(
+            [
+                Target(
+                    PROJECT_KEY, "", False, awaiting=visuals_pass.awaiting_text(project, "footage")
+                )
+            ]
+        )
+    state = await footage_rounds.state(session, project)
+    # Done: no mark counts, or every mark that counts has footage, a reviewed round or "no
+    # footage here".
+    done = footage_rounds.is_done(state)
+    active = _active(state.job)
+    # What the owner has to do outside the run: decide on GLM's proposals, run the research,
+    # import, review, or continue without footage. It is a wait, not a failure.
+    awaiting = None if done or active else footage_rounds.awaiting_text(state)
+    # Otherwise a brief has to be written. It cannot be when the story or the files folder is not
+    # there: that is reported.
+    block = None
+    if not done and not active and awaiting is None:
+        block = footage_rounds.refusal(state, project)
+    return StepView(
+        [
+            Target(
+                PROJECT_KEY,
+                "",
+                done,
+                active=active,
+                block=block,
+                awaiting=awaiting,
+                last_error=None if done or awaiting is not None else _failure(state.job),
+                # A round exists, but it does not have the marks that count now.
+                stale=state.round is not None and not done and not state.current,
+            )
+        ]
+    )
+
+
+async def _call_footage(session: AsyncSession, project: Project, options: RunOptions) -> Job:
+    return await footage_rounds.start_brief(session, project)
 
 
 # --- The callout graphics (CMO-006) -----------------------------------------------------------
@@ -1913,6 +2210,7 @@ async def _evaluate_shot_plans(
         ready = entry.status == "planned" and entry.generation_ready
         done = ready and not active
         block: str | None = None
+        awaiting: str | None = None
         settling = False
         if not done and not active:
             if entry.status == "planned":
@@ -1932,6 +2230,14 @@ async def _evaluate_shot_plans(
                     # A continuous scene whose take is being made or timed (FLOW-005): the
                     # "Time the words" step is on it, so wait for it instead of reporting.
                     settling = True
+                elif entry.blocked_reason in (
+                    shot_plans.EVIDENCE_FIRST_MESSAGE,
+                    visuals_pass.VISUALS_FIRST_MESSAGE,
+                ):
+                    # The evidence step is not done (OVL-006), or the visuals are not decided yet
+                    # (VIS-009): this scene needs a new plan and waits for the owner's work, as
+                    # those steps do. Not a failure.
+                    awaiting = entry.blocked_reason
                 else:
                     block = entry.blocked_reason
         targets.append(
@@ -1941,6 +2247,7 @@ async def _evaluate_shot_plans(
                 done,
                 active=active,
                 block=block,
+                awaiting=awaiting,
                 settling=settling,
                 consent=_MANUAL_SHOT_PLAN if entry.needs_confirmation else None,
                 last_error=_failure(entry.job),
@@ -1969,12 +2276,42 @@ async def _start_shot_plans(
                 project,
                 target.ref[0],
                 confirm_replace_manual=_options_for(options, target).confirm_overwrite,
+                # B-3: a plan rejected at a review point with a note is planned again with it,
+                # as a feedback note (PHASE-038).
+                feedback=target.note if target.redo else None,
             )
         ),
     )
 
 
 # --- Graphic briefs -------------------------------------------------------------------------
+
+
+def _overlay_notes(plans: shot_plans.ShotPlansState) -> list[str]:
+    """One note for each suggestion that got no graphic (OVL-003): "Scene 2: 'the words' gets no
+    graphic: <reason>" (a part that waits for the scene beside it too, VIS-004), one for each
+    graphic that meets evidence but cannot be drawn beside it (OVL-007), and one for each
+    suggestion across a scene cut drawn as two graphics (VIS-004). Not a failure of a step, so it
+    is a note. Pure.
+    """
+    notes = [
+        f"{_scene_label(entry.item)}: '{missing.text}' gets no graphic: {missing.message}"
+        for entry in plans.entries
+        for missing in entry.unplaced_overlays
+    ]
+    notes.extend(
+        f"{_scene_label(entry.item)}: '{refused.text}' is not shown beside the evidence: "
+        f"{refused.message}"
+        for entry in plans.entries
+        for refused in entry.refused_stretches
+    )
+    # Words across a scene cut drawn as two graphics (VIS-004).
+    notes.extend(
+        f"{_scene_label(entry.item)}: '{note.text}': {note.message}"
+        for entry in plans.entries
+        for note in entry.overlay_notes
+    )
+    return notes
 
 
 async def _evaluate_graphic_briefs(
@@ -2005,7 +2342,24 @@ async def _evaluate_graphic_briefs(
                     group=scene_id,
                 )
             )
-    return StepView(targets)
+        for overlay in scene.overlays:
+            overlay_id = overlay.overlay.overlay_id
+            active = overlay.status == "writing"
+            done = overlay.status == "ready"
+            targets.append(
+                Target(
+                    _overlay_key(scene_id, overlay_id),
+                    _overlay_label(scene.item, overlay.overlay.text),
+                    done,
+                    active=active,
+                    block=None if done or active else overlay.blocked_reason,
+                    last_error=None if done else overlay.last_error,
+                    ref=(scene_id, overlay_id, OVERLAY_REF),
+                    stale=overlay.status == "out_of_date",
+                    group=scene_id,
+                )
+            )
+    return StepView(targets, warnings=_overlay_notes(await shot_plans.state(session, project)))
 
 
 async def _start_graphic_briefs(
@@ -2015,14 +2369,15 @@ async def _start_graphic_briefs(
     options: RunOptions,
     deadline: float,
 ) -> list[Started]:
-    return await _start_each(
-        session,
-        targets,
-        deadline,
-        lambda target: _ids_of(
-            shot_graphic_briefs.start_shot(session, project, target.ref[0], target.ref[1])
-        ),
-    )
+    def make(target: Target) -> Awaitable[tuple[int, ...]]:
+        start = (
+            shot_graphic_briefs.start_overlay
+            if target.ref[-1] == OVERLAY_REF
+            else shot_graphic_briefs.start_shot
+        )
+        return _ids_of(start(session, project, target.ref[0], target.ref[1]))
+
+    return await _start_each(session, targets, deadline, make)
 
 
 # --- Graphics ---------------------------------------------------------------------------------
@@ -2037,11 +2392,18 @@ async def _evaluate_graphics(
         return StepView([Target(PROJECT_KEY, "", True)])
     state = await shot_graphics.state(session, project)
     targets: list[Target] = []
+    # An overlay whose full-screen drawing failed for good is done, shown at its panel's size
+    # while it is alone (TRN-005); the step says so.
+    warnings: list[str] = []
+    # Graphics that use an attempt of an earlier brief, and picks that no longer fit (REV-006).
+    from_earlier: list[str] = []
+    misfit_picks: list[str] = []
     for scene in state.entries:
         scene_id = scene.item["id"]
         for shot in scene.shots:
             shot_id = shot.shot["id"]
             active = shot.status == "working"
+            _note_pick(_shot_label(scene.item, shot.shot), shot, from_earlier, misfit_picks)
             targets.append(
                 Target(
                     _shot_key(scene_id, shot_id),
@@ -2055,7 +2417,64 @@ async def _evaluate_graphics(
                     group=scene_id,
                 )
             )
-    return StepView(targets)
+        for overlay in scene.overlays:
+            overlay_id = overlay.shot["id"]
+            active = overlay.status == "working"
+            label = _overlay_label(scene.item, str(overlay.shot["spoken_text"]))
+            _note_pick(label, overlay, from_earlier, misfit_picks)
+            if overlay.panel_only:
+                warnings.append(
+                    f"{label}: drawn at the size of its panel only, and shown centred while it is "
+                    "alone beside its evidence."
+                )
+            targets.append(
+                Target(
+                    _overlay_key(scene_id, overlay_id),
+                    label,
+                    overlay.done,
+                    active=active,
+                    block=None if overlay.done or active else overlay.refusal,
+                    last_error=None if overlay.done else overlay.last_error,
+                    ref=(scene_id, overlay_id, OVERLAY_REF),
+                    stale=overlay.status == "out_of_date",
+                    group=scene_id,
+                )
+            )
+    # The owner's reviewed marks (REV-003): a note on the board only; they never block anything.
+    graphics = [entry for scene in state.entries for entry in (*scene.shots, *scene.overlays)]
+    board_notes = (
+        [f"{sum(1 for entry in graphics if entry.reviewed)} of {len(graphics)} graphics reviewed"]
+        if graphics
+        else []
+    )
+    if from_earlier:
+        board_notes.append(f"Uses a graphic from an earlier brief: {_first_few(from_earlier)}")
+    if misfit_picks:
+        count = len(misfit_picks)
+        verb = "pick no longer fits" if count == 1 else "picks no longer fit"
+        board_notes.append(f"{count} {verb}, back on the rule: {_first_few(misfit_picks)}")
+    return StepView(targets, warnings=warnings, board_notes=board_notes)
+
+
+def _note_pick(
+    label: str,
+    entry: shot_graphics.ShotEntry,
+    from_earlier: list[str],
+    misfit_picks: list[str],
+) -> None:
+    """Adds a graphic to the board's notes of REV-006: it uses an attempt of an earlier brief, or
+    the owner's pick of it no longer fits."""
+    if entry.used_brief is not None:
+        from_earlier.append(f"{label} (v{entry.used_brief.version})")
+    if entry.pick_problem is not None:
+        misfit_picks.append(label)
+
+
+def _first_few(labels: list[str], shown: int = 3) -> str:
+    """The first few labels, and how many more."""
+    text = "; ".join(labels[:shown])
+    more = len(labels) - shown
+    return f"{text} and {more} more" if more > 0 else text
 
 
 async def _start_graphics(
@@ -2066,7 +2485,13 @@ async def _start_graphics(
     deadline: float,
 ) -> list[Started]:
     async def make(target: Target) -> tuple[int, ...]:
-        jobs = await shot_graphics.start_shot(session, project, target.ref[0], target.ref[1])
+        start = (
+            shot_graphics.start_overlay
+            if target.ref[-1] == OVERLAY_REF
+            else shot_graphics.start_shot
+        )
+        # A graphic that uses the owner's pick gets only what the pick needs (REV-006).
+        jobs = await start(session, project, target.ref[0], target.ref[1], keep_pick=True)
         return tuple(job.id for job in jobs)
 
     return await _start_each(session, targets, deadline, make)
@@ -2076,6 +2501,10 @@ async def _start_graphics(
 
 # The last part of the `ref` of a target that is the clip of an evidence card (EVD-011).
 CARD_REF: Final = "card"
+# The same for the clip of a sound bite shot (SB-009).
+SOUNDBITE_REF: Final = "soundbite"
+# The clip of the evidence beside a graphic overlay (OVL-007).
+SPLIT_REF: Final = "split"
 
 
 def _evidence_notes(plans: shot_plans.ShotPlansState) -> list[str]:
@@ -2128,6 +2557,56 @@ def _evidence_notes(plans: shot_plans.ShotPlansState) -> list[str]:
     return notes
 
 
+# Why two evidence shots of one document in a row are drawn apart (CNT-003). Pieces of two
+# documents, and shots that do not meet, are never noted.
+_JOIN_NOTE_REASONS: Final = {
+    evidence_continuity.SPLIT: "one of them is drawn split",
+    evidence_continuity.PAGES_APART: (
+        f"the quotes are more than {evidence_continuity.PDF_MAX_PAGES_APART} page apart"
+    ),
+    evidence_continuity.NO_STRIP: (
+        "web pieces of one page have no strip between them: capture the later piece again "
+        "with the current capture tool"
+    ),
+    evidence_continuity.NO_WORLD: "their places on the page are not known exactly",
+    evidence_continuity.TOO_SHORT: (
+        f"the shot is shorter than {evidence_continuity.MIN_FOLLOW_S:g} s"
+    ),
+    evidence_continuity.NO_ROOM: "the move would leave the page",
+}
+# A web pair moves over its strip (CNT-005), which ends at the two screens.
+_WEB_NO_ROOM: Final = "the move would leave the strip of the page that holds both quotes"
+
+
+def _continuity_notes(state: evidence_clips.ShotClipsState) -> list[str]:
+    """Which evidence shots continue the one before them on the same PDF or web page, or on a
+    neighbouring PDF page, and why two shots of one document in a row do not (CNT-003, CNT-005,
+    CNT-006). Not a problem, so it is a note. Pure."""
+    notes: list[str] = []
+    for scene in state.entries:
+        label = _scene_label(scene.item)
+        for lead, shot in zip(scene.shots, scene.shots[1:], strict=False):
+            shot_id, lead_id = shot.shot["id"], lead.shot["id"]
+            web = shot.item is not None and shot.item.kind == "web"
+            if shot.follows is not None:
+                where = {
+                    evidence_continuity.WEB_STRIP: "the same web page",
+                    evidence_continuity.PDF_PAGES: "a neighbouring page of the same PDF",
+                }.get(shot.follows.source, "the same PDF page")
+                notes.append(f"{label}: shot {shot_id} continues from shot {lead_id} on {where}.")
+            elif shot.join_note in _JOIN_NOTE_REASONS:
+                reason = (
+                    _WEB_NO_ROOM
+                    if web and shot.join_note == evidence_continuity.NO_ROOM
+                    else _JOIN_NOTE_REASONS[shot.join_note]
+                )
+                notes.append(
+                    f"{label}: shot {shot_id} does not continue shot {lead_id} (same document): "
+                    f"{reason}."
+                )
+    return notes
+
+
 async def _evaluate_evidence_clips(
     session: AsyncSession, project: Project, options: RunOptions
 ) -> StepView:
@@ -2173,7 +2652,49 @@ async def _evaluate_evidence_clips(
                     group=scene_id,
                 )
             )
-    return StepView(targets, warnings=_evidence_notes(await shot_plans.state(session, project)))
+    # The evidence drawn beside a graphic overlay (OVL-007) has a clip each, like a card.
+    for split_scene in (await evidence_clips.split_state(session, project)).entries:
+        scene_id = split_scene.item["id"]
+        for split in split_scene.entries:
+            active = split.status == "working"
+            targets.append(
+                Target(
+                    f"split:{split.ref}",
+                    f"{_scene_label(split_scene.item)}, evidence beside a graphic",
+                    split.done,
+                    active=active,
+                    block=None if split.done or active else split.blocked_reason,
+                    last_error=None if split.done else split.last_error,
+                    ref=(scene_id, split.segment_id, SPLIT_REF),
+                    stale=split.status == "out_of_date",
+                    group=scene_id,
+                )
+            )
+    # The clip of each sound bite shot (SB-009): the video's own sound and picture.
+    for bite_scene in (await evidence_clips.soundbite_state(session, project)).entries:
+        scene_id = bite_scene.item["id"]
+        for bite in bite_scene.shots:
+            active = bite.status == "working"
+            targets.append(
+                Target(
+                    f"soundbite:{bite.ref}",
+                    f"{_shot_label(bite_scene.item, bite.shot)}, sound bite clip",
+                    bite.done,
+                    active=active,
+                    block=None if bite.done or active else bite.blocked_reason,
+                    last_error=None if bite.done else bite.last_error,
+                    ref=(scene_id, bite.shot["id"], SOUNDBITE_REF),
+                    stale=bite.status == "out_of_date",
+                    group=scene_id,
+                )
+            )
+    return StepView(
+        targets,
+        warnings=[
+            *_evidence_notes(await shot_plans.state(session, project)),
+            *_continuity_notes(state),
+        ],
+    )
 
 
 async def _start_evidence_clips(
@@ -2186,6 +2707,14 @@ async def _start_evidence_clips(
     async def make(target: Target) -> tuple[int, ...]:
         if target.ref[-1] == CARD_REF:
             job = await evidence_clips.queue_card_clip(
+                session, project, target.ref[0], target.ref[1]
+            )
+        elif target.ref[-1] == SPLIT_REF:
+            job = await evidence_clips.queue_split_clip(
+                session, project, target.ref[0], target.ref[1]
+            )
+        elif target.ref[-1] == SOUNDBITE_REF:
+            job = await evidence_clips.queue_soundbite_clip(
                 session, project, target.ref[0], target.ref[1]
             )
         else:
@@ -2582,6 +3111,44 @@ def _failed_shot_reason(shot: shot_takes.ShotEntry) -> str:
     return "No clip could be made. Generate the shot from its own button to try again."
 
 
+def _hidden_notes(definitions: shot_definitions.ShotDefinitionsState) -> list[str]:
+    """One note for each scene that has shots footage and graphic overlays cover completely
+    (FTG-016): "Scene 2: 2 shots are hidden under footage or graphics and are not made". Not a
+    failure of a step, so it is a note. Pure.
+    """
+    return [
+        f"{_scene_label(entry.item)}: {len(entry.hidden)} "
+        f"{'shot is' if len(entry.hidden) == 1 else 'shots are'} hidden under footage or "
+        "graphics and not made."
+        for entry in definitions.entries
+        if entry.hidden
+    ]
+
+
+def _warned_clips_note(scenes: list[shot_takes.SceneEntry]) -> list[str]:
+    """REV-001: one note naming the shots whose selected take is used with a warning (an
+    explainer's clip whose words heard or frames are off). The step is still done. Pure.
+    """
+    labels = [
+        _shot_label(scene.item, shot.shot)
+        for scene in scenes
+        for shot in scene.shots
+        if (selected := shot.selected) is not None
+        and take_warnings.take_warnings_of(selected.validation, selected.dialogue_result)
+    ]
+    if not labels:
+        return []
+    shown = labels[:_WARNED_CLIPS_SHOWN]
+    more = len(labels) - len(shown)
+    named = "; ".join(shown) + (f"; and {more} more" if more else "")
+    count = "1 clip is" if len(labels) == 1 else f"{len(labels)} clips are"
+    return [f"{count} used with a warning ({named}). Regenerate one from its shot to try again."]
+
+
+# How many shots the note on clips used with a warning names before "and n more".
+_WARNED_CLIPS_SHOWN: Final = 8
+
+
 async def _evaluate_shot_generation(
     session: AsyncSession, project: Project, options: RunOptions
 ) -> StepView:
@@ -2630,7 +3197,8 @@ async def _evaluate_shot_generation(
             )
             targets.append(target)
             previous = target
-    return StepView(targets)
+    notes = _hidden_notes(await shot_definitions.state(session, project))
+    return StepView(targets, warnings=notes + _warned_clips_note(state.entries))
 
 
 async def _start_shot_generation(
@@ -2783,6 +3351,7 @@ ADAPTERS: Final[dict[str, Adapter]] = {
     "music_plan": Adapter(_evaluate_music_plan, _project_start(_call_music_plan)),
     "music_cues": Adapter(_evaluate_music_cues, _start_music_cues),
     "music_generation": Adapter(_evaluate_music_generation, _start_music_generation),
+    "sound_effects": Adapter(_evaluate_sound_effects, _start_sound_effects),
     "resolution": Adapter(_evaluate_resolution, _project_start(_call_resolution)),
     "scene_staging": Adapter(_evaluate_scene_staging, _start_scene_staging),
     "environment_views": Adapter(_evaluate_environment_views, _start_environment_views),
@@ -2793,7 +3362,13 @@ ADAPTERS: Final[dict[str, Adapter]] = {
     "callout_plan": Adapter(_evaluate_callout_plan, _project_start(_call_callout_plan)),
     "graphic_theme": Adapter(_evaluate_graphic_theme, _project_start(_call_graphic_theme)),
     "evidence_claims": Adapter(_evaluate_evidence_claims, _project_start(_call_evidence_claims)),
+    "footage_clips": Adapter(_evaluate_footage_clips, _start_footage_clips),
+    "graphic_suggestions": Adapter(
+        _evaluate_graphic_suggestions, _project_start(_call_graphic_suggestions)
+    ),
+    "footage_marks": Adapter(_evaluate_footage_marks, _project_start(_call_footage_marks)),
     "evidence": Adapter(_evaluate_evidence, _project_start(_call_evidence)),
+    "footage": Adapter(_evaluate_footage, _project_start(_call_footage)),
     "callout_graphics": Adapter(_evaluate_callout_graphics, _start_callout_graphics),
     "shot_plans": Adapter(_evaluate_shot_plans, _start_shot_plans),
     "graphic_briefs": Adapter(_evaluate_graphic_briefs, _start_graphic_briefs),

@@ -71,6 +71,8 @@ from app.db.models import (
     MusicThemeVersion,
     Project,
     ShotReferenceManifest,
+    SoundEffectTake,
+    SoundKitSource,
     Thumbnail,
     Voice,
 )
@@ -206,6 +208,7 @@ _OWNERS: Final[dict[Any, tuple[str, Any]]] = {
     ShotReferenceManifest: ("project", ShotReferenceManifest.project_id),
     GenerationRequest: ("project", GenerationRequest.project_id),
     MusicTake: ("project", MusicTake.project_id),
+    SoundEffectTake: ("project", SoundEffectTake.project_id),
     MusicThemeCandidate: (
         "project",
         _through(MusicTheme.project_id, MusicTheme.id, MusicThemeCandidate.theme_row_id),
@@ -507,6 +510,7 @@ async def _inspect_music_run(session: AsyncSession, run_id: int) -> _Inspection:
     owners: set[Owner] = set()
     for column in (
         MusicTake.lab_run_id,
+        SoundEffectTake.lab_run_id,
         MusicThemeCandidate.lab_run_id,
         MusicThemeVersion.lab_run_id,
     ):
@@ -520,6 +524,9 @@ async def _inspect_music_run(session: AsyncSession, run_id: int) -> _Inspection:
     # A run made by editing this one points at it, and its row cannot lose that pointer.
     edits = await _ids(session, LabMusicRun.id, LabMusicRun.source_run_id == run_id)
     used_by += [f"Music lab run {other} (an edit of it)" for other in sorted(edits)]
+    # The sound kit's takes are cut from the run (SND-004): it stays as their source.
+    kit_sources = await _ids(session, SoundKitSource.id, SoundKitSource.lab_run_id == run_id)
+    used_by += [f"Sound kit source {other}" for other in sorted(kit_sources)]
 
     job_ids = {job for job in (run.job_id, run.prompt_job_id) if job is not None}
     return _Inspection(
@@ -589,7 +596,7 @@ async def _inspect_graphic_run(session: AsyncSession, run_id: int) -> _Inspectio
     )
     job_ids = {run.brief_job_id, run.timing_job_id}
     for render in renders.scalars():
-        job_ids |= {render.input_job_id, render.render_job_id}
+        job_ids |= {render.input_job_id, render.render_job_id, render.trace_job_id}
     if run.speech_run_id is not None:
         job_ids |= await _ids(session, LabVoiceRun.job_id, LabVoiceRun.id == run.speech_run_id)
     job_ids.discard(None)
@@ -670,8 +677,9 @@ async def _remove_music_run(session: AsyncSession, run_id: int) -> list[str]:
 
 
 async def _remove_graphic_run(session: AsyncSession, run_id: int) -> list[str]:
-    """Deletes the run and its renders, and returns the videos they stored. The speech of the
-    run's voice goes with it once nothing else uses it (a copy made by Ask again shares it).
+    """Deletes the run and its renders, and returns the videos and the motion traces (SND-002)
+    they stored. The speech of the run's voice goes with it once nothing else uses it (a copy made
+    by Ask again shares it).
     """
     run = await session.get(LabGraphicRun, run_id)
     if run is None:
@@ -684,6 +692,10 @@ async def _remove_graphic_run(session: AsyncSession, run_id: int) -> list[str]:
     for render in renders.scalars():
         if render.media_path:
             paths.append(render.media_path)
+        if render.trace_path:
+            paths.append(render.trace_path)
+        if render.sounds_path:
+            paths.append(render.sounds_path)
         await session.delete(render)
     await session.flush()
     await session.delete(run)
@@ -786,3 +798,24 @@ async def delete(
         await session.rollback()
         _logger.exception("could not remove every file of %s %d", checked, sample_id)
     return plan
+
+
+async def remove_music_runs(session: AsyncSession, storage: Storage, run_ids: set[int]) -> None:
+    """Deletes the Music lab runs made for a project that is gone (its music takes, theme
+    recordings and sound effects), with their files. A run that something still uses (an edit
+    of it, a trial case) stays. Commits. A failure is logged and never raised.
+    """
+    if not run_ids:
+        return
+    try:
+        paths: list[str] = []
+        for run_id in sorted(run_ids):
+            found = await _inspect_music_run(session, run_id)
+            if found.used_by:
+                continue
+            paths += await _remove_music_run(session, run_id)
+        await session.commit()
+        await _remove_files(session, storage, paths)
+    except Exception:
+        await session.rollback()
+        _logger.exception("could not remove the music runs of a deleted project")

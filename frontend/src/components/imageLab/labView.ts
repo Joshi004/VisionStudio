@@ -9,6 +9,8 @@ import {
   type ProjectFrame,
   type QwenLabRunRequest,
 } from "../../api/imageLab";
+import { toStatus } from "../../ui/status";
+import type { StatusKey } from "../../ui/status";
 
 /** An image that will be sent as a reference, with what is needed to show it. */
 export type ReferenceItem = {
@@ -430,6 +432,13 @@ export function sizeText(run: LabRun): string {
   return typeof value === "string" ? value : "";
 }
 
-export function runStatusColor(status: LabRun["status"]): string {
-  return status === "succeeded" ? "green" : status === "running" ? "blue" : "red";
+/** A run's status key (§4.11). */
+export function runStatus(status: LabRun["status"]): StatusKey {
+  return toStatus(status, "job");
+}
+
+/** The file name a result is saved under: `image-lab-run-12-1.png`. */
+export function imageFileName(runId: number, image: Pick<LabImage, "mime" | "output_index">): string {
+  const extension = image.mime === "image/png" ? "png" : image.mime === "image/webp" ? "webp" : "jpg";
+  return `image-lab-run-${runId}-${(image.output_index ?? 0) + 1}.${extension}`;
 }

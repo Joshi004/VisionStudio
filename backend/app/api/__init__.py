@@ -24,9 +24,14 @@ from app.api import (
     environment_views,
     evidence,
     evidence_claims,
+    footage,
+    footage_files,
+    footage_marks,
+    footage_review,
     generation_requests,
     gpu,
     graphic_briefs,
+    graphic_proposals,
     graphic_theme,
     graphics_lab,
     health,
@@ -34,6 +39,8 @@ from app.api import (
     jobs,
     look_state_images,
     look_state_resolution,
+    media,
+    mix_meter,
     music_bible,
     music_cues,
     music_lab,
@@ -44,6 +51,7 @@ from app.api import (
     music_themes,
     pipeline_board,
     project_cast,
+    project_overview,
     projects,
     scene_definitions,
     scene_events,
@@ -58,6 +66,8 @@ from app.api import (
     shot_prompts,
     shot_references,
     shot_takes,
+    sound_effects,
+    sound_kit,
     speech_audio,
     speech_units,
     staleness,
@@ -67,6 +77,7 @@ from app.api import (
     story_voices,
     thumbnails,
     video_lab,
+    visuals_preview,
     voice_lab,
     voice_recordings,
     youtube,
@@ -85,11 +96,19 @@ api_router.include_router(callout_look.router, tags=["callout-look"])
 api_router.include_router(callout_graphics.router, tags=["callout-graphics"])
 api_router.include_router(evidence_claims.router, tags=["evidence-claims"])
 api_router.include_router(evidence.router, tags=["evidence"])
+api_router.include_router(footage.router, tags=["footage"])
+api_router.include_router(footage_marks.router, tags=["footage-marks"])
+api_router.include_router(graphic_proposals.router, tags=["graphic-proposals"])
+api_router.include_router(visuals_preview.router, tags=["visuals-preview"])
+api_router.include_router(footage_files.router, tags=["footage-files"])
+api_router.include_router(footage_review.router, tags=["footage-review"])
 api_router.include_router(graphic_theme.router, tags=["graphic-theme"])
 api_router.include_router(graphic_briefs.router, tags=["graphic-briefs"])
 api_router.include_router(thumbnails.router, tags=["thumbnails"])
 api_router.include_router(music_cues.router, tags=["music-cues"])
 api_router.include_router(music_takes.router, tags=["music-takes"])
+api_router.include_router(sound_effects.router, tags=["sound-effects"])
+api_router.include_router(sound_kit.router, tags=["sound-kit"])
 api_router.include_router(music_placement.router, tags=["music-placement"])
 api_router.include_router(music_preview.router, tags=["music-preview"])
 api_router.include_router(discovery.router, tags=["discovery"])
@@ -134,7 +153,10 @@ api_router.include_router(story_renders.router, tags=["story-renders"])
 api_router.include_router(scene_renders.router, tags=["scene-renders"])
 api_router.include_router(story_pipeline.router, tags=["story-pipeline"])
 api_router.include_router(pipeline_board.router, tags=["pipeline-board"])
+api_router.include_router(project_overview.router, tags=["project-overview"])
 api_router.include_router(project_cast.router, tags=["project-cast"])
 api_router.include_router(staleness.router, tags=["staleness"])
+api_router.include_router(mix_meter.router, tags=["mix-meter"])
+api_router.include_router(media.router, tags=["media"])
 api_router.include_router(deletion.router, tags=["deletion"])
 api_router.include_router(youtube.router, tags=["youtube"])

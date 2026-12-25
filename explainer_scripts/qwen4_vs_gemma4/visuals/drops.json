@@ -1,0 +1,13 @@
+{
+ "c3": "Widened into an owner claim from 'the 2 of them know almost exactly the same amount', so the 2 numbers are on screen for about 6 s, not 2.4.",
+ "c4": "Widened into an owner claim that starts at 'One headline read:', so there is no 1.2 s cut to the presenter between two sources.",
+ "c8": "Widened into an owner claim from 'And that 25 is Qwen4 at its highest thinking setting' to 'Still far ahead.', so 25 and 14 stay up for both sentences.",
+ "c18": "Widened into an owner claim that starts at 'In its words:', so there is no 1.2 s cut to the presenter.",
+ "c19": "Widened into an owner claim through 'Weights closed. API only.', whose headline says 'without open weights'; no 1.6 s cut to the presenter.",
+ "f12": "Now evidence on the same words (highlighted commit list), so the weights claim is proven, not just shown.",
+ "f16": "Now evidence on the same words (the Gemma card's MoE line), so the 'built the same way' claim is proven.",
+ "f19": "Widened from 'Now, Qwen4.' to '0 results.', so the find-bar proof covers the punchline and there is no 0.8 s cut.",
+ "f24": "Now evidence on the same words (the Android Developers blog line): the Gemini Nano 4 claim needed proof, and phone footage proves nothing.",
+ "f9": "Widened into an owner mark from 'Then in April,', so there is no 1.2 s cut to the presenter.",
+ "c12": "The script now says 'downloaded' (Ollama's counter reads 'Downloads'), so an owner claim on the new words replaces it."
+}

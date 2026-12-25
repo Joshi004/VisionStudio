@@ -60,6 +60,7 @@ from app.db.models import (
     ProjectEnvironmentLink,
     ProjectMissingLibraryItem,
     ShotReferenceManifest,
+    SoundKitTake,
     Thumbnail,
     Voice,
 )
@@ -608,6 +609,9 @@ async def path_in_use(session: AsyncSession, path: str) -> bool:
         AvLabTest.mixed_path,
         AvLabTest.tts_path,
         LabGraphicRender.media_path,
+        LabGraphicRender.trace_path,
+        LabGraphicRender.sounds_path,
+        SoundKitTake.path,
     ):
         found = await session.execute(select(exists().where(column == path)))
         if found.scalar():

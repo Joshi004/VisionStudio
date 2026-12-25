@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Alert, Badge, Button, Group, Loader, Paper, Select, SimpleGrid, Stack, Text, TextInput, Textarea } from "@mantine/core";
+import { useCallback, useState } from "react";
+import { Alert, Badge, Button, Group, Loader, Paper, Select, Stack, Text, TextInput, Textarea } from "@mantine/core";
+import { useQueries } from "@tanstack/react-query";
 
 import {
   useSetVoice,
@@ -9,12 +10,14 @@ import {
   type AuditionSample,
   type LibraryCharacter,
 } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
 import { useJob } from "../../api/jobs";
-import { useVoiceLabRun, useVoices } from "../../api/voiceLab";
+import { voiceLabRunQuery, useVoices } from "../../api/voiceLab";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { LicenseNotice } from "../voiceLab/LicenseNotice";
 import { auditionProblem, LIMITS, normalizedText, voiceNameProblem } from "./characterLabView";
+import { PaidButton } from "../../ui/PaidButton";
+import { useUnsavedChanges } from "../../ui/forms";
+import { CandidatePicker } from "../lab/library";
 
 /** The line a finished "write a line" job wrote, or null while it has none. */
 function auditionLineOf(output: unknown): string | null {
@@ -25,56 +28,100 @@ function auditionLineOf(output: unknown): string | null {
   return null;
 }
 
-function SampleCard({
-  sample,
-  position,
+/** Where a character's audition samples are kept in this browser tab, until one is used. */
+function samplesKey(characterId: number): string {
+  return `visionaistd.lab.auditions.${characterId}`;
+}
+
+function readSamples(characterId: number): AuditionSample[] {
+  try {
+    const stored = window.sessionStorage.getItem(samplesKey(characterId));
+    const parsed: unknown = stored === null ? [] : JSON.parse(stored);
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is AuditionSample =>
+            typeof item === "object" && item !== null && typeof (item as AuditionSample).voice_run_id === "number",
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The samples of the last audition, kept per character in this browser tab (UX-030): closing the
+ * drawer, leaving the page or a reload does not lose them. They go once one is used.
+ */
+function useKeptSamples(characterId: number) {
+  const [samples, setState] = useState<AuditionSample[]>(() => readSamples(characterId));
+  const setSamples = useCallback(
+    (next: AuditionSample[]) => {
+      try {
+        if (next.length === 0) {
+          window.sessionStorage.removeItem(samplesKey(characterId));
+        } else {
+          window.sessionStorage.setItem(samplesKey(characterId), JSON.stringify(next));
+        }
+      } catch {
+        // A full or blocked storage only means the samples are not kept.
+      }
+      setState(next);
+    },
+    [characterId],
+  );
+  return [samples, setSamples] as const;
+}
+
+/** What closing the drawer or leaving asks while a changed voice description is not saved. */
+const DESCRIPTION_DISCARD = {
+  title: "Discard the voice description?",
+  body: "The changed voice description is not saved yet: it is saved when you audition. It is lost if you go on.",
+  confirmLabel: "Discard changes",
+  cancelLabel: "Keep editing",
+  destructive: true,
+} as const;
+
+/** The audition samples as candidates: followed while they are made, each with **Use this**. */
+function AuditionSamples({
+  samples,
   nameProblem,
-  choosing,
-  onChoose,
+  usingRunId,
+  onUse,
 }: {
-  sample: AuditionSample;
-  position: number;
+  samples: AuditionSample[];
   nameProblem: string | null;
-  choosing: boolean;
-  onChoose: () => void;
+  usingRunId: number | null;
+  onUse: (voiceRunId: number) => void;
 }) {
-  const run = useVoiceLabRun(sample.voice_run_id);
-  const job = run.data?.job ?? sample.job;
-  const url = run.data?.url ?? sample.url;
-  const failed = job !== null && (job.status === "failed" || job.status === "cancelled");
+  const runs = useQueries({ queries: samples.map((sample) => voiceLabRunQuery(sample.voice_run_id)) });
   return (
-    <Paper withBorder p="xs" radius="md">
-      <Stack gap={6}>
-        <Group justify="space-between" wrap="nowrap">
-          <Text size="sm" fw={500}>
-            Sample {position}
-          </Text>
-          {job !== null && <JobStatusBadge job={job} />}
-        </Group>
-        {url !== null ? (
-          <audio src={url} controls preload="metadata" style={{ width: "100%" }} />
-        ) : failed ? (
-          <Text size="xs" c="red">
-            {job?.error ?? "This sample could not be made."}
-          </Text>
-        ) : (
-          <Group gap="xs">
-            <Loader size="xs" />
-            <Text size="xs" c="dimmed">
-              One to three minutes.
-            </Text>
-          </Group>
-        )}
-        <Button
-          size="compact-sm"
-          disabled={url === null || nameProblem !== null}
-          loading={choosing}
-          onClick={onChoose}
-        >
-          Use this voice
-        </Button>
-      </Stack>
-    </Paper>
+    <CandidatePicker
+      kind="audio"
+      noun="samples"
+      minWidth={240}
+      useDisabledReason={nameProblem}
+      usingKey={usingRunId}
+      onUse={onUse}
+      candidates={samples.map((sample, index) => {
+        const run = runs[index]?.data;
+        const job = run?.job ?? sample.job;
+        const url = run?.url ?? sample.url;
+        const failed = job !== null && (job.status === "failed" || job.status === "cancelled");
+        return {
+          key: sample.voice_run_id,
+          label: `Sample ${index + 1}`,
+          src: url,
+          error: failed ? (job?.error ?? "This sample could not be made.") : null,
+          pending:
+            url === null && !failed ? (
+              <Group gap="xs">
+                <Loader size="xs" />
+                {job !== null ? <JobStatusBadge job={job} /> : <Text size="xs">One to three minutes.</Text>}
+              </Group>
+            ) : undefined,
+        };
+      })}
+    />
   );
 }
 
@@ -98,7 +145,7 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
   // click clears what was typed, so its answer is shown.
   const [typedLine, setTypedLine] = useState<string | null>(null);
   const [lineJobId, setLineJobId] = useState<number | null>(null);
-  const [samples, setSamples] = useState<AuditionSample[]>([]);
+  const [samples, setSamples] = useKeptSamples(character.id);
   const [voiceName, setVoiceName] = useState(character.name);
 
   const lineJob = useJob(lineJobId);
@@ -110,7 +157,7 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
   const problem = auditionProblem(description, line);
   const nameProblem = voiceNameProblem(voiceName);
   const descriptionChanged = normalizedText(description) !== normalizedText(character.voice_description ?? "");
-  const failure = [setVoice, saveDescription, writeLine, auditions].find((mutation) => mutation.isError)?.error;
+  useUnsavedChanges(descriptionChanged && !saveDescription.isPending, DESCRIPTION_DISCARD);
 
   function audition() {
     const start = () =>
@@ -159,7 +206,7 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
         </Text>
       </Stack>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Text fw={600}>Use a saved voice</Text>
           <Select
@@ -189,7 +236,7 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
         </Stack>
       </Paper>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Text fw={600}>Audition a new voice</Text>
           <Textarea
@@ -209,17 +256,23 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
             minRows={2}
           />
           <Group gap="xs">
-            <Button
+            <PaidButton
               variant="default"
               size="compact-sm"
-              loading={writingLine}
-              onClick={() => {
+              cost={{ paidCalls: 1 }}
+              confirm={{
+                title: "Generate a sample line?",
+                body: "The language model writes a line from the character's personality. It replaces the line in the box.",
+                confirmLabel: "Generate",
+              }}
+              onConfirm={() => {
                 setTypedLine(null);
                 writeLine.mutate(character.id, { onSuccess: (job) => setLineJobId(job.id) });
               }}
+              loading={writingLine}
             >
-              Write a line for me
-            </Button>
+              Generate a line
+            </PaidButton>
             <Text size="xs" c="dimmed">
               One call to the language model, from the character's personality.
             </Text>
@@ -231,13 +284,21 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
           )}
 
           <Stack gap={6} align="flex-start">
-            <Button
+            <PaidButton
+              cost={{ remoteJobs: 3, remoteUnit: "sample" }}
+              confirm={{
+                title: "Generate 3 samples of this voice?",
+                body: descriptionChanged
+                  ? "The voice description is saved first. Then the remote server reads the line three times, one to three minutes each. The samples also appear in the Voice tab."
+                  : "The remote server reads the line three times, one to three minutes each. The samples also appear in the Voice tab.",
+                confirmLabel: "Generate samples",
+              }}
+              onConfirm={audition}
               loading={auditions.isPending || saveDescription.isPending}
               disabled={problem !== null}
-              onClick={audition}
             >
-              Audition: make 3 samples
-            </Button>
+              Audition: generate 3 samples
+            </PaidButton>
             {problem !== null && description.trim() !== "" && line.trim() !== "" && (
               <Alert color="yellow" p="xs">
                 {problem}
@@ -259,42 +320,38 @@ export function VoiceAudition({ character }: { character: LibraryCharacter }) {
                 error={nameProblem}
                 maw={360}
               />
-              <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-                {samples.map((sample, index) => (
-                  <SampleCard
-                    key={sample.voice_run_id}
-                    sample={sample}
-                    position={index + 1}
-                    nameProblem={nameProblem}
-                    choosing={
-                      setVoice.isPending && setVoice.variables?.choice.voice_run_id === sample.voice_run_id
-                    }
-                    onChoose={() =>
-                      setVoice.mutate(
-                        {
-                          characterId: character.id,
-                          choice: {
-                            source: "audition",
-                            voice_run_id: sample.voice_run_id,
-                            name: voiceName.trim(),
-                          },
-                        },
-                        { onSuccess: () => setSamples([]) },
-                      )
-                    }
-                  />
-                ))}
-              </SimpleGrid>
+              <Group gap="xs">
+                <Text size="xs" c="dimmed">
+                  The samples stay here, also after closing, until you use one. They are in the Voice
+                  playground&apos;s runs too.
+                </Text>
+                <Button size="compact-xs" variant="subtle" onClick={() => setSamples([])}>
+                  Dismiss the samples
+                </Button>
+              </Group>
+              <AuditionSamples
+                samples={samples}
+                nameProblem={nameProblem}
+                usingRunId={
+                  setVoice.isPending && setVoice.variables?.choice.source === "audition"
+                    ? (setVoice.variables.choice.voice_run_id ?? null)
+                    : null
+                }
+                onUse={(voiceRunId) =>
+                  setVoice.mutate(
+                    {
+                      characterId: character.id,
+                      choice: { source: "audition", voice_run_id: voiceRunId, name: voiceName.trim() },
+                    },
+                    { onSuccess: () => setSamples([]) },
+                  )
+                }
+              />
             </Stack>
           )}
         </Stack>
       </Paper>
 
-      {failure != null && (
-        <Alert color="red" p="xs">
-          {describeError(failure)}
-        </Alert>
-      )}
     </Stack>
   );
 }

@@ -1,31 +1,20 @@
-import type { ReactNode } from "react";
-import { Alert, Anchor, Code, Drawer, Group, Loader, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Code, Drawer, Group, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { Link } from "react-router";
 
-import { describeError } from "../../api/errors";
 import { useJob, type JobDetail } from "../../api/jobs";
 import { isJobActive } from "../../api/polling";
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { useNow } from "../../hooks/useNow";
-import { elapsedText, jobTypeLabel, labPathFor } from "./jobFormat";
+import { KeyValueList, type KeyValueItem } from "../../ui/KeyValueList";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { elapsedText, jobOwnerPath, jobTypeLabel, priorityText, providerLabel, showsPhase } from "./jobFormat";
 import { JobActions } from "./JobActions";
 import { JobStatusBadge } from "./JobStatusBadge";
+import { ErrorState } from "../../ui/ErrorState";
+import { anyWaitsForSlot, queuePlaceDetail, queuePlaceText, useQueuePositions } from "./queuePosition";
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Group gap="xs" align="flex-start" wrap="nowrap">
-      <Text size="sm" c="dimmed" w={130} style={{ flexShrink: 0 }}>
-        {label}
-      </Text>
-      <Text size="sm" style={{ wordBreak: "break-word" }}>
-        {children}
-      </Text>
-    </Group>
-  );
-}
-
-function when(iso: string | null | undefined): string {
-  return iso ? formatDateTime(iso) : "—";
+function when(iso: string | null | undefined) {
+  return iso ? <TimeAgo time={iso} size="sm" c="inherit" /> : null;
 }
 
 function Json({ title, value }: { title: string; value: unknown }) {
@@ -34,7 +23,7 @@ function Json({ title, value }: { title: string; value: unknown }) {
       <Title order={5}>{title}</Title>
       {value === null || value === undefined ? (
         <Text size="sm" c="dimmed">
-          Nothing yet.
+          None yet.
         </Text>
       ) : (
         <Code block style={{ maxHeight: 320, overflow: "auto" }}>
@@ -45,49 +34,96 @@ function Json({ title, value }: { title: string; value: unknown }) {
   );
 }
 
-function JobDetails({ job, now }: { job: JobDetail; now: number }) {
+/** "3rd in line", with what it waits for on hover; nothing for a job that is not waiting. */
+function QueuePlace({ job }: { job: JobDetail }) {
+  const waiting = anyWaitsForSlot([job]);
+  const positions = useQueuePositions(waiting);
+  const position = waiting ? positions.get(job.id) : undefined;
+  if (!position) {
+    return null;
+  }
   return (
-    <Stack gap="sm">
-      <Group justify="space-between" align="flex-start">
+    <Tooltip label={queuePlaceDetail(position)} multiline w={280}>
+      <span>{queuePlaceText(position)}</span>
+    </Tooltip>
+  );
+}
+
+/** The job's status, actions, facts and error: the inspector's Details tab (UX-013, UX-027). */
+export function JobSummary({ job, now }: { job: JobDetail; now: number }) {
+  const waiting = anyWaitsForSlot([job]);
+  const items: KeyValueItem[] = [
+    { label: "Makes", value: jobTypeLabel(job.type) },
+    {
+      label: job.project_id === null ? "Lab" : "Project",
+      value: (
+        <Anchor component={Link} to={jobOwnerPath(job)} size="sm">
+          {job.project_name}
+        </Anchor>
+      ),
+    },
+    ...(waiting ? [{ label: "In line", value: <QueuePlace job={job} /> }] : []),
+    ...(showsPhase(job.status) && priorityText(job) !== ""
+      ? [{ label: "On the server", value: priorityText(job) }]
+      : []),
+    { label: "Time", value: elapsedText(job, now) },
+    { label: "Created", value: when(job.created_at) },
+    { label: "Started", value: when(job.started_at) },
+    { label: "Finished", value: when(job.finished_at) },
+    { label: "Last checked", value: when(job.last_checked_at) },
+    { label: "Runs on", value: providerLabel(job.provider) },
+    { label: "Attempt", value: String(job.attempt) },
+    { label: "Job id", value: String(job.id), mono: true },
+    ...(job.provider_job_id ? [{ label: "Server job id", value: job.provider_job_id, mono: true }] : []),
+  ];
+
+  return (
+    <Stack gap="md">
+      <Group justify="space-between" align="flex-start" wrap="nowrap">
         <JobStatusBadge job={job} />
         <JobActions job={job} />
       </Group>
-      <Field label="Type">{jobTypeLabel(job.type)}</Field>
-      <Field label="Project">
-        <Anchor
-          component={Link}
-          to={job.project_id === null ? labPathFor(job.type) : `/projects/${job.project_id}`}
-        >
-          {job.project_name}
-        </Anchor>
-      </Field>
-      <Field label="Phase">{job.phase ?? "—"}</Field>
-      <Field label="Attempt">{job.attempt}</Field>
-      <Field label="Time">{elapsedText(job, now) || "—"}</Field>
-      <Field label="Created">{when(job.created_at)}</Field>
-      <Field label="Started">{when(job.started_at)}</Field>
-      <Field label="Last checked">{when(job.last_checked_at)}</Field>
-      <Field label="Finished">{when(job.finished_at)}</Field>
-      <Field label="Provider">{job.provider}</Field>
-      <Field label="Server job id">{job.provider_job_id ?? "—"}</Field>
 
       {job.error && (
-        <Alert color="red" title="Error">
+        <Alert color="red" title="What went wrong">
           <Text size="sm" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
             {job.error}
           </Text>
         </Alert>
       )}
 
+      <KeyValueList items={items} labelWidth={120} />
+    </Stack>
+  );
+}
+
+/** What the job was given and what it gave back, as JSON. */
+export function JobData({ job }: { job: JobDetail }) {
+  return (
+    <Stack gap="sm">
       <Json title="Input" value={job.input} />
       <Json title="Output" value={job.output} />
     </Stack>
   );
 }
 
-/** The whole job on the right of the page: its times, its error, and its input and output JSON. */
+function JobDetails({ job, now }: { job: JobDetail; now: number }) {
+  return (
+    <Stack gap="lg">
+      <JobSummary job={job} now={now} />
+      <JobData job={job} />
+    </Stack>
+  );
+}
+
+/**
+ * The whole job in a drawer on the right: its facts, its error, and its input and output JSON.
+ * Pages outside the workspace (a story artifact) use it; Activity and the project's workspace
+ * open jobs in the inspector, which shows the same parts in two tabs.
+ */
 export function JobDetailDrawer({ jobId, onClose }: { jobId: number | null; onClose: () => void }) {
-  const { data: job, isLoading, isError, error, dataUpdatedAt } = useJob(jobId);
+  const { data: job, isLoading, isError, error, dataUpdatedAt, refetch, isRefetching } =
+    useJob(jobId);
   // The clock ticks once a second while the job is waiting or running.
   const now = useNow(isJobActive(job), dataUpdatedAt);
 
@@ -96,14 +132,18 @@ export function JobDetailDrawer({ jobId, onClose }: { jobId: number | null; onCl
       opened={jobId !== null}
       onClose={onClose}
       position="right"
-      size="lg"
-      title={jobId === null ? "Job" : `Job ${jobId}`}
+      size={440}
+      title={job && job.id === jobId ? `${jobTypeLabel(job.type)} · job ${jobId}` : jobId === null ? "Job" : `Job ${jobId}`}
     >
-      {isLoading && <Loader size="sm" />}
+      {isLoading && <SkeletonRows count={8} />}
       {isError && (
-        <Alert color="red" title="Could not load the job">
-          {describeError(error)} Press Refresh to try again.
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the job"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
       )}
       {job && jobId !== null && job.id === jobId && <JobDetails job={job} now={now} />}
     </Drawer>

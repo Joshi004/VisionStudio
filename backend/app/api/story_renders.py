@@ -36,6 +36,7 @@ from app.jobs import dispatcher
 from app.services import caption_plan, scene_renders, storage, story_renders
 from app.services.caption_srt import srt_document
 from app.services.caption_ytt import ytt_document
+from app.services.posters import poster_url
 from app.services.story_renders import RenderEntry
 
 router = APIRouter()
@@ -66,6 +67,14 @@ WarningCode = Literal[
     "scene_start_unknown",
     "card_without_clip",
     "evidence_split_empty",
+    "soundbite_captions_dropped",
+    "soundbite_music_drops",
+    "overlay_without_video",
+    "overlay_over_evidence",
+    "split_without_video",
+    "split_small_text",
+    "footage_without_clip",
+    "clip_short",
 ]
 
 
@@ -82,7 +91,8 @@ class RenderGraphicOut(BaseModel):
     """The graphic a render used for a graphic shot (EXG-007): which attempt of which version."""
 
     id: int
-    engine: Literal["generated_component", "remotion_blocks"]
+    # `generated_component`; a render made before revision 0113 may say `remotion_blocks`.
+    engine: str
     attempt: int
 
 
@@ -158,6 +168,8 @@ class StoryRenderOut(BaseModel):
     # Why the render is out of date, one sentence each. Empty when it is current.
     reasons: list[str]
     url: str
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     duration_s: float | None
     frame_count: int | None
     width: int | None
@@ -273,7 +285,8 @@ def takes_out(row: StoryRender | SceneRender) -> list[RenderTakeOut]:
                     if isinstance(shot.get("evidence"), dict)
                     else None
                 ),
-                placeholder=isinstance(shot.get("placeholder"), dict),
+                placeholder=isinstance(shot.get("placeholder"), dict)
+                and shot["placeholder"].get("hidden") is not True,
                 frames=shot["frames"],
                 sound=level.get("sound"),
                 loudness_lufs=level.get("loudness_lufs"),
@@ -343,6 +356,7 @@ def _render_out(entry: RenderEntry) -> StoryRenderOut:
         status=entry.status,
         reasons=entry.reasons,
         url=storage.media_url(row.path),
+        poster_url=poster_url(row.path),
         duration_s=row.duration_s,
         frame_count=row.frame_count,
         width=row.width,

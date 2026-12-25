@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { ActionIcon, Alert, Button, Group, Menu, Modal, ScrollArea, Stack, Text, TextInput, NavLink } from "@mantine/core";
+import { ActionIcon, Button, CloseButton, Group, Menu, Modal, ScrollArea, Stack, Text, TextInput, NavLink } from "@mantine/core";
 
 import { useDeleteChat, useRenameChat, type ChatSummary } from "../../api/chatLab";
-import { describeError } from "../../api/errors";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type ChatListProps = {
   chats: ChatSummary[];
@@ -12,10 +12,16 @@ type ChatListProps = {
   onNew: () => void;
   /** Called after a chat was deleted, with its id. */
   onDeleted: (chatId: number) => void;
+  /** The search over the chats' titles, kept in the address by the page. */
+  search: string;
+  onSearch: (search: string) => void;
 };
 
-/** The chats on the left: a new chat button, and for each chat a menu to rename or delete it. */
-export function ChatList({ chats, selectedId, onSelect, onNew, onDeleted }: ChatListProps) {
+/**
+ * The chats on the left, full height: a new chat button, a search over the titles, and for each
+ * chat a menu to rename or delete it (each asks first).
+ */
+export function ChatList({ chats, selectedId, onSelect, onNew, onDeleted, search, onSearch }: ChatListProps) {
   const rename = useRenameChat();
   const remove = useDeleteChat();
   const [renaming, setRenaming] = useState<ChatSummary | null>(null);
@@ -33,19 +39,36 @@ export function ChatList({ chats, selectedId, onSelect, onNew, onDeleted }: Chat
     setDeleting(chat);
   }
 
+  const query = search.trim().toLowerCase();
+  const shown = query === "" ? chats : chats.filter((chat) => chat.title.toLowerCase().includes(query));
+
   return (
-    <Stack gap="xs">
-      <Button variant="light" onClick={onNew}>
+    <Stack gap="xs" h="100%">
+      <Button variant="light" leftSection={<Icons.add size={ICON_SIZE.button} />} onClick={onNew}>
         New chat
       </Button>
-      <ScrollArea h="55vh">
+      <TextInput
+        size="xs"
+        placeholder="Search chats…"
+        aria-label="Search the chats"
+        leftSection={<Icons.search size={ICON_SIZE.inline} />}
+        value={search}
+        onChange={(event) => onSearch(event.currentTarget.value)}
+        rightSection={search !== "" ? <CloseButton size="xs" aria-label="Clear the search" onClick={() => onSearch("")} /> : undefined}
+      />
+      <ScrollArea style={{ flex: 1, minHeight: 0 }}>
         <Stack gap={2}>
           {chats.length === 0 && (
             <Text size="sm" c="dimmed" p="xs">
               No chats yet.
             </Text>
           )}
-          {chats.map((chat) => (
+          {chats.length > 0 && shown.length === 0 && (
+            <Text size="sm" c="dimmed" p="xs">
+              No chat title matches.
+            </Text>
+          )}
+          {shown.map((chat) => (
             <NavLink
               key={chat.id}
               label={chat.title}
@@ -61,13 +84,19 @@ export function ChatList({ chats, selectedId, onSelect, onNew, onDeleted }: Chat
                       aria-label={`Options for ${chat.title}`}
                       onClick={(event) => event.stopPropagation()}
                     >
-                      ⋯
+                      <Icons.moreActions size={ICON_SIZE.button} />
                     </ActionIcon>
                   </Menu.Target>
                   <Menu.Dropdown>
-                    <Menu.Item onClick={() => startRename(chat)}>Rename</Menu.Item>
-                    <Menu.Item color="red" onClick={() => startDelete(chat)}>
-                      Delete
+                    <Menu.Item leftSection={<Icons.edit size={ICON_SIZE.button} />} onClick={() => startRename(chat)}>
+                      Rename…
+                    </Menu.Item>
+                    <Menu.Item
+                      color="red"
+                      leftSection={<Icons.delete size={ICON_SIZE.button} />}
+                      onClick={() => startDelete(chat)}
+                    >
+                      Delete…
                     </Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
@@ -96,11 +125,6 @@ export function ChatList({ chats, selectedId, onSelect, onNew, onDeleted }: Chat
               onChange={(event) => setTitle(event.currentTarget.value)}
               data-autofocus
             />
-            {rename.isError && (
-              <Alert color="red" variant="light" p="xs">
-                {describeError(rename.error)}
-              </Alert>
-            )}
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setRenaming(null)}>
                 Cancel
@@ -113,16 +137,11 @@ export function ChatList({ chats, selectedId, onSelect, onNew, onDeleted }: Chat
         </form>
       </Modal>
 
-      <Modal opened={deleting !== null} onClose={() => setDeleting(null)} title="Delete chat">
+      <Modal opened={deleting !== null} onClose={() => setDeleting(null)} title={`Delete “${deleting?.title ?? "this chat"}”?`}>
         <Stack>
           <Text>
             Delete “{deleting?.title}” and all its messages? This cannot be undone.
           </Text>
-          {remove.isError && (
-            <Alert color="red" variant="light" p="xs">
-              {describeError(remove.error)}
-            </Alert>
-          )}
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setDeleting(null)}>
               Cancel
@@ -142,7 +161,7 @@ export function ChatList({ chats, selectedId, onSelect, onNew, onDeleted }: Chat
                 }
               }}
             >
-              Delete
+              Delete chat
             </Button>
           </Group>
         </Stack>

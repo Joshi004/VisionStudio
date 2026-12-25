@@ -61,7 +61,6 @@ TEST_CARD_ENGINE: Final = "test_card"
 COMPOSITION_OF: Final[dict[str, str]] = {
     TEST_CARD_ENGINE: "TestCard",
     "remotion_templates": "Templates",
-    "remotion_blocks": "Blocks",
     "generated_component": "Generated",
 }
 # The engine that is drawn in the backend, not in the motion service.
@@ -153,19 +152,6 @@ def card_resolved(
         "caption_zone": graphics_resolve.caption_zone(width, height),
         "notes": [],
     }
-
-
-def input_warnings(input: Any) -> list[str]:
-    """The warnings an engine's saved input carries into its render (GFX-009): the layout problems
-    of a block scene, or that its layout was not checked. Other engines' inputs have none.
-    """
-    layout = input.get("layout") if isinstance(input, dict) else None
-    if not isinstance(layout, dict):
-        return []
-    if layout.get("checked") is False:
-        return [f"The layout was not checked: {layout.get('reason') or 'no reason given'}"]
-    problems = layout.get("problems")
-    return [str(problem) for problem in problems] if isinstance(problems, list) else []
 
 
 def component_warnings(input: Any) -> list[str]:

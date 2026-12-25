@@ -8,6 +8,10 @@ The render has two stages, and each is one FFmpeg run:
    at both ends, or replaced by silence of the same length. The result is a MOV with visually
    lossless H.264 and uncompressed PCM sound. (MP4 is a poor container for PCM, and MOV keeps
    exact timestamps.)
+
+   A shot that holds a transition (TRN-002) is then written again from its trimmed file
+   (`transition_args`): the move is laid over the picture, and the sound is copied as it is, so it
+   cannot change.
 2. **Join and mix** (`join_args`): the trimmed clips are joined in order with FFmpeg's concat
    demuxer (they all share the same parameters), their sound is mixed under the voiceover,
    and the final H.264 and AAC file is written.
@@ -36,6 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
+from app.services import visual_track
 from app.services.ffmpeg import LoudnormMeasure, file_input
 
 SAMPLE_RATE: Final = 48000
@@ -45,6 +50,27 @@ FADE_S: Final = 0.02
 _BASE: Final = ["-hide_banner", "-nostdin", "-loglevel", "error", "-n"]
 _PAN_MONO_TO_STEREO: Final = "pan=stereo|c0=c0|c1=c0"
 _STEREO: Final = "aformat=channel_layouts=stereo"
+_PLATE_COLOUR: Final = re.compile(r"#[0-9A-Fa-f]{6}")
+
+
+@dataclass(frozen=True)
+class OverlayMove:
+    """A clip that changes place, size and opacity over a move (TRN-005): from `start_box` to
+    `end_box` (`(x, y, width, height)` in the picture) over the `frames` frames from shot frame
+    `at_frame`, eased in and out. `at_frame` is negative when the move began in an earlier shot.
+    The size is scaled from the clip's own and kept even; `fade` `out` takes it from opaque to
+    clear, `in` the other way, and None keeps it opaque.
+    """
+
+    at_frame: int
+    frames: int
+    start_box: tuple[int, int, int, int]
+    end_box: tuple[int, int, int, int]
+    fade: str | None = None
+
+
+FADE_IN: Final = "in"
+FADE_OUT: Final = "out"
 
 
 @dataclass(frozen=True)
@@ -61,6 +87,19 @@ class Overlay:
     # The clip's frames shown: from `from_frame` up to, not including, `to_frame`.
     from_frame: int
     to_frame: int
+    # A full-frame plate `(width, height, "#RRGGBB")` the clip is set on at `(x, y)` (TRN-003):
+    # the plate is laid at 0, 0 and covers the whole picture under it.
+    plate: tuple[int, int, str] | None = None
+    # Only the plate is laid, with nothing of the clip on it but its timing (TRN-005).
+    plate_only: bool = False
+    # The clip moves (TRN-005): its boxes replace `(x, y)`.
+    move: OverlayMove | None = None
+
+
+def is_plate_colour(value: str) -> bool:
+    """Whether `value` is a `#RRGGBB` colour, the only shape a plate colour may take in a filter
+    graph."""
+    return _PLATE_COLOUR.fullmatch(value) is not None
 
 
 def _picture_graph(picture: str, overlays: Sequence[Overlay], fps: int) -> str:
@@ -73,6 +112,15 @@ def _picture_graph(picture: str, overlays: Sequence[Overlay], fps: int) -> str:
     all key frames, so a clip may start at any of them). The blend is made in `yuv444`: the
     callout's coloured edges keep their chroma, and no YUV to RGB conversion is added. `eof_action=
     pass` shows the shot alone before the clip's first frame and after its last.
+
+    A clip with a plate is padded to the plate's size with its colour, at its `(x, y)`, and the
+    whole is laid at 0, 0, so the plate shows only on the frames the clip shows on. A plate-only
+    clip is painted over with the plate's colour.
+
+    A moving clip (TRN-005) is laid one frame at a time: it is split into one branch per frame it
+    shows (a move is a few frames), and each branch keeps its own frame and gets a fixed size, a
+    fixed opacity and a fixed place, worked out here from one eased progress. No frame changes
+    size inside a branch, which the filters after a per-frame `scale` would not follow.
     """
     if not overlays:
         return f"{picture},format=yuv420p[v]"
@@ -86,18 +134,79 @@ def _picture_graph(picture: str, overlays: Sequence[Overlay], fps: int) -> str:
             or overlay.y < 0
         ):
             raise ValueError("An overlay needs a place and at least one frame.")
-        clip = (
+        after = ""
+        x, y = str(overlay.x), str(overlay.y)
+        if overlay.plate is not None:
+            width, height, colour = overlay.plate
+            if width < 1 or height < 1 or not is_plate_colour(colour):
+                raise ValueError("A plate needs a size and a #RRGGBB colour.")
+            if overlay.plate_only:
+                after = (
+                    f",pad={width}:{height}:0:0,"
+                    f"drawbox=x=0:y=0:w=iw:h=ih:color=0x{colour[1:]}:t=fill"
+                )
+            else:
+                after = f",pad={width}:{height}:{x}:{y}:color=0x{colour[1:]}"
+            x, y = "0", "0"
+        elif overlay.plate_only:
+            raise ValueError("A plate-only overlay needs a plate.")
+        timing = (
             f"[{number + 1}:v:0]fps={fps},"
             f"trim=start_frame={overlay.from_frame}:end_frame={overlay.to_frame},"
-            f"setpts=PTS-STARTPTS+{overlay.at_frame}/({fps}*TB)[c{number}]"
+            f"setpts=PTS-STARTPTS+{overlay.at_frame}/({fps}*TB){after}"
         )
+        if overlay.move is not None:
+            steps.extend(_moving_steps(number, overlay, overlay.move, timing))
+            continue
         blend = (
-            f"[b{number}][c{number}]overlay=x={overlay.x}:y={overlay.y}"
+            f"[b{number}][c{number}]overlay=x={x}:y={y}"
             f":format=yuv444:eof_action=pass[b{number + 1}]"
         )
-        steps.extend([clip, blend])
+        steps.extend([f"{timing}[c{number}]", blend])
     steps.append(f"[b{len(overlays)}]format=yuv420p[v]")
     return ";".join(steps)
+
+
+def _moving_steps(number: int, overlay: Overlay, move: OverlayMove, timing: str) -> list[str]:
+    """The steps that lay a moving clip (TRN-005), `[b{number}]` in and `[b{number + 1}]` out: its
+    `timing` chain split into one branch per frame it shows, each with that frame's size (even,
+    so its 4:2:0 frame scales cleanly), opacity and place, from the eased progress of the move."""
+    x0, y0, w0, h0 = move.start_box
+    x1, y1, w1, h1 = move.end_box
+    if move.frames < 1 or min(w0, h0, w1, h1) < 1:
+        raise ValueError("A move needs at least one frame and boxes with a size.")
+    if move.fade not in (None, FADE_IN, FADE_OUT):
+        raise ValueError(f"Unknown fade: {move.fade}.")
+    count = overlay.to_frame - overlay.from_frame
+    branches = [f"m{number}_{index}" for index in range(count)]
+    steps = [
+        f"{timing}[{branches[0]}]"
+        if count == 1
+        else f"{timing},split={count}" + "".join(f"[{name}]" for name in branches)
+    ]
+    previous = f"b{number}"
+    for index, branch in enumerate(branches):
+        eased = eased_value(overlay.at_frame + index, move.at_frame, move.frames)
+        width = max(2, 2 * round((w0 + (w1 - w0) * eased) / 2))
+        height = max(2, 2 * round((h0 + (h1 - h0) * eased) / 2))
+        x = math.floor(x0 + w0 / 2 + (x1 + w1 / 2 - x0 - w0 / 2) * eased - width / 2)
+        y = math.floor(y0 + h0 / 2 + (y1 + h1 / 2 - y0 - h0 / 2) * eased - height / 2)
+        filters = [f"trim=start_frame={index}:end_frame={index + 1}"] if count > 1 else []
+        if (w0, h0) != (w1, h1):
+            filters.append(f"scale={width}:{height}")
+        if move.fade is not None:
+            alpha = eased if move.fade == FADE_IN else 1 - eased
+            filters.extend(["format=yuva444p", f"lutyuv=y=val:u=val:v=val:a=val*{alpha:.4f}"])
+        out = f"b{number + 1}" if index == count - 1 else f"b{number}_{index}"
+        steps.extend(
+            [
+                f"[{branch}]{','.join(filters) or 'null'}[c{number}_{index}]",
+                f"[{previous}][c{number}_{index}]overlay=x={x}:y={y}"
+                f":format=yuv444:eof_action=pass[{out}]",
+            ]
+        )
+        previous = out
+    return steps
 
 
 @dataclass(frozen=True)
@@ -160,14 +269,18 @@ def stereo_filters(channels: int | None) -> list[str]:
 
 
 def duck_volume_filter(
-    windows: Sequence[tuple[float, float]], depth_db: float, ramp_s: float
+    windows: Sequence[tuple[float, float]],
+    depth_db: float,
+    ramp_s: float,
+    release_s: float | None = None,
 ) -> str:
     """A `volume` filter that lowers the sound by `depth_db` (negative) inside each window and
     brings it back with linear ramps (PHASE-028).
 
     `windows` are `(start, end)` in the sound's own seconds. The sound reaches its full depth at
     `start` (the fall begins `ramp_s` earlier) and starts to come back at `end` (it is whole
-    again `ramp_s` later). Where two windows' ramps meet, the deeper one wins. The expression is
+    again `ramp_s` later; `release_s`, when given, is how long it takes instead, which a sound bite
+    uses, SB-009). Where two windows' ramps meet, the deeper one wins. The expression is
     evaluated per audio frame (`eval=frame`), so the gain moves in steps of one frame (about
     21 ms for 1024 samples at 48 kHz), which is smooth enough for ramps of a quarter second.
 
@@ -178,20 +291,25 @@ def duck_volume_filter(
         raise ValueError("The ducking depth must be below 0 dB.")
     if ramp_s <= 0:
         raise ValueError("The ducking ramp must be longer than 0 s.")
+    if release_s is not None and release_s <= 0:
+        raise ValueError("The ducking release must be longer than 0 s.")
     if not windows:
         raise ValueError("A ducking filter needs at least one window.")
     drop = 1 - 10 ** (depth_db / 20)
-    return f"volume='1-{drop:.6f}*{_envelope(windows, ramp_s)}':eval=frame"
+    return f"volume='1-{drop:.6f}*{_envelope(windows, ramp_s, release_s)}':eval=frame"
 
 
-def _envelope(windows: Sequence[tuple[float, float]], ramp_s: float) -> str:
+def _envelope(
+    windows: Sequence[tuple[float, float]], ramp_s: float, release_s: float | None = None
+) -> str:
     """An FFmpeg expression of `t` that is 0 outside the windows and their ramps and 1 inside
     them. The product of the rise and the fall is both ramps at once, whatever the window's
     length, and where two windows' ramps meet the higher one wins.
     """
+    release = ramp_s if release_s is None else release_s
     depths = [
         f"(clip((t-({start - ramp_s:.6f}))/{ramp_s:.6f},0,1)"
-        f"*clip((({end + ramp_s:.6f})-t)/{ramp_s:.6f},0,1))"
+        f"*clip((({end + release:.6f})-t)/{release:.6f},0,1))"
         for start, end in windows
     ]
     deepest = depths[0]
@@ -274,15 +392,19 @@ def trim_args(
     height: int,
     audio: ClipAudio | None,
     overlays: Sequence[Overlay] = (),
+    hold_frames: int = 1,
 ) -> list[str]:
     """Stage 1: one clip, trimmed to `frames` frames, at the output size, as a MOV.
 
     `audio` is None for silence (a muted scene, a clip with no sound, or a clip sound volume
     of 0). `overlays` are the motion callouts laid over the picture (CMO-005); without any, the
-    arguments are exactly what they were.
+    arguments are exactly what they were. `hold_frames` is how many copies of the last frame
+    may follow the clip: 1 (D-9) unless an explainer's clip is shorter than its shot (REV-001).
     """
     if frames < 1:
         raise ValueError("A clip needs at least one frame.")
+    if hold_frames < 1:
+        raise ValueError("A clip holds its last frame at least once.")
     samples = sample_count(frames, fps)
 
     # `scale ... increase` covers the output size and `crop` takes the centre, so a 1088 wide
@@ -290,8 +412,9 @@ def trim_args(
     # `tpad` repeats the last frame once, in case the clip is one frame short of its shot: a shot's
     # length is stored on H3's own length, so a project at another frame rate can need one frame
     # more than the clip has after the rates are converted (D-9). A longer clip is cut as before.
+    # An explainer's clip that is shorter still has its last frame held longer (REV-001).
     picture = (
-        f"[0:v:0]fps={fps},tpad=stop_mode=clone:stop=1,trim=end_frame={frames},"
+        f"[0:v:0]fps={fps},tpad=stop_mode=clone:stop={hold_frames},trim=end_frame={frames},"
         "setpts=PTS-STARTPTS,"
         f"scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,"
         f"crop={width}:{height},setsar=1"
@@ -319,10 +442,18 @@ def _overlay_inputs(overlays: Sequence[Overlay]) -> list[str]:
     return [part for overlay in overlays for part in ("-i", file_input(overlay.path))]
 
 
-def _trimmed_output_args(frames: int, fps: int, dest: Path) -> list[str]:
-    """How a trimmed clip is written, for `trim_args` and `placeholder_args`. One definition, so a
-    placeholder and a clip can never differ in the parameters the concat join needs to match.
+def _trimmed_output_args(
+    frames: int, fps: int, dest: Path, *, copy_audio: bool = False
+) -> list[str]:
+    """How a trimmed clip is written, for `trim_args`, `placeholder_args` and `transition_args`.
+    One definition, so they can never differ in the parameters the concat join needs to match.
+    `copy_audio` copies the sound of a clip that is already trimmed (`transition_args`).
     """
+    audio = (
+        ["-c:a", "copy"]
+        if copy_audio
+        else ["-c:a", "pcm_s16le", "-ar", str(SAMPLE_RATE), "-ac", "2"]
+    )
     return [
         "-frames:v",
         str(frames),
@@ -342,15 +473,77 @@ def _trimmed_output_args(frames: int, fps: int, dest: Path) -> list[str]:
         str(fps),
         "-fps_mode",
         "cfr",
-        "-c:a",
-        "pcm_s16le",
-        "-ar",
-        str(SAMPLE_RATE),
-        "-ac",
-        "2",
+        *audio,
         "-f",
         "mov",
         file_input(dest),
+    ]
+
+
+def soundbite_clip_args(
+    src: Path,
+    overlay: Path | None,
+    dest: Path,
+    *,
+    start_s: float,
+    graph: str,
+    frames: int,
+    fps: int,
+    for_browser: bool,
+) -> list[str]:
+    """The clip of a sound bite (SB-009): the video window `src` from `start_s`, put through
+    `graph` (`soundbite_render.compose_graph`: input 1 is `overlay`, the transparent lower third,
+    when there is one), as `frames` frames at `fps` with 48 kHz stereo sound. The sound is only cut
+    and padded: no gain, no speed, no pitch (SB-7). For the render the clip is written as
+    `trim_args` writes a clip (a MOV with PCM sound); for the review's preview (`for_browser`) it
+    is an MP4 with AAC sound, which a browser plays."""
+    if frames < 1 or start_s < 0:
+        raise ValueError("A clip needs frames and a start.")
+    inputs = ["-ss", f"{start_s:.3f}", "-i", file_input(src)]
+    if overlay is not None:
+        inputs += ["-i", file_input(overlay)]
+    if for_browser:
+        output = [
+            "-frames:v",
+            str(frames),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-r",
+            str(fps),
+            "-fps_mode",
+            "cfr",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-ar",
+            str(SAMPLE_RATE),
+            "-ac",
+            "2",
+            "-movflags",
+            "+faststart",
+            "-f",
+            "mp4",
+            file_input(dest),
+        ]
+    else:
+        output = _trimmed_output_args(frames, fps, dest)
+    return [
+        *_BASE,
+        *inputs,
+        "-filter_complex",
+        graph,
+        "-map",
+        "[v]",
+        "-map",
+        "[a]",
+        *output,
     ]
 
 
@@ -391,6 +584,132 @@ def placeholder_args(
         "-map",
         "[a]",
         *_trimmed_output_args(frames, fps, dest),
+    ]
+
+
+@dataclass(frozen=True)
+class TransitionStep:
+    """A move drawn over a trimmed shot (TRN-002): the still of the picture just before it (`held`,
+    a PNG at the output size), the move `kind` (one of `visual_track.KINDS`), and the frames of the
+    shot it runs over, from `at_frame` for `frames` frames.
+    """
+
+    held: Path
+    kind: str
+    at_frame: int
+    frames: int
+
+
+def frame_number(fps: int) -> str:
+    """An FFmpeg expression of a frame's number, from its time `t`, for a stream whose frames are
+    on the 1/fps grid from 0. `overlay`'s own `n` counts from 1 in its `x` and `y` but from 0 in
+    `enable` (FFmpeg 8.0), so it is not used."""
+    return f"round(t*{fps})"
+
+
+def eased_progress(at_frame: int, frames: int, fps: int) -> str:
+    """An FFmpeg expression that goes from 0 to 1 over the `frames` frames from `at_frame`, eased
+    in and out (cubic). It is 0 before them and 1 after. The first of them is already a step in,
+    so the picture before the move is never shown twice.
+    """
+    if at_frame < 0 or frames < 1:
+        raise ValueError("A move needs a start and at least one frame.")
+    p = f"clip(({frame_number(fps)}+1-{at_frame})/{frames + 1},0,1)"
+    return f"if(lt({p},0.5),4*pow({p},3),1-pow(2-2*{p},3)/2)"
+
+
+def eased_value(frame: int, at_frame: int, frames: int) -> float:
+    """What `eased_progress` is at shot frame `frame`, worked out here (TRN-005). `at_frame` may
+    be before the shot (negative)."""
+    p = min(max((frame + 1 - at_frame) / (frames + 1), 0.0), 1.0)
+    return 4 * p**3 if p < 0.5 else 1 - (2 - 2 * p) ** 3 / 2
+
+
+def _move_positions(
+    kind: str, eased: str, width: int, height: int, portrait: bool
+) -> tuple[str, str, str, str]:
+    """Where the held picture and the shot's own picture are during a move, as `x` and `y`
+    expressions: held x, held y, shot x, shot y. Every offset is one whole number of pixels."""
+    across = f"floor({width}*{eased})"
+    down = f"floor({height}*{eased})"
+    if kind == visual_track.PUSH:
+        return f"-{across}", "0", f"{width}-{across}", "0"
+    if kind == visual_track.SLIDE_UP:
+        return "0", "0", "0", f"{height}-{down}"
+    if kind == visual_track.SLIDE_IN:
+        # From the side a graphic has in a split: the top in portrait, the right in landscape.
+        if portrait:
+            return "0", "0", "0", f"-({height}-{down})"
+        return "0", "0", f"{width}-{across}", "0"
+    raise ValueError(f"Unknown move: {kind}.")
+
+
+def transition_args(
+    src: Path,
+    dest: Path,
+    *,
+    steps: Sequence[TransitionStep],
+    frames: int,
+    fps: int,
+    width: int,
+    height: int,
+) -> list[str]:
+    """Pass 2 of stage 1 (TRN-002): the trimmed shot `src` written again with each move of `steps`
+    laid over its picture, at the parameters of every trimmed clip. Its sound is copied as it is.
+
+    A move is drawn on a black canvas: the held picture at its place, then the shot's own picture
+    over it, moved during the move and in place everywhere else. In a push both places come from
+    one rounded offset, so the two pictures meet with no gap and the canvas never shows. The blend
+    is made in `yuv444`, like the overlays of `_picture_graph`.
+    """
+    if frames < 1:
+        raise ValueError("A clip needs at least one frame.")
+    if not steps:
+        raise ValueError("A transition pass needs at least one move.")
+    portrait = height > width
+    graph = ["[0:v:0]setpts=PTS-STARTPTS[s0]"]
+    free_from = 0
+    for number, step in enumerate(steps):
+        if (
+            step.kind not in visual_track.KINDS
+            or step.frames < 1
+            or step.at_frame < free_from
+            or step.at_frame + step.frames > frames
+        ):
+            raise ValueError("A move needs a known kind and frames of its own inside the shot.")
+        free_from = step.at_frame + step.frames
+        held_x, held_y, shot_x, shot_y = _move_positions(
+            step.kind, eased_progress(step.at_frame, step.frames, fps), width, height, portrait
+        )
+        during = f"between({frame_number(fps)},{step.at_frame},{free_from - 1})"
+        graph.extend(
+            [
+                f"[s{number}]split[a{number}][b{number}]",
+                f"[a{number}]drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill[k{number}]",
+                f"[k{number}][{number + 1}:v:0]overlay=x='{held_x}':y='{held_y}'"
+                f":format=yuv444:shortest=1:enable='{during}'[h{number}]",
+                f"[h{number}][b{number}]overlay=x='if({during},{shot_x},0)'"
+                f":y='if({during},{shot_y},0)':format=yuv444[s{number + 1}]",
+            ]
+        )
+    graph.append(f"[s{len(steps)}]format=yuv420p[v]")
+    held_inputs = [
+        part
+        for step in steps
+        for part in ("-loop", "1", "-framerate", str(fps), "-i", file_input(step.held))
+    ]
+    return [
+        *_BASE,
+        "-i",
+        file_input(src),
+        *held_inputs,
+        "-filter_complex",
+        ";".join(graph),
+        "-map",
+        "[v]",
+        "-map",
+        "0:a:0",
+        *_trimmed_output_args(frames, fps, dest, copy_audio=True),
     ]
 
 
@@ -575,6 +894,29 @@ _LIMITER: Final = "alimiter=limit=0.97:level=0"
 
 
 @dataclass(frozen=True)
+class BiteDuck:
+    """How far the music is lowered under the sound bite clips that touch one sound (SB-009): by
+    `depth_db` (negative) inside each window, going down over `attack_s` before it and coming back
+    over `release_s` after it. A window is in the sound's own seconds."""
+
+    windows: tuple[tuple[float, float], ...]
+    depth_db: float
+    attack_s: float
+    release_s: float
+
+
+@dataclass(frozen=True)
+class Rise:
+    """How far the music is raised inside one planned post of a continuous explainer (EXM-005): by
+    `gain_db` (above 0) inside each window, with linear ramps of `ramp_s` outside it. A window is
+    in the sound's own seconds."""
+
+    windows: tuple[tuple[float, float], ...]
+    gain_db: float
+    ramp_s: float
+
+
+@dataclass(frozen=True)
 class LaneSound:
     """One placed sound of a music lane: where it starts on the story's timeline, the part of
     the file it plays, its fades and its own ducks, dips and swells. Every window is in the
@@ -600,6 +942,13 @@ class LaneSound:
     bump_windows: tuple[tuple[float, float], ...] = ()
     bump_db: float = 0.0
     bump_ramp_s: float = 0.0
+    # Only a sound that a sound bite touches has these (SB-009).
+    bite_ducks: tuple[BiteDuck, ...] = ()
+    # Only a continuous explainer's sound whose cue has a post has these (EXM-005).
+    rises: tuple[Rise, ...] = ()
+    # Set for a raw track (SND-007: the graphics' sounds built in numpy): the file is mono 32-bit
+    # float little-endian samples at this rate, with no header.
+    raw_rate: int | None = None
 
 
 def _lane_chain(sound: LaneSound, total_samples: int) -> list[str]:
@@ -629,6 +978,16 @@ def _lane_chain(sound: LaneSound, total_samples: int) -> list[str]:
         steps.append(duck_volume_filter(sound.dip_windows, sound.dip_db, sound.dip_ramp_s))
     if sound.bump_windows and sound.bump_db > 0:
         steps.append(gain_bump_filter(sound.bump_windows, sound.bump_db, sound.bump_ramp_s))
+    steps += [
+        gain_bump_filter(rise.windows, rise.gain_db, rise.ramp_s)
+        for rise in sound.rises
+        if rise.windows and rise.gain_db > 0
+    ]
+    steps += [
+        duck_volume_filter(bite.windows, bite.depth_db, bite.attack_s, bite.release_s)
+        for bite in sound.bite_ducks
+        if bite.windows and bite.depth_db < 0
+    ]
     if sound.start_sample > 0:
         steps.append(f"adelay={sound.start_sample}S|{sound.start_sample}S")
     steps += [
@@ -639,11 +998,54 @@ def _lane_chain(sound: LaneSound, total_samples: int) -> list[str]:
     return steps
 
 
-def music_lane_args(sounds: Sequence[LaneSound], dest: Path, *, total_samples: int) -> list[str]:
+def effects_bus_filters(
+    duck_windows: Sequence[tuple[float, float]],
+    duck_db: float,
+    ramp_s: float,
+    *,
+    highpass_hz: float | None,
+    presence_hz: float | None,
+    presence_width_oct: float | None,
+    presence_db: float | None,
+) -> list[str]:
+    """The filters of the whole sound effects lane (SND-001), mixed like the music: a high-pass
+    that takes the rumble out, a dip where speech lives (a peaking band `presence_width_oct`
+    octaves wide around `presence_hz`), and a duck under the narration. Each one is left out when
+    its values are missing (a timeline frozen before SND-001), or when it would do nothing.
+
+    `duck_windows` are in the lane's own seconds, which are the render's: the lane starts at its
+    first sample.
+    """
+    filters: list[str] = []
+    if highpass_hz is not None and highpass_hz > 0:
+        filters.append(f"highpass=f={highpass_hz:.1f}:poles=2")
+    if (
+        presence_hz is not None
+        and presence_hz > 0
+        and presence_width_oct is not None
+        and presence_width_oct > 0
+        and presence_db is not None
+        and presence_db != 0
+    ):
+        filters.append(
+            f"equalizer=f={presence_hz:.1f}:t=o:w={presence_width_oct:.3f}:g={presence_db:.2f}"
+        )
+    if duck_windows and duck_db < 0 and ramp_s > 0:
+        filters.append(duck_volume_filter(duck_windows, duck_db, ramp_s))
+    return filters
+
+
+def music_lane_args(
+    sounds: Sequence[LaneSound], dest: Path, *, total_samples: int, bus: Sequence[str] = ()
+) -> list[str]:
     """One music lane: a 32-bit float 48 kHz stereo WAV of exactly `total_samples` samples with
     every sound at its own start sample (sample-exact: `adelay` counts samples) and silence
     everywhere else. Sounds that overlap, such as the two sides of a crossfade, are added
     (`amix normalize=0`), and their fades make the crossfade.
+
+    `bus` are filters run on the whole lane after its sounds are added (the sound effects lane's,
+    SND-001, from `effects_bus_filters`). Their `t` is the lane's own time, from 0. A music lane
+    has none.
     """
     if not sounds:
         raise ValueError("A music lane needs at least one sound.")
@@ -655,17 +1057,21 @@ def music_lane_args(sounds: Sequence[LaneSound], dest: Path, *, total_samples: i
     for number, sound in enumerate(sounds):
         if sound.length_samples < 1:
             raise ValueError("A placed sound needs at least one sample.")
+        if sound.raw_rate is not None:
+            inputs += ["-f", "f32le", "-ar", str(sound.raw_rate), "-ac", "1"]
         inputs += ["-i", file_input(sound.path)]
         label = f"s{number}"
         steps.append(f"[{number}:a:0]" + ",".join(_lane_chain(sound, total_samples)) + f"[{label}]")
         labels.append(f"[{label}]")
+    tail = "".join(f",{step}" for step in bus)
     if len(labels) == 1:
-        steps[0] = steps[0][: -len(labels[0])] + "[lane]"
+        steps[0] = steps[0][: -len(labels[0])] + tail + "[lane]"
         graph = ";".join(steps)
     else:
         graph = ";".join(steps) + ";" + "".join(labels)
         graph += (
-            f"amix=inputs={len(labels)}:duration=longest:dropout_transition=0:normalize=0[lane]"
+            f"amix=inputs={len(labels)}:duration=longest:dropout_transition=0:normalize=0"
+            f"{tail}[lane]"
         )
     return [
         *_BASE,

@@ -1,0 +1,1182 @@
+[00:00.10] is again. That noise, Steven, like a
+[00:02.40] kitten [music] in a blender.
+[00:04.00] >> What?
+[00:05.30] Hold up. Hold up. I'm sorry, but
+[00:08.20] it's it's not even like you're
+[00:10.20] absolutely right. That's on me. It's
+[00:12.50] like, well, let me try to convince you.
+[00:13.90] This is a sick, undisturbed model. All
+[00:16.80] right, there's this new model out and
+[00:18.20] people keep tagging me on X and like
+[00:20.10] emailing me about it. So we're going to
+[00:21.60] take a look at it. This is called Qwen
+[00:23.60] 4-
+[00:25.60] Qwen 4. A local Qwen 4 has emerged from
+[00:29.00] the shadows after probably too long of a
+[00:31.60] wait. This is Qwen 4 35B-A3B.
+[00:35.30] Now, what exactly does that mean? This
+[00:37.50] is a model size that some folks had
+[00:39.30] hypothesized would not actually make its
+[00:41.40] way into the Qwen 4 family. This was
+[00:43.90] existing in the Qwen 3.x family and this
+[00:47.10] is a really really cool size for a
+[00:49.00] number of reasons, mainly because it is
+[00:51.40] much faster to run on hardware than the
+[00:53.90] dense 27 billion parameter model will
+[00:56.20] be. And now that it is the Qwen 4
+[00:58.70] family, this thing based off of some of
+[01:00.60] the claims that are being made right
+[01:02.00] here may be an absolute basically like
+[01:05.20] the best local model for
+[01:08.30] quite a while as the 27B Qwen 3.8 was
+[01:11.50] that this seems to have taken the crown
+[01:13.40] from it. Basically, they're saying that
+[01:14.90] this is trading blows with Qwen 3.8
+[01:17.10] Flash next, which was much bigger. And I
+[01:19.90] have to say the Qwen 3.8 Flash next
+[01:22.10] model is fantastic. I've had such
+[01:24.40] incredible luck with that model running
+[01:26.50] on a variety of different systems across
+[01:28.30] Sparks on the system behind me. So I am
+[01:31.00] extremely excited to see if these claims
+[01:33.40] actually do stack up. So with that,
+[01:35.20] today's video is going to be Qwen 4
+[01:37.10] 35B-A3B.
+[01:39.00] Let's start out by making sure we're
+[01:40.60] subscribed
+[01:43.70] so I can get that [snorts] 100k plaque.
+[01:44.90] So initially in this announcement post
+[01:46.70] here just on X, they do show this
+[01:48.50] benchmark chart as well as this, which
+[01:50.80] was obviously a lie, um, designed to
+[01:53.40] fool my competitors into thinking that I
+[01:55.30] would not be putting this video out with
+[01:56.80] quickness. Now with that, we can take a
+[01:58.50] look at this chart and I
+[02:01.29] will tend to lend a bit more to this one
+[02:03.19] in specific because it is showcasing its
+[02:05.39] capability against two other Qwen
+[02:07.39] models. Now, the shorter of the three
+[02:09.89] bars right here is the Dense 27B. So, if
+[02:12.79] this is really outperforming the Dense
+[02:14.59] 27B, that is incredibly impressive. We
+[02:17.29] can see here Flash Next is still getting
+[02:19.29] the jump on this in some specific use
+[02:21.09] cases, which makes sense being that this
+[02:23.29] is like a third of the sizes that I do
+[02:25.19] believe they have said. So, if we hop
+[02:27.19] over to Hugging Face where the weights
+[02:28.89] are alive right now, we're going to see
+[02:30.49] some additional interesting things about
+[02:32.39] this model where why is it saying 57
+[02:35.39] billion parameters right here? So, this
+[02:37.19] actually has some of the technology that
+[02:39.59] came from Qwen 3.8 Flash Next built into
+[02:42.59] it. Basically, the thing you may have
+[02:44.39] heard like the N-gram. Now, honestly,
+[02:46.69] I'm hyper excited to test this model. I
+[02:48.59] have not looked at a single result from
+[02:50.69] it yet and I'm very eager to see how it
+[02:52.79] performs. But basically, what that means
+[02:54.99] is that this model is a 35 billion
+[02:57.29] parameter mixture of experts with 3
+[02:59.09] billion active. However, it has
+[03:01.19] additional call it knowledge in the form
+[03:03.69] of that N-gram table, which I think is
+[03:05.59] 20 billion parameters and they mention
+[03:07.49] it somewhere here where essentially this
+[03:09.99] is additional intelligence for the model
+[03:12.79] to put it simply in a way that does not
+[03:15.09] require a massive more amount of VRAM.
+[03:18.19] So, a 35 billion parameter model plus
+[03:20.99] this call it 55B, a 55 billion parameter
+[03:24.49] model would require a fairly beefy GPU
+[03:27.29] just to be able to fit it even at like a
+[03:29.09] Q4 quant. The cool thing about this
+[03:31.39] N-gram right here is that this is
+[03:33.29] basically designed to be offloaded to
+[03:35.49] system CPU RAM or you can even stream
+[03:37.89] them from disk. So, it adds a big
+[03:40.19] increase in the model's capability
+[03:41.99] without necessitating a giant increase
+[03:44.29] in the amount of resource or VRAM that
+[03:46.69] you need. Now, keep in mind this is a
+[03:48.69] much simplified explanation of it, but
+[03:50.89] part of this magic is why things like
+[03:52.69] strata have allowed Qwen 3.8 Flash Next
+[03:55.69] to run on such
+[03:58.09] light resource systems comparatively to
+[04:00.49] what one would expect. So, this is very
+[04:03.09] for a number of reasons. And then the 2B
+[04:05.19] MTP just makes it a little faster to
+[04:07.69] essentially produce the tokens for lack
+[04:09.69] of a better term. Now, it is a million
+[04:11.99] token context window natively. So, it's
+[04:14.99] no like, oh, it's extensible with this
+[04:16.99] or anything like that. It's just a
+[04:18.39] million, which is really quite cool. It
+[04:20.39] also does have vision and I would
+[04:22.59] imagine it can see videos as I believe
+[04:25.19] they've had unified. There used to be a
+[04:26.79] separate Qwen VL family, which were the
+[04:28.99] vision enabled Qwen 3 models. That's not
+[04:31.59] been the case for a while. With that,
+[04:33.49] additionally, in terms of how we are
+[04:35.09] going to be running this model today,
+[04:36.79] there are going to be a couple of
+[04:37.99] different tactics we're going to use,
+[04:39.89] some which will likely be less popular
+[04:41.79] than others. So, Unsloth has a guide out
+[04:44.19] right here and if you click on the link
+[04:45.89] in their quantizations, they basically
+[04:47.49] have something here. You can give this
+[04:49.49] to an agent and then get it running on
+[04:51.29] your system with relative ease, I would
+[04:53.19] imagine. They also have the charts here
+[04:55.19] for how much resource you'll need to run
+[04:57.39] various quantizations of this and they
+[04:59.39] do also talk about the N-gram and just
+[05:01.79] allowing that to work as well. Now, for
+[05:04.69] some tests, I'm going to be using this
+[05:07.09] just as they say here
+[05:08.99] through the cloud, which I know is
+[05:10.59] probably not Like this is a model that
+[05:12.89] is designed to be run locally on like
+[05:15.79] single GPU consumer systems. However,
+[05:18.89] for some of the tests that I have run
+[05:20.69] right here, I want absolute flat-out max
+[05:22.79] performance. However, we are also going
+[05:24.99] to be testing this at a 4-bit
+[05:26.59] quantization just per the setup guide
+[05:28.89] right here from the Unsloth page to see
+[05:31.39] what the performance will look like
+[05:33.19] realistically in a 4-bit quant on a more
+[05:36.29] enthusiast consumer level system. But of
+[05:38.39] course, we also have started and what is
+[05:40.39] finished, the browser OS test. So, if we
+[05:42.69] take a peek right here and just in terms
+[05:44.59] of how this is being run, all of these
+[05:46.79] are being done on maximum reasoning
+[05:48.69] effort, so the highest potential one
+[05:50.49] that this model offers. Additionally to
+[05:52.69] that, every sampling parameter etc. is
+[05:55.49] set up properly as per the Hugging Face
+[05:58.39] model card, so just keep that in mind as
+[06:00.39] well. There are different suggested
+[06:01.69] sampling parameters depending on task.
+[06:04.19] All right, first and foremost, I do soon
+[06:06.89] think I'm going to get like a update
+[06:08.69] Chrome notification.
+[06:10.80] This is nice because the background is
+[06:12.80] quite similar to the one that I've
+[06:14.50] personally opted to go for on this Linux
+[06:16.50] system in obvious case of bench maxing.
+[06:19.50] Um, all right. So it does show the date
+[06:22.50] and time in our locale. Okay, you can't
+[06:24.60] click on that, so that's all right. Is
+[06:26.50] there a right click?
+[06:28.30] No. So
+[06:31.10] yeah.
+[06:31.89] Now, additionally to that
+[06:34.60] this is some special feature. I Okay.
+[06:37.89] Pretty self-explanatory when hovering
+[06:39.69] over it.
+[06:40.69] Voice.
+[06:42.10] Start.
+[06:43.19] All right, let's just try the GTA game.
+[06:44.69] Now the local Qwen 27B GTA game was for
+[06:48.00] quite a while like
+[06:50.69] the best yet. And if we can't get out of
+[06:53.89] this car right here, it's going to
+[06:55.50] maintain the crown. So first and
+[06:57.60] foremost, either I am having a medical
+[07:00.19] episode and something is wrong with my
+[07:01.89] eyes or the
+[07:04.00] design of this was not accommodating
+[07:06.89] being scaled up beyond maybe like 10 by
+[07:09.50] 10.
+[07:10.80] So at this resolution, not bad.
+[07:15.00] All right. Uh
+[07:18.10] we're supposed to just collect money.
+[07:20.69] First and foremost, we did run that
+[07:22.80] pedestrian over, I think.
+[07:25.19] Yeah, and uh that's
+[07:28.10] Well, it does have certain realism.
+[07:31.89] Okay, I'm going to refrain from judging
+[07:34.69] it until we see more results. Next up,
+[07:37.39] and this is
+[07:39.69] It's just going to be some
+[07:41.30] Oh, it isn't. A 3D neon endless runner.
+[07:44.00] Dodge the walls, ride the light.
+[07:47.10] It's It's not full space.
+[07:49.30] This um
+[07:51.30] the resolution here is
+[07:53.39] interesting. This is like a Guitar Hero
+[07:55.69] Subway Surfer.
+[07:59.10] Okay.
+[08:00.10] Paint, draw with the mouse. I also do
+[08:02.10] have to remember that this is like a
+[08:04.80] small local model.
+[08:06.89] We've been testing such behemoths lately
+[08:09.00] that judging the results can
+[08:11.80] become difficult.
+[08:17.60] All right. Next up, we have a
+[08:20.20] calculator abacus. 70
+[08:22.80] 2 * 6. Don't show me the result. Good.
+[08:27.40] 400 and
+[08:29.40] Oh, I've gotten bad at this. I've gotten
+[08:30.90] terrible at this.
+[08:32.70] 432. Yeah, good. All right. Still bad.
+[08:35.60] Too slow.
+[08:38.60] Okay. This notes is kind of like
+[08:41.38] [clears throat] It's a demonstration of
+[08:43.40] how this looks with a large amount of
+[08:45.00] unformatted text in it. Terminal.
+[08:47.90] Class.
+[08:49.25] [laughter]
+[08:49.80] I don't know what that's supposed to
+[08:51.00] say.
+[08:53.40] Music. Was that CD spinning? Look at
+[08:55.70] that. That's nice attention to detail. I
+[08:58.40] like that.
+[09:09.20] No, I'm not going to do it.
+[09:10.70] I might.
+[09:21.70] About
+[09:23.40] All right. Oh.
+[09:25.20] The special feature.
+[09:29.90] Hi.
+[09:31.90] >> Hello. Want me to open a game? Say open
+[09:34.70] GTA or launch Hyperlane.
+[09:37.90] Sorry. I did not catch a command. Say
+[09:40.40] help and I will list what I can do.
+[09:42.30] >> Open GTA.
+[09:44.40] >> Opening GTA Neon City.
+[09:47.10] >> Explain why
+[09:48.00] >> GTA Neon City.
+[09:49.40] >> Explain
+[09:51.20] It's
+[09:51.70] >> Sorry. I did not catch a command. Say
+[09:54.20] help and I will list what I can do.
+[09:56.00] >> Shut the It's basically
+[09:58.30] It's hearing itself and then responding,
+[10:00.70] which is something that
+[10:02.70] I've spent far too much time having to
+[10:04.60] deal with, having made robots and stuff
+[10:06.60] in the past that were using much earlier
+[10:08.90] and lower complexity voice solutions. So
+[10:12.60] that was something to always kind of
+[10:14.10] contend with. This was a nice little
+[10:15.90] throwback to that. So,
+[10:17.50] overall,
+[10:18.70] definitely not bad for the size of the
+[10:21.10] model.
+[10:22.70] And this was done through the API. So
+[10:24.80] keep that in mind as well. All right,
+[10:26.50] next up, and I know we're going a little
+[10:28.20] out of order here, but this is the
+[10:29.80] guitar store shred game where basically
+[10:32.30] you walk around a guitar store, you make
+[10:34.40] a lot of noise, and then the NPCs get
+[10:36.30] mad and try to fight you. This was done
+[10:38.10] once in, I believe, the Opus 55 video,
+[10:41.40] and the result was just absolutely
+[10:43.30] magnificent. So it worked for quite a
+[10:45.30] while on this, and this is a fairly
+[10:47.30] difficult task. If I scroll all the way
+[10:49.10] back up, let's see if we can see the
+[10:51.00] initial prompt that I'd sent it. So I'll
+[10:53.00] just show this on screen right here.
+[10:56.00] And it's had to do this all in Three.js
+[10:58.60] and make the assets. And this is a
+[11:00.10] relatively comprehensive result that
+[11:02.30] needs to be produced from this.
+[11:04.70] And again, this is really I want to like
+[11:08.20] beat a dead horse here. This is going to
+[11:10.80] show
+[11:12.20] like some pretty
+[11:14.00] good feel of capability.
+[11:16.50] Yeah, that's
+[11:18.20] uh-oh.
+[11:19.60] All right, let's ignore that.
+[11:23.50] I did this with some other models now,
+[11:25.70] I'm remembering.
+[11:27.10] And
+[11:28.20] this is
+[11:29.90] better than
+[11:32.60] I don't specifically recall what model,
+[11:34.60] but I believe I tried this with a model
+[11:36.60] that was much bigger than this one,
+[11:38.24] [music] and it was not as good. Look at
+[11:39.60] this. It even made individual price
+[11:41.80] tags. It made these individual guitars
+[11:44.40] based off of like real life ones. Now,
+[11:47.20] one of the issues I'm noticing just as
+[11:49.30] the um
+[11:51.00] that
+[11:52.00] So
+[11:53.10] we're going to ignore that for now.
+[11:55.60] All right, let's I want to just look
+[11:57.70] around at the different
+[11:59.50] It has acoustic [music]
+[12:00.40] guitars.
+[12:01.60] It has keyboards
+[12:03.70] and pianos.
+[12:05.40] It's hard to look around properly cuz uh
+[12:10.40] the camera thing. Even the amplifiers.
+[12:13.50] Good.
+[12:14.30] All right. Let's go see if we can grab
+[12:17.10] What are we thinking here? Oh, yeah, the
+[12:18.50] flying V, obviously. And it made them
+[12:20.90] like fake
+[12:22.20] like Jackson with an X or Gibson is
+[12:24.70] Giblo.
+[12:26.80] All right.
+[12:28.00] Oh, wow. Okay.
+[12:29.80] How do I
+[12:33.20] I don't actually know how to play this.
+[12:35.30] Let's go find an amp and see if it lets
+[12:36.80] us plug into the amp.
+[12:39.70] I hate this sound.
+[12:41.90] The sound is making me
+[12:43.80] want to rage.
+[12:45.20] All right, hold on. So, unfortunately,
+[12:48.50] the actual playing [music] is not
+[12:51.40] working.
+[12:54.70] Good.
+[12:55.90] At least
+[12:56.70] >> I'm watching you. [music] My ear
+[12:59.00] Time to rock you.
+[13:06.66] [music]
+[13:09.00] Ting ting, the root not revisit.
+[13:12.50] >> What?
+[13:14.30] All right, so this guitar store result
+[13:16.10] right here was done by Xiaomi Mimo or
+[13:18.40] Xiaomi Mimo V 2.6 Flash, a 310 billion
+[13:22.90] parameter mixture of experts model.
+[13:25.30] Yes, this is significantly better than
+[13:27.30] what we saw. However, the fact is that
+[13:30.10] this model is
+[13:32.00] eight or nine times larger for producing
+[13:35.10] this than what we just saw with the
+[13:36.70] local Qwen. So, I wanted to give some
+[13:39.10] form of comparison just based off of
+[13:41.00] what a larger model had done for this.
+[13:43.50] This is definitely
+[13:45.10] significantly better. However, I would
+[13:47.70] imagine a couple of iterative
+[13:49.40] improvements with that Qwen model could
+[13:51.70] kind of produce something maybe a bit
+[13:53.50] more in line with this. To that point,
+[13:55.70] I'm actually interested in testing some
+[13:57.40] of the vision capabilities, and I think
+[13:59.30] to do that, I might give it a screenshot
+[14:01.60] of this just like right here and say, I
+[14:04.10] want you to make the game better. Make
+[14:06.00] it look like this, and we'll see how
+[14:07.30] close it can get to a much bigger model
+[14:09.70] result. So, I'm giving this the
+[14:11.10] follow-up here, basically just saying I
+[14:12.80] put this reference photo in here. I want
+[14:14.70] you to make it look more like that. Yes,
+[14:16.30] this is a pretty low poly image, but
+[14:17.80] that's okay. It will give it the macro
+[14:20.10] overview and then just a couple of
+[14:21.90] things I want fixed just for playability
+[14:24.00] purpose. And we'll see how a second
+[14:26.70] iterative improvement based off of a
+[14:28.40] reference image will get us. All right.
+[14:30.50] So apparently our update to the Guitar
+[14:32.80] Center Shred game
+[14:34.90] has completed.
+[14:35.80] >> Elevator is 12 m of bad decision.
+[14:37.71] [music] Walk like you own the
+[14:40.50] >> So it's
+[14:41.80] doing a Steve the PC Repair Man game and
+[14:45.70] we're hearing it play the dialogue here
+[14:47.70] as it like kind of runs through that. So
+[14:50.70] um
+[14:52.60] let's just look at the visuals here.
+[14:54.40] That is a significant improvement. It
+[14:57.00] did 100% fix the camera issue as well as
+[15:00.20] some of the orange glowing places from
+[15:02.80] the reference photo have definitely been
+[15:05.20] applied as well. Overall, I don't see
+[15:09.10] a huge amount different, but it's
+[15:10.80] definitely a more competent game and it
+[15:12.90] did properly take some of the stylistic
+[15:15.20] elements from the source image. The
+[15:17.60] walking is quite interesting stomp
+[15:19.70] pedals. So we will of course check to
+[15:22.10] see if the guitar noise now does work,
+[15:24.50] but I need to wait for the Steve the PC
+[15:26.30] Repair Man dialogue to stop.
+[15:35.90] And then it's kind of the same fight
+[15:37.30] logic
+[15:38.60] that we saw before.
+[15:40.00] >> There it is again. That noise Steven
+[15:42.30] like a kid with a blender.
+[15:43.50] >> right. So overall, I just wanted to see
+[15:46.00] how it did. It fixed some of the issues
+[15:47.80] we were having where the guitars weren't
+[15:49.70] working and it did also Oh, cool.
+[15:53.00] Did also improve the visuals just to
+[15:56.20] match the image better.
+[15:59.90] Cool. That leads me into the next part,
+[16:01.70] which is the sponsor of today's video,
+[16:03.70] Switch AI. And we're going to be
+[16:05.70] speaking with a special guest. Hey
+[16:07.50] Bijan, welcome back to the channel.
+[16:09.80] >> Thanks very much for having me. Excited
+[16:11.80] to be back. So tell us a little bit
+[16:13.80] about Switch Rooms. On this channel, the
+[16:15.80] number one model or what gets insane in
+[16:18.30] all caps in the title basically changes
+[16:20.50] every week. But on a real team, every
+[16:22.50] agent lives in its own private session.
+[16:24.90] Swap the model and you start from zero.
+[16:26.90] If you loop in a teammate, you're copy
+[16:28.70] pasting what the agent has already
+[16:30.20] figured out just to get the other
+[16:31.70] teammate up to speed. Switch puts the
+[16:33.90] agents you already use into one shared
+[16:36.30] room with your team in the chat app that
+[16:38.50] you already have. Here's my real setup.
+[16:40.60] One Slack room for my pool SIM with
+[16:42.90] rules for who does what. Deep Seek V 4.1
+[16:46.10] Flash in Deep Seek's own harness does
+[16:48.30] the cheap first pass. It reproduces the
+[16:50.60] bug and writes a fix.
+[16:52.50] Then I tag Claude Opus 55 in the same
+[16:55.10] thread. It reads the history, asks
+[16:57.40] before running its checks, and catches
+[16:59.30] an edge case Deep Seek missed. Pocket
+[17:01.70] shots were still flying off the table.
+[17:04.10] Deep Seek fixes it and Claude signs off.
+[17:07.00] And nothing gets committed until I
+[17:08.70] approve. Two models, two providers, one
+[17:11.60] shared context. In the newest Switch
+[17:13.50] Rooms update makes setup way faster.
+[17:15.90] Switch Buddy configures your rooms and
+[17:17.70] agents through chat. You get built-in
+[17:19.60] console chat even without Slack,
+[17:21.70] reusable room templates, and native
+[17:23.50] connectors for GitHub, Google Docs,
+[17:25.70] Linear, and Jira. Switch the agent,
+[17:28.00] switch the model, keep the context. It's
+[17:30.30] open source and self-hostable. I ran it
+[17:32.60] all locally. That's really cool, Bijan.
+[17:34.80] Thank you so much for sharing that. Of
+[17:36.70] course. And to learn more about Switch,
+[17:38.80] take a look at the links in the
+[17:40.40] description and the pinned comment. And
+[17:42.80] if you want to show us your setup with #
+[17:45.70] how I switch. So we now have the local
+[17:48.00] model running. We can see right here it
+[17:49.90] is working in open code on the C++ skate
+[17:52.50] game. For information about the
+[17:54.40] specifics of what local model is being
+[17:56.40] used right here as well as like the
+[17:57.90] sampling parameters and things like
+[17:59.40] this, we'll just refer to this chart
+[18:01.30] right here. So this is a 4-bit
+[18:03.30] quantization of both the model and the
+[18:05.20] N-gram table. It is set to a little over
+[18:07.60] a million context and the reasoning is
+[18:09.60] set to the highest possible.
+[18:11.30] Additionally to that, these are the
+[18:12.90] suggested sampling parameters for
+[18:14.80] thinking mode. So in terms of this
+[18:16.50] specific setup, it is currently using
+[18:18.50] around 60 gigs of VRAM at a million
+[18:20.70] context. Yes, that is definitely going
+[18:23.00] to be more than likely a lot of folks
+[18:25.30] will have on hand to be able to run this
+[18:27.00] model locally. So in terms of what
+[18:29.30] system is running this, it is a 6000 Pro
+[18:31.80] Blackwell system. Honestly,
+[18:34.50] I'm less interested in the actual
+[18:36.30] hardware that's running it and more in
+[18:38.20] the fact that the results we see right
+[18:39.90] here are going to be coming from a
+[18:41.80] four-bit quantization of this model just
+[18:44.20] using this specific setup right here. So
+[18:46.60] basically, I want to get a good feel for
+[18:48.50] how it performs as well at a four-bit
+[18:50.30] quant, which I would imagine a lot of
+[18:51.80] folks will likely be using this app. So
+[18:53.80] next up with the local four-bit
+[18:55.70] quantization, we have our C++ skate
+[18:58.10] game, which I am quite excited to take a
+[19:00.00] look at. I would hope this will be of
+[19:02.60] decent quality. So let's turn the
+[19:04.30] speaker on.
+[19:05.80] This is like
+[19:08.60] And keep in mind this was
+[19:11.00] with the local four-bit quantization,
+[19:14.20] it's almost like it's trying to do so
+[19:16.50] much to be an absolute
+[19:19.00] jaw-dropping result that it bit off more
+[19:21.70] than it can chew because there are
+[19:23.90] individual elements of this that are
+[19:26.00] highly, highly, highly impressive
+[19:28.30] comparatively to what one would expect
+[19:30.20] to see, like the mini map up at the top,
+[19:33.20] the dense amount of traffic and then the
+[19:36.20] trees over to the left of the player.
+[19:38.30] Those things all look absolutely
+[19:40.70] fantastic. Now the downside of this is
+[19:43.20] unfortunately one, the text. It is very
+[19:45.90] difficult for some of the smaller models
+[19:47.80] like this to properly do text when
+[19:49.60] they're not allowed to use dependencies.
+[19:51.60] So that's something that kind of trips
+[19:53.30] them up and that's what we're seeing
+[19:54.60] here, I do believe. Additionally,
+[19:57.40] it's just um it's not all there
+[20:00.50] in terms of, you know,
+[20:03.20] the floating buildings and things like
+[20:04.90] that definitely pose some of an issue as
+[20:07.00] well. I will say though, that is a more
+[20:10.70] competent result than the Qwen 420 Qwen
+[20:13.50] 3.8 27B because it actually moves a
+[20:16.80] little. The Qwen 3.8 27B result did not
+[20:20.20] move at all or if it did, it was just
+[20:22.80] like really messed up. So, this is one
+[20:24.81] that, in my opinion, absolutely 100%
+[20:27.11] warrants a follow-up.
+[20:30.81] All right, supposedly some of the
+[20:32.40] improvements to the skate game have been
+[20:34.51] made.
+[20:35.51] Yep.
+[20:36.51] Definitely Well, it's a bit more
+[20:38.61] playable off the bat. We have some
+[20:40.70] grinding logic. Oh, the cinematic
+[20:42.40] replay. Still, that's very promising for
+[20:46.51] a model of this size. It is still
+[20:49.61] troubled. It definitely bit off more
+[20:51.20] than it could chew. Oh, well. Yes,
+[20:53.20] definitely in that case. However, the
+[20:55.70] fact remains this is a more promising
+[20:57.81] result than what was seen from the Dense
+[20:59.70] Q 3.8 27 B. Keeping in mind, this was a
+[21:02.61] Q 4 quantization. I also did the robot
+[21:05.11] arm test using the local 4-bit
+[21:07.20] quantization. Now, after about 40
+[21:09.61] minutes, I opted to stop this because it
+[21:11.70] unfortunately didn't really properly
+[21:14.61] do the task. It was on the highest
+[21:16.61] reasoning effort. However, I have to say
+[21:18.70] it did an interesting job where you can
+[21:21.20] clearly see in the time lapse the arm is
+[21:23.51] trying to get the car. Even when it
+[21:25.70] accidentally knocks it pretty far out of
+[21:27.81] the way, it's still moving in ways that
+[21:30.40] indicate it's trying to go towards it.
+[21:32.61] So, interesting to see. Now, the thing
+[21:35.01] that actually really impressed me with
+[21:36.70] this is the infographic that I asked it
+[21:39.01] to make following the task. This is
+[21:41.11] really actually quite well done. It did
+[21:42.81] it quickly. And again, this was the
+[21:44.40] 4-bit quantization just running locally
+[21:47.11] and on the highest potential reasoning
+[21:49.31] effort that it could have. So, I have to
+[21:51.01] say the infographic was the more
+[21:52.70] impressive part of this. It did quite a
+[21:54.81] nice job not only just putting it
+[21:57.01] together and getting like the UI and
+[21:58.81] everything of this little infographic
+[22:00.31] looking nice, but also explaining what
+[22:02.70] it attempted to do with moving the arm.
+[22:04.61] And it's just a cool test within a test,
+[22:07.51] I guess, to see if it can make something
+[22:09.01] like this. So, not 100% successful.
+[22:12.01] Maybe given infinite time. However, I
+[22:14.61] still don't know based off of some of
+[22:16.20] the things I saw, I think that the car
+[22:18.81] was ultimately moved a bit too far away.
+[22:21.40] Although it may have just wanted to walk
+[22:23.51] the arm towards the car, which
+[22:26.20] I don't want it doing next to the laptop
+[22:27.91] that runs this, but definitely
+[22:29.61] interesting. So next up, using the local
+[22:32.11] Q4 quantization, we're going to be
+[22:34.01] trying the Subway FPS game with the
+[22:36.51] rocket launcher and like the new one
+[22:38.31] where the train comes and picks us up
+[22:39.91] and brings us to a subsequent station,
+[22:42.01] which is a harder level. So our local Q4
+[22:44.71] quant Subway FPS has completed. I
+[22:48.01] I'm pretty eager to see this one. I
+[22:49.41] would imagine as well, this will
+[22:50.91] probably be a fairly acceptable result.
+[22:53.71] Let's just see. Last stop. Okay, I can
+[22:55.81] already tell this is
+[22:58.81] harboring the potential for
+[23:01.11] uh
+[23:01.81] a bench maxing. Okay, no, because the
+[23:04.11] weapons are not visible.
+[23:06.11] Let's just explore.
+[23:08.31] Really not bad. Everything seems to be
+[23:10.61] more or less put together in terms of I
+[23:13.21] don't see anything here that's
+[23:14.51] ridiculously out of place or messed up.
+[23:17.61] Good. So the weapons, although
+[23:19.61] invisible, do take effect. So let's see.
+[23:22.01] Are there bullet holes in the
+[23:23.01] environment? Bench maxed.
+[23:25.51] And shell casing. So
+[23:28.41] nice.
+[23:30.11] This is nicely done. The shell casings
+[23:32.41] are are cool. Oh my
+[23:35.31] It's a vending machine.
+[23:37.71] Volt cola. Even some like
+[23:40.91] I won't say lore, but you know.
+[23:43.21] We'll reload this.
+[23:46.31] Actually, I'll save that for the train.
+[23:58.41] Heck down. All right, let's see. The
+[24:00.31] train's going to come now.
+[24:02.31] Not bad.
+[24:08.61] Shall we blow this train
+[24:10.51] up, I should say? Cool. All right, and
+[24:12.71] then we have some like
+[24:14.41] you know, damage effect. They come at
+[24:16.31] night.
+[24:18.51] Cool. It's got a little bit of
+[24:19.81] vibration, but nothing Oh, okay, over
+[24:22.41] the top.
+[24:24.11] Interesting. The station here is a
+[24:26.91] little different. Although there are
+[24:28.41] still remnants of the uh first station
+[24:31.61] incident.
+[24:33.91] I enjoyed that.
+[24:35.71] I have some nitpicks, mainly like the
+[24:37.61] weapons weren't visible.
+[24:40.21] I think that's about the only one. I
+[24:41.61] also asked it to fix the weapons not
+[24:43.71] appearing just because I wanted to see
+[24:45.21] what it would have done for the weapon
+[24:46.51] models. All right, not bad. There is no
+[24:48.91] right click to zoom, but overall I'm
+[24:50.81] satisfied with these weapon models.
+[24:54.81] And a pickup. Good.
+[24:56.51] I wanted to just see what the weapons
+[24:58.21] were going to look like. All right, so
+[24:59.81] this is one where I did this using the
+[25:01.91] API model, so not the local four-bit
+[25:04.31] quant. I gave it this photo of the Chads
+[25:06.71] as the AI had decided to name this for
+[25:08.71] some random reason.
+[25:10.01] And I told it to turn it into a 3D model
+[25:13.01] that can be printed. That's high detail
+[25:15.01] and around 100 mm or like four or so
+[25:17.41] inches. So if we scroll back up, I'll
+[25:19.31] try to find the prompt I sent it. It
+[25:21.11] worked very very quickly, which has me a
+[25:23.41] bit concerned in terms of what we're
+[25:24.91] about to see. I would like a high detail
+[25:27.31] 100 mm STL, which is like a 3D print
+[25:29.81] file, of the scene depicted in this
+[25:31.61] photo that can be printed without
+[25:32.91] supports.
+[25:34.51] So we'll
+[25:36.11] we'll see what we get. The speed at
+[25:37.91] which it did this is partially
+[25:39.91] concerning.
+[25:46.31] Damn, that's actually significantly
+[25:48.11] significantly better than what I was
+[25:50.21] anticipating.
+[25:52.41] To the point where
+[25:55.31] this wouldn't be fully no supports, but
+[25:58.41] look at that. It even labeled it Chads.
+[26:05.61] And it's exactly 100 mm on the longest
+[26:08.31] axis axis.
+[26:11.51] I'm actually really impressed with this.
+[26:13.21] Okay, this was through the cloud API, so
+[26:15.21] it will be the model running at max
+[26:16.71] performance
+[26:17.91] hypothetically, but I think this is
+[26:19.61] print worthy. I don't like
+[26:21.91] it doesn't
+[26:23.21] I don't see a specific figure for how
+[26:24.91] long this took, but it was incredibly
+[26:27.21] fast. So overall the Chads 3D diorama
+[26:31.21] that was printed actually came out
+[26:33.21] absolutely fantastic. I think that this
+[26:35.81] may be the most impressive result I've
+[26:38.11] seen from this model even considering
+[26:40.71] that it's been performing very well
+[26:42.11] overall. It just really did well to that
+[26:44.51] point. I wanted it printed faster, so I
+[26:46.61] actually set the printer to 166%
+[26:49.71] speed, which will reduce quality and
+[26:52.31] still it came out really really nice. So
+[26:54.81] I am very very impressed with this job
+[26:57.01] right here and it's just like kind of
+[26:58.81] funny the whole way it did the scene and
+[27:00.51] things like that. I'm as I said very
+[27:03.11] very happy with this one. So as we
+[27:04.81] partially heard while playing that
+[27:06.51] Guitar Store Shred game, I also did the
+[27:08.91] Steve the PC Repair Man game.
+[27:11.11] Interestingly, this is one where it
+[27:13.31] needed to use a local voice model that
+[27:16.71] is on the system called Kokoro to create
+[27:19.31] the voice asset. So as we can see right
+[27:21.11] here, it created them via the local
+[27:23.11] model on the system. So beyond the fact
+[27:25.01] that this is creating a game using
+[27:27.01] Blender and Godot, the Steve the PC
+[27:29.01] Repair Man game for those who are
+[27:30.31] familiar, thank you. For those who are
+[27:32.11] not
+[27:33.41] yeah whatever. Um [laughter]
+[27:35.51] it just shows its capability to actually
+[27:37.71] orchestrate a tiny little text-to-speech
+[27:40.41] model that's running locally on the
+[27:41.81] system being used here to create these
+[27:44.01] voice assets. So it's something a little
+[27:45.71] beyond just 3D design and game design.
+[27:48.71] Now again, this was using Blender and
+[27:50.71] Godot. So we'll take a peek at this
+[27:52.81] right now. [music]
+[27:55.31] I can already
+[27:57.81] No, you know what? I'm going to refrain.
+[28:00.01] But so far this actually looks somewhat
+[28:01.91] promising.
+[28:09.92] [snorts]
+[28:10.51] I'm going to eat my words on that one.
+[28:12.51] What if we hit continue?
+[28:15.11] >> There it is again.
+[28:15.91] >> Thank goodness. All right, it fixed it
+[28:17.61] and it fixed it really quickly, so I'm
+[28:19.51] happy about that. Um I'm not going to
+[28:21.81] let it finish what it was doing cuz
+[28:23.91] for the purpose of this
+[28:24.81] >> There it is again. [music] That noise,
+[28:26.51] Steven, like a kitten in a blender.
+[28:28.91] >> What?
+[28:30.91] What?
+[28:32.41] Who the
+[28:33.41] Why would you use that as a as a
+[28:35.91] descriptor for that noise?
+[28:37.51] >> Harold used to say my memory was going.
+[28:40.01] >> Hold up. Hold up. I'm sorry, but
+[28:42.81] it it didn't
+[28:47.31] like a kitten in a blender? It's not
+[28:50.51] even funny.
+[29:00.01] Huh?
+[29:07.01] Kill me out. It's not even like it's
+[29:09.41] it's not even like you're absolutely
+[29:11.61] right. That's on me. It's like, well,
+[29:13.81] let me try to convince you that this
+[29:15.21] isn't as
+[29:16.71] as it seems.
+[29:25.51] All right, I'm done. I'm done. We're
+[29:27.61] just going to
+[29:31.14] [laughter]
+[29:33.91] This is a sick, indisturbed model. I
+[29:36.81] don't know what is going on
+[29:38.81] it be at this
+[29:40.31] this engram table or or
+[29:43.81] some architectural decision that was
+[29:48.81] I don't even know where I'm clicking.
+[29:50.01] Like
+[29:51.91] All right, let's just
+[29:53.81] try to ignore that.
+[29:56.11] >> There it is again. That noise, Steven,
+[29:58.41] like a kitten in a blender. [music]
+[30:00.01] >> That's the CMOS battery.
+[30:02.51] Your computer forgot how to remember.
+[30:04.61] >> Oh, honey, that's the [music] nicest
+[30:06.41] thing anyone said to me all month.
+[30:08.81] Harold used to say my memory was going.
+[30:11.31] Then he forgot
+[30:11.91] >> I I think so with a metaphor like that,
+[30:13.91] lady.
+[30:15.01] You're sick.
+[30:16.51] >> 9,000 hours on that machine, and it
+[30:18.91] still [music] boots every morning
+[30:20.01] because you talk to it. Machines like
+[30:22.31] being talked to, Mrs. Ellis.
+[30:24.41] >> Flattery. Harold said the same thing
+[30:26.11] about me. There, [music] was that the
+[30:28.11] fix, dear?
+[30:29.21] >> Battery's in. She'll remember everything
+[30:31.21] now. Dates, passwords, and where she hid
+[30:33.51] the good fudge.
+[30:34.61] >> The cupboards, never mind, [music] dear.
+[30:36.61] >> You're too thin. Eat something. You look
+[30:39.11] like a keyboard with legs.
+[30:40.41] >> Body shaming.
+[30:42.41] >> The name means nothing to you, I
+[30:44.41] suspect.
+[30:44.91] >> Then this globe head comes in out of
+[30:47.01] nowhere.
+[30:49.71] >> twice, once to each side. He keeps what
+[30:52.31] his clients call
+[30:53.11] >> There's a fish tank in the corner.
+[30:55.41] >> Every seller, [music]
+[30:56.41] every price on a machine that has never
+[30:58.91] touched a network, an offline little
+[31:01.41] tyrant.
+[31:02.41] >> Beige Tower, CRT, [music]
+[31:04.31] custom inventory software from '96.
+[31:07.01] >> How could you possibly know that?
+[31:09.39] >> [music]
+[31:09.51] >> Because it's what I'm going to fix. His
+[31:11.61] housekeeper already paid a front company
+[31:13.51] to send me. The cover writes itself.
+[31:15.29] [music]
+[31:15.91] Old man, old computer, old tech. Nobody
+[31:18.71] ever looks at the tech.
+[31:19.87] >> [snorts]
+[31:20.11] >> Satellite phone, first class [music]
+[31:22.11] tickets to Prague. You earn them a
+[31:24.21] >> A lot of time it's Prague.
+[31:26.01] >> A bridge board, hand soldered. That's
+[31:28.11] not agency issue.
+[31:29.51] >> It mirrors his drive while it diagnoses.
+[31:32.61] You walk out with your invoices. We walk
+[31:35.11] out with the ledger.
+[31:36.71] >> Standard rate, Mr. Thomas. 100% upfront.
+[31:40.21] >> Already wired. You are the only man
+[31:42.81] alive I would trust with a screwdriver.
+[31:45.71] >> High praise. I'll try not to bleed on
+[31:47.61] the carpet.
+[31:48.51] >> The study is the second door on the
+[31:50.41] left. His nephews patrol. They are not
+[31:53.31] stupid. They are, however, bored.
+[31:56.11] >> Bored guards are just students, Mr.
+[31:57.91] Thomas. I've graded worse papers.
+[32:03.01] >> Oh, cool. Thanks for finally getting rid
+[32:04.91] of the black bars that were obscuring
+[32:06.81] half of the dialogue for the entirety of
+[32:08.71] this. That's great. The sideways posters
+[32:10.81] here, just the icing on the cake for
+[32:12.71] this sick, disgusting game. The Bike
+[32:15.31] Club, one night only. That's actually
+[32:17.31] kind of a cool poster if I just ignore
+[32:19.11] everything that's happened so far. All
+[32:21.01] right, we have a duck on the shelf,
+[32:22.91] which is also coincidentally the logo
+[32:24.91] for this sick and twisted disgusting
+[32:26.71] game.
+[32:27.71] I will say that fish tank is actually
+[32:29.30] [music] quite decently done from like a
+[32:31.21] lighting perspective. And the fact that
+[32:33.11] it actually tried to show the water
+[32:35.21] inside the glass, two transparent
+[32:37.61] materials that otherwise could have been
+[32:40.01] like skipped over, maybe like that
+[32:41.71] kitten line should have been. So, also
+[32:43.71] we have light coming in from seemingly a
+[32:46.11] invisible skylight. I'm just kind of
+[32:48.21] like I'm you know what? I'm going off. I
+[32:50.41] don't care. I'm sorry, but this result
+[32:52.11] has triggered me. We have that's
+[32:54.31] actually cool. The receipt $12 no
+[32:57.51] refunds. Nice. Something's gone very
+[32:59.71] wrong and the whole computer's frozen.
+[33:02.21] All right, for some reason it froze up.
+[33:04.11] Let's just continue. Okay, that's
+[33:06.71] actually cool. It it continued. The
+[33:09.01] problem is I can't figure out how to
+[33:11.41] take this briefcase and initiate like a
+[33:14.71] a scene change. Oh, okay, that's
+[33:16.91] that's great. That is
+[33:19.81] literally
+[33:21.21] the metaphorical
+[33:23.67] [laughter]
+[33:24.51] skip
+[33:25.81] Good.
+[33:25.91] >> reclining misery, tiny [music]
+[33:27.61] chocolates, and a man called Julian who
+[33:29.61] says absolutely not at all about
+[33:31.81] everything. Harold Ellis would have
+[33:33.51] hated it. [music] Too quiet. Mrs. Ellis
+[33:36.51] would have fed the chocolates to Biscuit
+[33:38.01] and told the stewardess about Harold.
+[33:39.71] >> Can cats eat chocolate cuz
+[33:41.31] >> Mr. Thomas, you land in 4 hours. Mrs.
+[33:45.01] Vyalova expects [music] you at 9:00. Her
+[33:47.31] employer is difficult. Everyone's
+[33:50.01] employer is difficult, Mr. [music]
+[33:51.51] Thomas. That's what they pay for,
+[33:53.51] difficult. The study is the second door
+[33:56.11] on the left.
+[33:56.61] >> Yeah, yeah, we know the nephews are
+[33:58.11] bored.
+[33:59.31] >> They are bored and boredom is how men
+[34:01.61] like [music] that get creative.
+[34:03.31] Understood and Mr. Thomas. Yes. The
+[34:06.61] fudge, I'm bringing it [music] back. She
+[34:08.21] asked twice.
+[34:09.41] >> Of course, bring the fudge.
+[34:11.71] >> You must be the technician. Enter.
+[34:13.71] Victor is in a meeting that will not
+[34:15.21] end. [music] The machine is in the
+[34:16.41] study. The second door on the left. Do
+[34:18.51] not touch anything else. Anything. He
+[34:20.61] counts the paintings on Monday.
+[34:22.31] >> Old computer, old tech. [music] I'll be
+[34:24.31] out before 9:00.
+[34:25.51] >> Ma'am, you are not like the last one.
+[34:27.31] >> The last one broke it, ma'am.
+[34:29.21] >> Yes, he called it upgrade day. The
+[34:30.91] machine [music] has not booted since 6
+[34:33.01] months of Victor's little tyrant dark.
+[34:35.11] >> 6 months, poor thing's been holding its
+[34:37.01] breath.
+[34:37.71] >> Then breathe it out. The tea [music]
+[34:39.11] things are in the kitchen. Do not drink
+[34:40.81] from the good cups.
+[34:41.91] >> The elevator is 12 m of bad decision.
+[34:44.51] Walk like you own the place. Tex [music]
+[34:46.21] always do.
+[34:47.71] >> All right. So let's just look around
+[34:49.11] this
+[34:50.11] this place, okay? I'm assuming that's
+[34:52.21] one of the nephews.
+[34:56.61] I I don't know. You know what? I'm just
+[34:58.51] going to
+[35:00.61] The footstep sounds are nice. Is Are
+[35:02.91] these elevator doors? Nope.
+[35:04.91] Uh
+[35:05.61] I
+[35:10.11] Nice. Oh, okay.
+[35:13.21] Slip past
+[35:15.01] second door on the left.
+[35:17.11] Well, I don't think we're going to have
+[35:18.01] a problem slipping past this guy.
+[35:25.11] Yeah, you stay there.
+[35:27.81] Okay. How I can I can't get in the
+[35:36.81] >> Chaos denying everything. Classic. The
+[35:39.11] ledger is clear. Payment confirmed. 100%
+[35:42.53] [music]
+[35:43.11] up front as always. Mrs. Ellis called.
+[35:46.31] Wants her old computer back. Says Harold
+[35:48.41] gets lonely without it. Give it to her.
+[35:51.51] Already boxed. New CMOS battery included
+[35:54.21] on the house. [music] Thomas, you
+[35:56.01] understand I can't keep giving you
+[35:58.11] raises. You're not giving [music] me
+[35:59.81] raises, Mr. Thomas. You're giving me
+[36:02.11] invoices.
+[36:05.11] >> Oh.
+[36:07.11] Oh.
+[36:10.91] Well,
+[36:12.31] that
+[36:15.51] um
+[36:17.24] [snorts]
+[36:18.55] [laughter]
+[36:19.41] I don't know. It Honestly, like
+[36:23.31] I've I've done this with much larger
+[36:26.11] models.
+[36:27.61] Admittedly, they were older.
+[36:31.21] And they I I recall I believe it was
+[36:33.71] like a meta model, maybe like one of
+[36:35.41] their first big ones that came out.
+[36:37.91] And I tried this and it just it wasn't
+[36:40.11] even at this level. Although that may
+[36:41.51] have been a 3JS result, I can't imagine
+[36:43.92] that would have been more complicated.
+[36:45.92] The the takeaway is and remember we used
+[36:47.92] this from the API.
+[36:49.82] So it was not a four-bit quant or
+[36:51.62] anything and it overall it did a decent
+[36:54.52] job aside from
+[36:56.52] some glitches and like continuity and
+[36:59.32] and then the
+[37:00.42] totally disturbing disturbing dialogue.
+[37:03.02] All right, so the final thing we're
+[37:04.12] going to do is a horror game which
+[37:06.32] surprisingly we already did in the form
+[37:08.42] of the Steve the PC Repair game. This is
+[37:10.62] using the the local four-bit
+[37:12.42] quantization. This is the bowling
+[37:14.42] inversion game where
+[37:17.02] it's
+[37:18.02] human-sized pins that are bowling and
+[37:21.32] the pins are pin-sized humans in
+[37:24.02] business attire.
+[37:26.02] So we'll see how this goes
+[37:27.72] using Blender and Godot as well.
+[37:30.52] And this is a the local one. So we'll
+[37:32.22] get to see a Blender and Godot result
+[37:34.12] from both the model running through the
+[37:35.62] API and then a four-bit quant running
+[37:37.52] locally. Something you if you're more
+[37:39.72] likely to end up using.
+[37:42.02] Look at the icon.
+[37:44.72] We can already tell this is going to be
+[37:47.72] an event.
+[37:49.32] Oh.
+[37:52.62] Okay.
+[37:54.02] Not
+[37:56.12] not sound because the speaker was off.
+[37:58.52] It's
+[37:59.72] simple
+[38:01.02] but
+[38:03.12] it doesn't actually look too bad.
+[38:05.42] Left mouse or space to wind up release
+[38:07.62] the ball.
+[38:09.72] It's just
+[38:15.02] That's well done. That is well done.
+[38:17.92] I almost wished that there was a slow-mo
+[38:20.92] because look at the
+[38:21.72] >> The employee has arrived.
+[38:23.72] >> And
+[38:25.92] Cool. This is
+[38:34.14] [laughter]
+[38:35.22] It's funny because it looks like a C++
+[38:38.32] result.
+[38:39.52] The Inkling Mini
+[38:41.32] C++ version of this
+[38:43.72] had a very similar aesthetic. Now
+[38:45.82] obviously using Blender and Godot it's
+[38:47.62] going to be easier for it to make better
+[38:49.72] looking models and just like the pin,
+[38:52.42] this is
+[38:53.52] actually
+[38:55.52] I'm pleased with this. And in a way,
+[38:57.52] it's
+[38:57.82] >> arrived.
+[38:59.42] How exciting.
+[39:00.72] >> than the Steve the PC Repair Man game.
+[39:02.72] Oh.
+[39:03.62] [screaming]
+[39:04.93] [laughter]
+[39:06.12] Oh, that was Oh, okay, that's how we can
+[39:07.92] get some slow mos, just by rolling it
+[39:09.82] with really low power.
+[39:11.52] So, let's do that.
+[39:13.02] >> A new employee has
+[39:14.92] arrived.
+[39:16.72] [screaming] How [laughter] exciting.
+[39:19.12] >> And it's keeping score. I mean Oh, good.
+[39:21.92] Don't gutter ball. Don't gutter ball.
+[39:24.72] >> A new employee has arrived.
+[39:27.22] How exciting.
+[39:31.52] >> We'll just We'll run this through
+[39:32.82] because why not? Oh, nice.
+[39:35.42] >> A new employee has arrived.
+[39:38.02] How exciting.
+[39:45.22] >> Oh.
+[39:45.72] >> A new employee has arrived.
+[39:48.32] How exciting.
+[39:50.12] >> [laughter]
+[39:51.32] >> Lane 13.
+[39:52.82] I wonder if it chose that on purpose for
+[39:54.52] like the spookiness of it cuz 13 is like
+[39:57.12] a
+[39:57.22] >> employee has arrived.
+[39:58.62] >> number. A light flicker I just noticed.
+[40:01.42] Not bad. All right.
+[40:06.92] Take it. [laughter]
+[40:07.52] >> A new employee has arrived. [snorts]
+[40:10.02] How exciting.
+[40:19.32] Game complete.
+[40:21.12] >> Not bad.
+[40:24.62] That was
+[40:27.32] a perfectly ordinary bowling simulator.
+[40:29.42] Everything is as expected. The model
+[40:31.62] does seem to have a bit of cleverness to
+[40:34.22] its conversational ability, I will say.
+[40:37.12] All right, there's one final thing I
+[40:38.32] want to do and then we'll wrap it. All
+[40:40.12] right, so the final thing I want to do
+[40:41.52] is take this photo that I had posted on
+[40:44.12] X saying this will continue until Cuen
+[40:46.92] Four is released. Um
+[40:49.42] and I want ask it.
+[40:51.22] I'll use the local one for this.
+[40:53.92] Just going to do a bunch of question
+[40:55.42] marks and we'll see if it like looks at
+[40:57.12] the picture and understands to respond.
+[40:59.82] Um,
+[41:01.42] basically a very relaxed Quen branded
+[41:03.82] capybara mascot lounging in a car trunk.
+[41:06.62] Overall,
+[41:07.82] I don't think I'm going to do a results
+[41:10.22] overview for this one. There was simply
+[41:11.72] too much.
+[41:13.52] I will say
+[41:15.12] performance wise throughout the testing,
+[41:18.22] sometimes when you test a smaller local
+[41:20.22] model, especially quantized, you kind of
+[41:22.62] tell and you feel like, okay, I have to
+[41:24.02] work within the confines of like this
+[41:25.82] box, this box being the raw capability
+[41:28.42] potential of this model like as a
+[41:30.52] ceiling. This one I didn't really feel
+[41:33.52] that. It was like, oh yeah, I don't mind
+[41:35.32] throwing bigger things at this. I just
+[41:37.32] found that like subconsciously I had a
+[41:39.62] level of faith in the model's capability
+[41:42.02] that is oftentimes there when testing
+[41:44.12] bigger, beefier models where it's like,
+[41:45.82] yeah, I know it's going to be able to do
+[41:47.22] this. It's going to be something at
+[41:48.42] least cool to look at. It still was not
+[41:51.22] like like the Steve the PC repairman
+[41:53.72] Blender and Godot game. It was pretty
+[41:55.32] basic, but it still did the entire
+[41:58.02] thing. It orchestrated a local text to
+[41:59.92] speech model to actually come up with
+[42:01.32] the assets. Even doing a simple Blender
+[42:03.62] and Godot game with a 4-bit quant, the
+[42:05.42] bowling one, it did not do a bad job.
+[42:08.52] I honestly think one of the more
+[42:09.62] disappointing results was probably one
+[42:11.72] the browser OS, which I totally forgot.
+[42:14.52] I actually had it fix the GTA game and
+[42:16.72] this was just using the cloud one. Okay,
+[42:18.92] and we can see that basically not much
+[42:20.92] got fixed. So this was still overall
+[42:23.32] quite disappointing. The browser OS was
+[42:25.82] not very impressive, nor was actually
+[42:29.02] the skate game was very impressive. The
+[42:31.32] problem was I think it just bit off more
+[42:33.32] than it could chew and basically to
+[42:36.02] properly get this world
+[42:38.92] working at this scale is outside the
+[42:41.52] scope currently of a 35 billion
+[42:43.52] parameter mixture of experts model, not
+[42:45.62] even a dense one, even if it has the
+[42:47.22] additional capability bolted on. It just
+[42:50.12] tried doing too much here, which made it
+[42:52.52] look potentially very, very impressive,
+[42:54.52] but I honestly think it would have been
+[42:56.22] better to have a simpler block where we
+[42:58.22] can actually skate around and do some
+[43:00.22] stuff. So,
+[43:02.02] overall, I think that a lot of folks are
+[43:04.02] going to be extremely, extremely
+[43:05.62] impressed and happy to have this model.
+[43:07.92] I will say capability-wise here,
+[43:10.72] Qanba 3.8 Flash next is definitely going
+[43:13.32] to be putting the Mac down on this
+[43:14.92] thing. However, hopefully
+[43:17.62] that will evolve into a Qanba 4 Flash
+[43:21.12] cuz that model was fantastic, still is.
+[43:23.92] So,
+[43:24.72] overall, very interesting and I think
+[43:26.52] there are rumors, I genuinely don't
+[43:28.22] know, of more Qanba 4 local models being
+[43:30.72] released. So, a Dense 27B maybe and then
+[43:33.22] a 3.8 Flash next replacement is
+[43:35.32] something that will be really awesome to
+[43:37.42] see, hopefully. So, overall, that is
+[43:39.92] going to conclude our first look and
+[43:41.32] test of Qanba 3.
+[43:44.02] I'm going to get the names messed up of
+[43:45.42] Qanba 4 35B-A3B.
+[43:48.52] Overall, very interesting and
+[43:52.12] excitingly something that a lot of folks
+[43:54.22] can just go test themselves on their own
+[43:55.92] hardware. So, that's really the biggest
+[43:57.62] takeaway. If you have any questions,
+[43:59.52] please leave them in the comments unless
+[44:01.12] they're about the Steve the PC Repair
+[44:02.82] Man game and thanks for watching.

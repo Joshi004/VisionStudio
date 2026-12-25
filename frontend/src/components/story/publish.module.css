@@ -1,0 +1,160 @@
+/*
+ * The publish flow (UI/UX revamp UX-023): the four steps on the left, the summary with the
+ * checklist and Upload on the right, staying in view. In a narrow step area the summary moves
+ * under the steps. Token-only colours.
+ */
+
+.layout {
+  container-type: inline-size;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: var(--mantine-spacing-lg);
+  align-items: start;
+}
+
+@container (max-width: 760px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .summary {
+    position: static;
+  }
+}
+
+.steps {
+  min-width: 0;
+}
+
+.summary {
+  position: sticky;
+  top: calc(var(--app-sticky-top, 0px) + var(--mantine-spacing-md));
+}
+
+/* --- One step ---------------------------------------------------------------------------------- */
+
+.step {
+  min-width: 0;
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+  scroll-margin-top: calc(var(--app-sticky-top, 0px) + var(--mantine-spacing-md));
+}
+
+.stepHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: var(--mantine-spacing-sm);
+}
+
+.stepNumber {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 50%;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepNumber[data-state="done"] {
+  border-color: var(--mantine-color-teal-filled);
+  background-color: var(--mantine-color-teal-filled);
+  color: var(--mantine-color-white);
+}
+
+.stepNumber[data-state="needs_you"] {
+  border-color: var(--mantine-color-orange-filled);
+  color: var(--mantine-color-orange-text);
+}
+
+.stepNumber[data-state="running"] {
+  border-color: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-filled);
+}
+
+.stepTitle {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.stepActions {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+  margin-left: auto;
+}
+
+.stepBody {
+  min-width: 0;
+  padding-left: 34px;
+}
+
+@container (max-width: 560px) {
+  .stepBody {
+    padding-left: 0;
+  }
+}
+
+.facts {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- The summary --------------------------------------------------------------------------------- */
+
+.summaryThumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-stage);
+}
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: var(--mantine-spacing-xs) 0;
+  border-top: 1px solid var(--app-border);
+  border-bottom: 1px solid var(--app-border);
+  list-style: none;
+}
+
+.checkItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 19px;
+}
+
+.checkItem > :first-child {
+  flex: none;
+  margin-top: 2px;
+}
+
+.checkText {
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.checkItem[data-ok] .checkText {
+  color: var(--app-muted);
+}
+
+.uploadWrap {
+  display: block;
+}

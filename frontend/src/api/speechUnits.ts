@@ -73,6 +73,7 @@ export function useSpeechUnits(projectId: number) {
 export function usePlanAllSpeechUnits(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not plan the speech units" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/speech-units/run",
@@ -96,30 +97,41 @@ export function usePlanAllSpeechUnits(projectId: number) {
 
 /**
  * Plans the speech units of one scene. `confirmReplaceManual` is true only after the user agreed
- * to replace cuts they made.
+ * to replace cuts they made. Also used by the bulk Regenerate, which reports each failure itself.
  */
+export async function planSceneSpeechUnits(
+  projectId: number,
+  sceneId: string,
+  confirmReplaceManual: boolean,
+) {
+  const { data, error, response } = await api.POST(
+    "/api/projects/{project_id}/speech-units/{scene_id}/run",
+    {
+      params: { path: { project_id: projectId, scene_id: sceneId } },
+      body: { confirm_replace_manual: confirmReplaceManual },
+    },
+  );
+  if (!data) {
+    throw new ApiError(
+      detailMessage(error, `Could not plan the speech units (HTTP ${response.status}).`),
+      response.status,
+    );
+  }
+  return data;
+}
+
+/** The speech units and audio are loaded again after a bulk plan. */
+export function refreshSpeechUnits(queryClient: QueryClient, projectId: number) {
+  return refreshAfterPlanning(queryClient, projectId);
+}
+
+/** `planSceneSpeechUnits` for one scene, with the error toast. */
 export function usePlanOneSceneSpeechUnits(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { sceneId: string; confirmReplaceManual: boolean }) => {
-      const { data, error, response } = await api.POST(
-        "/api/projects/{project_id}/speech-units/{scene_id}/run",
-        {
-          params: { path: { project_id: projectId, scene_id: input.sceneId } },
-          body: { confirm_replace_manual: input.confirmReplaceManual },
-        },
-      );
-      if (!data) {
-        throw new ApiError(
-          detailMessage(
-            error,
-            `Could not plan the speech units (HTTP ${response.status}).`,
-          ),
-          response.status,
-        );
-      }
-      return data;
-    },
+    meta: { errorTitle: "Could not plan the speech units" },
+    mutationFn: (input: { sceneId: string; confirmReplaceManual: boolean }) =>
+      planSceneSpeechUnits(projectId, input.sceneId, input.confirmReplaceManual),
     onSettled: () => refreshAfterPlanning(queryClient, projectId),
   });
 }
@@ -128,6 +140,7 @@ export function usePlanOneSceneSpeechUnits(projectId: number) {
 export function useSaveSpeechUnits(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the speech units", errorShownInline: true },
     mutationFn: async (input: { sceneId: string; units: SpeechUnitInput[] }) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/speech-units/{scene_id}",

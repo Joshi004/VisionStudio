@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDraftChanged } from "../../ui/forms/useUnsavedChanges";
 import { Button, Group, Paper, Stack, Text, TextInput, Textarea } from "@mantine/core";
 
 import type { SceneInput, SceneItem } from "../../api/scenes";
@@ -34,6 +35,7 @@ export function ScenesEditor({ initial, saving, error, onSave, onCancel }: Scene
       idTouched: true,
     })),
   );
+  const dirty = useDraftChanged(rows);
 
   const change = (index: number, part: Partial<Row>) =>
     setRows(rows.map((row, position) => (position === index ? { ...row, ...part } : row)));
@@ -116,6 +118,7 @@ export function ScenesEditor({ initial, saving, error, onSave, onCancel }: Scene
         date.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the scenes"

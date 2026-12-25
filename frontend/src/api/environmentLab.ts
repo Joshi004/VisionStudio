@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
+import type { MutationFeedbackMeta } from "../queryClient";
 import { LAB_KEY } from "./imageLab";
 import { invalidateAfterJobAction } from "./jobs";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
@@ -104,6 +105,7 @@ export function useLibraryEnvironment(environmentId: number | null) {
 export function useCreateEnvironment() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The environment was not saved", errorShownInline: true },
     mutationFn: async (body: EnvironmentIn) => {
       const { data, error, response } = await api.POST("/api/lab/environments", { body });
       if (!data) {
@@ -116,9 +118,10 @@ export function useCreateEnvironment() {
 }
 
 /** Changes the profile (which adds a version), archives or unarchives, or both at once. */
-export function useEditEnvironment() {
+export function useEditEnvironment(feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The environment was not saved", ...feedback },
     mutationFn: async (input: { environmentId: number; body: EnvironmentPatch }) => {
       const { data, error, response } = await api.PATCH("/api/lab/environments/{environment_id}", {
         params: { path: { environment_id: input.environmentId } },
@@ -131,6 +134,26 @@ export function useEditEnvironment() {
     },
     onSuccess: () => refreshAfterChange(queryClient),
   });
+}
+
+/**
+ * Archives or brings back one environment, with no cache handling: the library's bulk Archive runs it
+ * item by item (`runBulk`) and refreshes once with `refreshEnvironmentLibrary`.
+ */
+export async function requestArchiveEnvironment(environmentId: number, archived: boolean) {
+  const { data, error, response } = await api.PATCH("/api/lab/environments/{environment_id}", {
+    params: { path: { environment_id: environmentId } },
+    body: { archived },
+  });
+  if (!data) {
+    throw failure(error, response.status, "The environment was not saved");
+  }
+  return data;
+}
+
+/** Marks every environment list and page old, after a bulk change. */
+export function refreshEnvironmentLibrary(queryClient: QueryClient) {
+  return refreshAfterChange(queryClient);
 }
 
 // --- Versions ----------------------------------------------------------------------------------
@@ -211,6 +234,7 @@ export function useEnvironmentReferences(environmentId: number | null) {
 export function useStartReference() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The picture could not be started" },
     mutationFn: async (environmentId: number) => {
       const { data, error, response } = await api.POST(
         "/api/lab/environments/{environment_id}/references",
@@ -229,6 +253,7 @@ export function useStartReference() {
 export function useChooseReference() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The picture was not chosen" },
     mutationFn: async (input: { referenceId: number; candidateId: number }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/environments/references/{reference_id}/choose",

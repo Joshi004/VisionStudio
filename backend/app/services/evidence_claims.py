@@ -3,7 +3,11 @@
 
 Every version is a new `evidence_claim_list` row and a stored row is never changed (the artifact
 provenance convention, DATABASE_STRUCTURE.md Section 2.1). `content` is `{next_id, claims}`, and
-a claim is `{id, origin, start, end, text, hint, kind_hint, reason, kept}` (Section 5).
+a claim is `{id, origin, start, end, text, hint, kind_hint, want, speaker, reason, kept}`
+(Section 5). `want` is `evidence` or `soundbite` (the owner's choice, SB-001) and `speaker` names
+who says a sound bite; a claim stored before they existed reads as `evidence` with no speaker.
+The script rules of a sound bite (`services/soundbite_rules`, SB-005) are worked out on every
+read by `with_soundbite_rules` and are never stored.
 
 - `origin` `owner`: marked by the owner. `reason` is empty and `kept` is true.
 - `origin` `glm`: proposed by the model. `kept` is null until the owner keeps (true) or drops
@@ -39,7 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import EvidenceClaimList, Job, Project
 from app.db.state_memo import memoized_state
 from app.jobs import store
-from app.services import explainer, projects
+from app.services import explainer, projects, soundbite_rules
 from app.services.number_words import numbers_in
 from app.services.script_ranges import nearest_occurrence, snap_to_words
 
@@ -51,6 +55,18 @@ ORIGIN_OWNER: Final = "owner"
 ORIGIN_GLM: Final = "glm"
 
 KINDS: Final = ("number", "quote", "statement", "event", "other")
+# What the owner wants for a claim: ordinary evidence, or a clip of the person saying the quote
+# (`Sound_bite_implementation_phases.md`, SB-3).
+WANT_EVIDENCE: Final = "evidence"
+WANT_SOUNDBITE: Final = "soundbite"
+WANTS: Final = (WANT_EVIDENCE, WANT_SOUNDBITE)
+# Who last chose `want` for a claim: the owner (the controls on the claim card) or the model (when
+# it proposed claims, SB-015). The model never changes a claim whose `want` the owner chose. A
+# claim nobody chose for has None.
+WANT_BY_OWNER: Final = "owner"
+WANT_BY_GLM: Final = "glm"
+# The longest name an owner may give for who says a sound bite.
+SPEAKER_MAX_CHARS: Final = 100
 # The longest note an owner may add to a claim.
 HINT_MAX_CHARS: Final = 300
 # The most claims the owner may mark in one project.
@@ -64,9 +80,14 @@ _CLAIM_FIELDS: Final = (
     "text",
     "hint",
     "kind_hint",
+    "want",
+    "speaker",
+    "want_by",
     "reason",
     "kept",
 )
+# What a claim stored before sound bites (or before the model chose them) reads as.
+_CLAIM_DEFAULTS: Final = {"want": WANT_EVIDENCE, "speaker": None, "want_by": None}
 
 OFF_MESSAGE: Final = (
     "Evidence is only for an explainer with a continuous voice and evidence switched on, and "
@@ -146,7 +167,8 @@ def reanchor_claims(script: str | None, claims: Sequence[dict[str, Any]]) -> lis
     found: list[dict[str, Any]] = []
     taken: list[tuple[int, int]] = []
     order = sorted(claims, key=lambda claim: (claim["origin"] != ORIGIN_OWNER, claim["start"]))
-    for claim in order:
+    for stored in order:
+        claim = {**_CLAIM_DEFAULTS, **stored}
         placed = {key: claim[key] for key in _CLAIM_FIELDS}
         start, end, text = claim["start"], claim["end"], claim["text"]
         ok = False
@@ -168,6 +190,35 @@ def reanchor_claims(script: str | None, claims: Sequence[dict[str, Any]]) -> lis
     return sorted(found, key=lambda claim: claim["start"])
 
 
+def with_soundbite_rules(
+    script: str | None, claims: Sequence[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The claims with the script rules of a sound bite (SB-005), worked out now and never
+    stored: `soundbite_block` (why the words cannot be a sound bite, or None) for every claim
+    whose words are in the story, and `soundbite_warnings` and `soundbite_hints` for the claims
+    that are sound bites. `claims` are as `reanchor_claims` gives them.
+    """
+    ruled: list[dict[str, Any]] = []
+    for claim in claims:
+        block: str | None = None
+        warnings: list[dict[str, Any]] = []
+        hints: list[str] = []
+        if script is not None and not claim["words_changed"]:
+            result = soundbite_rules.check(script, claim)
+            block = result.block
+            if is_soundbite(claim):
+                warnings, hints = result.warnings, result.hints
+        ruled.append(
+            {
+                **claim,
+                "soundbite_block": block,
+                "soundbite_warnings": warnings,
+                "soundbite_hints": hints,
+            }
+        )
+    return ruled
+
+
 def counting(claims: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     """The claims that count and sit in the story (not dropped, words not changed)."""
     return [claim for claim in claims if is_active(claim) and not claim.get("words_changed")]
@@ -184,6 +235,21 @@ def _clean_hint(hint: str) -> str:
     if len(cleaned) > HINT_MAX_CHARS:
         raise EvidenceClaimsError(f"A note can be at most {HINT_MAX_CHARS} characters.")
     return cleaned
+
+
+def is_soundbite(claim: dict[str, Any]) -> bool:
+    """Whether the owner chose a sound bite for the claim."""
+    return claim.get("want", WANT_EVIDENCE) == WANT_SOUNDBITE
+
+
+def _clean_speaker(speaker: str) -> str | None:
+    """The speaker's name as one line of plain text, or None when it is empty."""
+    cleaned = " ".join(speaker.split())
+    if len(cleaned) > SPEAKER_MAX_CHARS:
+        raise EvidenceClaimsError(
+            f"A speaker's name can be at most {SPEAKER_MAX_CHARS} characters."
+        )
+    return cleaned or None
 
 
 def _check_kind(kind: str) -> str:
@@ -368,6 +434,9 @@ async def add_mark(
             "text": script[start:end],
             "hint": _clean_hint(hint),
             "kind_hint": kind,
+            "want": WANT_EVIDENCE,
+            "speaker": None,
+            "want_by": None,
             "reason": "",
             "kept": True,
         }
@@ -380,6 +449,37 @@ async def add_mark(
     )
 
 
+def _apply_want(
+    claim: dict[str, Any], changed: dict[str, Any], want: str | None, speaker: str | None
+) -> None:
+    """Sets `want` and `speaker` on `changed` by the rules of a sound bite. Raises
+    EvidenceClaimsError.
+    """
+    if want is not None and want not in WANTS:
+        raise EvidenceClaimsError(f"What is wanted must be one of: {', '.join(WANTS)}.")
+    new_want = want if want is not None else claim["want"]
+    new_speaker = _clean_speaker(speaker) if speaker is not None else claim["speaker"]
+    if new_want == WANT_EVIDENCE:
+        if speaker is not None and new_speaker is not None:
+            raise EvidenceClaimsError("Only a sound bite has a speaker. Choose sound bite first.")
+        changed["want"], changed["speaker"] = WANT_EVIDENCE, None
+        if claim["want"] != WANT_EVIDENCE:
+            changed["want_by"] = WANT_BY_OWNER
+        return
+    if changed["kept"] is False or claim["words_changed"]:
+        raise EvidenceClaimsError(
+            "A sound bite needs a claim that is kept and whose words are still in the story."
+        )
+    problem = soundbite_rules.quote_problem(claim["text"])
+    if problem is not None:
+        raise EvidenceClaimsError(problem)
+    if new_speaker is None:
+        raise EvidenceClaimsError("Say who speaks the quote before choosing a sound bite.")
+    changed["want"], changed["speaker"] = WANT_SOUNDBITE, new_speaker
+    if claim["want"] != WANT_SOUNDBITE or claim["speaker"] != new_speaker:
+        changed["want_by"] = WANT_BY_OWNER
+
+
 async def update_claim(
     session: AsyncSession,
     project: Project,
@@ -388,11 +488,18 @@ async def update_claim(
     hint: str | None = None,
     kind_hint: str | None = None,
     kept: bool | None = None,
+    undecide: bool = False,
+    want: str | None = None,
+    speaker: str | None = None,
 ) -> None:
-    """Changes a claim's note, kind, or (for a proposal of the model) whether it is kept, as a
-    new `manual` version, and commits. A value left as None is not changed, and nothing is
-    stored when nothing changes. Raises EvidenceClaimsError (ClaimNotFoundError for an unknown
-    claim).
+    """Changes a claim's note, kind, `want` and `speaker` (SB-001), or (for a proposal of the
+    model) whether it is kept, as a new `manual` version, and commits. `undecide` takes a kept or
+    dropped proposal back to undecided (the undo of Keep and Dismiss, UX-024). A sound bite needs a
+    speaker, a claim that counts and words that are whole sentences in quotation marks
+    (`soundbite_rules.quote_problem`). Choosing `evidence` clears the speaker, and a speaker
+    for a claim that is not a sound bite is refused. A value left as None is not changed, and
+    nothing is stored when nothing changes. Raises EvidenceClaimsError (ClaimNotFoundError for an
+    unknown claim).
     """
     editing = await _load_for_edit(session, project)
     claim = next((c for c in editing.claims if c["id"] == claim_id), None)
@@ -415,6 +522,12 @@ async def update_claim(
             if _overlaps(claim["start"], claim["end"], others):
                 raise EvidenceClaimsError("Those words overlap another claim.")
         changed["kept"] = kept
+    if undecide and claim["kept"] is not None:
+        if claim["origin"] == ORIGIN_OWNER:
+            raise EvidenceClaimsError("Your own marks are always kept. Remove the mark instead.")
+        changed["kept"] = None
+    if want is not None or speaker is not None:
+        _apply_want(claim, changed, want, speaker)
     if all(changed[key] == claim[key] for key in _CLAIM_FIELDS):
         return
     claims = [changed if c["id"] == claim_id else c for c in editing.claims]
@@ -448,6 +561,9 @@ async def start_suggest(session: AsyncSession, project: Project) -> Job:
     reason = blocked_reason(project)
     if reason is not None:
         raise EvidenceClaimsError(reason)
+    if not project.ai_suggestions:
+        # VIS-001 (VA-4): GLM is asked only when the project has AI suggestions on.
+        raise EvidenceClaimsError(projects.AI_SUGGESTIONS_OFF_MESSAGE)
     assert project.script_text is not None
     row = await latest(session, project.id)
     job, _created = await store.create_job(
@@ -473,14 +589,23 @@ async def save_ai_version(
     based_on_version: int | None,
     script_hash: str,
     proposals: Sequence[dict[str, Any]],
-) -> EvidenceClaimList:
+    soundbites: Sequence[dict[str, str]] = (),
+) -> tuple[EvidenceClaimList, list[dict[str, str]]]:
     """Adds the next version with the model's proposals (`source` is `ai`). Flushes but does not
-    commit: the job commits it together with finishing itself.
+    commit: the job commits it together with finishing itself. Answers the version and the sound
+    bite choices of the model that were not applied, as `[{claim, why}]`.
 
-    `proposals` are `{start, end, text, kind_hint, reason}`, already found in the story as it was
-    when the job was queued. The claims the owner has decided on stay; the proposals the owner
-    has not decided on are replaced (one with the same words and place keeps its id). Raises
-    EvidenceClaimsError when the story or the claims are no longer what the job started from.
+    `proposals` are `{start, end, text, kind_hint, reason}` (and `soundbite`, `speaker` when the
+    model chose a sound bite), already found in the story as it was when the job was queued.
+    `soundbites` are the model's choices among the claims already marked, `{id, speaker}`. The
+    claims the owner has decided on stay; the proposals the owner has not decided on are replaced
+    (one with the same words and place keeps its id). Raises EvidenceClaimsError when the story
+    or the claims are no longer what the job started from.
+
+    **The model's sound bite choices** (SB-015) are applied only when the code rules allow:
+    a speaker is named and the words pass `soundbite_rules.quote_problem`; for a claim already
+    marked, also that it counts, is still in the story, is ordinary evidence now and that the
+    owner never chose its `want`. A choice that is applied is stored with `want_by` `glm`.
     """
     script = project.script_text
     if script is None or script_sha256(script) != script_hash:
@@ -496,12 +621,34 @@ async def save_ai_version(
     }
     next_id = _next_id(row)
     stay = [claim for claim in claims if not is_undecided(claim)]
+    not_applied: list[dict[str, str]] = []
+    marked_by_id = {claim["id"]: claim for claim in stay}
+    for choice in soundbites:
+        claim = marked_by_id.get(choice["id"])
+        label = claim["text"][:80] if claim is not None else choice["id"]
+        why = _marked_refusal(claim, choice["speaker"])
+        if why is not None:
+            not_applied.append({"claim": label, "why": why})
+            continue
+        assert claim is not None
+        claim["want"], claim["speaker"], claim["want_by"] = (
+            WANT_SOUNDBITE,
+            choice["speaker"],
+            WANT_BY_GLM,
+        )
     for proposal in proposals:
         key = (proposal["start"], proposal["end"], proposal["text"])
         claim_id = old_ids.get(key)
         if claim_id is None:
             claim_id = f"c{next_id}"
             next_id += 1
+        want, speaker, want_by = WANT_EVIDENCE, None, None
+        if proposal.get("soundbite"):
+            why = _soundbite_refusal(proposal["text"], proposal.get("speaker"))
+            if why is None:
+                want, speaker, want_by = WANT_SOUNDBITE, proposal["speaker"], WANT_BY_GLM
+            else:
+                not_applied.append({"claim": proposal["text"][:80], "why": why})
         stay.append(
             {
                 "id": claim_id,
@@ -511,11 +658,14 @@ async def save_ai_version(
                 "text": proposal["text"],
                 "hint": "",
                 "kind_hint": proposal["kind_hint"],
+                "want": want,
+                "speaker": speaker,
+                "want_by": want_by,
                 "reason": proposal["reason"],
                 "kept": None,
             }
         )
-    return await _add_version(
+    version = await _add_version(
         session,
         project,
         source=SOURCE_AI,
@@ -524,6 +674,29 @@ async def save_ai_version(
         claims=stay,
         next_id=next_id,
     )
+    return version, not_applied
+
+
+def _soundbite_refusal(text: str, speaker: str | None) -> str | None:
+    """Why the model may not make words a sound bite, or None when it may: the words must be
+    whole sentences in quotation marks and a speaker must be named.
+    """
+    if not speaker:
+        return "no speaker was named"
+    return soundbite_rules.quote_problem(text)
+
+
+def _marked_refusal(claim: dict[str, Any] | None, speaker: str) -> str | None:
+    """Why the model may not make an already marked claim a sound bite, or None."""
+    if claim is None:
+        return "no such marked claim"
+    if not is_active(claim) or claim["words_changed"]:
+        return "the claim is dropped or its words are no longer in the story"
+    if claim["want_by"] == WANT_BY_OWNER:
+        return "the owner chose what this claim wants"
+    if is_soundbite(claim):
+        return "it is a sound bite already"
+    return _soundbite_refusal(claim["text"], speaker)
 
 
 # --- Reading the state ---------------------------------------------------------------------
@@ -564,7 +737,9 @@ async def state(session: AsyncSession, project: Project) -> ClaimsState:
     row = await latest(session, project.id)
     return ClaimsState(
         latest=row,
-        claims=reanchor_claims(project.script_text, _stored_claims(row)),
+        claims=with_soundbite_rules(
+            project.script_text, reanchor_claims(project.script_text, _stored_claims(row))
+        ),
         job=await store.latest_job(session, project.id, JOB_TYPE),
         blocked_reason=blocked_reason(project),
         wanted=True,

@@ -40,6 +40,15 @@ the sound's own seconds (its time 0 is the first sample it plays):
 - *The video model's sound under a bed* (MD-17): the shot audio is lowered by a setting wherever a
   bed plays, never during a line of dialogue. The setting is 0 (off) until the owner tunes it.
 
+**Music in a continuous explainer** (EXM-005). The music sits under a talking voice, so for a
+continuous explainer `_music_timeline` ignores a cue's `under_voice` and `swell_in_gaps`: every
+score sound is lowered by `MixSettings.explainer_duck_db` and holds that level through every gap
+shorter than `EXPLAINER_MUSIC_HOLD_GAP_S`, so it never rises between ordinary sentences. A cue's
+posts (the gaps the music plan chose, `MusicSource.posts`) are the only place it comes up: a sound
+gets a `rises` entry, the pause of each post (cut by the render's own speech spans, so never over a
+word) raised by `MixSettings.explainer_post_rise_db`. A story's own keys and values do not change.
+The values are recorded in `constants` of such a render.
+
 **Captions** (timeline version 3, EXPLAINER-008). For an explainer, `captions` holds the style and
 the caption groups made by `caption_plan.build_captions` from each speech's word timing (narration
 and dialogue alike), on the story's timeline, and `burned` (CAP-001): whether the render draws
@@ -64,17 +73,98 @@ default (`take`) the sound inside a presenter clip is dropped, because it is a c
 B-roll sound is ducked under the take as it is under narration. `narration` is empty and `voice`
 is null for every other render.
 
+**Graphic overlays** (OVL-005). A render of a project with graphic suggestions may have the
+optional key `graphic_overlays`: each entry is a full-frame video laid at (0, 0) over every shot
+it spans, on top of callouts and evidence cards. It changes no shot and no second of the story, so
+the version stays 6. A callout that starts in one is left out, as under a graphic shot.
+
+**Footage** (FTG-006). A render of a project with footage may have the optional key
+`footage_overlays`: each entry is an opaque full-frame H.264 clip (no sound) laid at (0, 0) over
+every shot it spans, **under** callouts, evidence cards, split evidence and graphic overlays. It
+changes no shot and no second of the story, so the version stays 6. An entry may have `credit`,
+the line that names its source, drawn in the top margin for its span. A callout that starts over a
+page or a PDF is left out; over a video or a photo it is kept and drawn as over B-roll. Footage
+gets no sound effect.
+
+**Evidence beside a graphic** (OVL-007). Where an overlay and evidence share the screen, the
+overlay entry has `split` true and the `(x, y)` of its panel (its video is drawn at the panel's
+size), and the optional key `split_evidence` holds the evidence side: each entry is a full-frame
+opaque video (the evidence drawn in its half, the other half empty) laid at (0, 0) under the
+overlays. The version stays 6.
+
+**Split only while both are on** (TRN-003). The evidence side covers only the stretch's split
+phases: while evidence is alone, its own shot or card shows. The optional key `split_stretches`
+holds each stretch's whole span, its `phases` (`split`, `graphic_alone`, `evidence_alone`) and the
+`moves` between them, in story frames. An overlay that is also alone in its stretch has `pieces`
+that cover its frames: a `split` piece at its panel, a `graphic_alone` piece centred at its `(x, y)`
+over a full-frame `plate` of the graphic's background colour. The version stays 6.
+
+**The graphic in two shapes** (TRN-005). A graphic that is also alone in its stretch is drawn a
+second time at the output size, from the same source and for the same span. The overlay entry then
+has `full` (that drawing's attempt, path and frames), and its `graphic_alone` pieces have `variant`
+`full` and lie at 0, 0 with no plate. Without that drawing they stay centred on their plate. The
+entry's `moves` (`frame`, `frames`, `to`) are the changes of shape, inside the `split` pieces: the
+first frames of a split piece after an alone one move `to` the `panel` (the full drawing shrinks
+evenly toward the panel and fades out over it, or, without it, the plate fades out while the panel
+glides to its place), and the last frames of one before an alone piece move `to` the `full` frame,
+the same backwards. The version stays 6.
+
+**Sound effects** (EXM-007). A project with `sound_effects` on (`SoundEffectSource`) may have the
+optional key `sound_effects`. Its `entries` are the evidence sound at the first frame of every
+evidence shot and evidence card, placed so that the sound's loudest moment lands on that frame. A
+sound that would play over a sound bite, or that starts less than `SOUND_EFFECT_MIN_SPACING_S`
+after the one before, is left out (listed in `skipped`). Code places them, never a model.
+
+**Graphic sounds** (SND-007). The graphics sound from their own motion: the motion events of each
+graphic shot and graphic overlay (SND-003) are planned into `cues` from the channel's sound kit
+(SND-004) by `graphic_sound_plan.plan_many`, one scene at a time with the scene's own seed, so a
+scene render sounds exactly like that scene in the full render. A graphic is heard only while it is
+on screen (a graphic shot under a full-screen overlay is not; an overlay's full-screen drawing,
+TRN-005, is heard while it shows), nothing sounds in a sound bite, and the evidence sounds keep
+their places. A graphic without events yet gets one soft tick on its first frame (SD-8). Each cue
+has its kit take (`take_id`, `path`, `peak_s`), its story sample (`at_sample`, where its `fit`
+anchor lands), its `gain_db` against the kit level, `cents` and `fit`; `graphic` records the plan
+version, the kit, the base gain and the events version of every graphic placed, so a render can tell
+when it is out of date. The render job builds the cues into one track (`graphic_sound_track`), with
+the thumps in a track of their own that skips the high-pass. Until SND-007 the key held one
+per-project `graphic` sound per graphic in `entries`, and optionally the same on every beat
+(`beat_offset_db`, GRX-005): such a frozen timeline still renders as it was made.
+
+**The lane in the mix** (SND-001). The effects are mixed like the music: a high-pass, a small dip
+where speech lives and a duck under the narration (`duck`, the narration windows a sound touches,
+in story seconds, with `duck_db` and `duck_ramp_s`; the filter values are in `constants`). A
+timeline without the key renders as before, and one frozen before SND-001 renders its lane without
+those filters, so the version stays 6.
+
+**Transitions** (TRN-001). Where one drawn picture follows another on top of the frame (a graphic
+shot or overlay, an evidence shot, a split stretch, a photo, page or PDF of footage), the optional
+key `transitions` says where the cut animates and how (`visual_track`): each entry has the story
+`frame` the incoming picture starts on, the `kind` of move, its length in `frames` and the two
+layers. It changes no shot, frame or sound, and a timeline without it renders as before, so the
+version stays 6.
+
 `master` holds the loudness the finished mix is brought to. Every constant used is recorded.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+import zlib
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
-from app.services import callout_render, caption_plan, font_metrics, frame_counts, render_commands
+from app.services import (
+    callout_render,
+    caption_plan,
+    font_metrics,
+    frame_counts,
+    graphic_sound_plan,
+    render_commands,
+    split_stretches,
+    visual_track,
+)
+from app.services.take_map import NO_REPLACED, TakeMap, TakeMapError
 
 # The shape of `job.input.timeline`. The job refuses a timeline it does not know. Version 2 adds
 # the music layers, the dip of the shot audio under a bed and the master loudness (MUSIC-012).
@@ -86,7 +176,21 @@ from app.services import callout_render, caption_plan, font_metrics, frame_count
 # Version 6 adds motion callouts (CMO-005): `callouts` gains `callout_style`, `look` and `theme`,
 # and an entry may have `motion` (the version it is drawn with, its box and the start of each
 # text). A version 5 timeline has none of them and is read as a track of boxes.
+# A sound bite shot (SB-008) adds a `soundbite` key to its shot's entry; the render job reads shots
+# by the keys it knows, so the version stays 6.
+# The optional `graphic_overlays` key (OVL-005) holds the graphics laid over the shots; a timeline
+# without it renders as before, so the version stays 6 here too.
+# The optional `transitions` key (TRN-001) only marks where a cut animates; the version stays 6.
+# The optional `split_stretches` key and an overlay's optional `pieces` (TRN-003) say where a split
+# stretch is split and where its graphic is alone; the version stays 6.
+# An overlay's optional `full`, a piece's `variant` and an overlay's `moves` (TRN-005) draw the
+# graphic full screen while it is alone and move it between its two shapes; the version stays 6.
 TIMELINE_VERSION: Final = 6
+# A piece of an overlay that shows its full-screen drawing (TRN-005).
+VARIANT_FULL: Final = "full"
+# Where a move of an overlay goes (TRN-005): into its panel, or out to the full frame.
+MOVE_TO_PANEL: Final = "panel"
+MOVE_TO_FULL: Final = "full"
 # The versions the render job reads.
 READABLE_TIMELINE_VERSIONS: Final = (5, 6)
 
@@ -104,6 +208,43 @@ MUSIC_DUCK_RAMP_S: Final = 0.4
 MUSIC_GAP_RELEASE_S: Final = 1.0
 # ... and this long for music that must hold steady.
 MUSIC_GAP_HOLD_S: Final = 4.0
+# --- The music under a continuous explainer's voice (EXM-005). Starting values, to be tuned. ---
+# A gap between two spoken stretches shorter than this keeps the music lowered: it never rises
+# between ordinary sentences.
+EXPLAINER_MUSIC_HOLD_GAP_S: Final = 4.0
+# The ramps of a planned post's rise, shortened to half the pause when the pause is shorter.
+EXPLAINER_POST_RAMP_S: Final = 0.15
+# --- The sound effects of a continuous explainer (EXM-007). Starting values, to be tuned. ------
+# A sound effect that would start less than this long after the one before is left out.
+SOUND_EFFECT_MIN_SPACING_S: Final = 1.5
+# The fade at each end of a sound effect, so it never clicks.
+SOUND_EFFECT_FADE_S: Final = 0.005
+# The take's length is a rounded measurement: the last bit is never played.
+SOUND_EFFECT_TAIL_MARGIN_S: Final = 0.01
+# --- The sound effects lane in the mix (SND-001). Starting values, to be tuned by ear. ---------
+# The lane is lowered this much under the narration (the shot audio's narration windows), with
+# ramps this long, so a sound never covers a word but plays whole in a pause.
+SOUND_EFFECT_DUCK_DB: Final = -4.0
+SOUND_EFFECT_DUCK_RAMP_S: Final = 0.15
+# The rumble under this is taken out (a 12 dB per octave high-pass).
+SOUND_EFFECT_HIGHPASS_HZ: Final = 90.0
+# A small dip where speech lives: a peaking band this many octaves wide around this frequency
+# (about 2.1 to 4.2 kHz), lowered this much.
+SOUND_EFFECT_PRESENCE_HZ: Final = 3000.0
+SOUND_EFFECT_PRESENCE_WIDTH_OCT: Final = 1.0
+SOUND_EFFECT_PRESENCE_DB: Final = -3.0
+# The values of the lane in the mix, as the timeline records them. A render whose timeline
+# recorded other values (or none, made before SND-001) is out of date.
+SOUND_EFFECT_MIX_CONSTANTS: Final[dict[str, float]] = {
+    "sound_effect_duck_db": SOUND_EFFECT_DUCK_DB,
+    "sound_effect_duck_ramp_s": SOUND_EFFECT_DUCK_RAMP_S,
+    "sound_effect_highpass_hz": SOUND_EFFECT_HIGHPASS_HZ,
+    "sound_effect_presence_hz": SOUND_EFFECT_PRESENCE_HZ,
+    "sound_effect_presence_width_oct": SOUND_EFFECT_PRESENCE_WIDTH_OCT,
+    "sound_effect_presence_db": SOUND_EFFECT_PRESENCE_DB,
+}
+ROLE_GRAPHIC: Final = "graphic"
+ROLE_EVIDENCE: Final = "evidence"
 # A short dip around a sound the scene depends on: from DIP_BEFORE_S before to DIP_AFTER_S after.
 DIP_DB: Final = -6.0
 DIP_BEFORE_S: Final = 0.15
@@ -121,8 +262,30 @@ MASTER_LRA: Final = 20.0
 # The crossfade at each edge of a presenter shot switched to its clip's own voice: the take fades
 # out (or in) over this long, inside the shot, while the clip's sound fades in (or out).
 VOICE_FADE_S: Final = 0.05
+# The take's own fade at each edge of a sound bite (SB-008): 10 ms, the lowest of the 10 to 30 ms
+# that §4.7 of `Sound_bite_implementation_phases.md` gives for speech edges. It is inside the
+# take's pieces, never reaching into the clip; SB-009 may change it.
+BITE_EDGE_FADE_S: Final = 0.01
 VOICE_TAKE: Final = "take"
 VOICE_CLIP: Final = "clip"
+
+# --- The sound bite in the mix (SB-009). Starting values, untested by ear. ----------------------
+# A sound bite's own sound is brought to the level of the narrator's take over the span it
+# replaced, boosted by at most this much (a quiet interview can need more than a presenter clip).
+BITE_MAX_BOOST_DB: Final = 12.0
+# The clip's sound fades over this long at each end, inside the clip's own length.
+BITE_CLIP_FADE_S: Final = 0.02
+# The music (score and beds) under a sound bite: a deeper duck than the one under the narrator,
+# down before the clip starts and back up after it ends.
+BITE_MUSIC_DUCK_DB: Final = -26.0
+BITE_DUCK_ATTACK_S: Final = 0.2
+BITE_DUCK_RELEASE_S: Final = 0.45
+# With "music off under this clip" the music goes to (nearly) silence instead, slower in and out.
+BITE_DROP_DB: Final = -90.0
+BITE_DROP_ATTACK_S: Final = 0.5
+BITE_DROP_RELEASE_S: Final = 0.6
+# A story with more music drops than this per ten minutes gets a warning.
+BITE_MAX_DROPS_PER_10_MIN: Final = 3
 
 LANE_SCORE: Final = "score"
 LANE_BED: Final = "bed"
@@ -145,23 +308,52 @@ CAPTION_TIMING_ESTIMATED: Final = "caption_timing_estimated"
 # it; a line of dialogue is spoken inside a clip that is not there, so it is not heard; the scene
 # starts at an unknown place in the story because an earlier scene has no plan.
 SHOT_PLACEHOLDER: Final = "shot_placeholder"
+# The narrator's words under a sound bite's clip are left out of the captions (SB-008).
+SOUNDBITE_CAPTIONS_DROPPED: Final = "soundbite_captions_dropped"
+# Too many sound bites switch the music off for the length of the story (SB-009).
+SOUNDBITE_MUSIC_DROPS: Final = "soundbite_music_drops"
+# A sound effect (EXM-007) has no selected take or no file: a scene render leaves it out.
+SOUND_EFFECT_MISSING: Final = "sound_effect_missing"
 DIALOGUE_NOT_HEARD: Final = "dialogue_not_heard"
 SCENE_START_UNKNOWN: Final = "scene_start_unknown"
+# REV-001: on an explainer, a clip shorter than its shot by more than one frame is used, and its
+# last frame is held for the frames it lacks.
+CLIP_SHORT: Final = "clip_short"
 
 # Why a shot is a placeholder in a scene render.
+# A presenter, B-roll or graphic shot that footage and graphic overlays cover completely is not made
+# (FTG-016). Its picture is never seen when the covers are there; the words say why when one is not.
+PLACEHOLDER_HIDDEN: Final = "Not made: footage or a graphic covers this shot"
 PLACEHOLDER_NO_CLIP: Final = "No clip yet"
 PLACEHOLDER_CLIP_FILE_MISSING: Final = "Clip file missing"
 PLACEHOLDER_NO_GRAPHIC: Final = "No graphic yet"
 PLACEHOLDER_GRAPHIC_FILE_MISSING: Final = "Graphic file missing"
 PLACEHOLDER_NO_EVIDENCE: Final = "No evidence clip yet"
 PLACEHOLDER_EVIDENCE_FILE_MISSING: Final = "Evidence clip file missing"
+# A sound bite shot has no clip made for it yet (the evidence clips step makes it, SB-009).
+PLACEHOLDER_NO_SOUNDBITE: Final = "Sound bite clip not made yet"
+PLACEHOLDER_SOUNDBITE_FILE_MISSING: Final = "Sound bite clip file missing"
 # Only in the timing timeline of a provisional music placement (SCN-011): a clip that is shorter
 # than its shot counts as missing there, so the placement can still be made.
 PLACEHOLDER_CLIP_TOO_SHORT: Final = "Clip too short"
 PLACEHOLDER_GRAPHIC_TOO_SHORT: Final = "Graphic too short"
 PLACEHOLDER_EVIDENCE_TOO_SHORT: Final = "Evidence clip too short"
+PLACEHOLDER_SOUNDBITE_TOO_SHORT: Final = "Sound bite clip too short"
 # An evidence card (EVD-011) with no clip is left out of a scene render, with this warning code.
 CARD_WITHOUT_CLIP: Final = "card_without_clip"
+# A graphic overlay (OVL-005) with no video is left out of a scene render, with this warning code.
+OVERLAY_WITHOUT_VIDEO: Final = "overlay_without_video"
+# A graphic overlay covers an evidence card or a full-screen evidence shot: the graphic is on top
+# (an overlay that is drawn beside the evidence, OVL-007, does not).
+OVERLAY_OVER_EVIDENCE: Final = "overlay_over_evidence"
+# The evidence drawn beside a graphic (OVL-007) with no clip is left out of a scene render, with
+# this warning code; and the one whose quote is too small to read at its half of the frame.
+SPLIT_WITHOUT_VIDEO: Final = "split_without_video"
+SPLIT_SMALL_TEXT: Final = "split_small_text"
+# A piece of footage (FTG-006) with no clip is left out of a scene render, with this warning code.
+FOOTAGE_WITHOUT_CLIP: Final = "footage_without_clip"
+# A footage piece of these kinds is text on a page: a callout that starts over it is dropped.
+FOOTAGE_TEXT_KINDS: Final = ("page", "pdf")
 
 # A music sound cut by the edge of a scene render fades over this long (a starting value, not yet
 # tuned by ear).
@@ -206,6 +398,13 @@ class GraphicSource:
     path: str
     frame_count: int | None
     file_exists: bool
+    # The beats of its resolved brief (GRX-005): each beat's id and its frame on the clip's own
+    # clock (`graphic_traces.beats_of`), in order. Empty when the attempt recorded none.
+    beats: tuple[tuple[str, int], ...] = ()
+    # Its motion events (SND-003): the stored `motion_events` when it has events, else None (not
+    # traced yet, a failed trace, or not a generated component), and their rules' version.
+    motion: Mapping[str, Any] | None = None
+    events_version: int | None = None
 
 
 @dataclass(frozen=True)
@@ -220,6 +419,9 @@ class EvidenceSource:
     file_exists: bool
     # True for a clip drawn split with a callout (EVD-016): callouts that start in it are kept.
     split: bool = False
+    # The shot id of the evidence shot right before it in its scene, when the clip was drawn as a
+    # follow-on clip of that shot's (CNT-003): it starts on that clip's last picture.
+    follows: str | None = None
 
 
 @dataclass(frozen=True)
@@ -263,6 +465,159 @@ class SourceLineSource:
 
 
 @dataclass(frozen=True)
+class OverlayPiece:
+    """A part of a graphic drawn in a split stretch with one layout (TRN-003): beside the evidence
+    at its panel's `(x, y)`, or alone. Alone it is the full-screen drawing at 0, 0 (`variant`
+    `full`, TRN-005), or, when the graphic has none, the panel drawing centred at `(x, y)` over a
+    full-frame `plate` of the graphic's background colour (`#RRGGBB`)."""
+
+    start_s: float
+    end_s: float
+    layout: str
+    x: int
+    y: int
+    plate: str | None = None
+    variant: str | None = None
+
+
+@dataclass(frozen=True)
+class OverlaySource:
+    """A graphic overlay over the shots of a scene (OVL-005): `start_s` and `end_s` sit on the
+    scene's timeline like a shot's, and `graphic` is the video the owner's choice (or the rule)
+    picks for it, or None while it has none. It is laid full screen over every shot it spans.
+    """
+
+    overlay_id: str
+    text: str
+    start_s: float
+    end_s: float
+    graphic: GraphicSource | None
+    # Drawn in a split stretch at the size of a panel (OVL-007): `start_s` and `end_s` are then
+    # the span it is drawn for in the stretch, and `(x, y)` is its panel on the frame. `pieces`
+    # cut that span by layout (TRN-003).
+    split: bool = False
+    x: int = 0
+    y: int = 0
+    pieces: tuple[OverlayPiece, ...] = ()
+    # The full-screen drawing its `full` pieces show (TRN-005), drawn for the same span.
+    full: GraphicSource | None = None
+    # Set for the part of a joined overlay (VIS-004) in a later scene: the scene where its words
+    # start, which it belongs to. `start_s` is then where its clip's first frame falls on this
+    # scene's timeline (before 0), and `end_s` where its part here ends. A render that has the
+    # scene where it starts lays it from there and leaves this part out; a render of this scene
+    # alone lays it from the scene's first frame, with its clip played from that point on.
+    home_scene_id: str | None = None
+
+
+@dataclass(frozen=True)
+class StretchPhaseSource:
+    """A part of a split stretch with one layout (TRN-003), on the scene's timeline."""
+
+    start_s: float
+    end_s: float
+    layout: str
+
+
+@dataclass(frozen=True)
+class StretchSource:
+    """A split stretch of a scene (TRN-003): its whole span and its phases, on the scene's
+    timeline."""
+
+    stretch_id: str
+    start_s: float
+    end_s: float
+    phases: tuple[StretchPhaseSource, ...]
+
+
+@dataclass(frozen=True)
+class SplitClipSource:
+    """The clip of evidence beside a graphic (OVL-007): the newest ready clip made for it, a
+    full-frame opaque video with the evidence in its half. `small_text` is the sentence of its
+    `small_text` warning, when it has one."""
+
+    clip_id: int
+    path: str
+    frame_count: int | None
+    file_exists: bool
+    small_text: str | None = None
+
+
+@dataclass(frozen=True)
+class SplitSource:
+    """A piece of evidence beside a graphic overlay (OVL-007): `start_s` and `end_s` sit on the
+    scene's timeline, and `clip` is None while it has no clip."""
+
+    segment_id: str
+    claim_id: str | None
+    item_key: str
+    start_s: float
+    end_s: float
+    clip: SplitClipSource | None
+
+
+@dataclass(frozen=True)
+class FootageClipSource:
+    """The clip of a placed piece of footage (FTG-006): the newest ready clip made for it, an
+    opaque full-frame H.264 video with no sound."""
+
+    clip_id: int
+    path: str
+    frame_count: int | None
+    file_exists: bool
+
+
+@dataclass(frozen=True)
+class FootageSource:
+    """A piece of footage over the shots of a scene (FTG-006): `start_s` and `end_s` sit on the
+    scene's timeline like a shot's, `kind` is `video`, `image`, `page` or `pdf`, `credit` is the
+    line that names its source (None for none), and `clip` is None while it has no clip."""
+
+    placed_key: str
+    mark_id: str
+    item_key: str
+    kind: str
+    start_s: float
+    end_s: float
+    credit: str | None
+    clip: FootageClipSource | None
+    # Set for a piece placed in a scene before (VIS-005), as `OverlaySource.home_scene_id`: the
+    # scene it belongs to. `start_s` is then where its clip's first frame falls on this scene's
+    # timeline (before 0 when it runs on across the cut). A render that has that scene lays it from
+    # there and leaves this out; a render of this scene alone lays its part here.
+    home_scene_id: str | None = None
+
+
+@dataclass(frozen=True)
+class SoundbiteClipSource:
+    """The clip of a sound bite shot (SB-009): the newest ready clip made for it, with the lower
+    third and the credit in the picture and the cut's own sound. `take_window` is the stretch of
+    the narrator's take the clip replaces, in the take's own seconds (None outside a continuous
+    explainer), and `words` the cut's words, `(text, start_s, end_s)` from the clip's start, for
+    the captions in the speaker's `colour`."""
+
+    clip_id: int
+    path: str
+    frame_count: int | None
+    file_exists: bool
+    music_drop: bool = False
+    colour: str | None = None
+    words: tuple[tuple[str, float, float], ...] = ()
+    take_window: tuple[float, float] | None = None
+
+
+@dataclass(frozen=True)
+class SoundbiteSource:
+    """The clip a sound bite shot plays (SB-008): the claim, the clip's item key and how long it
+    plays in the scene, in seconds (the owner's cut moved to whole frames). `clip` is None while
+    the shot has no clip (SB-009)."""
+
+    claim_id: str
+    item_key: str
+    seconds: float
+    clip: SoundbiteClipSource | None = None
+
+
+@dataclass(frozen=True)
 class ShotSource:
     shot_id: str
     # Where the shot sits in its scene's timeline.
@@ -282,15 +637,25 @@ class ShotSource:
     evidence: EvidenceSource | None = None
     # The plan's one-sentence description of the shot, shown on its placeholder (SCN-003).
     description: str | None = None
+    # A sound bite shot (SB-008) plays a real person's clip (SB-009 makes it): until it has one, a
+    # scene render shows a placeholder and a full render is refused.
+    is_soundbite: bool = False
+    soundbite: SoundbiteSource | None = None
+    # A presenter, B-roll or planner graphic shot that footage and graphic overlays cover from its
+    # first frame to its last, and that was never made (FTG-016). It has no take or graphic and is
+    # drawn as a plain frame under its covers, in a full render too.
+    hidden: bool = False
 
     @property
     def is_drawn(self) -> bool:
-        """A graphic or an evidence shot: drawn by code, no take, no sound of its own."""
-        return self.is_graphic or self.is_evidence
+        """A graphic, an evidence or a sound bite shot: no take, no sound of its own from H3."""
+        return self.is_graphic or self.is_evidence or self.is_soundbite
 
     @property
-    def drawn(self) -> GraphicSource | EvidenceSource | None:
+    def drawn(self) -> GraphicSource | EvidenceSource | SoundbiteClipSource | None:
         """The video of a drawn shot, or None while it has none."""
+        if self.is_soundbite:
+            return self.soundbite.clip if self.soundbite is not None else None
         return self.graphic if self.is_graphic else self.evidence
 
 
@@ -329,14 +694,15 @@ class UnitSource:
 @dataclass(frozen=True)
 class VoiceSource:
     """The voice take of a scene of a continuous explainer (FLOW-008). It plays from the scene's
-    start plus `lead_in_s`.
+    start plus the lead-in of `take_map`, which also says where its seconds go on the scene's
+    timeline (SB-002).
     """
 
     audio_id: int
     path: str
     seconds: float
     file_exists: bool
-    lead_in_s: float
+    take_map: TakeMap
 
 
 @dataclass(frozen=True)
@@ -358,6 +724,14 @@ class SceneSource:
     # EVD-012). Empty without evidence.
     cards: list[CardSource] = field(default_factory=list)
     source_lines: list[SourceLineSource] = field(default_factory=list)
+    # The graphic overlays over its shots (OVL-005). Empty without suggestions.
+    overlays: list[OverlaySource] = field(default_factory=list)
+    # The evidence drawn beside those overlays (OVL-007). Empty without a split stretch.
+    splits: list[SplitSource] = field(default_factory=list)
+    # The split stretches with their phases (TRN-003). Empty without a split stretch.
+    stretches: list[StretchSource] = field(default_factory=list)
+    # The footage over its shots (FTG-006). Empty without footage.
+    footage: list[FootageSource] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -368,6 +742,10 @@ class MixSettings:
     true_peak_db: int = -1
     duck_low_db: int = -18
     duck_medium_db: int = -10
+    # A continuous explainer's music (EXM-005): its one duck depth, and how far the music rises
+    # inside a planned post.
+    explainer_duck_db: int = -22
+    explainer_post_rise_db: int = 8
     # 0 leaves the shot audio alone under a bed.
     bed_shot_duck_db: int = 0
 
@@ -387,10 +765,61 @@ class MusicSource:
     cue_mix: dict[str, tuple[str, bool]]
     # Whether beds and point sounds are in the render (the project's ambience switch).
     ambience: bool = True
+    # By cue id: the pauses the music plan chose for the music to rise in, `(start_s, end_s)` on
+    # the story's timeline. Only a continuous explainer's cues have any (EXM-005).
+    posts: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
     # Set only for a provisional placement (SCN-011), made before every clip existed: what it was
     # made from (`music_placement.provisional_inputs`). It is written into `timeline.music` so
     # a scene render can tell later whether it is out of date.
     provisional: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class SoundEffectTakeSource:
+    """The selected take of one sound effect (EXM-006), with what its measurement says."""
+
+    role: str
+    take_id: int
+    path: str
+    file_exists: bool
+    # Where the loudest moment is in the sound, and how long the sound is, in seconds.
+    peak_s: float
+    length_s: float
+    # The integrated loudness of the sound, or None when it could not be measured.
+    lufs: float | None = None
+    # Set when the take cannot be placed (for example it was not measured): a sentence for the
+    # owner. The render then refuses, or leaves the sound out of a scene render.
+    problem: str | None = None
+
+
+@dataclass(frozen=True)
+class KitTakeSource:
+    """A kept take of the sound kit (SND-004): what the render needs to play it."""
+
+    take_id: int
+    role: str
+    path: str
+    peak_s: float
+    length_s: float
+
+
+@dataclass(frozen=True)
+class SoundEffectSource:
+    """The sound effects a render of a project with the switch on is made with (EXM-007):
+    `level_db` is how far under the voice they play, and `takes` has one entry for each per-project
+    sound it needs (the evidence sound), `None` while it has no selected take.
+
+    The graphic sounds (SND-007) come from `kit`: the kept takes of every role, oldest first, with
+    `kit_signature` (`graphic_sound_preview.kit_signature`) and the gain that brings a kit take to
+    the effects' level (`base_gain_db`). `project_id` seeds each scene's plan.
+    """
+
+    level_db: int
+    takes: dict[str, SoundEffectTakeSource | None]
+    kit: dict[str, tuple[KitTakeSource, ...]] = field(default_factory=dict)
+    kit_signature: str = ""
+    base_gain_db: float = 0.0
+    project_id: int = 0
 
 
 @dataclass(frozen=True)
@@ -489,6 +918,7 @@ def scene_edge_fades(
                 entry.get("voice") is not None
                 or entry.get("graphic") is not None
                 or entry.get("evidence") is not None
+                or entry.get("soundbite") is not None
                 or entry.get("placeholder") is not None
                 or not entry.get("has_audio")
             ):
@@ -565,6 +995,530 @@ def constants(mix: MixSettings | None = None) -> dict[str, float]:
     }
 
 
+def explainer_constants(mix: MixSettings) -> dict[str, float]:
+    """The values of a continuous explainer's music mix (EXM-005), recorded only on the timeline
+    of such a render, so a story's recorded constants do not change."""
+    return {
+        "explainer_music_duck_db": float(mix.explainer_duck_db),
+        "explainer_music_post_rise_db": float(mix.explainer_post_rise_db),
+        "explainer_music_hold_gap_s": EXPLAINER_MUSIC_HOLD_GAP_S,
+        "explainer_music_post_ramp_s": EXPLAINER_POST_RAMP_S,
+    }
+
+
+def bite_constants() -> dict[str, float]:
+    """The values of the sound bite in the mix (SB-009), recorded on a timeline that has one. A
+    timeline without a bite does not have them, so it does not change; the render reads a missing
+    one as the value it has here."""
+    return {
+        "bite_max_boost_db": BITE_MAX_BOOST_DB,
+        "bite_clip_fade_s": BITE_CLIP_FADE_S,
+        "bite_music_duck_db": BITE_MUSIC_DUCK_DB,
+        "bite_duck_attack_s": BITE_DUCK_ATTACK_S,
+        "bite_duck_release_s": BITE_DUCK_RELEASE_S,
+        "bite_drop_db": BITE_DROP_DB,
+        "bite_drop_attack_s": BITE_DROP_ATTACK_S,
+        "bite_drop_release_s": BITE_DROP_RELEASE_S,
+    }
+
+
+def sound_effect_constants() -> dict[str, float]:
+    """The values of the sound effects (EXM-007), recorded only on a timeline that has the key,
+    so every other timeline's recorded constants do not change."""
+    return {
+        "sound_effect_min_spacing_s": SOUND_EFFECT_MIN_SPACING_S,
+        "sound_effect_fade_s": SOUND_EFFECT_FADE_S,
+        # The lane in the mix (SND-001).
+        **SOUND_EFFECT_MIX_CONSTANTS,
+    }
+
+
+# One moment a sound effect may be placed at: its first frame (on the story), a rank that orders
+# moments on the same frame, the role, the kind of moment, its reference and its scene. Since
+# SND-007 only the evidence sound is placed this way; the graphics' sounds are planned (`cues`).
+_SoundMoment = tuple[int, int, str, str, str, str]
+
+
+def _sound_moments(
+    shots: list[dict[str, Any]],
+    card_entries: list[dict[str, Any]],
+) -> list[_SoundMoment]:
+    """Where the evidence sound may play (EXM-007): the first frame of every evidence shot and
+    evidence card. A placeholder shot has no evidence key, so it has no moment. A follow-on
+    evidence shot (CNT-003) has none either: its document is already on screen.
+    """
+    moments: list[_SoundMoment] = []
+    for shot in shots:
+        ref = f"{shot['scene_id']}/{shot['shot_id']}"
+        if isinstance(shot.get("evidence"), dict):
+            if shot["evidence"].get("follows") is not None:
+                continue
+            moments.append(
+                (shot["start_frame"], 0, ROLE_EVIDENCE, "evidence_shot", ref, shot["scene_id"])
+            )
+    moments.extend(
+        (card["start_frame"], 0, ROLE_EVIDENCE, "evidence_card", card["id"], card["scene_id"])
+        for card in card_entries
+    )
+    return sorted(moments)
+
+
+@dataclass(frozen=True)
+class GraphicPlacement:
+    """One drawing of a graphic on the story (SND-007): the entry that shows it (`ref`), its
+    attempt, and where it is on screen, for `graphic_sound_plan.plan_many`."""
+
+    scene_id: str
+    ref: str
+    graphic_id: int
+    motion: graphic_sound_plan.GraphicMotion
+    # The version of the rules its events were found with, None when it has none.
+    events_version: int | None = None
+
+
+def _spans_without(
+    window: tuple[float, float], spans: Sequence[tuple[float, float]]
+) -> tuple[tuple[float, float], ...]:
+    """The parts of `window` that no span covers."""
+    left: list[tuple[float, float]] = []
+    cursor = window[0]
+    for start, end in sorted(spans):
+        if start > cursor:
+            left.append((cursor, min(start, window[1])))
+        cursor = max(cursor, end)
+    if cursor < window[1]:
+        left.append((cursor, window[1]))
+    return tuple((start, end) for start, end in left if end > start)
+
+
+def graphic_placements(
+    scenes: Sequence[SceneSource],
+    shots: Sequence[dict[str, Any]],
+    overlay_entries: Sequence[dict[str, Any]],
+    fps: int,
+) -> list[GraphicPlacement]:
+    """Every drawing the story shows a graphic in, with its motion on the story's clock (SND-007).
+
+    A graphic shot is heard over its own frames, except where a full-screen overlay covers it. An
+    overlay is heard over its frames; where it shows its full-screen drawing (TRN-005) that
+    drawing's events are heard instead of the panel's. A drawing without motion events gets
+    `motion` None in its `GraphicMotion`, so the plan gives it its first-frame tick (SD-8).
+    """
+    sources: dict[int, GraphicSource] = {}
+    for scene in scenes:
+        found = [shot.graphic for shot in scene.shots]
+        for overlay in scene.overlays:
+            found.extend((overlay.graphic, overlay.full))
+        for graphic in found:
+            if graphic is not None:
+                sources[graphic.graphic_id] = graphic
+
+    def seconds(frame: int) -> float:
+        return frame / fps
+
+    def motion_of(
+        graphic_id: int,
+        offset: float,
+        window: tuple[float, float],
+        hidden: Sequence[tuple[float, float]],
+    ) -> graphic_sound_plan.GraphicMotion:
+        source = sources.get(graphic_id)
+        return graphic_sound_plan.GraphicMotion(
+            key=0,
+            motion=source.motion if source is not None else None,
+            beats=dict(source.beats) if source is not None else {},
+            offset_s=offset,
+            window=window,
+            hidden=tuple(sorted(hidden)),
+        )
+
+    def version_of(graphic_id: int) -> int | None:
+        source = sources.get(graphic_id)
+        return source.events_version if source is not None and source.motion else None
+
+    # By story frames, not by scene: a joined overlay (VIS-004) covers the shots of the next
+    # scene too.
+    covers: list[tuple[float, float]] = [
+        (seconds(overlay["start_frame"]), seconds(overlay["start_frame"] + overlay["frames"]))
+        for overlay in overlay_entries
+        if not overlay.get("split")
+    ]
+
+    placements: list[GraphicPlacement] = []
+    for shot in shots:
+        if not isinstance(shot.get("graphic"), dict):
+            continue
+        start = seconds(shot["start_frame"])
+        window = (start, seconds(shot["start_frame"] + shot["frames"]))
+        hidden = [(low, high) for low, high in covers if low < window[1] and high > window[0]]
+        placements.append(
+            GraphicPlacement(
+                scene_id=shot["scene_id"],
+                ref=f"{shot['scene_id']}/{shot['shot_id']}",
+                graphic_id=shot["graphic"]["id"],
+                motion=motion_of(shot["graphic"]["id"], start, window, hidden),
+                events_version=version_of(shot["graphic"]["id"]),
+            )
+        )
+    for overlay in overlay_entries:
+        window = (
+            seconds(overlay["start_frame"]),
+            seconds(overlay["start_frame"] + overlay["frames"]),
+        )
+        # Where the clip's first frame falls: before the render's start for the part of a joined
+        # overlay laid without its start (VIS-004).
+        start = seconds(overlay["start_frame"] - overlay.get("clip_offset", 0))
+        # Its sounds are dealt with the scene it is shown in.
+        shown_in = overlay.get("shown_in", overlay["scene_id"])
+        full = overlay.get("full") if isinstance(overlay.get("full"), dict) else None
+        full_spans = [
+            (seconds(piece["start_frame"]), seconds(piece["start_frame"] + piece["frames"]))
+            for piece in overlay.get("pieces") or []
+            if full is not None and piece.get("variant") == VARIANT_FULL
+        ]
+        placements.append(
+            GraphicPlacement(
+                scene_id=shown_in,
+                ref=overlay["id"],
+                graphic_id=overlay["graphic_id"],
+                motion=motion_of(overlay["graphic_id"], start, window, full_spans),
+                events_version=version_of(overlay["graphic_id"]),
+            )
+        )
+        if full is not None and full_spans:
+            placements.append(
+                GraphicPlacement(
+                    scene_id=shown_in,
+                    ref=f"{overlay['id']}#full",
+                    graphic_id=full["graphic_id"],
+                    motion=motion_of(
+                        full["graphic_id"], start, window, _spans_without(window, full_spans)
+                    ),
+                    events_version=version_of(full["graphic_id"]),
+                )
+            )
+    return placements
+
+
+def scene_seed(project_id: int, scene_id: str) -> int:
+    """The seed of one scene's graphic sound plan (SD-5, SND-007): the same project and scene
+    always deal the same takes, in a scene render and in the full render alike."""
+    return zlib.crc32(f"project:{project_id}:scene:{scene_id}".encode())
+
+
+def _graphic_cues(
+    source: SoundEffectSource,
+    placements: Sequence[GraphicPlacement],
+    *,
+    bites_s: Sequence[tuple[float, float]],
+    evidence_s: Mapping[str, Sequence[float]],
+    window_start: int,
+    window_end: int,
+) -> tuple[list[dict[str, Any]], dict[str, Any], list[str]]:
+    """The graphic sounds of the story (SND-007): each scene planned on its own, with its seed, its
+    sound bites blocked and its evidence sounds holding their places. Returns the cues (in story
+    samples, inside the window), what the timeline records about the plan, and the roles the kit
+    could not give even by falling back.
+    """
+    rate = render_commands.SAMPLE_RATE
+    kit_ids = {role: [take.take_id for take in takes] for role, takes in source.kit.items()}
+    takes_by_id = {take.take_id: take for takes in source.kit.values() for take in takes}
+    by_scene: dict[str, list[GraphicPlacement]] = {}
+    for placement in placements:
+        by_scene.setdefault(placement.scene_id, []).append(placement)
+
+    cues: list[dict[str, Any]] = []
+    fallbacks: dict[str, str] = {}
+    missing: set[str] = set()
+    silent: dict[str, int] = {}
+    fallback_ticks = 0
+    events: dict[str, int | None] = {}
+    for scene_id, found in by_scene.items():
+        lows = [p.motion.window[0] for p in found if p.motion.window is not None]
+        highs = [p.motion.window[1] for p in found if p.motion.window is not None]
+        low, high = min(lows, default=0.0), max(highs, default=0.0)
+        blocked = [
+            (start, end)
+            for start, end in bites_s
+            if start < high + graphic_sound_plan.BITE_MARGIN_S and end > low
+        ]
+        plan = graphic_sound_plan.plan_many(
+            [replace(p.motion, key=n) for n, p in enumerate(found)],
+            kit_ids,
+            scene_seed(source.project_id, scene_id),
+            blocked=blocked,
+            extra=evidence_s.get(scene_id, ()),
+        )
+        fallbacks.update(plan.fallbacks)
+        missing.update(plan.missing)
+        fallback_ticks += plan.fallback_ticks
+        for reason, count in plan.silent.items():
+            silent[reason] = silent.get(reason, 0) + count
+        for placement in found:
+            events.setdefault(str(placement.graphic_id), placement.events_version)
+        seen: dict[tuple[str, int, str], int] = {}
+        for cue in plan.cues:
+            assert cue.graphic is not None
+            placement = found[cue.graphic]
+            take = takes_by_id.get(cue.take_id)
+            if take is None:
+                continue
+            at_sample = round(cue.at_s * rate)
+            if not window_start <= at_sample < window_end:
+                continue
+            count = seen.get((placement.ref, cue.event, cue.part), 0)
+            seen[(placement.ref, cue.event, cue.part)] = count + 1
+            cues.append(
+                {
+                    "id": f"cue:{placement.ref}:{cue.event}:{cue.part}:{count}",
+                    "scene_id": scene_id,
+                    "ref": placement.ref,
+                    "graphic_id": placement.graphic_id,
+                    "event": cue.event,
+                    "part": cue.part,
+                    "role": cue.role,
+                    "wanted": cue.wanted,
+                    "take_id": cue.take_id,
+                    "path": take.path,
+                    "peak_s": take.peak_s,
+                    "length_s": take.length_s,
+                    "at_sample": at_sample,
+                    "gain_db": cue.gain_db,
+                    "cents": cue.cents,
+                    "fit": cue.fit.out(),
+                }
+            )
+    cues.sort(key=lambda cue: (cue["at_sample"], cue["id"]))
+    record = {
+        "plan_version": graphic_sound_plan.PLAN_VERSION,
+        "render_plan_version": graphic_sound_plan.RENDER_PLAN_VERSION,
+        "kit": source.kit_signature,
+        "base_gain_db": round(source.base_gain_db, 2),
+        "events": dict(sorted(events.items())),
+        "fallback_ticks": fallback_ticks,
+        "fallbacks": dict(sorted(fallbacks.items())),
+        "missing_roles": sorted(missing),
+        "silent": dict(sorted(silent.items())),
+    }
+    return cues, record, sorted(missing)
+
+
+def cue_span_s(cue: Mapping[str, Any]) -> tuple[float, float]:
+    """About when a planned cue sounds, in story seconds: from where its take starts to where its
+    fit or its take ends. For the duck only; the track builder places it exactly."""
+    rate = render_commands.SAMPLE_RATE
+    fit = cue.get("fit") if isinstance(cue.get("fit"), dict) else {}
+    at = cue["at_sample"] / rate
+    take_length = float(cue.get("length_s") or 0.0)
+    length = fit.get("length_s")
+    length = float(length) if isinstance(length, (int, float)) else take_length
+    anchor = fit.get("anchor")
+    if anchor == "peak":
+        start = at - float(cue.get("peak_s") or 0.0)
+        tail = fit.get("tail_s")
+        end = at + float(tail) if isinstance(tail, (int, float)) else start + take_length
+    elif anchor == "end":
+        start, end = at - length, at
+    else:
+        start, end = at, at + length
+    return start, max(end, start)
+
+
+def _sound_effects_entry(
+    source: SoundEffectSource,
+    moments: list[_SoundMoment],
+    *,
+    bite_spans: Sequence[tuple[int, int]],
+    fps: int,
+    window_start: int,
+    window_end: int,
+    placeholders: bool,
+    warnings: list[dict[str, Any]],
+    placements: Sequence[GraphicPlacement] = (),
+    duck_windows: Sequence[tuple[float, float]] = (),
+) -> dict[str, Any]:
+    """The `sound_effects` part of the timeline (EXM-007). `window_start` and `window_end` are the
+    samples of the story this render covers (the whole story, or one scene's window); a sound
+    whose start falls before the window is cut at its edge. A moment whose role has no usable take
+    refuses a full render and is left out of a scene render with a warning.
+
+    `placements` are the graphics' drawings (SND-007), planned into `cues` after the evidence
+    sounds are placed, so those keep their places. A role the kit lacks, with nothing to fall back
+    to, refuses a full render and leaves its sounds out of a scene render with a warning.
+
+    `duck_windows` (SND-001) are the narration's windows on the story, in seconds. The ones a
+    placed sound touches (ramps included) are recorded as `duck`, in story seconds like the
+    entries' samples (a scene render moves both, `_shift_timeline`), with `duck_db` and
+    `duck_ramp_s`: the render lowers the whole lane there.
+    """
+    rate = render_commands.SAMPLE_RATE
+    usable: dict[str, SoundEffectTakeSource] = {}
+    problems: dict[str, str] = {}
+    wanted_roles = {moment[2] for moment in moments if moment[2] in source.takes}
+    for role in sorted(wanted_roles):
+        take = source.takes[role]
+        if take is None:
+            problems[role] = f"The {role} sound effect has no selected take yet."
+        elif not take.file_exists:
+            problems[role] = f"The file of the {role} sound effect is missing. Make it again."
+        elif take.problem is not None:
+            problems[role] = take.problem
+        else:
+            usable[role] = take
+    if problems:
+        way_out = (
+            " Make it in the Sound effects step, or switch sound effects off in the project's "
+            "settings."
+        )
+        if not placeholders:
+            raise RenderPlanError(" ".join(problems.values()) + way_out)
+        warnings.extend(
+            {
+                "code": SOUND_EFFECT_MISSING,
+                "scene_id": None,
+                "shot_id": None,
+                "message": f"{message} Its moments in this render have no sound.",
+            }
+            for message in problems.values()
+        )
+
+    samples_per_ms = rate // _MS_PER_S
+    entries: list[dict[str, Any]] = []
+    skipped: list[dict[str, str]] = []
+    # The moments of the sounds placed so far, in seconds.
+    placed_s: list[float] = []
+    # The same, by scene: the evidence sounds a scene's graphic sounds keep clear of.
+    evidence_s: dict[str, list[float]] = {}
+
+    def place(moment_of: _SoundMoment) -> None:
+        frame, _rank, role, kind, ref, scene_id = moment_of
+        take = usable.get(role)
+        if take is None:
+            return
+        ident = f"{kind}:{ref}"
+        moment = render_commands.sample_count(frame, fps)
+        start = moment - round(take.peak_s * rate)
+        in_sample = 0
+        if start < window_start:
+            in_sample = window_start - start
+            start = window_start
+        take_samples = max(0, math.floor((take.length_s - SOUND_EFFECT_TAIL_MARGIN_S) * rate))
+        length = min(take_samples - in_sample, window_end - start)
+        if length < 1:
+            skipped.append({"id": ident, "reason": "outside the video"})
+            return
+        end = start + length
+        if any(
+            bite_start * samples_per_ms < end and bite_end * samples_per_ms > start
+            for bite_start, bite_end in bite_spans
+        ):
+            skipped.append({"id": ident, "reason": "inside a sound bite"})
+            return
+        moment_s = moment / rate
+        if any(t <= moment_s and moment_s - t < SOUND_EFFECT_MIN_SPACING_S for t in placed_s):
+            skipped.append({"id": ident, "reason": "too close to the previous sound effect"})
+            return
+        if any(t > moment_s and t - moment_s < SOUND_EFFECT_MIN_SPACING_S for t in placed_s):
+            skipped.append({"id": ident, "reason": "too close to the next sound effect"})
+            return
+        placed_s.append(moment_s)
+        evidence_s.setdefault(scene_id, []).append(moment_s)
+        gain = (
+            float(source.level_db)
+            if take.lufs is None
+            else min(MAX_BOOST_DB, NARRATION_TARGET_LUFS + source.level_db - take.lufs)
+        )
+        fade = min(round(SOUND_EFFECT_FADE_S * rate), length // 2)
+        entries.append(
+            {
+                "id": ident,
+                "role": role,
+                "kind": kind,
+                "scene_id": scene_id,
+                "take_id": take.take_id,
+                "path": take.path,
+                "start_sample": start,
+                "in_sample": in_sample,
+                "length_samples": length,
+                "gain_db": round(gain, 2),
+                "fade_in": _cut_fade(fade),
+                "fade_out": _cut_fade(fade),
+            }
+        )
+
+    for moment_of in moments:
+        place(moment_of)
+
+    cues: list[dict[str, Any]] = []
+    graphic_record: dict[str, Any] | None = None
+    if placements:
+        cues, graphic_record, missing = _graphic_cues(
+            source,
+            placements,
+            bites_s=[(start / _MS_PER_S, end / _MS_PER_S) for start, end in bite_spans],
+            evidence_s=evidence_s,
+            window_start=window_start,
+            window_end=window_end,
+        )
+        if missing:
+            names = ", ".join(missing)
+            message = f"The sound kit has no kept takes for {names}."
+            if not placeholders:
+                raise RenderPlanError(
+                    f"{message} Keep some in Lab → Sound kit, or switch sound effects off in the "
+                    "project's settings."
+                )
+            warnings.append(
+                {
+                    "code": SOUND_EFFECT_MISSING,
+                    "scene_id": None,
+                    "shot_id": None,
+                    "message": f"{message} The graphic motions that need them have no sound.",
+                }
+            )
+
+    duck = _effect_duck(entries, duck_windows, cues)
+    return {
+        "level_db": float(source.level_db),
+        "takes": {
+            role: (take.take_id if take is not None else None)
+            for role, take in source.takes.items()
+        },
+        "entries": entries,
+        "skipped": skipped,
+        # The graphics' planned sounds (SND-007).
+        "cues": cues,
+        **({"graphic": graphic_record} if graphic_record is not None else {}),
+        # The lane's duck under the narration (SND-001).
+        "duck": duck,
+        "duck_db": SOUND_EFFECT_DUCK_DB,
+        "duck_ramp_s": SOUND_EFFECT_DUCK_RAMP_S,
+    }
+
+
+def _effect_duck(
+    entries: Sequence[dict[str, Any]],
+    windows: Sequence[tuple[float, float]],
+    cues: Sequence[dict[str, Any]] = (),
+) -> list[list[float]]:
+    """The narration windows (story seconds) that a placed sound or a planned cue touches, ramps
+    included. Only those are kept, so the lane's duck stays a short expression however long the
+    video is.
+    """
+    rate = render_commands.SAMPLE_RATE
+    ramp = SOUND_EFFECT_DUCK_RAMP_S
+    sounds = [
+        (entry["start_sample"] / rate, (entry["start_sample"] + entry["length_samples"]) / rate)
+        for entry in entries
+    ]
+    sounds.extend(cue_span_s(cue) for cue in cues)
+    return [
+        [round(start, 3), round(end, 3)]
+        for start, end in windows
+        if any(begin < end + ramp and finish > start - ramp for begin, finish in sounds)
+    ]
+
+
 def master(mix: MixSettings) -> dict[str, float]:
     """The loudness the finished mix is brought to."""
     return {
@@ -583,53 +1537,92 @@ def voice_pieces(
     clip_spans: Sequence[tuple[int, int]],
     fade_samples: int,
     total_samples: int,
+    take_map: TakeMap = NO_REPLACED,
+    rate: int = render_commands.SAMPLE_RATE,
 ) -> list[dict[str, int]]:
     """The pieces of one scene's take that are heard, sample-exact at 48 kHz. `take_start_sample`
     is where the take starts on the story's timeline, `take_samples` its length, and `clip_spans`
     the `(start, end)` samples, on the story's timeline, of the shots whose own voice is used: the
-    take is silent for exactly those spans.
+    take is silent for exactly those spans. `take_map` (at `rate` samples a second) says how far
+    later than `take_start_sample + in_sample` a piece plays, because of the clips that replace
+    parts of the take (sound bites, SB-008).
 
     Each piece plays the part `in_sample` to `in_sample + length_samples` of the take at
     `start_sample` of the story. A piece that borders a clip span reaches `fade_samples` into it
     and fades out (or in) over that stretch, while the clip's own sound fades in (or out) over
     the same samples, so the cut between the two voices does not click. With no span the take is
     one piece with no fades. A take that starts outside the video has none.
+
+    A stretch the map replaces (a sound bite) is cut out of the take for good: no piece plays
+    any of it. The pieces beside it stop at its edge, never reaching into it, and fade over
+    `BITE_EDGE_FADE_S` inside themselves, so the cut makes no click and nothing of the take is
+    heard under the clip.
     """
-    length = min(take_samples, total_samples - take_start_sample)
+    bites = take_map.replaced_take_samples(rate)
+    # With a replaced span the take takes more room on the story than its own length, so the
+    # room is checked for each piece below.
+    length = take_samples if bites else min(take_samples, total_samples - take_start_sample)
     if length < 1:
         return []
     spans: list[list[int]] = []
     for start, end in sorted(clip_spans):
-        low, high = max(0, start - take_start_sample), min(length, end - take_start_sample)
+        low = max(0, take_map.take_sample_at(start - take_start_sample, rate))
+        high = min(length, take_map.take_sample_at(end - take_start_sample, rate))
         if high <= low:
             continue
         if spans and low <= spans[-1][1]:
             spans[-1][1] = max(spans[-1][1], high)
         else:
             spans.append([low, high])
-    # The stretches of the take between the spans, each with whether a span lies before / after.
-    gaps: list[tuple[int, int, bool, bool]] = []
+    # Every stretch of the take that does not play as the take, in order: `(low, high, is_bite)`.
+    cuts: list[tuple[int, int, bool]] = [(low, high, False) for low, high in spans]
+    for low, high in bites:
+        low, high = max(0, low), min(length, high)
+        if high > low:
+            cuts.append((low, high, True))
+    cuts.sort()
+    # The stretches of the take between the cuts, each with the cut before / after it, if any.
+    gaps: list[tuple[int, int, bool | None, bool | None]] = []
     cursor = 0
-    for position, (low, high) in enumerate(spans):
-        gaps.append((cursor, low, position > 0, True))
+    for position, (low, high, bite) in enumerate(cuts):
+        gaps.append((cursor, low, cuts[position - 1][2] if position > 0 else None, bite))
         cursor = high
-    gaps.append((cursor, length, bool(spans), False))
+    gaps.append((cursor, length, cuts[-1][2] if cuts else None, None))
 
+    edge = round(BITE_EDGE_FADE_S * rate)
     pieces: list[dict[str, int]] = []
-    for gap_start, gap_end, has_before, has_after in gaps:
-        if gap_end <= gap_start and not (has_before and has_after):
+    for gap_start, gap_end, before, after in gaps:
+        # A clip span (False) is crossfaded into; a sound bite (True) is cut at its edge.
+        crossfades_before, crossfades_after = before is False, after is False
+        if gap_end <= gap_start and not (crossfades_before and crossfades_after):
             continue
-        start = max(0, gap_start - fade_samples) if has_before else gap_start
-        end = min(length, gap_end + fade_samples) if has_after else gap_end
+        start = max(0, gap_start - fade_samples) if crossfades_before else gap_start
+        end = min(length, gap_end + fade_samples) if crossfades_after else gap_end
+        if bites:
+            # The take's own place on the story, which the clips before it moved later.
+            room = total_samples - (
+                take_start_sample + start + take_map.bite_shift_samples_at(start, rate)
+            )
+            end = min(end, start + room)
         if end <= start:
             continue
+        if crossfades_before:
+            fade_in = min(fade_samples, gap_start - start)
+        else:
+            fade_in = min(edge, end - start) if before is True else 0
+        if crossfades_after:
+            fade_out = min(fade_samples, end - gap_end)
+        else:
+            fade_out = min(edge, end - start) if after is True else 0
         pieces.append(
             {
                 "in_sample": start,
-                "start_sample": take_start_sample + start,
+                "start_sample": take_start_sample
+                + start
+                + take_map.bite_shift_samples_at(start, rate),
                 "length_samples": end - start,
-                "fade_in_samples": min(fade_samples, gap_start - start) if has_before else 0,
-                "fade_out_samples": min(fade_samples, end - gap_end) if has_after else 0,
+                "fade_in_samples": fade_in,
+                "fade_out_samples": fade_out,
             }
         )
     return pieces
@@ -674,15 +1667,63 @@ def _windows_of(
     return slice_windows(list(windows), start_s, end_s, ramp_s)
 
 
+def _post_rises(
+    posts: Sequence[tuple[float, float]],
+    speech_spans: Sequence[tuple[float, float]],
+    ducked: Sequence[tuple[float, float]],
+    start_s: float,
+    end_s: float,
+    rise_db: float,
+) -> list[dict[str, Any]]:
+    """The rises of one explainer sound (EXM-005), in the sound's own seconds: one for the pause of
+    each post that lies inside the sound. The pause is the post's span with every spoken stretch
+    taken out, and only the part where the music is still lowered (`ducked`), so a rise never
+    lifts the music above its own level. Each is drawn in by a ramp (the filter's ramps lie
+    outside its window): `EXPLAINER_POST_RAMP_S`, or half the pause when it is shorter.
+    """
+    rises: list[dict[str, Any]] = []
+    for post_start, post_end in posts:
+        lowered = subtract_spans([(post_start, post_end)], speech_spans)
+        for pause_start, pause_end in subtract_spans(lowered, subtract_spans(lowered, ducked)):
+            pause_start, pause_end = max(pause_start, start_s), min(pause_end, end_s)
+            length = pause_end - pause_start
+            if length <= 0:
+                continue
+            ramp = min(EXPLAINER_POST_RAMP_S, length / 2)
+            rises.append(
+                {
+                    "windows": [
+                        [
+                            round(pause_start + ramp - start_s, 3),
+                            round(pause_end - ramp - start_s, 3),
+                        ]
+                    ],
+                    "db": rise_db,
+                    "ramp_s": round(ramp, 3),
+                }
+            )
+    return rises
+
+
 def _music_timeline(
     music: MusicSource,
     mix: MixSettings,
     speech_spans: Sequence[tuple[float, float]],
     dialogue_spans: Sequence[tuple[float, float]],
     total_samples: int,
+    bite_windows: Sequence[tuple[float, float, bool]] = (),
+    explainer: bool = False,
 ) -> tuple[dict[str, Any], list[tuple[float, float]]]:
     """The `music` part of the timeline, and the spans of the story (seconds) in which a bed
     plays. Raises RenderPlanError for a placement this version cannot read.
+
+    `bite_windows` are the sound bite clips, `(start_s, end_s, music_drop)` on the story: the score
+    and the beds are lowered much deeper under each one, or switched off with `music_drop`
+    (SB-009). A sound that no bite touches, and a render with no bite, have no `bite_ducks`.
+
+    With `explainer` (a continuous explainer, EXM-005) every score sound ducks to
+    `mix.explainer_duck_db` through every gap shorter than `EXPLAINER_MUSIC_HOLD_GAP_S`, and a
+    sound whose cue has posts gets `rises` inside the pause of each post. A story is unchanged.
     """
     content = music.content
     rate = content.get("sample_rate")
@@ -726,6 +1767,8 @@ def _music_timeline(
         False: merge_spans(speech_spans, MUSIC_GAP_HOLD_S),
     }
 
+    explainer_hold = merge_spans(speech_spans, EXPLAINER_MUSIC_HOLD_GAP_S) if explainer else []
+
     sounds: list[dict[str, Any]] = []
     bed_spans: list[tuple[float, float]] = []
     for placed in kept:
@@ -742,16 +1785,50 @@ def _music_timeline(
         duck_db: float | None = None
         dip: list[list[float]] = []
         bumps: list[list[float]] = []
+        rises: list[dict[str, Any]] = []
         if musical:
-            under, may_swell = music.cue_mix.get(str(placed["cue_id"]), (UNDER_VOICE_LOW, False))
-            duck = _windows_of(holds[may_swell], start_s, end_s, MUSIC_DUCK_RAMP_S)
-            if duck:
-                duck_db = float(mix.duck_low_db if under == UNDER_VOICE_LOW else mix.duck_medium_db)
+            if explainer:
+                duck = _windows_of(explainer_hold, start_s, end_s, MUSIC_DUCK_RAMP_S)
+                if duck:
+                    duck_db = float(mix.explainer_duck_db)
+                rises = _post_rises(
+                    music.posts.get(str(placed["cue_id"]), []),
+                    speech_spans,
+                    explainer_hold,
+                    start_s,
+                    end_s,
+                    float(mix.explainer_post_rise_db),
+                )
+            else:
+                under, may_swell = music.cue_mix.get(
+                    str(placed["cue_id"]), (UNDER_VOICE_LOW, False)
+                )
+                duck = _windows_of(holds[may_swell], start_s, end_s, MUSIC_DUCK_RAMP_S)
+                if duck:
+                    duck_db = float(
+                        mix.duck_low_db if under == UNDER_VOICE_LOW else mix.duck_medium_db
+                    )
             dip = _windows_of(dips, start_s, end_s, DIP_RAMP_S)
         if lane == LANE_BED:
             bumps = _windows_of(
                 [(a, b) for a, b in swells if start_s <= a <= end_s], start_s, end_s, SWELL_RAMP_S
             )
+        bite_ducks: list[dict[str, Any]] = []
+        if musical:
+            for drop, depth, attack, release in (
+                (False, BITE_MUSIC_DUCK_DB, BITE_DUCK_ATTACK_S, BITE_DUCK_RELEASE_S),
+                (True, BITE_DROP_DB, BITE_DROP_ATTACK_S, BITE_DROP_RELEASE_S),
+            ):
+                around = _windows_of(
+                    [(a, b) for a, b, dropped in bite_windows if dropped == drop],
+                    start_s,
+                    end_s,
+                    max(attack, release),
+                )
+                if around:
+                    bite_ducks.append(
+                        {"windows": around, "db": depth, "attack_s": attack, "release_s": release}
+                    )
         sounds.append(
             {
                 "item_id": str(placed["item_id"]),
@@ -769,6 +1846,8 @@ def _music_timeline(
                 "duck_db": duck_db,
                 "dips": dip,
                 "bumps": bumps,
+                **({"bite_ducks": bite_ducks} if bite_ducks else {}),
+                **({"rises": rises} if rises else {}),
             }
         )
 
@@ -810,10 +1889,36 @@ def _check_scenes(scenes: list[SceneSource]) -> None:
             raise RenderPlanError(f"{_scene_label(scene)} has no shots yet.")
 
 
+def _words_outside(
+    words: Sequence[tuple[str, float, float]],
+    unit_start_s: float,
+    windows: Sequence[tuple[float, float]],
+) -> tuple[tuple[str, float, float], ...]:
+    """The words of a unit that are not inside a window of its scene (a sound bite's shot).
+    `words` are `(text, start_s, end_s)` from the unit's start at `unit_start_s` of the scene; a
+    word is inside a window when its middle is strictly inside it. With no window, all words."""
+    if not windows:
+        return tuple(words)
+    return tuple(
+        word
+        for word in words
+        if not any(start < unit_start_s + (word[1] + word[2]) / 2 < end for start, end in windows)
+    )
+
+
 def placeholder_reason(shot: ShotSource) -> str | None:
     """Why a shot has nothing to show yet (a scene render puts a placeholder there), or None when
     its clip, or the video of its graphic, is there.
     """
+    if shot.hidden:
+        return PLACEHOLDER_HIDDEN
+    if shot.is_soundbite:
+        clip = shot.soundbite.clip if shot.soundbite is not None else None
+        if clip is None:
+            return PLACEHOLDER_NO_SOUNDBITE
+        if not clip.file_exists:
+            return PLACEHOLDER_SOUNDBITE_FILE_MISSING
+        return None
     if shot.is_graphic:
         if shot.graphic is None:
             return PLACEHOLDER_NO_GRAPHIC
@@ -845,12 +1950,22 @@ def _check_takes(scenes: list[SceneSource], *, placeholders: bool = False) -> No
     missing_graphic: list[str] = []
     without_evidence: list[str] = []
     missing_evidence: list[str] = []
+    without_soundbite: list[str] = []
+    missing_soundbite: list[str] = []
     for scene in scenes:
         for shot in scene.shots:
+            if shot.hidden:
+                continue
             if placeholders and placeholder_reason(shot) is not None:
                 continue
             label = f"{shot.shot_id} of scene {scene.index}"
-            if shot.is_graphic:
+            if shot.is_soundbite:
+                clip = shot.soundbite.clip if shot.soundbite is not None else None
+                if clip is None:
+                    without_soundbite.append(label)
+                elif not clip.file_exists:
+                    missing_soundbite.append(label)
+            elif shot.is_graphic:
                 if shot.graphic is None:
                     without_graphic.append(label)
                 elif not shot.graphic.file_exists:
@@ -864,6 +1979,17 @@ def _check_takes(scenes: list[SceneSource], *, placeholders: bool = False) -> No
                 without_clip.append(label)
             elif not shot.take.file_exists:
                 missing_file.append(label)
+    if without_soundbite:
+        raise RenderPlanError(
+            f"These sound bite shots have no clip yet: {_named(without_soundbite)}. Make the "
+            "evidence clips first (the step makes the sound bite clips too); until then only a "
+            "scene render, which shows a placeholder for it, can be made."
+        )
+    if missing_soundbite:
+        raise RenderPlanError(
+            f"The clip file of these sound bite shots is missing: {_named(missing_soundbite)}. "
+            "Make the evidence clips again."
+        )
     if without_clip:
         raise RenderPlanError(
             f"These shots have no clip yet: {_named(without_clip)}. Generate them first."
@@ -911,19 +2037,23 @@ def _voice_entry(
     takes: list[dict[str, Any]] = []
     for scene in scenes:
         assert scene.voice is not None and scene.story_start_s is not None
-        start_ms = _ms(scene.story_start_s + scene.voice.lead_in_s)
+        take_map = scene.voice.take_map
+        start_ms = _ms(scene.story_start_s + take_map.lead_in_s)
         start_sample = start_ms * (rate // _MS_PER_S)
         length = round(scene.voice.seconds * rate)
         spans = clip_spans.get(scene.scene_id, [])
         for entry in shots:
             if entry["scene_id"] != scene.scene_id or entry["voice"] != VOICE_CLIP:
                 continue
-            low = max(0, render_commands.sample_count(entry["start_frame"], fps) - start_sample)
-            high = min(
-                length,
-                render_commands.sample_count(entry["start_frame"] + entry["frames"], fps)
-                - start_sample,
-            )
+            first = render_commands.sample_count(entry["start_frame"], fps)
+            last = render_commands.sample_count(entry["start_frame"] + entry["frames"], fps)
+            try:
+                low = max(0, take_map.take_sample_at(first - start_sample, rate))
+                high = min(length, take_map.take_sample_at(last - start_sample, rate))
+            except TakeMapError as exc:
+                raise RenderPlanError(
+                    f"The voice of shot {entry['shot_id']} overlaps a sound bite: {exc}"
+                ) from exc
             if high > low:
                 entry["voice_window"] = {
                     "start_s": round(low / rate, 6),
@@ -936,7 +2066,9 @@ def _voice_entry(
                 "path": scene.voice.path,
                 "seconds": scene.voice.seconds,
                 "start_ms": start_ms,
-                "pieces": voice_pieces(start_sample, length, spans, fade, total_samples),
+                "pieces": voice_pieces(
+                    start_sample, length, spans, fade, total_samples, take_map, rate
+                ),
             }
         )
     return {"takes": takes}
@@ -958,12 +2090,17 @@ def build_plan(
     captions_burned: bool = True,
     callouts: callout_render.CalloutSource | None = None,
     measure: callout_render.Measure | None = None,
+    sound_effects: SoundEffectSource | None = None,
+    hold_short_clips: bool = False,
 ) -> RenderPlan:
     """The frozen timeline of a render and its warnings. Raises RenderPlanError with the reason
-    when the story cannot be rendered now. `music` is None for a render without music, and
+    when the story cannot be rendered now. `sound_effects` is None for a render without them
+    (EXM-007). `music` is None for a render without music, and
     `captions` is None for a render without a caption track (a story), `captions_burned` says
     whether the render draws the track on the picture (CAP-001), and `callouts` is None for a
     render without callouts. `measure` measures a callout's text (the bundled font's by default).
+    With `hold_short_clips` (an explainer, REV-001) a selected clip shorter than its shot is used,
+    its last frame held, with a `CLIP_SHORT` warning, instead of refusing the plan.
     """
     return _build(
         scenes,
@@ -978,6 +2115,8 @@ def build_plan(
         measure=measure,
         placeholders=False,
         first_frame=0,
+        sound_effects=sound_effects,
+        hold_short_clips=hold_short_clips,
     )
 
 
@@ -1075,6 +2214,464 @@ def _card_entries(
     return entries, missing
 
 
+def _overlay_entries(
+    scenes: list[SceneSource],
+    fps: int,
+    total_frames: int,
+    *,
+    placeholders: bool,
+    warnings: list[dict[str, Any]],
+    first_frame: int = 0,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """The graphic overlays of the scenes as timeline entries (OVL-005), and the overlays that
+    have no usable video. An overlay is laid over whatever shots it spans, so it only needs a
+    frame range of the story and a video with the frames that range needs (one source frame short
+    is allowed, as for a shot). In a scene render an overlay without a video is left out with a
+    warning; in a full render it is returned as missing, and the plan refuses.
+
+    A joined overlay (VIS-004) runs on across the scene cut from the scene where its words start.
+    Its part in a later scene is laid only when that scene is rendered without the scene where it
+    starts: from the render's first frame (`first_frame`), with its clip played from the frame it
+    has reached there (`clip_offset`).
+    """
+    entries: list[dict[str, Any]] = []
+    missing: list[str] = []
+    planned = {scene.scene_id for scene in scenes}
+    for scene in scenes:
+        if scene.story_start_s is None:
+            continue
+        for overlay in scene.overlays:
+            if overlay.home_scene_id is not None and overlay.home_scene_id in planned:
+                continue  # laid whole from the scene where its words start
+            start_ms = _ms(scene.story_start_s + overlay.start_s)
+            end_ms = _ms(scene.story_start_s + overlay.end_s)
+            start_frame = frame_at(start_ms, fps)
+            clip_offset = 0
+            if overlay.home_scene_id is not None and start_frame < first_frame:
+                clip_offset = first_frame - start_frame
+                start_frame = first_frame
+                start_ms = _ms(scene.story_start_s)
+            frames = min(frame_at(end_ms, fps), total_frames) - start_frame
+            if frames < 1:
+                continue
+            label = f"'{overlay.text}' of scene {scene.index}"
+            graphic = overlay.graphic
+            needed = source_frames_needed(frames + clip_offset, fps)
+            full = overlay.full
+            full_used = any(piece.variant == VARIANT_FULL for piece in overlay.pieces)
+            if not _usable_graphic(graphic, needed) or (
+                full_used and not _usable_graphic(full, needed)
+            ):
+                if not placeholders:
+                    missing.append(label)
+                    continue
+                warnings.append(
+                    {
+                        "code": OVERLAY_WITHOUT_VIDEO,
+                        "scene_id": scene.scene_id,
+                        "shot_id": None,
+                        "message": f"The graphic over {label} is left out: it has no video yet.",
+                    }
+                )
+                continue
+            assert graphic is not None and graphic.frame_count is not None
+            pieces = (
+                _piece_entries(overlay, scene.story_start_s, start_frame, frames, fps)
+                if any(
+                    piece.layout == split_stretches.LAYOUT_GRAPHIC_ALONE for piece in overlay.pieces
+                )
+                else []
+            )
+            moves = _move_entries(pieces, fps)
+            home = overlay.home_scene_id or scene.scene_id
+            entries.append(
+                {
+                    "id": f"{home}/{overlay.overlay_id}",
+                    "scene_id": home,
+                    "scene_index": scene.index,
+                    "overlay_id": overlay.overlay_id,
+                    "text": overlay.text,
+                    "start_ms": start_ms,
+                    "end_ms": end_ms,
+                    "start_frame": start_frame,
+                    "frames": frames,
+                    "source_frames": needed,
+                    "graphic_id": graphic.graphic_id,
+                    "engine": graphic.engine,
+                    "attempt": graphic.attempt,
+                    "path": graphic.path,
+                    "clip_frames": graphic.frame_count,
+                    "x": overlay.x,
+                    "y": overlay.y,
+                    # Only an overlay drawn beside evidence has this key (OVL-007).
+                    **({"split": True} if overlay.split else {}),
+                    # Only an overlay that is also alone in its stretch has this key (TRN-003).
+                    **({"pieces": pieces} if pieces else {}),
+                    # Only an overlay drawn full screen while alone has these (TRN-005).
+                    **(
+                        {
+                            "full": {
+                                "graphic_id": full.graphic_id,
+                                "engine": full.engine,
+                                "attempt": full.attempt,
+                                "path": full.path,
+                                "clip_frames": full.frame_count,
+                            }
+                        }
+                        if full_used and full is not None
+                        else {}
+                    ),
+                    **({"moves": moves} if moves else {}),
+                    # Only the part of a joined overlay laid without its start (VIS-004) has
+                    # these: the scene it is shown in, and the clip frame it starts with.
+                    **(
+                        {"shown_in": scene.scene_id, "clip_offset": clip_offset}
+                        if overlay.home_scene_id is not None
+                        else {}
+                    ),
+                }
+            )
+    return entries, missing
+
+
+def _usable_graphic(graphic: GraphicSource | None, needed: int) -> bool:
+    """Whether a graphic's video has the frames an overlay needs (one source frame short is
+    allowed, as for a shot)."""
+    return (
+        graphic is not None
+        and graphic.file_exists
+        and graphic.frame_count is not None
+        and graphic.frame_count >= needed - 1
+    )
+
+
+def _move_entries(pieces: list[dict[str, Any]], fps: int) -> list[dict[str, Any]]:
+    """Where a graphic changes shape between alone and beside its evidence (TRN-005), in story
+    frames: inside each `split` piece that follows a `graphic_alone` piece, its first frames move
+    `to` the panel, and inside each one that a `graphic_alone` piece follows, its last frames move
+    `to` the full frame. A move lasts `split_stretches.MOVE_S`, or half the piece when it moves at
+    both ends and is shorter; a move shorter than `visual_track.MIN_TRANSITION_FRAMES` is a cut.
+    """
+    longest = round(split_stretches.MOVE_S * fps)
+    moves: list[dict[str, Any]] = []
+    for index, piece in enumerate(pieces):
+        if piece["layout"] != split_stretches.LAYOUT_SPLIT:
+            continue
+        alone_before = (
+            index > 0 and pieces[index - 1]["layout"] == split_stretches.LAYOUT_GRAPHIC_ALONE
+        )
+        alone_after = (
+            index + 1 < len(pieces)
+            and pieces[index + 1]["layout"] == split_stretches.LAYOUT_GRAPHIC_ALONE
+        )
+        room = piece["frames"] // 2 if alone_before and alone_after else piece["frames"]
+        frames = min(longest, room)
+        if frames < visual_track.MIN_TRANSITION_FRAMES:
+            continue
+        if alone_before:
+            moves.append({"frame": piece["start_frame"], "frames": frames, "to": MOVE_TO_PANEL})
+        if alone_after:
+            moves.append(
+                {
+                    "frame": piece["start_frame"] + piece["frames"] - frames,
+                    "frames": frames,
+                    "to": MOVE_TO_FULL,
+                }
+            )
+    return moves
+
+
+def _piece_entries(
+    overlay: OverlaySource, story_start_s: float, start_frame: int, frames: int, fps: int
+) -> list[dict[str, Any]]:
+    """The pieces of an overlay in story frames (TRN-003). They cover the overlay's frames
+    exactly: the first starts with it and the last ends with it."""
+    end_frame = start_frame + frames
+    edges = [start_frame]
+    for piece in overlay.pieces[1:]:
+        edge = frame_at(_ms(story_start_s + piece.start_s), fps)
+        edges.append(min(max(edge, edges[-1]), end_frame))
+    edges.append(end_frame)
+    return [
+        {
+            "start_frame": low,
+            "frames": high - low,
+            "layout": piece.layout,
+            "x": piece.x,
+            "y": piece.y,
+            **({"plate": piece.plate} if piece.plate is not None else {}),
+            **({"variant": piece.variant} if piece.variant is not None else {}),
+        }
+        for piece, low, high in zip(overlay.pieces, edges[:-1], edges[1:], strict=True)
+        if high > low
+    ]
+
+
+def _split_entries(
+    scenes: list[SceneSource],
+    fps: int,
+    total_frames: int,
+    *,
+    placeholders: bool,
+    warnings: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """The evidence beside graphic overlays as timeline entries (OVL-007), and the pieces that
+    have no usable clip. Like a card, a piece only needs a frame range of the story and a clip
+    with the frames that range needs (one short is allowed). In a scene render a piece without a
+    clip is left out with a warning; in a full render it is returned as missing, and the plan
+    refuses. A clip whose quote is too small to read gives a warning.
+    """
+    entries: list[dict[str, Any]] = []
+    missing: list[str] = []
+    for scene in scenes:
+        if scene.story_start_s is None:
+            continue
+        for piece in scene.splits:
+            start_ms = _ms(scene.story_start_s + piece.start_s)
+            end_ms = _ms(scene.story_start_s + piece.end_s)
+            start_frame = frame_at(start_ms, fps)
+            frames = min(frame_at(end_ms, fps), total_frames) - start_frame
+            if frames < 1:
+                continue
+            label = f"beside a graphic in scene {scene.index} ({piece.segment_id})"
+            clip = piece.clip
+            needed = source_frames_needed(frames, fps)
+            if (
+                clip is None
+                or not clip.file_exists
+                or clip.frame_count is None
+                or clip.frame_count < needed - 1
+            ):
+                if not placeholders:
+                    missing.append(label)
+                    continue
+                warnings.append(
+                    {
+                        "code": SPLIT_WITHOUT_VIDEO,
+                        "scene_id": scene.scene_id,
+                        "shot_id": None,
+                        "message": f"The evidence {label} is left out: it has no clip yet.",
+                    }
+                )
+                continue
+            if clip.small_text is not None:
+                warnings.append(
+                    {
+                        "code": SPLIT_SMALL_TEXT,
+                        "scene_id": scene.scene_id,
+                        "shot_id": None,
+                        "message": f"The evidence {label} is hard to read at half the screen. "
+                        f"{clip.small_text}",
+                    }
+                )
+            entries.append(
+                {
+                    "id": f"{scene.scene_id}/{piece.segment_id}",
+                    "scene_id": scene.scene_id,
+                    "scene_index": scene.index,
+                    "segment_id": piece.segment_id,
+                    "claim_id": piece.claim_id,
+                    "item_key": piece.item_key,
+                    "start_ms": start_ms,
+                    "end_ms": end_ms,
+                    "start_frame": start_frame,
+                    "frames": frames,
+                    "source_frames": needed,
+                    "clip_id": clip.clip_id,
+                    "path": clip.path,
+                    "clip_frames": clip.frame_count,
+                    "x": 0,
+                    "y": 0,
+                }
+            )
+    return entries, missing
+
+
+def _stretch_entries(
+    scenes: list[SceneSource], fps: int, total_frames: int
+) -> list[dict[str, Any]]:
+    """The split stretches of the scenes as timeline entries (TRN-003): the whole span, the
+    phases and the moves between them, in story frames. A phase that rounds to no frame is left
+    out, and a move is only kept between two phases that are kept."""
+    entries: list[dict[str, Any]] = []
+    for scene in scenes:
+        if scene.story_start_s is None:
+            continue
+        for stretch in scene.stretches:
+            start_frame = frame_at(_ms(scene.story_start_s + stretch.start_s), fps)
+            end_frame = min(frame_at(_ms(scene.story_start_s + stretch.end_s), fps), total_frames)
+            if end_frame <= start_frame:
+                continue
+            phases: list[dict[str, Any]] = []
+            for phase in stretch.phases:
+                low = max(start_frame, frame_at(_ms(scene.story_start_s + phase.start_s), fps))
+                high = min(end_frame, frame_at(_ms(scene.story_start_s + phase.end_s), fps))
+                if high > low:
+                    phases.append(
+                        {"start_frame": low, "frames": high - low, "layout": phase.layout}
+                    )
+            entries.append(
+                {
+                    "id": f"{scene.scene_id}/{stretch.stretch_id}",
+                    "scene_id": scene.scene_id,
+                    "stretch_id": stretch.stretch_id,
+                    "start_frame": start_frame,
+                    "frames": end_frame - start_frame,
+                    "phases": phases,
+                    "moves": [
+                        {
+                            "frame": after["start_frame"],
+                            "from_layout": before["layout"],
+                            "to_layout": after["layout"],
+                        }
+                        for before, after in zip(phases, phases[1:], strict=False)
+                        if before["layout"] != after["layout"]
+                    ],
+                }
+            )
+    return entries
+
+
+def _footage_entries(
+    scenes: list[SceneSource],
+    fps: int,
+    total_frames: int,
+    *,
+    placeholders: bool,
+    warnings: list[dict[str, Any]],
+    first_frame: int = 0,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """The footage of the scenes as timeline entries (FTG-006), and the pieces that have no usable
+    clip. Like an overlay, a piece only needs a frame range of the story and a clip with the frames
+    that range needs (one source frame short is allowed). In a scene render a piece without a clip
+    is left out with a warning; in a full render it is returned as missing, and the plan refuses.
+
+    A piece of a mark's run across a scene cut (VIS-005) belongs to the scene where the words
+    start and may run on past its end. In a render of a later scene without that one, its part is
+    laid from the render's first frame, with its clip played from the frame it has reached there
+    (`clip_offset`), as for a joined graphic overlay.
+    """
+    entries: list[dict[str, Any]] = []
+    missing: list[str] = []
+    planned = {scene.scene_id for scene in scenes}
+    for scene in scenes:
+        if scene.story_start_s is None:
+            continue
+        for piece in scene.footage:
+            if piece.home_scene_id is not None and piece.home_scene_id in planned:
+                continue  # laid whole from the scene where its words start
+            start_ms = _ms(scene.story_start_s + piece.start_s)
+            end_ms = _ms(scene.story_start_s + piece.end_s)
+            start_frame = frame_at(start_ms, fps)
+            clip_offset = 0
+            if piece.home_scene_id is not None and start_frame < first_frame:
+                clip_offset = first_frame - start_frame
+                start_frame = first_frame
+                start_ms = _ms(scene.story_start_s)
+            frames = min(frame_at(end_ms, fps), total_frames) - start_frame
+            if frames < 1:
+                continue
+            label = f"for {piece.mark_id} in scene {scene.index}"
+            clip = piece.clip
+            needed = source_frames_needed(frames + clip_offset, fps)
+            if (
+                clip is None
+                or not clip.file_exists
+                or clip.frame_count is None
+                or clip.frame_count < needed - 1
+            ):
+                if not placeholders:
+                    missing.append(label)
+                    continue
+                warnings.append(
+                    {
+                        "code": FOOTAGE_WITHOUT_CLIP,
+                        "scene_id": scene.scene_id,
+                        "shot_id": None,
+                        "message": f"The footage {label} is left out: it has no clip yet.",
+                    }
+                )
+                continue
+            entries.append(
+                {
+                    "id": piece.placed_key,
+                    "scene_id": piece.home_scene_id or scene.scene_id,
+                    "scene_index": scene.index,
+                    "mark_id": piece.mark_id,
+                    "item_key": piece.item_key,
+                    "kind": piece.kind,
+                    "start_ms": start_ms,
+                    "end_ms": end_ms,
+                    "start_frame": start_frame,
+                    "frames": frames,
+                    "source_frames": needed,
+                    "clip_id": clip.clip_id,
+                    "path": clip.path,
+                    "clip_frames": clip.frame_count,
+                    "x": 0,
+                    "y": 0,
+                    # Only a piece with a credit has this key.
+                    **({"credit": piece.credit} if piece.credit else {}),
+                    # Only the part of a piece of a scene before, laid without that scene, has
+                    # these (VIS-005): the scene it is shown in, and the clip frame it starts with.
+                    **(
+                        {"shown_in": scene.scene_id, "clip_offset": clip_offset}
+                        if piece.home_scene_id is not None
+                        else {}
+                    ),
+                }
+            )
+    return entries, missing
+
+
+def _split_at_footage(
+    shots: list[tuple[int, int]], footage: list[tuple[int, int]]
+) -> list[tuple[int, int]]:
+    """The shot spans cut at the edges of the footage spans, so a callout that starts over footage
+    finds a span of its own. The spans cover the same time."""
+    cuts = sorted({edge for span in footage for edge in span})
+    pieces: list[tuple[int, int]] = []
+    for start, end in shots:
+        low = start
+        for cut in cuts:
+            if low < cut < end:
+                pieces.append((low, cut))
+                low = cut
+        pieces.append((low, end))
+    return pieces
+
+
+def _overlay_evidence_warnings(
+    overlays: list[dict[str, Any]],
+    cards: list[dict[str, Any]],
+    shots: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """One warning for each overlay that covers an evidence card or a full-screen evidence shot:
+    the graphic is on top. An overlay drawn beside the evidence (`split`, OVL-007) covers none.
+    """
+    covered = [(card["start_ms"], card["end_ms"]) for card in cards]
+    covered.extend(
+        (shot["start_ms"], shot["end_ms"])
+        for shot in shots
+        if isinstance(shot.get("evidence"), dict) and shot["evidence"].get("layout") != "split"
+    )
+    warnings: list[dict[str, Any]] = []
+    for overlay in overlays:
+        if overlay.get("split"):
+            continue
+        if any(low < overlay["end_ms"] and overlay["start_ms"] < high for low, high in covered):
+            warnings.append(
+                {
+                    "code": OVERLAY_OVER_EVIDENCE,
+                    "scene_id": overlay["scene_id"],
+                    "shot_id": None,
+                    "message": f"The graphic over '{overlay['text']}' of scene "
+                    f"{overlay['scene_index']} covers evidence. The graphic is shown on top.",
+                }
+            )
+    return warnings
+
+
 def _source_line_entries(scenes: list[SceneSource]) -> list[dict[str, Any]]:
     """The source lines of the scenes as timeline entries (EVD-012), in story order."""
     entries: list[dict[str, Any]] = []
@@ -1110,11 +2707,15 @@ def _build(
     placeholders: bool,
     first_frame: int,
     short_clips_as_placeholders: bool = False,
+    sound_effects: SoundEffectSource | None = None,
+    hold_short_clips: bool = False,
 ) -> RenderPlan:
     """What `build_plan` and `build_scene_plan` share. With `placeholders` (a scene render), a shot
     without a clip or graphic gets a placeholder instead of refusing the plan, and a line of
     dialogue whose shots are all placeholders is played from its own speech file. The first shot
     starts on frame `first_frame` (0 for a whole story, the scene's first frame for a scene).
+    With `hold_short_clips` (an explainer, REV-001) a take's clip that is shorter than its shot
+    is used with its last frame held (`hold_short` on the shot), never refused.
     """
     mix = mix or MixSettings()
     if fps < 1 or width < 2 or height < 2:
@@ -1127,10 +2728,17 @@ def _build(
     too_short: list[str] = []
     graphics_too_short: list[str] = []
     evidence_too_short: list[str] = []
+    bites_too_short: list[str] = []
     # The graphic and the evidence shots, in ms: no callout is on screen over them. The evidence
     # shots drawn split (EVD-016) are apart: a callout may start in them.
     graphic_spans: list[tuple[int, int]] = []
     split_spans: list[tuple[int, int]] = []
+    # The sound bite shots (SB-008): no callout is on screen over a real person's clip either, but
+    # the warning for a callout left out says so in its own words.
+    bite_spans: list[tuple[int, int]] = []
+    # The same shots with their clip played (SB-009): `(start_s, end_s, music_drop)`, story seconds.
+    bite_windows_story: list[tuple[float, float, bool]] = []
+    warned_bites: set[str] = set()
     narration: list[dict[str, Any]] = []
     narration_spans: list[tuple[float, float]] = []
     dialogue_spans: list[tuple[float, float]] = []
@@ -1157,8 +2765,12 @@ def _build(
         assert scene.story_start_s is not None  # `_check_scenes` made sure
         # The shots of this scene that have nothing to show yet (a scene render only).
         stand_ins: dict[str, str] = {}
-        if placeholders:
-            for candidate in scene.shots:
+        # The sound bite shots of this scene, which the narrator's words are not heard in.
+        scene_bites = [candidate for candidate in scene.shots if candidate.is_soundbite]
+        bite_windows = [(candidate.start_s, candidate.end_s) for candidate in scene_bites]
+        for candidate in scene.shots:
+            # A hidden shot is a plain frame in a full render too: its covers are all there.
+            if placeholders or candidate.hidden:
                 found = placeholder_reason(candidate)
                 if found is not None:
                     stand_ins[candidate.shot_id] = found
@@ -1174,6 +2786,8 @@ def _build(
             label = f"{shot.shot_id} of scene {scene.index}"
             if frames < 1:
                 raise RenderPlanError(f"The shot {label} lasts less than one frame.")
+            if shot.is_soundbite:
+                bite_spans.append((start_ms, end_ms))
             needed = source_frames_needed(frames, fps)
             if short_clips_as_placeholders and shot.shot_id not in stand_ins:
                 # One source frame short is allowed, as below.
@@ -1186,10 +2800,12 @@ def _build(
                         if shot.is_graphic
                         else PLACEHOLDER_EVIDENCE_TOO_SHORT
                         if shot.is_evidence
+                        else PLACEHOLDER_SOUNDBITE_TOO_SHORT
+                        if shot.is_soundbite
                         else PLACEHOLDER_CLIP_TOO_SHORT
                     )
             if shot.shot_id in stand_ins:
-                if shot.is_drawn:
+                if shot.is_drawn and not shot.is_soundbite:
                     graphic_spans.append((start_ms, end_ms))
                 shots.append(
                     {
@@ -1215,26 +2831,53 @@ def _build(
                             "shot_count": len(scene.shots),
                             "description": shot.description,
                             "seconds": round(frames / fps, 3),
+                            # Only a shot that footage and overlays cover completely (FTG-016).
+                            **({"hidden": True} if shot.hidden else {}),
                         },
+                        # Which clip the shot waits for and how long it plays, so a scene render
+                        # can tell that a new cut changed it (SB-008).
+                        **(
+                            {
+                                "soundbite": {
+                                    "claim_id": shot.soundbite.claim_id,
+                                    "item_key": shot.soundbite.item_key,
+                                    "seconds": shot.soundbite.seconds,
+                                }
+                            }
+                            if shot.soundbite is not None
+                            else {}
+                        ),
                     }
                 )
-                warnings.append(
-                    {
-                        "code": SHOT_PLACEHOLDER,
-                        "scene_id": scene.scene_id,
-                        "shot_id": shot.shot_id,
-                        "message": f"The shot {label} shows a placeholder: "
-                        f"{stand_ins[shot.shot_id].lower()}.",
-                    }
-                )
+                if not shot.hidden:
+                    # A hidden shot is covered whole: there is nothing to warn about.
+                    warnings.append(
+                        {
+                            "code": SHOT_PLACEHOLDER,
+                            "scene_id": scene.scene_id,
+                            "shot_id": shot.shot_id,
+                            "message": f"The shot {label} shows a placeholder: "
+                            f"{stand_ins[shot.shot_id].lower()}.",
+                        }
+                    )
                 continue
             if shot.drawn is not None:
                 source_frame_count = shot.drawn.frame_count
             else:
                 assert take is not None  # `_check_takes` made sure
                 source_frame_count = take.frame_count
+            # REV-001: on an explainer a take's clip may be any number of frames short: the
+            # render holds its last frame. A count that could not be read is still refused.
+            held = (
+                needed - source_frame_count
+                if hold_short_clips
+                and not shot.is_drawn
+                and source_frame_count is not None
+                and source_frame_count < needed
+                else 0
+            )
             # One source frame short is allowed: the render repeats the last frame (D-9).
-            if source_frame_count is None or source_frame_count < needed - 1:
+            if not held and (source_frame_count is None or source_frame_count < needed - 1):
                 have = (
                     "an unreadable number of" if source_frame_count is None else source_frame_count
                 )
@@ -1243,8 +2886,67 @@ def _build(
                     if shot.is_graphic
                     else evidence_too_short
                     if shot.is_evidence
+                    else bites_too_short
+                    if shot.is_soundbite
                     else too_short
                 ).append(f"{label} has {have} frames, needs {needed}")
+            if shot.is_soundbite:
+                # A real person's clip with its own sound (SB-009). The narrator's take is cut out
+                # under it (SB-008), so nothing is ducked: the clip is heard whole, brought to the
+                # narrator's level by the render, and the music is made room for below.
+                assert shot.soundbite is not None and shot.soundbite.clip is not None
+                clip = shot.soundbite.clip
+                bite_windows_story.append(
+                    (
+                        start_ms / _MS_PER_S,
+                        end_ms / _MS_PER_S,
+                        clip.music_drop,
+                    )
+                )
+                if captions is not None and clip.words:
+                    timed_units.append(
+                        caption_plan.TimedUnit(
+                            scene_id=scene.scene_id,
+                            unit_id=f"soundbite:{shot.shot_id}",
+                            audio_id=clip.clip_id,
+                            start_ms=start_ms,
+                            words=clip.words,
+                            colour=clip.colour,
+                        )
+                    )
+                shots.append(
+                    {
+                        "scene_id": scene.scene_id,
+                        "shot_id": shot.shot_id,
+                        "scene_index": scene.index,
+                        "start_ms": start_ms,
+                        "end_ms": end_ms,
+                        "start_frame": start_frame,
+                        "frames": frames,
+                        "take_id": None,
+                        "take_number": None,
+                        "path": clip.path,
+                        "source_frames": needed,
+                        "has_audio": True,
+                        "voice": None,
+                        "voice_window": None,
+                        "duck": [],
+                        "bed_duck": [],
+                        "soundbite": {
+                            "clip_id": clip.clip_id,
+                            "claim_id": shot.soundbite.claim_id,
+                            "item_key": shot.soundbite.item_key,
+                            "seconds": shot.soundbite.seconds,
+                            "music_drop": clip.music_drop,
+                            "take_window": (
+                                None
+                                if clip.take_window is None
+                                else {"start_s": clip.take_window[0], "end_s": clip.take_window[1]}
+                            ),
+                        },
+                    }
+                )
+                continue
             if shot.is_evidence:
                 # Like a graphic: no sound and no take, the voice take plays over it, and callouts
                 # stay off it (EVD-009).
@@ -1272,6 +2974,7 @@ def _build(
                         "evidence": {
                             "clip_id": evidence.clip_id,
                             **({"layout": "split"} if evidence.split else {}),
+                            **({"follows": evidence.follows} if evidence.follows else {}),
                         },
                     }
                 )
@@ -1333,6 +3036,17 @@ def _build(
                         f"out of date: {' '.join(take.reasons)}",
                     }
                 )
+            if held > 1:
+                warnings.append(
+                    {
+                        "code": CLIP_SHORT,
+                        "scene_id": scene.scene_id,
+                        "shot_id": shot.shot_id,
+                        "message": f"The clip of the shot {label} (take {take.take_number}) is "
+                        f"{held} frames short; its last frame is held for "
+                        f"{held / frame_counts.H3_FPS:.1f} s.",
+                    }
+                )
             if not take.has_audio and voice_of_shot != VOICE_TAKE:
                 warnings.append(
                     {
@@ -1361,6 +3075,8 @@ def _build(
                     "voice_window": None,  # filled in below, for a shot on its clip's voice
                     "duck": [],  # filled in below, once every narration span is known
                     "bed_duck": [],  # and every bed
+                    # REV-001: the render holds the clip's last frame for the frames it lacks.
+                    **({"hold_short": True} if held else {}),
                 }
             )
         for unit in scene.units:
@@ -1375,15 +3091,36 @@ def _build(
             )
             if captions is not None and timing is not None:
                 assert unit.audio_id is not None
-                timed_units.append(
-                    caption_plan.TimedUnit(
-                        scene_id=scene.scene_id,
-                        unit_id=unit.unit_id,
-                        audio_id=unit.audio_id,
-                        start_ms=_ms(start_s),
-                        words=timing.words,
+                # The narrator's words under a sound bite's clip are not heard, so they are not
+                # captioned either (SB-008).
+                caption_words = _words_outside(timing.words, unit.start_s, bite_windows)
+                if len(caption_words) < len(timing.words):
+                    for bite in scene_bites:
+                        if bite.shot_id not in warned_bites and any(
+                            bite.start_s < unit.start_s + (word[1] + word[2]) / 2 < bite.end_s
+                            for word in timing.words
+                        ):
+                            warned_bites.add(bite.shot_id)
+                            warnings.append(
+                                {
+                                    "code": SOUNDBITE_CAPTIONS_DROPPED,
+                                    "scene_id": scene.scene_id,
+                                    "shot_id": bite.shot_id,
+                                    "message": f"The words of the sound bite shot {bite.shot_id} "
+                                    f"of scene {scene.index} are left out of the captions: the "
+                                    "clip plays there, not the narrator.",
+                                }
+                            )
+                if caption_words or not timing.words:
+                    timed_units.append(
+                        caption_plan.TimedUnit(
+                            scene_id=scene.scene_id,
+                            unit_id=unit.unit_id,
+                            audio_id=unit.audio_id,
+                            start_ms=_ms(start_s),
+                            words=caption_words,
+                        )
                     )
-                )
                 if timing.estimated_now:
                     estimated_units.append(f"{unit.unit_id} of scene {scene.index}")
             if callouts is not None:
@@ -1474,6 +3211,11 @@ def _build(
             f"An evidence clip is shorter than its shot: {_named(evidence_too_short)}. Plan the "
             "shots again, then draw the evidence shots again."
         )
+    if bites_too_short:
+        raise RenderPlanError(
+            f"A sound bite clip is shorter than its shot: {_named(bites_too_short)}. Make the "
+            "evidence clips again."
+        )
     if unplaced:
         raise RenderPlanError(
             f"The speech of these narration units is missing: {_named(unplaced)}. Make it again."
@@ -1481,8 +3223,8 @@ def _build(
 
     windows = duck_windows([*narration_spans, *voice_spans], dialogue_spans, DUCK_MERGE_GAP_S)
     for shot_entry in shots:
-        if shot_entry["voice"] is not None:
-            continue  # a presenter shot's sound is dropped, or is the voice itself
+        if shot_entry["voice"] is not None or "soundbite" in shot_entry:
+            continue  # a presenter shot's sound is dropped, or is the voice itself, or a bite
         shot_entry["duck"] = slice_windows(
             windows,
             shot_entry["start_frame"] / fps,
@@ -1504,12 +3246,24 @@ def _build(
             [*narration_spans, *voice_spans, *dialogue_spans],
             dialogue_spans,
             render_commands.sample_count(cursor, fps),
+            bite_windows_story,
+            explainer=continuous,
         )
+        drops = sum(1 for _start, _end, dropped in bite_windows_story if dropped)
+        if not placeholders and drops * 600 > BITE_MAX_DROPS_PER_10_MIN * cursor / fps:
+            warnings.append(
+                {
+                    "code": SOUNDBITE_MUSIC_DROPS,
+                    "message": f"The music is switched off under {drops} sound bites in "
+                    f"{cursor / fps / 60:.1f} minutes. More than {BITE_MAX_DROPS_PER_10_MIN} "
+                    "in ten minutes can feel choppy.",
+                }
+            )
         if mix.bed_shot_duck_db < 0:
             # The video model's own sound is lowered under a bed, but never in a line of dialogue.
             lowered = subtract_spans(bed_spans, dialogue_spans)
             for shot_entry in shots:
-                if shot_entry["voice"] is not None:
+                if shot_entry["voice"] is not None or "soundbite" in shot_entry:
                     continue
                 shot_entry["bed_duck"] = slice_windows(
                     lowered,
@@ -1517,6 +3271,24 @@ def _build(
                     (shot_entry["start_frame"] + shot_entry["frames"]) / fps,
                     BED_SHOT_RAMP_S,
                 )
+
+    # The footage (FTG-006) is laid first over the shots, under everything else. A page or a PDF
+    # is text on text, so a callout stays off it; over a video or a photo a callout is kept and
+    # drawn as over B-roll (below).
+    footage_entries, footage_missing = _footage_entries(
+        scenes, fps, cursor, placeholders=placeholders, warnings=warnings, first_frame=first_frame
+    )
+    if footage_missing:
+        raise RenderPlanError(
+            f"This footage has no clip yet: {_named(footage_missing)}. Draw it in the "
+            "Draw the footage step."
+        )
+    graphic_spans.extend(
+        (entry["start_ms"], entry["end_ms"])
+        for entry in footage_entries
+        if entry["kind"] in FOOTAGE_TEXT_KINDS
+    )
+    footage_spans = [(entry["start_ms"], entry["end_ms"]) for entry in footage_entries]
 
     # The evidence cards (EVD-011) are laid over the shots: a callout stays off them, as off a
     # graphic or an evidence shot. The source lines (EVD-012) sit in the top margin.
@@ -1529,25 +3301,88 @@ def _build(
             "shots first (the step makes the cards too)."
         )
     graphic_spans.extend((entry["start_ms"], entry["end_ms"]) for entry in card_entries)
+    # The graphic overlays (OVL-005) are laid over the shots and the cards: a callout stays off
+    # them too.
+    overlay_entries, overlays_missing = _overlay_entries(
+        scenes, fps, cursor, placeholders=placeholders, warnings=warnings, first_frame=first_frame
+    )
+    if overlays_missing:
+        raise RenderPlanError(
+            f"These graphics over your words have no video yet: {_named(overlays_missing)}. "
+            "Make them in the Graphics step."
+        )
+    graphic_spans.extend((entry["start_ms"], entry["end_ms"]) for entry in overlay_entries)
+    # The evidence beside a graphic (OVL-007): a split stretch has no room for a callout either.
+    split_entries, splits_missing = _split_entries(
+        scenes, fps, cursor, placeholders=placeholders, warnings=warnings
+    )
+    if splits_missing:
+        raise RenderPlanError(
+            f"This evidence beside a graphic has no clip yet: {_named(splits_missing)}. Draw it "
+            "in the Evidence clips step."
+        )
+    graphic_spans.extend((entry["start_ms"], entry["end_ms"]) for entry in split_entries)
+    # Where a stretch is split and where its graphic or its evidence is alone (TRN-003).
+    stretch_entries = _stretch_entries(scenes, fps, cursor)
+    warnings.extend(_overlay_evidence_warnings(overlay_entries, card_entries, shots))
     source_line_entries = _source_line_entries(scenes)
+    # Where a cut between two drawn pictures animates (TRN-001).
+    transition_entries = visual_track.entries(
+        visual_track.transitions(
+            visual_track.runs(
+                shots, overlay_entries, split_entries, footage_entries, stretch_entries
+            ),
+            [(shot["start_frame"], shot["start_frame"] + shot["frames"]) for shot in shots],
+            fps,
+            visual_track.stretch_edges(stretch_entries),
+        )
+    )
+
+    # The sound effects (EXM-007): by code, the evidence sound on the first frame of each evidence
+    # moment, and the graphics' sounds planned from their motion (SND-007).
+    sound_effects_entry: dict[str, Any] | None = None
+    if sound_effects is not None:
+        sound_effects_entry = _sound_effects_entry(
+            sound_effects,
+            _sound_moments(shots, card_entries),
+            bite_spans=bite_spans,
+            fps=fps,
+            window_start=render_commands.sample_count(first_frame, fps),
+            window_end=render_commands.sample_count(cursor, fps),
+            placeholders=placeholders,
+            warnings=warnings,
+            placements=graphic_placements(scenes, shots, overlay_entries, fps),
+            duck_windows=windows,
+        )
 
     total_ms = _ms(cursor / fps)
     callouts_entry: dict[str, Any] | None = None
     hidden: list[tuple[int, int]] = []
     if callouts is not None:
+        callout_shots = [(entry["start_ms"], entry["end_ms"]) for entry in shots]
+        callout_presenter = presenter_spans
+        if footage_spans:
+            # The presenter is hidden under footage: a callout that starts there is drawn as over
+            # B-roll (FTG-006).
+            callout_shots = _split_at_footage(callout_shots, footage_spans)
+            callout_presenter = [
+                (int(start), int(end))
+                for start, end in subtract_spans(presenter_spans, footage_spans)
+            ]
         resolution = callout_render.resolve(
             callouts,
             callout_units,
-            [(entry["start_ms"], entry["end_ms"]) for entry in shots],
+            callout_shots,
             # The presenter is on camera in a presenter shot of a continuous explainer, whatever
             # unit label its words have.
-            presenter_spans if continuous else [(_ms(s), _ms(e)) for s, e in dialogue_spans],
+            callout_presenter if continuous else [(_ms(s), _ms(e)) for s, e in dialogue_spans],
             total_ms,
             width,
             height,
             measure or font_metrics.measure,
             graphics=graphic_spans,
             splits=split_spans,
+            bites=bite_spans,
         )
         callouts_entry = callout_render.track_dict(resolution.track)
         callouts_entry["plan_id"] = callouts.plan_id
@@ -1600,8 +3435,24 @@ def _build(
         # Only a render with evidence cards or source lines has these keys (EVD-011, EVD-012).
         **({"evidence_cards": card_entries} if card_entries else {}),
         **({"source_lines": source_line_entries} if source_line_entries else {}),
+        # Only a render with graphic overlays has this key (OVL-005).
+        **({"graphic_overlays": overlay_entries} if overlay_entries else {}),
+        # Only a render with footage has this key (FTG-006).
+        **({"footage_overlays": footage_entries} if footage_entries else {}),
+        # Only a render with evidence beside a graphic has this key (OVL-007).
+        **({"split_evidence": split_entries} if split_entries else {}),
+        **({"split_stretches": stretch_entries} if stretch_entries else {}),
+        # Only a render with a change between two drawn pictures has this key (TRN-001).
+        **({"transitions": transition_entries} if transition_entries else {}),
+        # Only a render of a project with sound effects has this key (EXM-007).
+        **({"sound_effects": sound_effects_entry} if sound_effects_entry is not None else {}),
         "master": master(mix),
-        "constants": constants(mix),
+        "constants": {
+            **constants(mix),
+            **(bite_constants() if bite_windows_story else {}),
+            **(explainer_constants(mix) if continuous and music_entry is not None else {}),
+            **(sound_effect_constants() if sound_effects_entry is not None else {}),
+        },
         "warnings": warnings,
     }
     return RenderPlan(timeline=timeline, warnings=warnings)
@@ -1707,6 +3558,29 @@ def _shift_timeline(timeline: dict[str, Any], first_frame: int, fps: int) -> Non
                 sound["length_samples"], total_samples - sound["start_sample"]
             )
 
+    effects = timeline.get("sound_effects")
+    if effects is not None:
+        for effect in effects["entries"]:
+            effect["start_sample"] = max(0, effect["start_sample"] - samples)
+            effect["length_samples"] = min(
+                effect["length_samples"], total_samples - effect["start_sample"]
+            )
+        effects["entries"] = [e for e in effects["entries"] if e["length_samples"] >= 1]
+        # The graphics' cues (SND-007) move by the same samples; one before the start is dropped.
+        for cue in effects.get("cues", []):
+            cue["at_sample"] -= samples
+        if "cues" in effects:
+            effects["cues"] = [
+                cue for cue in effects["cues"] if 0 <= cue["at_sample"] < total_samples
+            ]
+        # The lane's duck (SND-001) is in story seconds: moved by the same time, cut at 0.
+        seconds = samples / render_commands.SAMPLE_RATE
+        effects["duck"] = [
+            [round(max(0.0, start - seconds), 3), round(end - seconds, 3)]
+            for start, end in effects.get("duck", [])
+            if end - seconds > 0
+        ]
+
     captions = timeline["captions"]
     for group in (captions or {}).get("groups", []):
         group["start_ms"] = earlier(group["start_ms"])
@@ -1718,6 +3592,52 @@ def _shift_timeline(timeline: dict[str, Any], first_frame: int, fps: int) -> Non
         card["start_frame"] -= first_frame
         card["start_ms"] = earlier(card["start_ms"])
         card["end_ms"] = earlier(card["end_ms"])
+    for overlay in timeline.get("graphic_overlays", []):
+        overlay["start_frame"] -= first_frame
+        overlay["start_ms"] = earlier(overlay["start_ms"])
+        overlay["end_ms"] = earlier(overlay["end_ms"])
+        for piece in overlay.get("pieces", []):
+            piece["start_frame"] -= first_frame
+        for move in overlay.get("moves", []):
+            move["frame"] -= first_frame
+    for footage in timeline.get("footage_overlays", []):
+        footage["start_frame"] -= first_frame
+        footage["start_ms"] = earlier(footage["start_ms"])
+        footage["end_ms"] = earlier(footage["end_ms"])
+    for piece in timeline.get("split_evidence", []):
+        piece["start_frame"] -= first_frame
+        piece["start_ms"] = earlier(piece["start_ms"])
+        piece["end_ms"] = earlier(piece["end_ms"])
+    if "split_stretches" in timeline:
+        for stretch in timeline["split_stretches"]:
+            stretch["start_frame"] -= first_frame
+            for phase in stretch["phases"]:
+                phase["start_frame"] -= first_frame
+            for move in stretch["moves"]:
+                move["frame"] -= first_frame
+        kept_stretches = [
+            stretch
+            for stretch in timeline["split_stretches"]
+            if stretch["start_frame"] >= 0
+            and stretch["start_frame"] + stretch["frames"] <= timeline["total_frames"]
+        ]
+        if kept_stretches:
+            timeline["split_stretches"] = kept_stretches
+        else:
+            del timeline["split_stretches"]
+    if "transitions" in timeline:
+        for transition in timeline["transitions"]:
+            transition["frame"] -= first_frame
+        kept = [
+            transition
+            for transition in timeline["transitions"]
+            if transition["frame"] >= 0
+            and transition["frame"] + transition["frames"] <= timeline["total_frames"]
+        ]
+        if kept:
+            timeline["transitions"] = kept
+        else:
+            del timeline["transitions"]
     for line in timeline.get("source_lines", []):
         line["start_ms"] = earlier(line["start_ms"])
         line["end_ms"] = earlier(line["end_ms"])
@@ -1744,12 +3664,15 @@ def build_scene_plan(
     captions_burned: bool = True,
     callouts: callout_render.CalloutSource | None = None,
     measure: callout_render.Measure | None = None,
+    sound_effects: SoundEffectSource | None = None,
+    hold_short_clips: bool = False,
 ) -> RenderPlan:
     """The frozen timeline of one scene's render, on the same timeline builder as the whole story
     (S-5): every shot, line, caption and callout is placed exactly as in the full render and the
     timeline is then moved so the scene's first frame is frame 0. A shot with no clip or graphic
     is a placeholder of its planned length. `music` is cut to the scene's window. Raises
-    RenderPlanError with the reason when the scene cannot be rendered now.
+    RenderPlanError with the reason when the scene cannot be rendered now. `hold_short_clips`
+    is as for `build_plan` (REV-001).
     """
     if fps < 1 or width < 2 or height < 2:
         raise RenderPlanError("The project's output size or frame rate is not usable.")
@@ -1793,6 +3716,8 @@ def build_scene_plan(
         measure=measure,
         placeholders=True,
         first_frame=first_frame,
+        sound_effects=sound_effects,
+        hold_short_clips=hold_short_clips,
     )
     _shift_timeline(plan.timeline, first_frame, fps)
     plan.warnings.extend(extra)

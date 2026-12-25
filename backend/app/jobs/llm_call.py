@@ -13,6 +13,10 @@ because every LLM job needs them:
   after the paid call still leaves the answer behind.
 - Logs hold the job id, what each attempt did and its token counts, never the prompt or the
   answer.
+- A job can ask for the model's thinking to be kept (`keep_thinking`), for diagnosis: each
+  answered attempt's reasoning text goes to a file under `files_dir/llm_thinking/<job id>/`, and
+  the attempt's record names it. It is written before the answer is read, so cut-off and
+  unusable answers keep theirs too. A file that cannot be written never fails the job.
 
 The caller says what a usable answer is by passing `read`, and does everything with the answer
 afterwards (these jobs differ only there). Nothing here is a handler: the jobs are.
@@ -23,11 +27,13 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, is_dataclass
 from typing import Any, Final
 
+from app.core.config import get_config
 from app.db.session import SessionLocal
 from app.jobs import phase_writer, phases, store
 from app.providers import llm
@@ -42,6 +48,8 @@ RETRY_DELAY_S: Final = 5.0
 # The longest wait for the first piece of the answer, or between two pieces.
 IDLE_TIMEOUT_S: Final = 120.0
 RAW_CONTENT_MAX_CHARS: Final = 20_000
+# Where kept thinking goes, under the files folder (`keep_thinking`).
+THINKING_DIR: Final = "llm_thinking"
 
 # Reads one answer: `(None, value)` when it can be used, else `(why not, None)`. The reason is
 # shown to the user and kept on the job. `value` is a dataclass or plain JSON, so it can be kept.
@@ -127,6 +135,8 @@ async def ask_model(
     keep: dict[str, Any] | None = None,
     correct: bool = True,
     max_attempts: int = MAX_ATTEMPTS,
+    cut_off_correction: str | None = None,
+    keep_thinking: bool = False,
 ) -> Outcome:
     """Sends `body` to `target` (up to `max_attempts` times, `MAX_ATTEMPTS` by default) until
     `read` accepts an answer. A job that asks again on purpose after a usable answer (the layout
@@ -137,7 +147,12 @@ async def ask_model(
     the paid answers of the earlier calls are not lost while a later call runs.
 
     With `correct` (the default), an attempt that follows an unusable answer is sent
-    `with_correction`, and its record holds the reason it was given (`correction`).
+    `with_correction`, and its record holds the reason it was given (`correction`). With
+    `cut_off_correction`, an answer cut off at the token limit (`finish_reason` "length") is
+    corrected with that text instead of the reason shown to the user.
+
+    With `keep_thinking`, the model's reasoning text of every answered attempt is saved to a file
+    (`_save_thinking`) and the attempt's record names it (`thinking`).
     """
     outcome = Outcome()
     correction: str | None = None
@@ -161,6 +176,7 @@ async def ask_model(
                     "elapsed_s": round(time.monotonic() - started, 1),
                     "usage": None,
                     "correction": correction,
+                    "thinking": None,
                 }
             )
             _logger.info(
@@ -176,6 +192,8 @@ async def ask_model(
         else:
             counts = llm.usage_counts(result.usage)
             _add_usage(outcome, counts)
+            # Kept before the answer is read, so a cut-off or unusable answer keeps it too.
+            thinking = await _save_thinking(job_id, result) if keep_thinking else None
             problem, value = read(result)
             outcome.attempts.append(
                 {
@@ -187,6 +205,7 @@ async def ask_model(
                     "elapsed_s": round(time.monotonic() - started, 1),
                     "usage": counts,
                     "correction": correction,
+                    "thinking": thinking,
                 }
             )
             _logger.info(
@@ -210,12 +229,42 @@ async def ask_model(
             outcome.failure = problem
             outcome.unusable_content = result.content[:RAW_CONTENT_MAX_CHARS]
             if correct:
-                correction = problem
+                cut_off = result.finish_reason == "length" and cut_off_correction is not None
+                correction = cut_off_correction if cut_off else problem
             await _save_progress(job_id, outcome, keep)
 
         if attempt < max_attempts:
             await asyncio.sleep(RETRY_DELAY_S)
     return outcome
+
+
+def _write_thinking(job_id: int, response_id: str | None, text: str) -> dict[str, Any]:
+    """Writes one attempt's thinking to the next numbered file of the job's folder, so the calls
+    of one job (first ask, retry, repairs) never overwrite each other. Raises OSError.
+    """
+    files_dir = get_config().files_dir
+    folder = files_dir / THINKING_DIR / str(job_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    number = sum(1 for _ in folder.glob("call-*.txt")) + 1
+    name = re.sub(r"[^A-Za-z0-9_-]", "", response_id or "")[:64] or "noid"
+    path = folder / f"call-{number:02d}-{name}.txt"
+    path.write_text(text, encoding="utf-8")
+    return {"file": str(path.relative_to(files_dir)), "chars": len(text)}
+
+
+async def _save_thinking(job_id: int, result: llm.ChatResult) -> dict[str, Any] | None:
+    """Keeps the model's thinking of one answer on disk, for diagnosis. Returns what the attempt's
+    record says of it, or None when there was none or it could not be written. Never raises.
+    """
+    if not result.reasoning:
+        return None
+    try:
+        return await asyncio.to_thread(
+            _write_thinking, job_id, result.response_id, result.reasoning
+        )
+    except OSError:
+        _logger.warning("job %d: the model's thinking could not be saved", job_id, exc_info=True)
+        return None
 
 
 def _add_usage(outcome: Outcome, counts: dict[str, int | None]) -> None:

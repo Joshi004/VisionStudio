@@ -40,7 +40,7 @@ class AppConfig:
     # which puts them in a folder on the host. The database always stays under `data_dir`.
     files_dir: Path
     # Where the files folder is on the host (the Mac), for showing the owner a path they can open
-    # (EVD-003). None when it is not known: the compose override passes it from VISIO_FILES_DIR.
+    # (EVD-003). None when it is not known: the compose override passes it from VISION_FILES_DIR.
     files_host_dir: PurePosixPath | None
     log_level: str
 

@@ -1,9 +1,12 @@
-import { Alert, Badge, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { useState } from "react";
+import { Alert, Button, Group, Paper, SegmentedControl, Stack, Text } from "@mantine/core";
 
 import { useCopyAvTest, useRenderAvTest, type AvSegment, type AvTest } from "../../api/avLab";
-import { describeError } from "../../api/errors";
 import type { JobSummary } from "../../api/jobs";
-import { formatDateTime } from "../../format";
+import { formatClockRange, formatSeconds } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
+import { SelectionCheckbox, selectableRowProps } from "../../ui/selection";
+import type { SelectionOf } from "../../ui/selection";
 import { JobActions } from "../jobs/JobActions";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
@@ -11,20 +14,12 @@ import { DeleteLabSampleButton } from "../lab/DeleteLabSampleButton";
 import { AvMarkedText } from "./AvMarkedText";
 import {
   AV_MARKER_LABELS,
-  AV_STATUS_BADGES,
+  AV_STEP_WORDS,
   otherMarker,
-  secondsText,
 } from "./avLabView";
 import { ORIENTATION_LABELS } from "./characterLabView";
-
-const SEGMENT_BADGES: Record<AvSegment["status"], { label: string; color: string }> = {
-  waiting: { label: "waiting", color: "gray" },
-  working: { label: "working", color: "blue" },
-  ready: { label: "ready", color: "green" },
-  failed: { label: "failed", color: "red" },
-};
-
-const VIDEO_STYLE = { width: "100%", maxHeight: 460, background: "#000" } as const;
+import { AudioPlayer, ComparePlayer, VideoPlayer, ratioOf } from "../../ui/media";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 function JobLine({ label, job, now }: { label: string; job: JobSummary | null; now: number }) {
   if (job === null) {
@@ -46,21 +41,18 @@ function JobLine({ label, job, now }: { label: string; job: JobSummary | null; n
   );
 }
 
-function Segment({ segment }: { segment: AvSegment }) {
-  const badge = SEGMENT_BADGES[segment.status];
+function Segment({ segment, orientation }: { segment: AvSegment; orientation: AvTest["orientation"] }) {
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group gap="xs" wrap="wrap">
-          <Badge variant="light" color={badge.color}>
-            {badge.label}
-          </Badge>
+          <StatusBadge status={toStatus(segment.status)} />
           <Text size="sm" fw={600}>
             Part {segment.position}
           </Text>
           <Text size="xs" c="dimmed">
-            {secondsText(segment.start_s)} to {secondsText(segment.end_s)} of the speech · clip of{" "}
-            {segment.clip_frames} frames ({secondsText(segment.clip_frames / 24)})
+            {formatClockRange(segment.start_s, segment.end_s, true)} of the speech · clip of{" "}
+            {segment.clip_frames} frames ({formatSeconds(segment.clip_frames / 24)})
             {segment.step !== null ? ` · ${segment.step} running` : ""}
           </Text>
         </Group>
@@ -77,21 +69,22 @@ function Segment({ segment }: { segment: AvSegment }) {
             <Text size="xs" c="dimmed">
               The part of the speech the clip hears
             </Text>
-            <audio src={segment.audio_url} controls preload="metadata" style={{ width: "100%" }} />
+            <AudioPlayer src={segment.audio_url} label={`The speech of part ${segment.position}`} variant="compact" preload="metadata" />
           </Stack>
         )}
         {segment.clip_url !== null && (
           <Stack gap={2}>
-            <video
+            <VideoPlayer
               src={segment.clip_url}
-              controls
-              preload="metadata"
-              playsInline
-              style={{ ...VIDEO_STYLE, maxHeight: 320 }}
+              poster={segment.clip_poster_url}
+              ratio={orientation === "portrait" ? "9:16" : "16:9"}
+              maxHeight={320}
+              duration={segment.clip_duration_s}
+              label={`Clip of part ${segment.position}`}
             />
             <Text size="xs" c="dimmed">
               Clip
-              {segment.clip_duration_s !== null ? `, ${secondsText(segment.clip_duration_s)}` : ""}
+              {segment.clip_duration_s !== null ? `, ${formatSeconds(segment.clip_duration_s)}` : ""}
               {segment.clip_has_sound === false ? " · no sound track" : ""}
             </Text>
           </Stack>
@@ -102,48 +95,49 @@ function Segment({ segment }: { segment: AvSegment }) {
 }
 
 function Outputs({ test }: { test: AvTest }) {
+  // The two videos have the same picture: they play together on one transport, and one of the
+  // two sounds is heard at a time.
+  const [heard, setHeard] = useState<"mixed" | "speech">("mixed");
   if (test.mixed_url === null || test.tts_only_url === null) {
     return null;
   }
+  const fps = test.render?.fps ?? 24;
   return (
     <Stack gap="xs">
-      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-        <Stack gap={4}>
-          <Text size="sm" fw={600}>
-            Mixed
-          </Text>
-          <Text size="xs" c="dimmed">
-            The speech in the gaps, and each clip&apos;s own sound inside its part.
-          </Text>
-          <video
-            key={test.mixed_url}
-            src={test.mixed_url}
-            controls
-            preload="metadata"
-            playsInline
-            style={VIDEO_STYLE}
+      <Text size="xs" c="dimmed">
+        Mixed: the speech in the gaps, and each clip&apos;s own sound inside its part. Speech only: the
+        clips are muted and the speech plays from the start to the end.
+      </Text>
+      <ComparePlayer
+        items={[
+          { key: "mixed", label: "Mixed", src: test.mixed_url, poster: test.mixed_poster_url },
+          { key: "speech", label: "Speech only", src: test.tts_only_url, poster: test.tts_only_poster_url },
+        ]}
+        ratio={
+          test.render !== null
+            ? ratioOf(test.render.width, test.render.height)
+            : test.orientation === "portrait"
+              ? "9:16"
+              : "16:9"
+        }
+        fps={fps}
+        frames={test.render?.frames}
+        soundKey={heard}
+        controls={
+          <SegmentedControl
+            size="xs"
+            value={heard}
+            onChange={(value) => setHeard(value as "mixed" | "speech")}
+            data={[
+              { value: "mixed", label: "Hear mixed" },
+              { value: "speech", label: "Hear speech only" },
+            ]}
           />
-        </Stack>
-        <Stack gap={4}>
-          <Text size="sm" fw={600}>
-            Speech only
-          </Text>
-          <Text size="xs" c="dimmed">
-            The clips are muted. The speech plays from the start to the end.
-          </Text>
-          <video
-            key={test.tts_only_url}
-            src={test.tts_only_url}
-            controls
-            preload="metadata"
-            playsInline
-            style={VIDEO_STYLE}
-          />
-        </Stack>
-      </SimpleGrid>
+        }
+      />
       {test.render !== null && (
         <Text size="xs" c="dimmed">
-          {test.render.frames} frames at {test.render.fps} fps ({secondsText(test.render.duration_s)}),{" "}
+          {test.render.frames} frames at {test.render.fps} fps ({formatSeconds(test.render.duration_s)}),{" "}
           {test.render.width} x {test.render.height}. Both videos have the same picture.
           {test.render.clips_without_sound.length > 0
             ? ` The clip of part ${test.render.clips_without_sound.join(", ")} has no sound track, so the mixed video is silent there.`
@@ -159,30 +153,39 @@ function Outputs({ test }: { test: AvTest }) {
  * the two videos once rendered (the mixed one beside the speech-only one). "Copy with the other
  * mode" makes the same test again on the same speech with the other way of using it.
  */
-export function AvTestCard({ test, now }: { test: AvTest; now: number }) {
+export function AvTestCard({
+  test,
+  now,
+  selection,
+  focused,
+}: {
+  test: AvTest;
+  now: number;
+  selection: SelectionOf<number>;
+  /** The list's keyboard is on this test (J/K). */
+  focused?: boolean;
+}) {
   const render = useRenderAvTest();
   const copy = useCopyAvTest();
-  const badge = AV_STATUS_BADGES[test.status];
   const other = otherMarker(test.audio_marker);
   const canCopy = test.timing !== null && test.segments.length > 0;
   const rendered = test.mixed_url !== null && test.tts_only_url !== null;
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md" {...selectableRowProps(selection, test.id, { variant: "card", focused })}>
+      <SelectionCheckbox selection={selection} itemKey={test.id} label={`test ${test.id}`} overlay="corner" />
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Stack gap={2}>
             <Group gap="xs">
-              <Badge variant="light" color={badge.color}>
-                {badge.label}
-              </Badge>
+                <StatusBadge status={toStatus(test.status, "avTest")} detail={AV_STEP_WORDS[test.status]} />
               <Text size="sm" fw={600}>
                 Test {test.id} · {AV_MARKER_LABELS[test.audio_marker]} ·{" "}
                 {ORIENTATION_LABELS[test.orientation]}
               </Text>
             </Group>
             <Text size="xs" c="dimmed">
-              {formatDateTime(test.created_at)}
+              <TimeAgo time={test.created_at} size="xs" c="inherit" />
               {test.copied_from_id !== null ? ` · copied from test ${test.copied_from_id}` : ""}
             </Text>
           </Stack>
@@ -201,11 +204,6 @@ export function AvTestCard({ test, now }: { test: AvTest; now: number }) {
             <DeleteLabSampleButton kind="av_test" sampleId={test.id} />
           </Group>
         </Group>
-        {copy.isError && (
-          <Alert color="red" p="xs" title="The test was not copied">
-            {describeError(copy.error)}
-          </Alert>
-        )}
 
         <AvMarkedText text={test.text} parts={test.parts} />
         <Text size="xs" c="dimmed">
@@ -235,19 +233,19 @@ export function AvTestCard({ test, now }: { test: AvTest; now: number }) {
           <Stack gap={2}>
             <Text size="xs" c="dimmed">
               The whole speech
-              {test.speech_duration_s !== null ? `, ${secondsText(test.speech_duration_s)}` : ""}
+              {test.speech_duration_s !== null ? `, ${formatSeconds(test.speech_duration_s)}` : ""}
               {test.timing !== null
                 ? ` · words ${test.timing.source === "parakeet" ? "heard" : "estimated"} (${test.timing.match_percent}% matched)`
                 : ""}
             </Text>
-            <audio src={test.speech_url} controls preload="metadata" style={{ width: "100%" }} />
+            <AudioPlayer src={test.speech_url} label="The whole speech" duration={test.speech_duration_s} preload="metadata" />
           </Stack>
         )}
 
         {test.segments.length > 0 && (
           <Stack gap="xs">
             {test.segments.map((segment) => (
-              <Segment key={segment.position} segment={segment} />
+              <Segment key={segment.position} segment={segment} orientation={test.orientation} />
             ))}
           </Stack>
         )}
@@ -260,17 +258,12 @@ export function AvTestCard({ test, now }: { test: AvTest; now: number }) {
               disabled={!test.can_render}
               onClick={() => render.mutate(test.id)}
             >
-              {rendered ? "Render again" : "Render the two videos"}
+              {rendered ? "Regenerate the videos" : "Generate the two videos"}
             </Button>
             <Text size="xs" c="dimmed">
               Nothing is paid for: the videos are made on this machine.
             </Text>
           </Group>
-        )}
-        {render.isError && (
-          <Alert color="red" p="xs" title="The videos were not started">
-            {describeError(render.error)}
-          </Alert>
         )}
 
         <Outputs test={test} />

@@ -47,12 +47,19 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from app.api.errors import ErrorResponse
 from app.api.jobs import JobSummary, job_summary
-from app.db.models import Job
+from app.api.motion_events import (
+    MotionEventsOut,
+    SoundPreviewRun,
+    motion_events_out,
+    queue_sound_preview,
+)
+from app.db.models import Job, LabGraphicRender
 from app.db.session import SessionDep
-from app.jobs import store
+from app.jobs import dispatcher, store
 from app.jobs.store import JobRow
-from app.services import graphics_engines, graphics_lab, graphics_trial
+from app.services import graphic_traces, graphics_engines, graphics_lab, graphics_trial
 from app.services.graphics_engines import EngineKey
+from app.services.posters import poster_url
 from app.services.storage import media_url
 
 router = APIRouter()
@@ -215,6 +222,8 @@ class GraphicTestCardResultOut(BaseModel):
     frames: int
     # The video, from /media.
     url: str
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     size_bytes: int
     # What was measured (§4.7): the render time, the checks, the versions of Remotion and Chrome.
     metrics: Any
@@ -258,7 +267,7 @@ class GraphicRenderOut(BaseModel):
     engine: EngineKey
     # The renders of one engine of a run are numbered from 1.
     attempt: int
-    # What the engine draws from (the template spec, the block scene or the component code), and
+    # What the engine draws from (the template spec or the component code), and
     # the model call that wrote it. None until then.
     input: Any | None
     input_job: JobSummary | None
@@ -270,11 +279,29 @@ class GraphicRenderOut(BaseModel):
     render_job: JobSummary | None
     # The finished video, from /media. None until the render job has stored it.
     url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     metrics: Any | None
     warnings: Any | None
     verdict: Verdict | None
     note: str | None
     last_error: str | None
+    # Its motion trace (SND-002) is stored. Only a generated component is traced.
+    traced: bool
+    # Why it could not be traced (the graphic's doing), or None. The video is still usable.
+    trace_error: str | None
+    # How many motion events its trace gave (SND-003), or None when there are none yet; the
+    # events themselves are at GET /lab/graphics/renders/{id}/events.
+    events_count: int | None
+    # Why its motion events could not be worked out, or None.
+    events_error: str | None
+    # Its video with its planned sounds and the run's voice (SND-006), from /media, or None; the
+    # plan and its state are with the events.
+    sounds_url: str | None
+
+
+class GraphicTraceRun(BaseModel):
+    job_id: int
 
 
 class GraphicEngineOut(BaseModel):
@@ -355,6 +382,7 @@ def _job_out(job: Job | None) -> JobSummary | None:
 
 def render_out(row: graphics_lab.RenderRow) -> GraphicRenderOut:
     render = row.render
+    events_count, events_error = graphic_traces.events_state(render)
     call = graphics_lab.input_call_of(row.input_job)
     return GraphicRenderOut(
         id=render.id,
@@ -378,11 +406,17 @@ def render_out(row: graphics_lab.RenderRow) -> GraphicRenderOut:
         repeat_of=render.repeat_of,
         render_job=_job_out(row.render_job),
         url=media_url(render.media_path) if render.media_path is not None else None,
+        poster_url=poster_url(render.media_path),
         metrics=render.metrics,
         warnings=render.warnings,
         verdict=render.verdict,  # type: ignore[arg-type]  # the database CHECK holds the three
         note=render.note,
         last_error=render.last_error,
+        traced=render.trace_path is not None,
+        trace_error=render.trace_error,
+        events_count=events_count,
+        events_error=events_error,
+        sounds_url=media_url(render.sounds_path) if render.sounds_path is not None else None,
     )
 
 
@@ -622,6 +656,66 @@ async def render_again(render_id: int, session: SessionDep) -> GraphicRunOut:
     return run_out(row)
 
 
+@router.post(
+    "/lab/graphics/renders/{render_id}/trace",
+    response_model=GraphicTraceRun,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={**_NOT_FOUND, **_CONFLICT},
+)
+async def trace_render(render_id: int, session: SessionDep) -> GraphicTraceRun:
+    """Free, no model: queues the motion trace (SND-002) of a render, also one whose trace failed
+    before. A new render is traced by itself; this is for one made before, or to try again. 409
+    when it is traced already, has no video yet, or is not a generated component."""
+    render = await session.get(LabGraphicRender, render_id) if 1 <= render_id <= _MAX_ID else None
+    if render is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Render {render_id} does not exist.")
+    try:
+        graphic_traces.clear_for_retrace(render)
+    except graphic_traces.TraceRefused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    job = await graphic_traces.queue_lab_trace(session, render)
+    assert job is not None
+    await session.commit()
+    dispatcher.nudge()
+    return GraphicTraceRun(job_id=job.id)
+
+
+@router.get(
+    "/lab/graphics/renders/{render_id}/events",
+    response_model=MotionEventsOut,
+    responses={
+        **_NOT_FOUND,
+        409: {"model": ErrorResponse, "description": "The events could not be worked out."},
+    },
+)
+async def render_events(render_id: int, session: SessionDep) -> MotionEventsOut:
+    """The motion events of a traced render (SND-003): what moves on it, frame by frame, and how.
+    404 when the render does not exist, is not traced or its events are not worked out yet."""
+    render = await session.get(LabGraphicRender, render_id) if 1 <= render_id <= _MAX_ID else None
+    if render is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Render {render_id} does not exist.")
+    return await motion_events_out(session, render)
+
+
+@router.post(
+    "/lab/graphics/renders/{render_id}/sounds",
+    response_model=SoundPreviewRun,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={**_NOT_FOUND, **_CONFLICT},
+)
+async def preview_render_sounds(render_id: int, session: SessionDep) -> SoundPreviewRun:
+    """Free, no model: makes the render's sound preview again (SND-006), from today's kit. A
+    render gets one by itself when its events are found; this is for after the kit changed. 409
+    when it has no motion events yet."""
+    render = await session.get(LabGraphicRender, render_id) if 1 <= render_id <= _MAX_ID else None
+    if render is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Render {render_id} does not exist.")
+    run = await queue_sound_preview(session, render)
+    await session.commit()
+    dispatcher.nudge()
+    return run
+
+
 def test_card_out(newest: Job | None, stored: Job | None) -> GraphicTestCardOut:
     """The newest test card job and the video of the newest one that succeeded."""
     recorded = newest.input if newest is not None and isinstance(newest.input, dict) else {}
@@ -635,6 +729,7 @@ def test_card_out(newest: Job | None, stored: Job | None) -> GraphicTestCardOut:
             height=output["height"],
             frames=output["frames"],
             url=media_url(output["path"]),
+            poster_url=poster_url(output["path"]),
             size_bytes=output["size_bytes"],
             metrics=output.get("metrics"),
             warnings=output.get("warnings") or [],

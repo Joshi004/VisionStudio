@@ -1,13 +1,39 @@
-import type { Dispatch, SetStateAction } from "react";
-import { Alert, Paper, Stack, Text } from "@mantine/core";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
 
-import { describeError } from "../../api/errors";
-import { useCreateVoiceLabRun, useVoices, type VoiceLabRun } from "../../api/voiceLab";
-import { LicenseNotice } from "../voiceLab/LicenseNotice";
+import {
+  useCreateVoiceLabRun,
+  useVoiceLabRun,
+  useVoiceLabRuns,
+  useVoices,
+  type VoiceLabRun,
+} from "../../api/voiceLab";
+import { notify } from "../../ui/notify";
+import { Icons } from "../../ui/icons";
+import { TimeAgo } from "../../ui/TimeAgo";
+import { SaveVoiceModal } from "../voiceLab/SaveVoiceModal";
 import { VoiceLabForm } from "../voiceLab/VoiceLabForm";
-import { VoiceLabRunList } from "../voiceLab/VoiceLabRunList";
-import { VoiceLibrary } from "../voiceLab/VoiceLibrary";
-import { stateFromRun, toRequest, type VoiceLabFormState } from "../voiceLab/voiceLabView";
+import { VoiceRunView } from "../voiceLab/VoiceRunView";
+import { MODES, stateFromRun, toRequest, type VoiceLabFormState } from "../voiceLab/voiceLabView";
+import { DeleteLabSampleModal } from "./DeleteLabSampleModal";
+import { labTabAddress } from "./labTabMemory";
+import {
+  AudioPreview,
+  LabShell,
+  MediaCard,
+  PendingPreview,
+  RunCompare,
+  RunDrawer,
+  RunGallery,
+  RunStatus,
+  compareAction,
+  downloadAction,
+  neighbours,
+  useCompareRuns,
+  useOpenRun,
+  type CardAction,
+  type GalleryFilter,
+} from "./playground";
 
 type VoiceLabPanelProps = {
   /** The form lives in the Lab page, so the library drawer can fill it from any tab. */
@@ -15,61 +41,215 @@ type VoiceLabPanelProps = {
   onFormChange: Dispatch<SetStateAction<VoiceLabFormState>>;
 };
 
+const INFO = `Try **Breeze TTS 2**, the speech model on the remote server, in English or Chinese.
+
+- **Design:** describe a voice and the model invents it.
+- **Clone:** a saved voice (a clean recording and its exact words) reads your text.
+- **Direction:** a saved voice reads your text, steered by an instruction.
+
+Each run is a remote server job of one to three minutes, and it belongs to no project. A speech can be saved as a voice, kept in the **Voices** library.
+
+Breeze TTS 2 is licensed for research and non-commercial use only. Only clone a voice you have the right and the consent to use.`;
+
+const STATUS_OF = (run: VoiceLabRun) => run.job?.status ?? "succeeded";
+const modeLabel = (run: VoiceLabRun) => MODES.find((entry) => entry.value === run.mode)?.label ?? run.mode;
+
+const FILTERS: GalleryFilter<VoiceLabRun>[] = [
+  {
+    param: "status",
+    name: "Status",
+    options: [
+      { value: "queued", label: "Queued" },
+      { value: "running", label: "Running" },
+      { value: "succeeded", label: "Done" },
+      { value: "failed", label: "Failed" },
+      { value: "cancelled", label: "Cancelled" },
+    ],
+    test: (run, value) => STATUS_OF(run) === value,
+  },
+  {
+    param: "mode",
+    name: "Mode",
+    options: MODES.map((entry) => ({ value: entry.value as string, label: entry.label })),
+    test: (run, value) => run.mode === value,
+  },
+];
+
+const keyOf = (run: VoiceLabRun) => run.id;
+const searchText = (run: VoiceLabRun) => `${run.id} ${run.text} ${run.instruction ?? ""} ${run.voice?.name ?? ""} ${run.mode}`;
+const fileName = (run: VoiceLabRun) => `voice-lab-run-${run.id}.wav`;
+const titleOf = (run: VoiceLabRun) => `${modeLabel(run)}${run.voice ? ` · ${run.voice.name}` : ""} · Run ${run.id}`;
+
+function pendingText(run: VoiceLabRun): string {
+  const status = STATUS_OF(run);
+  if (status === "queued" || status === "running") {
+    return "The speech takes one to three minutes.";
+  }
+  return status === "cancelled" ? "Cancelled: no speech." : "No speech came back.";
+}
+
 /**
- * The Voice lab tab: trying Breeze TTS: a voice made from a description, a saved voice reading
- * a text, or a saved voice steered by an instruction. Each run is a paid remote server job of one to three
- * minutes. A speech can be saved as a voice, and a saved voice can speak a project's script. It
- * belongs to no project and changes none.
+ * The Voice lab (§4.16): the form beside the gallery of speeches, a run's drawer at `?run=` and
+ * Compare at `?compare=` (heard in turn at the same place). The saved voices are a library of
+ * their own, the Voices tab (UX-030); an old `?view=voices` address goes there. Each run is a
+ * remote server job of one to three minutes. It belongs to no project and changes none.
  */
 export function VoiceLabPanel({ form, onFormChange }: VoiceLabPanelProps) {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [openId, openRun] = useOpenRun();
+  const [compareIds, setCompare] = useCompareRuns();
+  const [shownKeys, setShownKeys] = useState<number[]>([]);
+  const [deleting, setDeleting] = useState<number | null>(null);
+  const [saving, setSaving] = useState<VoiceLabRun | null>(null);
   const create = useCreateVoiceLabRun();
   const voices = useVoices();
+  const runs = useVoiceLabRuns();
+  const opened = useVoiceLabRun(openId);
 
-  function loadIntoForm(run: VoiceLabRun) {
-    onFormChange(stateFromRun(run));
+  const all = useMemo(() => runs.data?.pages.flat() ?? [], [runs.data]);
+  const byId = useMemo(() => new Map(all.map((run) => [run.id, run])), [all]);
+  const around = neighbours(shownKeys, openId);
+
+  function start() {
+    create.mutate(toRequest(form), {
+      onSuccess: () =>
+        notify.started("the voice run", {
+          detail: "It waits for a free place on the remote server and appears in the gallery.",
+        }),
+    });
+  }
+
+  function loadIntoForm(source: VoiceLabRun) {
+    onFormChange(stateFromRun(source));
+    openRun(null);
+    notify.success("The run's settings are in the form.");
+  }
+
+  function cardActions(source: VoiceLabRun, askDelete: () => void): CardAction[] {
+    const actions: CardAction[] = [{ label: "Load into the form", icon: Icons.edit, onClick: () => loadIntoForm(source) }];
+    if (source.url !== null) {
+      const url = source.url;
+      actions.push(
+        { label: "Save as a voice…", icon: Icons.add, onClick: () => setSaving(source) },
+        {
+          label: "Download",
+          icon: Icons.download,
+          onClick: () => {
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = fileName(source);
+            link.click();
+          },
+        },
+      );
+    }
+    actions.push({ label: "Delete…", icon: Icons.delete, destructive: true, onClick: askDelete });
+    return actions;
+  }
+
+  const shownRun = opened.data ?? (openId !== null ? byId.get(openId) : undefined);
+  const compareRuns = compareIds.flatMap((id) => {
+    const entry = byId.get(id);
+    return entry && entry.url !== null ? [{ key: entry.id, label: titleOf(entry), src: entry.url }] : [];
+  });
+
+  const shell = {
+    description: "Try Breeze TTS 2 by hand: design a voice, clone a saved one, or direct it.",
+    info: INFO,
+  };
+
+  // The saved voices were this playground's second sub-tab until UX-030: they are a library now.
+  if (params.get("view") === "voices") {
+    return <Navigate to="/lab/voices" replace />;
   }
 
   return (
-    <Stack gap="lg" maw={1100}>
-      <Stack gap={4}>
-        <Text size="sm" c="dimmed">
-          Try Breeze TTS 2, the speech model on the remote server, in English or Chinese. Describe a
-          voice and the model invents it, or choose a saved voice (a clean recording and its exact
-          words) and the model reads your text in it. Each run is a paid remote server job of one to three
-          minutes, and it belongs to no project.
-        </Text>
-        <LicenseNotice />
-      </Stack>
-
-      <Paper withBorder p="md" radius="md">
+    <LabShell
+      {...shell}
+      form={
         <VoiceLabForm
           state={form}
           onChange={onFormChange}
-          onRun={() => create.mutate(toRequest(form))}
+          onRun={start}
           running={create.isPending}
           voices={voices.data ?? []}
+          onShowVoices={() => void navigate(labTabAddress("voices"))}
         />
-      </Paper>
+      }
+    >
+      <RunGallery
+        items={all}
+        keyOf={keyOf}
+        searchText={searchText}
+        filters={FILTERS}
+        query={runs}
+        onOpen={openRun}
+        openKey={openId}
+        onShownKeysChange={setShownKeys}
+        deleteKind="voice_run"
+        onDeleted={(id) => id === openId && openRun(null)}
+        noun="runs"
+        minCardWidth={240}
+        emptyDescription="Write a text and press Generate. Every run stays here until you delete it; one a character still uses is kept."
+        bulkActions={(selection, selected) => [
+          compareAction(selected.filter((entry) => entry.url !== null).map(keyOf), selection.count, setCompare),
+          downloadAction(
+            selected.flatMap((entry) => (entry.url !== null ? [{ url: entry.url, filename: fileName(entry) }] : [])),
+            selection.count,
+          ),
+        ]}
+        renderCard={(entry, card) => {
+          const status = STATUS_OF(entry);
+          return (
+            <MediaCard
+              itemKey={entry.id}
+              selection={card.selection}
+              focused={card.focused}
+              open={card.open}
+              onOpen={() => openRun(entry.id)}
+              label={`run ${entry.id}`}
+              preview={
+                entry.url !== null ? (
+                  <AudioPreview src={entry.url} label={`Speech ${entry.id}`} durationS={entry.duration_s} />
+                ) : (
+                  <PendingPreview audio>{pendingText(entry)}</PendingPreview>
+                )
+              }
+              title={titleOf(entry)}
+              subtitle={entry.text}
+              status={status === "succeeded" || entry.job === null ? undefined : <RunStatus job={entry.job} />}
+              meta={<TimeAgo time={entry.created_at} size="xs" c="inherit" />}
+              actions={cardActions(entry, card.askDelete)}
+            />
+          );
+        }}
+      />
 
-      {create.isError && (
-        <Alert color="red" title="The run was not started">
-          {describeError(create.error)}
-        </Alert>
+      <RunDrawer
+        runId={openId}
+        onClose={() => openRun(null)}
+        title={shownRun ? titleOf(shownRun) : undefined}
+        status={shownRun?.job && STATUS_OF(shownRun) !== "succeeded" ? <RunStatus job={shownRun.job} withoutTime /> : undefined}
+        loading={opened.isLoading && shownRun === undefined}
+        error={opened.isError && shownRun === undefined ? opened.error : null}
+        onRetry={() => void opened.refetch()}
+        onLoadIntoForm={shownRun ? () => loadIntoForm(shownRun) : undefined}
+        useAs={shownRun && shownRun.url !== null ? [{ label: "A saved voice…", icon: Icons.add, onClick: () => setSaving(shownRun) }] : []}
+        onDelete={shownRun ? () => setDeleting(shownRun.id) : undefined}
+        onPrevious={around.previous !== null ? () => openRun(around.previous) : null}
+        onNext={around.next !== null ? () => openRun(around.next) : null}
+        ratio={4}
+      >
+        {shownRun && <VoiceRunView run={shownRun} />}
+      </RunDrawer>
+
+      <RunCompare kind="audio" runs={compareRuns} onClose={() => setCompare([])} />
+
+      {saving !== null && <SaveVoiceModal run={saving} opened onClose={() => setSaving(null)} />}
+      {deleting !== null && (
+        <DeleteLabSampleModal kind="voice_run" sampleId={deleting} onClose={() => setDeleting(null)} onDeleted={() => openRun(null)} />
       )}
-      {create.isSuccess && (
-        <Alert color="green" title="Started">
-          The run is waiting for a free place at the remote server and will appear below. You can leave this page: it
-          keeps going.
-        </Alert>
-      )}
-
-      <Paper withBorder p="md" radius="md">
-        <VoiceLibrary />
-      </Paper>
-
-      <Paper withBorder p="md" radius="md">
-        <VoiceLabRunList onLoad={loadIntoForm} />
-      </Paper>
-    </Stack>
+    </LabShell>
   );
 }

@@ -84,6 +84,7 @@ export function useDiscoveryVersion(
 export function useRunDiscovery(projectId: number, kind: DiscoveryKind) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: `Could not start the ${kind} search` },
     mutationFn: async (input: { confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/discovery/{kind}/run",
@@ -115,6 +116,7 @@ export function useRunDiscovery(projectId: number, kind: DiscoveryKind) {
 export function useSaveDiscovery(projectId: number, kind: DiscoveryKind) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: `Could not save the ${kind}`, errorShownInline: true },
     mutationFn: async (items: DiscoveryItemInput[]) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/discovery/{kind}",

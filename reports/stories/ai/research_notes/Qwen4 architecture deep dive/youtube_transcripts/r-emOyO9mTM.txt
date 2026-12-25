@@ -1,0 +1,222 @@
+[00:00.15] Hugging Face just merged full support for the dense Qwen4-27B
+[00:04.89] model directly into transformers main —
+[00:07.40] and yet, click that official repo link right now and
+[00:10.16] it still slams you with a dead 404!
+[00:12.56] Meanwhile, Alibaba shocked everyone overnight by dropping Qwen4-35B-A3B MoE first
+[00:19.03] under Apache 2.0 —
+[00:20.18] except there's a wild catch hiding right inside the download
+[00:23.67] page. The model says 35B on the box, yet the
+[00:27.18] actual checkpoint stores 57 billion parameters and weighs roughly 114
+[00:32.19] GB in BF16! So I audited the merged code, that
+[00:35.92] hidden 20B lookup table, the real benchmarks, and how to
+[00:39.07] squeeze it onto a 24GB GPU.
+[00:42.38] If you watched my video three days ago on AMD's
+[00:45.47] deleted GitHub leak, you already saw this train coming.
+[00:48.38] Back on December 1, we flagged a ~105 GiB memory
+[00:52.03] shadow and told you to watch upstream transformers and llama.cpp
+[00:55.78] pull requests for the launch trigger.
+[00:57.65] Sure enough, December 3 went nuclear in roughly 14 hours.
+[01:00.94] First, Hugging Face merged Qwen4 dense and MoE code that
+[01:06.33] morning. Next, llama.cpp (#33626) and a massive 92-file vLLM pull
+[01:12.61] request landed that afternoon.
+[01:13.81] And then at 9:06 PM ET last night, @Alibaba_Qwen dropped
+[01:17.57] Qwen4-35B-A3B live — leaving Qwen4-27B waiting in the dark.
+[01:22.03] Let's audit the whole story.
+[01:24.12] Let's separate hard launch facts from online rumors right up
+[01:27.23] front. As of this morning, December 4, exactly one small
+[01:31.20] open-weight Qwen 4 model actually exists for download:
+[01:34.66] Qwen4-35B-A3B (Apache 2.0), with over 18K likes on @Alibaba_Qwen's launch
+[01:39.99] post. Meanwhile, Qwen4-27B has zero official posts, zero weights, and
+[01:45.98] zero benchmarks from the Qwen team —
+[01:48.66] hitting huggingface.co/Qwen/Qwen4-27B returns HTTP 401/404.
+[01:53.96] Even longtime Japanese watchers like @kusurichan_ noticed how strange that
+[01:59.67] twist is: everyone expected the dense model first, yet Alibaba
+[02:03.94] surprised us with the sparse build.
+[02:06.52] So why is everybody certain Qwen4-27B is real?
+[02:08.53] Because on December 3, Hugging Face engineer Anton Vlasjuk (vasqu)
+[02:12.05] merged PR #51678 ('Add qwen4') directly into transformers main.
+[02:16.26] This isn't a tiny placeholder stub.
+[02:18.45] It passed 119 checks across 20 commits and 24 files,
+[02:22.31] adding +6,977 lines of production code.
+[02:24.52] Right inside docs/source/en/model_doc, it adds both qwen4.md (dense) and qwen4_moe.md
+[02:30.79] side by side —
+[02:31.62] registering Qwen4ForCausalLM (text) and Qwen4ForConditionalGeneration (image + video).
+[02:37.06] And both official usage examples hardcode checkpoint = 'Qwen/Qwen4-27B', while
+[02:43.71] quietly noting the weights aren't public yet.
+[02:46.85] And Hugging Face wasn't acting alone.
+[02:49.18] Hours after that merge, the entire inference ecosystem lit up
+[02:52.91] in lockstep. Inside llama.cpp, maintainer ngxson merged PR #33626 across
+[03:00.37] 9 files, checking in a +1,220-line Jinja chat template specifically
+[03:04.53] named Qwen4-35B-A3B.jinja. Right behind it, vLLM opened a massive 92-file
+[03:10.94] PR adding native chat rendering, reasoning parsers, tool-call parsers, and
+[03:15.01] QAT NVFP4 KV cache for sparse attention.
+[03:18.74] Stack that on top of earlier commits across Alibaba's RTP-LLM,
+[03:22.18] vLLM-Sail, and Hugging Face TRL, and you can see day-zero
+[03:26.99] tooling was staged weeks in advance.
+[03:29.72] When developers diffed the merged dense architecture against Qwen3.8-27B, they
+[03:33.89] found something refreshingly clean.
+[03:35.66] Alibaba only changed two core blocks!
+[03:37.43] First, full attention gets swapped for Qwen Sparse Attention (QSA),
+[03:41.34] capping each query at 2,048 tokens so long context stops
+[03:44.37] blowing up memory. Second, the single residual path expands into
+[03:47.12] 4 GatedResidual hyper-connection streams so a compact model trains deeper
+[03:50.94] and steadier. Meanwhile, it drops all MoE routing and the
+[03:54.15] 20B n-gram table —
+[03:55.10] keeping a plain dense SwiGLU FFN.
+[03:57.02] Separate unconfirmed Intel OpenVINO unit tests (commit 6cc6b0a) also list
+[04:01.86] hidden size 5120 (low-rank 640) with INT4 validation on Arc
+[04:06.89] Pro B70, right beside Qwen4-4B-Base.
+[04:10.15] Now let's audit the release you can actually download right
+[04:12.38] now — and the shock waiting on its Hugging Face
+[04:14.09] page. Alibaba's launch tweet markets Qwen4-35B-A3B simply as '35B total,
+[04:18.53] 3B activated.' Never once did an official post mention 57B.
+[04:22.90] Yet open huggingface.co/Qwen/Qwen4-35B-A3B, and the badge literally reads 57B params
+[04:29.69] — specifically 56.8B (56,823,261,843) stored parameters, weighing ~105.9 GiB (~114
+[04:35.32] GB) in BF16! That's why Japanese developer @AM09_21 joked it's
+[04:37.95] a hilarious 'first-timer trap.' Here's the exact split straight from
+[04:43.05] the model card: 35B MoE backbone + 2B MTP draft
+[04:46.11] head + a whopping 20B n-gram embedding table.
+[04:48.92] So is that 20B table sneaky bloat, or actually brilliant
+[04:51.91] engineering? Honestly, it's one of the smartest tricks in modern
+[04:54.91] open-weight AI — similar to DeepSeek's Engram design and classic
+[04:58.49] foundational NLP. It holds 10,000,000 bigram and trigram entries bolted
+[05:02.80] onto Layer 2 alone.
+[05:03.99] On every single token, the model grabs the current token
+[05:07.10] plus the previous two, hashes them into 8 bigram heads
+[05:09.96] + 8 trigram heads (16 rows per token), gates them,
+[05:12.65] and injects them straight into Layer 2's residual stream.
+[05:16.21] Why does that matter?
+[05:17.20] Because early transformer layers stop wasting precious GPU weights memorizing
+[05:21.84] rare names, jargon, and phrases —
+[05:23.88] freeing the 3B active parameters to focus on reasoning.
+[05:27.28] And the layer stack behind that lookup table explains how
+[05:29.96] a small model unlocks a native 1M-token context window across
+[05:32.93] text, images, and video —
+[05:34.24] 4x wider than Qwen3.8-27B's 256K window.
+[05:36.37] Instead of 40 heavy full-attention layers that crush your VRAM,
+[05:39.48] 30 of the 40 layers run Gated DeltaNet linear attention.
+[05:42.80] Only 10 layers (1 in every 4) run Qwen Sparse
+[05:46.79] Attention, capping each query at 2,048 tokens across just 2
+[05:50.34] KV heads! Every layer routes through 256 experts —
+[05:53.49] firing 8 routed + 1 shared expert (~3B active, just
+[05:57.28] 5.3% of stored weights).
+[05:58.57] Add the built-in 2B MTP head for native speculative decoding,
+[06:02.74] and you get fast multi-token drafts with zero external draft model.
+[06:07.18] So can your home rig actually run a 57B file?
+[06:09.44] Yes — because that 20B table is just a random-access
+[06:12.56] hash lookup, not GPU matrix math!
+[06:14.15] Native BF16 takes ~105.9 GiB (~114 GB), and un-offloaded FP8/BF16
+[06:18.53] spans ~35-75+ GB VRAM.
+[06:19.62] But grab Unsloth's Day-0 UD-IQ4_XS quant on a single 24GB
+[06:22.86] RTX 3090 or 4090:
+[06:23.69] ~20.5 GB sits inside GPU VRAM (leaving headroom for context
+[06:28.19] + 0.9 GB vision projector).
+[06:29.44] The quantized 11.5 GB n-gram table streams from DDR5 RAM
+[06:31.75] or NVMe SSD via llama.cpp mmap / --lazy-mode at 0
+[06:34.00] VRAM cost! (On a 32GB RTX 5090, Q4_K_M hits 256K
+[06:39.76] context in 29.7 GB VRAM.) One honest caveat (@Oluwaphilemon1):
+[06:43.73] mmap isn't completely free —
+[06:45.29] hot pages occupy OS RAM cache, and slow SSDs add lookup latency.
+[06:50.22] That sets up the real tug-of-war splitting the local AI
+[06:53.26] community right down the middle today.
+[06:55.36] On one side, @MiaAI_lab pulled 1,510 likes arguing Qwen4-35B-A3B matters
+[07:01.21] far more, because firing only 3B parameters per token unlocks
+[07:04.48] blazing speed — stretching down onto 12GB and 16GB GPUs
+[07:07.66] with aggressive quants. On the other side, @analogalok captured why
+[07:12.63] workstation fans still refuse to give up on the dense
+[07:15.75] Qwen4-27B. At 4-bit, dense 27B fits inside one clean ~16-18
+[07:21.42] GB file — no separate 11.5 GB SSD lookup table,
+[07:25.83] no host-RAM page-cache juggling, and full dense capacity firing on
+[07:29.46] every single token. Fast sparse efficiency versus rock-solid dense depth.
+[07:34.88] Now let's skip robotic table-reading and zoom straight into the
+[07:37.27] surprises on Alibaba's 12-benchmark release chart.
+[07:39.20] People online say Qwen4-35B-A3B beats Qwen3.8-27B on 11 of 12
+[07:42.35] tests. Close — here's the exact audit:
+[07:46.19] it wins 10 outright, ties dead-even on Chartography (27.8 vs
+[07:49.81] 27.8), and loses only GPQA (86.9 vs 89.2).
+[07:52.32] Where it truly explodes is agentic coding.
+[07:55.02] On Terminal Bench 4.1, it jumps nearly 4x —
+[07:57.57] from 5.6 all the way to 21.2!
+[07:59.02] Even wilder, compare it against the 3.5x-larger 125B Qwen3.8-Flash-Next (176B
+[08:04.71] total w/ n-gram): this 3B-active model actually beats it on
+[08:08.40] 6 of 12 tests, including DeepSWE v1.1 (61.8 vs 58.7),
+[08:11.71] NL2Repo (51.7 vs 48.1), and HealthBench (47.4 vs 34.8)!
+[08:17.58] Self-reported lab charts always need an independent reality check, and
+[08:20.22] @ArtificialAnlys dropped one within an hour —
+[08:22.02] racking up 189.8K views.
+[08:22.98] On the Intelligence Index v5.0.2, Qwen4-35B-A3B scores 25 at xhigh
+[08:26.27] reasoning effort. That makes it #1 under 150B parameters and
+[08:30.64] #1 under 5B active —
+[08:31.26] clearing Inkling 2 Mini (20), Nanbeige4.3-33B (20), and Qwen3.8-27B (20)
+[08:35.77] by 5 full points, beating Ling-3.2-air (23), and crushing K2
+[08:38.72] Horizon 375B (18)! Notice one awesome detail on their total-params
+[08:42.94] Pareto chart, too: Artificial Analysis plots Qwen4-35B-A3B honestly right at
+[08:47.82] 57B total parameters —
+[08:48.93] just behind Mistral Large 4 (26), GPT-6 Luna (28), and Flash-Next (28).
+[08:53.85] If you don't want to buy a new GPU, Alibaba
+[08:55.91] Cloud first-party API pricing is absurdly cheap:
+[08:58.40] $0.06/M input, $0.36/M output, and $0.003/M on cache hits!
+[09:01.18] Even though it burns noticeably more output thinking tokens per
+[09:03.62] task, Artificial Analysis clocks its real cost at $0.55 per
+[09:06.27] task — ~6x cheaper than Qwen3.8-27B ($3.53) and slightly below
+[09:09.95] Inkling 2 Mini ($0.59)!
+[09:10.80] Now here's the honest downside:
+[09:12.98] on raw hard-knowledge reasoning, it slips backward.
+[09:16.04] It trails Qwen3.8-27B on GPQA (86.9 vs 89.2, -2.3) and
+[09:17.79] HLE-Diamond (-4 pts), and trails Flash-Next on FrontierCode-AA 2.0 (16.1
+[09:21.89] vs 27.1, -11 pts) —
+[09:23.11] plus heavier output verbosity.
+[09:24.58] That exact gap is why everyone is dying to see
+[09:26.72] what the dense Qwen4-27B will score!
+[09:29.42] Now let's cool down the hype train, because X is
+[09:31.34] flooded with unverified predictions about the unreleased Qwen4-27B model.
+[09:34.12] @sfxnz (1,631 likes) claimed it will beat Opus 4.8 Max
+[09:37.39] on a laptop. @camperaigg's animated chart video explicitly puts 'prediction
+[09:41.97] glasses on' to guess a 33 on AA v5 —
+[09:43.88] above DeepSeek V4.1 Flash!
+[09:44.69] Be careful: those are pure community guesses with zero leaked
+[09:48.07] weights or official evals —
+[09:49.15] and remember Qwen4-35B-A3B scored 25 (still 3 points behind GPT-6
+[09:51.99] Luna at 28, despite one post calling it 'touching Luna').
+[09:55.14] @greatYiTin transparently labeled his own coding forecasts (SWE-bench Pro 69,
+[09:59.01] Terminal Bench 81), while @leo114119's 149K-view rumor claiming 27B could
+[10:02.23] be Alibaba's 'last small open base model' is also completely unconfirmed.
+[10:06.42] Honestly, watching the local community wait since early November —
+[10:09.07] after premature Nov 1 release guesses (@ItsmeAjayKV) —
+[10:11.97] has produced peak internet comedy.
+[10:13.70] People like @itsjustmarky have been posting skeleton-at-the-keyboard loops for weeks.
+[10:17.76] Even funnier, an r/Qwen_AI user (shared by @bebuu_ai) got so
+[10:20.67] tired of refreshing Hugging Face every 14 minutes that they
+[10:23.84] cooked up 'Qwen4-27B-VibeDistill' —
+[10:25.80] trained on 47,000 Reddit threads speculating about Qwen 4, returning
+[10:29.70] a 404 for authenticity!
+[10:31.26] Joking aside, 3 realistic hypotheses explain why 27B weights are
+[10:34.26] still locked: Alibaba's usual staggered launch wave, extra dense RL/post-training,
+[10:38.65] or prioritizing the cheaper 3B-active MoE first.
+[10:41.92] Before we wrap up, here is my clean two-column ledger
+[10:44.07] as of December 4, 2026.
+[10:45.18] Proven in live code & repos:
+[10:46.71] Qwen4-35B-A3B is live (Apache 2.0), stores 56.8B (~57B) params w/
+[10:51.07] 20B layer-2 n-gram + 2B MTP, scores 25 on Artificial
+[10:54.56] Analysis (#1 under 150B), and HF PR #51678 merges Qwen/Qwen4-27B
+[10:59.68] code into main. Still unverified:
+[11:02.40] any release date or benchmark score for Qwen4-27B, the 'last
+[11:05.61] small open model' rumor, 'touching GPT-6 Luna' claims, and Alibaba
+[11:09.70] confirmation of Intel's OpenVINO 4B/27B unit tests.
+[11:13.07] Watch 4 signals for the real dense drop:
+[11:14.68] HTTP 200 on huggingface.co/Qwen/Qwen4-27B, a dense llama.cpp Jinja template, Day-0
+[11:21.10] Unsloth GGUF shards, and an official @Alibaba_Qwen post.
+[11:25.32] Here's my honest bottom line.
+[11:26.99] Yes, 57B stored parameters inside a model named '35B-A3B' catches
+[11:31.38] newcomers off guard —
+[11:32.29] Alibaba should've put that right in the launch tweet.
+[11:34.22] Yet in practice, decoupling that 20B lookup table onto DDR5
+[11:36.84] RAM or NVMe SSD is genuinely clever, turning a single
+[11:42.27] 24GB GPU into a fast agentic coding workhorse with a
+[11:45.52] 1M-token context window! If you want speed, 1M context, and
+[11:49.19] $0.06/M API calls, grab Qwen4-35B-A3B today.
+[11:52.44] If you want one clean offline file with stronger raw
+[11:55.67] science reasoning, watch for Qwen4-27B Dense —
+[11:58.29] the merged PR #51678 code tells me we're close.
+[12:01.41] What's your move, and what GPU or Mac are you
+[12:03.82] running? Drop your rig specs below, subscribe, and follow me on X (@IndependentEco)!

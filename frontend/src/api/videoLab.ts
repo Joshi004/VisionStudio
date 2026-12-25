@@ -54,6 +54,7 @@ export function useLabVideoRuns() {
 export function useCreateLabVideoRuns() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The runs were not started" },
     mutationFn: async (body: LabVideoRunCreate) => {
       const { data, error, response } = await api.POST("/api/lab/videos/runs", { body });
       if (!data) {
@@ -80,6 +81,7 @@ export function useCreateLabVideoRuns() {
 export function useCreateH3ReferenceRun() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The run was not started" },
     mutationFn: async (body: H3ReferenceRunCreate) => {
       const { data, error, response } = await api.POST("/api/lab/videos/reference-runs", {
         body,
@@ -109,6 +111,7 @@ export function useCreateH3ReferenceRun() {
 export function useCreatePromptDraft() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The prompt was not started" },
     mutationFn: async (body: PromptDraftCreate) => {
       const { data, error, response } = await api.POST("/api/lab/videos/prompt-drafts", { body });
       if (!data) {

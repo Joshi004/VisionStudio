@@ -122,6 +122,7 @@ function startError(error: unknown, status: number): ApiError {
 export function useCheckAllContinuity(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the continuity check" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-continuity/run",
@@ -140,6 +141,7 @@ export function useCheckAllContinuity(projectId: number) {
 export function useCheckSceneContinuity(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the continuity check" },
     mutationFn: async (sceneId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-continuity/{scene_id}/run",
@@ -161,6 +163,7 @@ export function useCheckSceneContinuity(projectId: number) {
 export function useRepairCut(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the repair of the cut" },
     mutationFn: async ({
       sceneId,
       boundaryId,

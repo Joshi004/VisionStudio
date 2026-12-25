@@ -3,49 +3,39 @@ import {
   Alert,
   Badge,
   Button,
-  Code,
-  Collapse,
-  Divider,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
-import { isJobActive } from "../../api/polling";
+import { ErrorState } from "../../ui/ErrorState";
 import { shotsNotLoaded } from "../../api/sceneQuery";
 import {
   useCompileAllPrompts,
   useCompileOnePrompt,
   useCompileScenePrompts,
-  useSaveShotPrompt,
   useShotPrompts,
   type SceneShotPrompts,
   type ShotPromptEntry,
 } from "../../api/shotPrompts";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { FeedbackBadge } from "./FeedbackBadge";
-import { FeedbackModal } from "./FeedbackModal";
 import { PromptHoverCard } from "./PromptHoverCard";
-import { PromptLegend } from "./PromptLegend";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { SceneSection } from "./SceneSection";
-import { ShotPromptEditor } from "./ShotPromptEditor";
+import { CostIcon } from "../../ui/CostLine";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { useShotOpener } from "./shot/shotItem";
 
 type ShotPromptsPanelProps = {
   projectId: number;
-};
-
-const STATUS: Record<
-  ShotPromptEntry["status"],
-  { label: string; color: string }
-> = {
-  not_compiled: { label: "Not compiled", color: "gray" },
-  compiled: { label: "Compiled", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
 };
 
 const FORMAT_LABELS: Record<string, string> = {
@@ -57,34 +47,17 @@ type ShotRowProps = {
   entry: ShotPromptEntry;
   busy: boolean;
   onCompile: () => void;
-  onFeedback: () => void;
-  saving: boolean;
-  saveError: unknown;
-  onStartEdit: () => void;
-  onSave: (pieces: Record<string, string>, done: () => void) => void;
+  /** Opens the shot in the inspector (UX-020). */
+  onOpen: () => void;
 };
 
 /**
- * One shot: its status, why it is out of date, and the prompt it is generated with, which can be
- * edited by hand.
+ * One shot: its status, why it is out of date, and the prompt it is generated with. The prompt
+ * itself, its editing and "Regenerate with a note…" are on the shot's Prompt tab (Open).
  */
-function ShotRow({
-  entry,
-  busy,
-  onCompile,
-  onFeedback,
-  saving,
-  saveError,
-  onStartEdit,
-  onSave,
-}: ShotRowProps) {
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
+function ShotRow({ entry, busy, onCompile, onOpen }: ShotRowProps) {
   const { shot, prompt, version, job } = entry;
-  const status = STATUS[entry.status];
   const compiled = entry.status !== "not_compiled";
-  // A prompt made before the pieces were kept has none to edit: compiling it again gives it some.
-  const editable = prompt !== null && Object.keys(prompt.pieces).length > 0;
 
   return (
     <Stack gap={4}>
@@ -99,9 +72,7 @@ function ShotRow({
         </Badge>
         <Stack gap={2} style={{ flexGrow: 1 }}>
           <Group gap="xs">
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} />
             {version !== null && (
               <PromptHoverCard jobId={version.job_id} source={version.source}>
                 <Badge variant="light" style={{ cursor: "help" }}>
@@ -146,98 +117,37 @@ function ShotRow({
               {entry.blocked_reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow.8">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
           {job?.status === "failed" && (
-            <Alert color="red" p="xs" title="The last compilation failed">
+            <Alert color="red" p="xs" title="The last try failed">
               {job.error ?? "The job failed."}
             </Alert>
           )}
         </Stack>
         <Group gap="xs" justify="flex-end" maw={420} style={{ flexShrink: 0 }}>
-          {prompt !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? "Hide the prompt" : "Show the prompt"}
-            </Button>
-          )}
-          {prompt !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              title={
-                editable
-                  ? undefined
-                  : "This prompt was compiled before its pieces were kept. Compile it again to edit it."
-              }
-              disabled={
-                !editable || !entry.can_run || busy || isJobActive(job) || editing
-              }
-              onClick={() => {
-                onStartEdit();
-                setOpen(false);
-                setEditing(true);
-              }}
-            >
-              Edit
-            </Button>
-          )}
           <Button
             size="compact-xs"
             variant="default"
-            disabled={!entry.can_run || busy || editing}
-            onClick={onCompile}
+            leftSection={<Icons.open size={ICON_SIZE.inline} />}
+            onClick={onOpen}
           >
-            {compiled ? "Compile again" : "Compile"}
+            Open
           </Button>
-          {prompt !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              title="Write this prompt again, with a note from you for the prompt writer"
-              disabled={!entry.can_run || busy || isJobActive(job) || editing}
-              onClick={onFeedback}
-            >
-              Regenerate with feedback
-            </Button>
-          )}
+          <Button
+            size="compact-xs"
+            variant="default"
+            disabled={!entry.can_run || busy}
+            onClick={onCompile}
+            rightSection={<CostIcon cost={{ paidCalls: 1 }} size={12} />}
+          >
+            {compiled ? "Regenerate" : "Generate"}
+          </Button>
         </Group>
       </Group>
-      {editing && prompt !== null && (
-        <Paper withBorder p="md" radius="sm">
-          <ShotPromptEditor
-            prompt={prompt}
-            saving={saving}
-            error={saveError}
-            onSave={(pieces) => onSave(pieces, () => setEditing(false))}
-            onCancel={() => setEditing(false)}
-          />
-        </Paper>
-      )}
-      {prompt !== null && !editing && (
-        <Collapse expanded={open}>
-          <Stack gap="sm" pt={4}>
-            {prompt.warnings.map((text) => (
-              <Text key={text} size="xs" c="yellow.8">
-                {text}
-              </Text>
-            ))}
-            <PromptLegend prompt={prompt} />
-            <Code
-              block
-              style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
-            >
-              {prompt.prompt}
-            </Code>
-          </Stack>
-        </Collapse>
-      )}
     </Stack>
   );
 }
@@ -250,15 +160,8 @@ type SceneRowProps = {
   busy: boolean;
   onCompileScene: () => void;
   onCompileShot: (shot: ShotPromptEntry) => void;
-  onFeedbackShot: (shot: ShotPromptEntry) => void;
-  saving: boolean;
-  saveError: unknown;
-  onStartEdit: () => void;
-  onSave: (
-    shotId: string,
-    pieces: Record<string, string>,
-    done: () => void,
-  ) => void;
+  /** Opens a shot in the inspector (the workspace, UX-020). */
+  onOpenShot: (shotId: string) => void;
 };
 
 /**
@@ -273,11 +176,7 @@ function SceneRow({
   busy,
   onCompileScene,
   onCompileShot,
-  onFeedbackShot,
-  saving,
-  saveError,
-  onStartEdit,
-  onSave,
+  onOpenShot,
 }: SceneRowProps) {
   const { total, by_status: byStatus, active, todo } = scene.summary;
   const compiled = byStatus.compiled ?? 0;
@@ -294,17 +193,13 @@ function SceneRow({
       badges={
         <>
           <Badge variant="light" color="gray">
-            {compiled} of {total} compiled
+            {compiled} of {total} done
           </Badge>
           {active > 0 && (
-            <Badge variant="light" color="blue">
-              {active} running
-            </Badge>
+            <StatusBadge status="running" label={`${active} running`} />
           )}
           {outOfDate > 0 && (
-            <Badge variant="light" color="yellow">
-              {outOfDate} out of date
-            </Badge>
+            <StatusBadge status="out_of_date" label={`${outOfDate} out of date`} />
           )}
         </>
       }
@@ -314,8 +209,11 @@ function SceneRow({
           variant="default"
           disabled={busy || todo === 0}
           onClick={onCompileScene}
+          rightSection={
+            todo > 0 ? <CostIcon cost={{ paidCalls: todo }} size={12} /> : undefined
+          }
         >
-          Compile scene
+          {compiled + outOfDate === 0 ? "Generate all" : `Generate missing (${todo})`}
         </Button>
       }
     >
@@ -325,11 +223,7 @@ function SceneRow({
           entry={entry}
           busy={busy}
           onCompile={() => onCompileShot(entry)}
-          onFeedback={() => onFeedbackShot(entry)}
-          saving={saving}
-          saveError={saveError}
-          onStartEdit={onStartEdit}
-          onSave={(pieces, done) => onSave(entry.shot.id, pieces, done)}
+          onOpen={() => onOpenShot(entry.shot.id)}
         />
       ))}
     </SceneSection>
@@ -337,7 +231,7 @@ function SceneRow({
 }
 
 /**
- * The H3 prompts stage: for each shot with a planned request, the final prompt the video model
+ * The prompts stage: for each shot with a planned request, the final prompt the video model
  * is given. A language model writes the creative pieces (the style, each subject, the summary,
  * the shot and the soundscape) and code writes everything else: the headings, the labels, the
  * lines that say how each picture and audio is used, who does not speak, and "N/A" for music.
@@ -346,31 +240,31 @@ function SceneRow({
 export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
-  const { data, isLoading, isError, error } = useShotPrompts(
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useShotPrompts(
     projectId,
     openSceneId,
   );
   const compileAll = useCompileAllPrompts(projectId);
   const compileScene = useCompileScenePrompts(projectId);
   const compileOne = useCompileOnePrompt(projectId);
-  const save = useSaveShotPrompt(projectId);
+  const opener = useShotOpener();
   // The shot whose newest prompt the user wrote, waiting for "yes, compile it again".
   const [confirming, setConfirming] = useState<{
     sceneId: string;
     shotId: string;
-  } | null>(null);
-  // The shot the user is writing a note about.
-  const [feedbackFor, setFeedbackFor] = useState<{
-    sceneId: string;
-    entry: ShotPromptEntry;
   } | null>(null);
 
   const entries = data?.entries ?? [];
   const busy =
     compileAll.isPending || compileScene.isPending || compileOne.isPending;
   const projectBlocked = (data?.blocked_reason ?? null) !== null;
-  // What "Compile all" would do: the shots that may be compiled and have no current prompt.
+  // What "Generate missing" would do: the shots that may be made and have no current prompt.
   const allCount = entries.reduce((sum, scene) => sum + scene.summary.todo, 0);
+  // Nothing made yet anywhere: the button says "Generate all".
+  const noneMade = entries.every(
+    (scene) => (scene.summary.by_status.compiled ?? 0) + (scene.summary.by_status.out_of_date ?? 0) === 0,
+  );
+  const allLabel = noneMade ? "Generate all" : `Generate missing (${allCount})`;
   // The shots the last press could not do, with why.
   const skipped = [
     ...(compileAll.data?.skipped ?? []),
@@ -379,131 +273,102 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
     (item) => item.shot_id !== null && !item.reason.startsWith("Already"),
   );
 
+  const notStarted: StepNote[] = skipped.map((item) => ({
+    tone: "warning",
+    key: `${item.scene_id}/${item.shot_id}`,
+    text: `Not started: ${item.title}, ${item.shot_id}: ${item.reason}`,
+  }));
+
   return (
-    <Paper withBorder p="md" radius="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>H3 prompts</Title>
-            <Text size="sm" c="dimmed">
-              Writes the final prompt each shot is made from, with one model call
-              per shot. The model writes the style, the descriptions, the shot
-              and the soundscape; the labels, the lines that say how each
-              picture and speech is used, and the music line (always off) are
-              written by rule. A shot&apos;s prompt is compiled by itself when
-              its request is planned.
-            </Text>
-          </Stack>
-          <Button
-            onClick={() => compileAll.mutate()}
+    <Stack gap="sm">
+      <PanelHeader
+        title="Prompts"
+        help={stepHelp("prompts")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={notStarted}
+        primary={
+          <PaidButton
+            cost={{ paidCalls: allCount }}
+            confirm={{
+              title: `Generate ${allCount} ${allCount === 1 ? "prompt" : "prompts"}?`,
+              body: "The model writes the prompt of each shot that has none or is out of date, one call per shot. Prompts you wrote are left alone.",
+              confirmLabel: "Generate",
+            }}
+            onConfirm={() => compileAll.mutate()}
             loading={compileAll.isPending}
-            disabled={
-              isLoading || isError || busy || projectBlocked || allCount === 0
-            }
-            style={{ flexShrink: 0 }}
+            disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
-            Compile all
-          </Button>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <Alert color="red" title="Could not load the shot prompts">
-            {describeError(error)}
-          </Alert>
-        )}
-        {[compileAll, compileScene, compileOne].map(
-          (mutation, position) =>
-            mutation.isError && (
-              <Alert
-                key={position}
-                color="red"
-                title="Could not compile the prompts"
-              >
-                {describeError(mutation.error)}
-              </Alert>
-            ),
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not compiled">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={`${item.scene_id}/${item.shot_id}`} size="sm">
-                  {item.title}, {item.shot_id}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((scene) => (
-          <SceneRow
-            key={scene.id}
-            projectId={projectId}
-            scene={scene}
-            opened={scene.id === openSceneId}
-            onToggle={() =>
-              setOpenSceneId((current) =>
-                current === scene.id ? null : scene.id,
-              )
-            }
-            busy={busy}
-            onCompileScene={() => compileScene.mutate(scene.id)}
-            onCompileShot={(shot) =>
-              shot.needs_confirmation
-                ? setConfirming({ sceneId: scene.id, shotId: shot.shot.id })
-                : compileOne.mutate({
-                    sceneId: scene.id,
-                    shotId: shot.shot.id,
-                    confirmReplaceManual: false,
-                  })
-            }
-            onFeedbackShot={(entry) =>
-              setFeedbackFor({ sceneId: scene.id, entry })
-            }
-            saving={save.isPending}
-            saveError={save.error}
-            onStartEdit={() => save.reset()}
-            onSave={(shotId, pieces, done) =>
-              save.mutate(
-                { sceneId: scene.id, shotId, pieces },
-                { onSuccess: done },
-              )
-            }
-          />
-        ))}
-      </Stack>
-      <FeedbackModal
-        opened={feedbackFor !== null}
-        title={`Feedback on the prompt of ${feedbackFor?.entry.shot.id ?? "this shot"}`}
-        what="the prompt of this shot"
-        initialText={feedbackFor?.entry.version?.feedback ?? ""}
-        writtenByUser={feedbackFor?.entry.needs_confirmation ?? false}
-        submitLabel="Write the prompt again"
-        onCancel={() => setFeedbackFor(null)}
-        onSubmit={(text) => {
-          if (feedbackFor !== null) {
-            compileOne.mutate({
-              sceneId: feedbackFor.sceneId,
-              shotId: feedbackFor.entry.shot.id,
-              confirmReplaceManual: feedbackFor.entry.needs_confirmation,
-              feedback: text,
-            });
-          }
-          setFeedbackFor(null);
-        }}
+            {allLabel}
+          </PaidButton>
+        }
       />
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the shot prompts"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((scene) => (
+              <SceneRow
+                key={scene.id}
+                projectId={projectId}
+                scene={scene}
+                opened={scene.id === openSceneId}
+                onToggle={() =>
+                  setOpenSceneId((current) =>
+                    current === scene.id ? null : scene.id,
+                  )
+                }
+                busy={busy}
+                onCompileScene={() =>
+                  confirmThen(
+                    {
+                      title: `Generate the prompts of ${scene.title}?`,
+                      body: "The model writes the prompt of each shot of this scene that has none or is out of date. Prompts you wrote are left alone.",
+                      cost: { paidCalls: scene.summary.todo },
+                      confirmLabel: "Generate",
+                    },
+                    () => compileScene.mutate(scene.id),
+                  )
+                }
+                onCompileShot={(shot) =>
+                  shot.needs_confirmation
+                    ? setConfirming({ sceneId: scene.id, shotId: shot.shot.id })
+                    : confirmThen(
+                        {
+                          title: `${shot.status === "not_compiled" ? "Generate" : "Regenerate"} the prompt of ${shot.shot.id}?`,
+                          body: "The model writes this shot's prompt. An earlier prompt stays in its versions.",
+                          cost: { paidCalls: 1 },
+                          confirmLabel: shot.status === "not_compiled" ? "Generate" : "Regenerate",
+                        },
+                        () =>
+                          compileOne.mutate({
+                            sceneId: scene.id,
+                            shotId: shot.shot.id,
+                            confirmReplaceManual: false,
+                          }),
+                      )
+                }
+                onOpenShot={(shotId) => opener.open(scene.id, shotId, "prompt")}
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
       <ReplaceManualModal
         opened={confirming !== null}
-        title="Compile this prompt again?"
+        title="Regenerate this prompt?"
         what={`The newest prompt of ${confirming?.shotId ?? "this shot"}`}
-        confirmLabel="Compile again"
+        confirmLabel="Regenerate"
+        cost={{ paidCalls: 1 }}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (confirming !== null) {
@@ -512,6 +377,6 @@ export function ShotPromptsPanel({ projectId }: ShotPromptsPanelProps) {
           setConfirming(null);
         }}
       />
-    </Paper>
+    </Stack>
   );
 }

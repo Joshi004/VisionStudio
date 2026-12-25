@@ -16,7 +16,10 @@
   review of the newest import (EVD-007, `app/services/evidence_review.py`): accept or reject each
   usable piece, choose which accepted pieces are shown and in what order, or say a claim has no
   proof on screen. Each change is a new `evidence_review` version, and "Review done" ends the
-  review. The review answer is the one place the claims' words and the agent's text (summary,
+  review. A sound bite clip is accepted with the owner's details (SB-007: start and end words,
+  lower third, recording date, flags, rights note); `GET .../review/items/{item_key}/trim` finds
+  the cut for a start and end word in the clip's audio without storing anything. The review
+  answer is the one place the claims' words and the agent's text (summary,
   quote, notes) are sent; the browser shows them as plain text only.
 
 The rows and the files are made by `app/services/evidence_rounds.py`. The other answers never
@@ -26,9 +29,9 @@ return ORM objects, and never the text of the claims (the brief file holds it).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal, cast
+from typing import Annotated, Any, Literal, cast
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,12 +42,15 @@ from app.db.models import EvidenceItem, Project
 from app.db.session import SessionDep
 from app.jobs import dispatcher, store
 from app.services import (
+    evidence_claims,
     evidence_clip_layout,
     evidence_clips,
     evidence_import,
     evidence_review,
     evidence_rounds,
+    soundbite_clips,
 )
+from app.services.posters import poster_url
 from app.services.storage import media_url
 
 router = APIRouter()
@@ -142,6 +148,10 @@ class EvidenceStateOut(BaseModel):
     wanted: bool
     # How many claims count now (not dropped, words still in the story).
     claims_count: int
+    # Of those, how many a reviewed round covers (their evidence is on video, whatever else is
+    # added later), and how many wait for research (OVL-006).
+    reviewed_claims: int
+    waiting_claims: int
     # What stops the claims from being sent to research (GLM's proposals not decided on, claims
     # whose words changed). Empty when nothing does.
     pending: list[str]
@@ -269,6 +279,8 @@ async def _state(session: AsyncSession, project: Project) -> EvidenceStateOut:
     return EvidenceStateOut(
         wanted=state.wanted,
         claims_count=len(state.claims),
+        reviewed_claims=len(state.covered),
+        waiting_claims=len(state.waiting),
         pending=state.pending,
         awaiting=evidence_rounds.awaiting_text(state),
         done=evidence_rounds.is_done(state),
@@ -404,6 +416,8 @@ class PreviewOut(BaseModel):
     status: JobStatus
     error: str | None
     video_url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     # The video's own warnings, such as a quote too small to read.
     warnings: list[str]
     # It was made with another colour, size or length than a preview made now would have.
@@ -416,6 +430,117 @@ class PreviewOut(BaseModel):
     caption_bottom: float
 
 
+class SoundbiteWindowOut(BaseModel):
+    """A stretch of the video, in seconds of the source video."""
+
+    start_s: float
+    end_s: float
+
+
+class SoundbiteQuoteAtOut(BaseModel):
+    """Where the captions put the quote in the source video, a first guess only."""
+
+    start: float
+    end: float
+
+
+class SoundbiteWordOut(BaseModel):
+    """A word of the source's captions, in seconds from the start of the downloaded window."""
+
+    text: str
+    start: float
+    end: float
+
+
+class SoundbiteDiffOut(BaseModel):
+    """One difference between the claim's words and the heard words (normalised words)."""
+
+    op: Literal["replace", "delete", "insert"]
+    script: str
+    heard: str
+
+
+class SoundbiteMatchOut(BaseModel):
+    """Where the claim's words are among the heard words: positions in `heard.words`, both
+    included."""
+
+    first: int
+    last: int
+    percent: float
+    missing: int
+    extra: int
+    diff: list[SoundbiteDiffOut]
+
+
+class SoundbiteHeardOut(BaseModel):
+    text: str
+    words: list[SoundbiteWordOut]
+    match: SoundbiteMatchOut | None
+
+
+class SoundbiteTrimOut(BaseModel):
+    """The proposed in and out points, seconds from the start of the downloaded window. A point
+    is clean when a quiet gap was found next to the word there."""
+
+    in_s: float
+    out_s: float
+    in_clean: bool
+    out_clean: bool
+
+
+class SoundbiteFlagOut(BaseModel):
+    code: str
+    message: str
+    # The owner must tick this flag before accepting the clip. The length, the date flags and the
+    # admission words of the proposed cut are not ticked: the review checks the length and the
+    # confirmed date itself, and works the admission words out again for the owner's cut.
+    acknowledge: bool
+
+
+class SoundbiteDecisionOut(BaseModel):
+    """The owner's details of an accepted clip (SB-007), as stored. The cut is in seconds from the
+    start of the downloaded window; `first_word` and `last_word` are positions in the heard
+    words."""
+
+    first_word: int
+    last_word: int
+    in_s: float
+    out_s: float
+    in_clean: bool
+    out_clean: bool
+    speaker: str
+    role: str
+    venue: str
+    recorded: str
+    acknowledged_flags: list[str]
+    rights_note: str
+    music_drop: bool
+
+
+class SoundbiteOut(BaseModel):
+    """What the app knows about an imported clip of a `video` piece (SB-006), and the owner's
+    details when the clip is accepted (SB-007)."""
+
+    video_url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
+    video_id: str | None
+    channel: str | None
+    upload_date: str | None
+    licence: Literal["standard", "creative_commons", "unknown"] | None
+    # The agent's lines for the lower third (SB-016), from the capture; null when not given.
+    role: str | None
+    venue: str | None
+    window: SoundbiteWindowOut | None
+    quote_at_s: SoundbiteQuoteAtOut | None
+    heard: SoundbiteHeardOut | None
+    fidelity: Literal["exact", "near", "paraphrase", "mismatch"] | None
+    proposed_trim: SoundbiteTrimOut | None
+    flags: list[SoundbiteFlagOut]
+    # The owner's details; null unless the clip is accepted.
+    decision: SoundbiteDecisionOut | None
+
+
 class ReviewItemOut(BaseModel):
     item_key: str
     evidence_id: str
@@ -423,7 +548,7 @@ class ReviewItemOut(BaseModel):
     # Why a piece is not usable, one sentence per failed check. Empty for a usable piece.
     reasons: list[str]
     warnings: list[str]
-    kind: Literal["web", "pdf"] | None
+    kind: Literal["web", "pdf", "video"] | None
     relation: Literal["supports", "partly_supports", "contradicts", "context"] | None
     source_tier: Literal["primary", "secondary", "other"] | None
     source: ReviewSourceOut | None
@@ -446,6 +571,21 @@ class ReviewItemOut(BaseModel):
     readability: ReadabilityOut | None
     # Null until a preview was asked for.
     preview: PreviewOut | None
+    # Only for a `video` piece (SB-006): the words of the source's captions, and how they compare.
+    soundbite: SoundbiteOut | None
+
+
+class TrimPreviewOut(BaseModel):
+    """A cut the owner is trying, found in the clip's audio (SB-007). `flags` are the ones that
+    depend on the cut: the length, and the admission words (which must be ticked)."""
+
+    in_s: float
+    out_s: float
+    in_clean: bool
+    out_clean: bool
+    length_s: float
+    flags: list[SoundbiteFlagOut]
+    warnings: list[str]
 
 
 class ReviewAttemptOut(BaseModel):
@@ -456,6 +596,10 @@ class ReviewAttemptOut(BaseModel):
 class ReviewClaimOut(BaseModel):
     claim_id: str
     origin: Literal["owner", "glm"]
+    # `soundbite` when the owner chose a sound bite for the claim (SB-001); `speaker` is who says
+    # the quote. Both come from the round's brief (version 1 has neither: `evidence`, null).
+    want: Literal["evidence", "soundbite"]
+    speaker: str | None
     # The script words, the sentence they are in, and the owner's note, from the round's brief.
     text: str
     sentence: str
@@ -492,9 +636,38 @@ class EvidenceReviewOut(BaseModel):
     claims: list[ReviewClaimOut]
 
 
+class SoundbiteDecisionIn(BaseModel):
+    """What the owner says about an accepted clip of a sound bite claim (SB-007). The cut is not
+    sent: the app finds it in the clip's audio from the first and last word."""
+
+    first_word: int = Field(ge=0, le=100_000)
+    last_word: int = Field(ge=0, le=100_000)
+    speaker: str = Field(max_length=evidence_review.SPEAKER_MAX_CHARS)
+    role: str = Field(max_length=evidence_review.LINE_MAX_CHARS)
+    venue: str = Field(max_length=evidence_review.LINE_MAX_CHARS)
+    # The confirmed recording date, `YYYY-MM-DD`.
+    recorded: str = Field(max_length=10)
+    acknowledged_flags: list[Annotated[str, Field(max_length=40)]] = Field(max_length=20)
+    rights_note: str = Field(default="", max_length=evidence_review.RIGHTS_NOTE_MAX_CHARS)
+    # Switch the music off under the clip, instead of only lowering it (SB-009).
+    music_drop: bool = False
+
+
+class CutWordsIn(BaseModel):
+    """The first and last heard word of the cut the owner chose for a clip (SB-017). The app finds
+    the cut's times in the clip's audio and fills in the other details itself."""
+
+    first_word: int = Field(ge=0, le=100_000)
+    last_word: int = Field(ge=0, le=100_000)
+
+
 class ItemVerdictIn(BaseModel):
     item_key: str = Field(max_length=64)
     verdict: Verdict
+    # Only for an accepted clip of a sound bite claim, and not together with `cut`.
+    soundbite: SoundbiteDecisionIn | None = None
+    # Only for an accepted clip of a sound bite claim: the owner moved the cut (SB-017).
+    cut: CutWordsIn | None = None
 
 
 class ClaimDecisionIn(BaseModel):
@@ -554,8 +727,122 @@ def _preview_out(preview: evidence_clips.Preview | None) -> PreviewOut | None:
         status=cast(JobStatus, preview.status),
         error=preview.error,
         video_url=media_url(preview.media_path) if preview.media_path else None,
+        poster_url=poster_url(preview.media_path),
         warnings=preview.warnings,
         out_of_date=preview.out_of_date,
+    )
+
+
+def _soundbite_details(body: SoundbiteDecisionIn) -> dict[str, Any]:
+    """The owner's details as the review keeps them, without the cut (the review finds it) and
+    with the text trimmed. `music_drop` is the owner's choice for the music under the clip."""
+    return {
+        "first_word": body.first_word,
+        "last_word": body.last_word,
+        "speaker": body.speaker.strip(),
+        "role": body.role.strip(),
+        "venue": body.venue.strip(),
+        "recorded": body.recorded.strip(),
+        "acknowledged_flags": list(dict.fromkeys(body.acknowledged_flags)),
+        "rights_note": body.rights_note.strip(),
+        "music_drop": body.music_drop,
+    }
+
+
+def _number_or_none(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
+def _soundbite_out(item: EvidenceItem, details: dict[str, Any] | None) -> SoundbiteOut:
+    """The view of a clip: its capture details, what the analysis of the source's captions
+    stored and the owner's details (`details`, as `evidence_review.read_soundbite` gives them,
+    for an accepted clip). Every stored value is read defensively and sent as plain data."""
+    capture = item.capture if isinstance(item.capture, dict) else {}
+    window = capture.get("window") if isinstance(capture.get("window"), dict) else None
+    at = capture.get("quote_at_s") if isinstance(capture.get("quote_at_s"), dict) else None
+    window_out = (
+        SoundbiteWindowOut(start_s=window["start_s"], end_s=window["end_s"])
+        if window is not None
+        and _number_or_none(window.get("start_s")) is not None
+        and _number_or_none(window.get("end_s")) is not None
+        else None
+    )
+    at_out = (
+        SoundbiteQuoteAtOut(start=at["start"], end=at["end"])
+        if at is not None
+        and _number_or_none(at.get("start")) is not None
+        and _number_or_none(at.get("end")) is not None
+        else None
+    )
+    heard = item.heard_words if isinstance(item.heard_words, dict) else None
+    heard_out = None
+    if heard is not None:
+        words = [
+            SoundbiteWordOut(text=word.text, start=word.start, end=word.end)
+            for word in soundbite_clips.words_of(heard)
+        ]
+        raw = heard.get("match")
+        match_out = None
+        if isinstance(raw, dict):
+            match_out = SoundbiteMatchOut(
+                first=int(raw.get("first", 0)),
+                last=int(raw.get("last", 0)),
+                percent=float(raw.get("percent", 0.0)),
+                missing=int(raw.get("missing", 0)),
+                extra=int(raw.get("extra", 0)),
+                diff=[
+                    SoundbiteDiffOut(op=entry["op"], script=entry["script"], heard=entry["heard"])
+                    for entry in raw.get("diff", [])
+                    if isinstance(entry, dict)
+                    and entry.get("op") in ("replace", "delete", "insert")
+                    and isinstance(entry.get("script"), str)
+                    and isinstance(entry.get("heard"), str)
+                ],
+            )
+        heard_out = SoundbiteHeardOut(
+            text=_text(heard.get("text")) or "", words=words, match=match_out
+        )
+    trim = item.proposed_trim if isinstance(item.proposed_trim, dict) else None
+    trim_out = (
+        SoundbiteTrimOut(
+            in_s=trim["in_s"],
+            out_s=trim["out_s"],
+            in_clean=trim.get("in_clean") is True,
+            out_clean=trim.get("out_clean") is True,
+        )
+        if trim is not None
+        and _number_or_none(trim.get("in_s")) is not None
+        and _number_or_none(trim.get("out_s")) is not None
+        else None
+    )
+    return SoundbiteOut(
+        video_url=media_url(item.video_path) if item.usable and item.video_path else None,
+        poster_url=poster_url(item.video_path) if item.usable else None,
+        video_id=_text(capture.get("video_id")),
+        channel=_text(capture.get("channel")),
+        upload_date=_text(capture.get("upload_date")),
+        licence=cast(Any, capture.get("licence")),
+        role=_text(capture.get("role")),
+        venue=_text(capture.get("venue")),
+        window=window_out,
+        quote_at_s=at_out,
+        heard=heard_out,
+        fidelity=cast(Any, item.fidelity),
+        proposed_trim=trim_out,
+        flags=[
+            SoundbiteFlagOut(
+                code=entry["code"],
+                message=entry["message"],
+                acknowledge=entry["code"] not in evidence_review.UNACKNOWLEDGED_FLAG_CODES,
+            )
+            for entry in (item.flags if isinstance(item.flags, list) else [])
+            if isinstance(entry, dict)
+            and isinstance(entry.get("code"), str)
+            and isinstance(entry.get("message"), str)
+        ],
+        decision=SoundbiteDecisionOut(**details) if details is not None else None,
     )
 
 
@@ -564,9 +851,13 @@ def _item_out(
     verdict: str | None,
     frame: tuple[int, int],
     preview: evidence_clips.Preview | None,
+    details: dict[str, Any] | None,
 ) -> ReviewItemOut:
     capture = item.capture if isinstance(item.capture, dict) else {}
-    readable = evidence_clip_layout.readability(capture, *frame) if item.usable else None
+    is_video = item.kind == "video"
+    readable = (
+        evidence_clip_layout.readability(capture, *frame) if item.usable and not is_video else None
+    )
     raw_rects = capture.get("rects")
     parsed = [_numbers(entry, 4) for entry in (raw_rects if isinstance(raw_rects, list) else [])]
     rects = [rect for rect in parsed if rect is not None]
@@ -593,7 +884,12 @@ def _item_out(
         page=page if isinstance(page, int) and not isinstance(page, bool) else None,
         verdict=cast(Any, verdict) if item.usable else None,
         readability=ReadabilityOut(**readable) if readable is not None else None,
-        preview=_preview_out(preview) if item.usable else None,
+        # A sound bite clip has a preview once the owner accepted it (SB-009): the clip as the
+        # render plays it.
+        preview=(
+            _preview_out(preview) if item.usable and (not is_video or details is not None) else None
+        ),
+        soundbite=_soundbite_out(item, details) if is_video else None,
     )
 
 
@@ -616,6 +912,8 @@ def _claim_out(
     return ReviewClaimOut(
         claim_id=entry["id"],
         origin="glm" if origin == "glm" else "owner",
+        want="soundbite" if evidence_claims.is_soundbite(entry) else "evidence",
+        speaker=_text(entry.get("speaker")),
         text=_text(entry.get("text")) or "",
         sentence=_text(entry.get("sentence")) or "",
         hint=_text(entry.get("hint")) or "",
@@ -627,7 +925,11 @@ def _claim_out(
         warnings=[text for text in result.get("warnings", []) if isinstance(text, str)],
         items=[
             _item_out(
-                item, claim.decision.verdicts.get(item.item_key), frame, previews.get(item.item_key)
+                item,
+                claim.decision.verdicts.get(item.item_key),
+                frame,
+                previews.get(item.item_key),
+                claim.decision.soundbites.get(item.item_key),
             )
             for item in claim.items
         ],
@@ -643,7 +945,15 @@ async def _review_out(
     """The review answer: the claims with each piece's readability and newest preview video."""
     frame = (project.out_width, project.out_height)
     keys = [item.item_key for claim in view.claims for item in claim.items if item.usable]
-    previews = await evidence_clips.previews_for(session, project, keys)
+    accepted_clips = {
+        item.item_key: (item, details)
+        for claim in view.claims
+        for item in claim.items
+        if item.kind == "video"
+        and item.usable
+        and (details := claim.decision.soundbites.get(item.item_key)) is not None
+    }
+    previews = await evidence_clips.previews_for(session, project, keys, accepted_clips)
     return EvidenceReviewOut(
         round_id=view.round_id,
         import_version=view.import_version,
@@ -687,15 +997,30 @@ async def put_evidence_claim_decision(
     """
     project = await load_project(session, project_id)
     verdicts: dict[str, str] = {}
+    soundbites: dict[str, dict[str, Any]] = {}
+    cuts: dict[str, tuple[int, int]] = {}
     for entry in body.items:
         if entry.item_key in verdicts:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 "A piece of evidence has two verdicts.",
             )
+        if entry.soundbite is not None and entry.cut is not None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "A clip can come with its details or with a cut, not both.",
+            )
         verdicts[entry.item_key] = entry.verdict
+        if entry.soundbite is not None:
+            soundbites[entry.item_key] = _soundbite_details(entry.soundbite)
+        if entry.cut is not None:
+            cuts[entry.item_key] = (entry.cut.first_word, entry.cut.last_word)
     decision = evidence_review.Decision(
-        verdicts=verdicts, shown=list(body.shown), no_proof_on_screen=body.no_proof_on_screen
+        verdicts=verdicts,
+        shown=list(body.shown),
+        no_proof_on_screen=body.no_proof_on_screen,
+        soundbites=soundbites,
+        cuts=cuts,
     )
     try:
         result = await evidence_review.save_claim_decision(session, project, claim_id, decision)
@@ -739,3 +1064,43 @@ async def preview_evidence_item(
         raise _review_refusal(exc) from exc
     dispatcher.nudge()
     return EvidenceBriefRun(job_id=job.id)
+
+
+@router.get(
+    "/projects/{project_id}/evidence/review/items/{item_key}/trim",
+    response_model=TrimPreviewOut,
+    responses=_REVIEW_REFUSED,
+)
+async def get_clip_trim(
+    project_id: int,
+    item_key: str,
+    session: SessionDep,
+    first_word: Annotated[int, Query(ge=0, le=100_000)],
+    last_word: Annotated[int, Query(ge=0, le=100_000)],
+) -> TrimPreviewOut:
+    """The cut for a sound bite clip whose quote runs from heard word `first_word` to heard word
+    `last_word` (positions in the clip's heard words), found in the clip's own audio. Nothing is
+    stored. 422 when the piece is not a clip with words of the newest import or the words are
+    not words of the clip.
+    """
+    project = await load_project(session, project_id)
+    try:
+        found = await evidence_review.preview_trim(
+            session, project, item_key, first_word, last_word
+        )
+    except evidence_review.EvidenceReviewError as exc:
+        raise _review_refusal(exc) from exc
+    return TrimPreviewOut(
+        in_s=found.in_s,
+        out_s=found.out_s,
+        in_clean=found.in_clean,
+        out_clean=found.out_clean,
+        length_s=found.length_s,
+        flags=[
+            SoundbiteFlagOut(
+                code=flag["code"], message=flag["message"], acknowledge=flag["code"] != "length"
+            )
+            for flag in found.flags
+        ],
+        warnings=found.warnings,
+    )

@@ -1,7 +1,5 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import {
-  ActionIcon,
-  Alert,
   Badge,
   Button,
   Group,
@@ -14,7 +12,6 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   LAB_UPLOAD_MAX_MB,
   MAX_REFERENCES,
@@ -30,6 +27,10 @@ import {
   referenceFromImage,
   type ReferenceItem,
 } from "./labView";
+import { ErrorState } from "../../ui/ErrorState";
+import { tokens } from "../../ui/theme";
+import { IconAction } from "../../ui/IconAction";
+import { Icons } from "../../ui/icons";
 
 export const ACCEPT = "image/png,image/jpeg,image/webp";
 
@@ -60,7 +61,7 @@ export function Thumb({ url, width, height }: { url: string; width: number | nul
         width: "100%",
         aspectRatio: width && height ? `${width} / ${height}` : "3 / 4",
         objectFit: "contain",
-        background: "var(--mantine-color-gray-1)",
+        background: tokens.stage,
         borderRadius: 4,
         display: "block",
       }}
@@ -102,7 +103,7 @@ export function ReferenceTray({
       try {
         uploaded.push(referenceFromImage(await upload.mutateAsync(file)));
       } catch {
-        // The error is shown from the mutation state below. The files after it still go up.
+        // The failure is an error toast. The files after it still go up.
       }
     }
     if (uploaded.length > 0) {
@@ -160,7 +161,7 @@ export function ReferenceTray({
       </Group>
 
       {unused && (
-        <Text size="xs" c="orange.8">
+        <Text size="xs" c="orange">
           Text to image sends no references. The ones listed here are kept, and sent in the other
           two modes.
         </Text>
@@ -179,10 +180,10 @@ export function ReferenceTray({
         }}
         onDragLeave={() => setDragging(false)}
         style={{
-          border: `2px dashed var(--mantine-color-${dragging ? "blue-5" : "gray-4"})`,
+          border: `2px dashed ${dragging ? tokens.brand : tokens.borderStrong}`,
           borderRadius: 8,
           padding: 12,
-          background: dragging ? "var(--mantine-color-blue-0)" : undefined,
+          background: dragging ? "var(--mantine-color-iris-light)" : undefined,
           opacity: unused ? 0.6 : 1,
         }}
       >
@@ -203,16 +204,15 @@ export function ReferenceTray({
                 >
                   {itemName(index + 1)}
                 </Badge>
-                <ActionIcon
+                <IconAction
+                  icon={Icons.remove}
+                  label={`Remove reference ${index + 1}`}
                   size="sm"
                   variant="filled"
-                  color="red"
-                  aria-label={`Remove reference ${index + 1}`}
+                  color="dark"
                   style={{ position: "absolute", top: 4, right: 4 }}
                   onClick={() => onChange((current) => current.filter((_, position) => position !== index))}
-                >
-                  x
-                </ActionIcon>
+                />
                 <Text size="xs" c="dimmed" lineClamp={1} title={item.label}>
                   {item.label}
                 </Text>
@@ -243,14 +243,9 @@ export function ReferenceTray({
         {footnote ?? "A reference is sent as a JPEG, in the order shown."}
       </Text>
       {note && (
-        <Text size="xs" c="orange.8">
+        <Text size="xs" c="orange">
           {note}
         </Text>
-      )}
-      {upload.isError && (
-        <Alert color="red" title="An image was not uploaded">
-          {describeError(upload.error)}
-        </Alert>
       )}
 
       <LibraryPicker
@@ -284,9 +279,13 @@ export function LibraryPicker({ opened, onClose, onPick }: PickerProps) {
         </Text>
         {library.isLoading && <Loader size="sm" />}
         {library.isError && (
-          <Alert color="red" title="Could not load the images">
-            {describeError(library.error)} Press Refresh to try again.
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the images"
+            error={library.error}
+            onRetry={library.refetch}
+            retrying={library.isRefetching}
+          />
         )}
         {library.data?.length === 0 && <Text c="dimmed">No images yet. Upload one, or make a run.</Text>}
         <SimpleGrid cols={{ base: 3, sm: 4, md: 6 }} spacing="xs">
@@ -331,15 +330,23 @@ export function ProjectPicker({ opened, onClose, onPick }: PickerProps) {
           nothingFoundMessage="No projects"
         />
         {projects.isError && (
-          <Alert color="red" title="Could not load the projects">
-            {describeError(projects.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the projects"
+            error={projects.error}
+            onRetry={projects.refetch}
+            retrying={projects.isRefetching}
+          />
         )}
         {frames.isLoading && <Loader size="sm" />}
         {frames.isError && (
-          <Alert color="red" title="Could not load the frames">
-            {describeError(frames.error)} Press Refresh to try again.
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the frames"
+            error={frames.error}
+            onRetry={frames.refetch}
+            retrying={frames.isRefetching}
+          />
         )}
         {frames.data?.length === 0 && <Text c="dimmed">This project has no frames.</Text>}
         {frames.data && frames.data.length > 0 && (

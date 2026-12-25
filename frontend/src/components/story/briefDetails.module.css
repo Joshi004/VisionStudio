@@ -1,0 +1,52 @@
+/* A graphic's brief, readable (`BriefDetails.tsx`). Tokens only. */
+
+.wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* The Label role of §4.1. */
+.label {
+  margin-bottom: 4px;
+  color: var(--app-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 20px;
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  column-gap: 8px;
+  word-break: break-word;
+}
+
+.id {
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--app-muted);
+}
+
+.phrase {
+  color: var(--mantine-color-iris-text);
+  font-weight: 500;
+}

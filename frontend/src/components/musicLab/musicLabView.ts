@@ -8,6 +8,7 @@ import type {
   MusicModel,
   MusicModelInfo,
 } from "../../api/musicLab";
+import { formatSeconds } from "../../format";
 
 export const MAX_VARIANTS = 4;
 export const SEED_MAX = 2147483647;
@@ -400,7 +401,7 @@ export function paramsLine(run: LabMusicRun): string {
     parts.push(`seed ${seed}`);
   }
   if (run.duration_s !== null) {
-    parts.push(`${run.duration_s.toFixed(1)} s`);
+    parts.push(formatSeconds(run.duration_s));
   }
   if (run.sample_rate !== null) {
     const channels = run.channels === 1 ? "mono" : run.channels === 2 ? "stereo" : null;
@@ -424,8 +425,8 @@ export const LICENSE_LABELS: Record<MusicModelInfo["license_level"], string> = {
   unknown: "Licence unverified",
 };
 
-/** A run's values as lines of "Label: value" for the "what was sent" box. */
-export function sentLines(run: LabMusicRun, catalog: MusicCatalog | undefined): string[] {
+/** A run's fields as label and value, for "What was sent". */
+export function sentItems(run: LabMusicRun, catalog: MusicCatalog | undefined): { label: string; value: string }[] {
   // An edit has its own fields (the window, the strength), so its labels come from its operation.
   const specs: MusicFieldSpec[] =
     (run.operation === null
@@ -436,28 +437,38 @@ export function sentLines(run: LabMusicRun, catalog: MusicCatalog | undefined): 
   const labelOf = (name: string) => specs.find((spec) => spec.name === name)?.label ?? name;
   return Object.entries(run.fields)
     .filter(([, value]) => value !== null && value !== "")
-    .map(([name, value]) => `${labelOf(name)}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
+    .map(([name, value]) => ({
+      label: labelOf(name),
+      value: typeof value === "string" ? value : typeof value === "boolean" ? (value ? "yes" : "no") : JSON.stringify(value),
+    }));
 }
 
-export type RunGroup = { key: string; runs: LabMusicRun[] };
+/** A run's values as lines of "Label: value" for the "what was sent" box. */
+export function sentLines(run: LabMusicRun, catalog: MusicCatalog | undefined): string[] {
+  return sentItems(run, catalog).map((item) => `${item.label}: ${item.value}`);
+}
 
-/** The runs of one click together (newest group first), each group in model order, then seed. */
-export function groupRuns(runs: LabMusicRun[], catalog: MusicCatalog | undefined): RunGroup[] {
-  const order = new Map<string, number>(catalog?.models.map((info, index) => [info.id, index]) ?? []);
-  const groups: RunGroup[] = [];
-  for (const run of runs) {
-    const last = groups[groups.length - 1];
-    if (last !== undefined && last.key === run.group_key) {
-      last.runs.push(run);
-    } else {
-      groups.push({ key: run.group_key, runs: [run] });
-    }
-  }
-  for (const group of groups) {
-    group.runs.sort(
-      (a, b) =>
-        (order.get(a.model) ?? 0) - (order.get(b.model) ?? 0) || (seedOf(a) ?? 0) - (seedOf(b) ?? 0),
-    );
-  }
-  return groups;
+/** The brief's own words, or "" (a brief is stored JSON). */
+export function descriptionOf(run: LabMusicRun): string {
+  return typeof run.brief.description === "string" ? run.brief.description : "";
+}
+
+/** "Run 123 · ACE-Step 1.5 · Quiet, sad piano under… · 0:32": a run in a picker. */
+export function runChoiceLabel(run: LabMusicRun): string {
+  const description = descriptionOf(run).trim();
+  const short = description.length > 40 ? `${description.slice(0, 40).trimEnd()}…` : description;
+  return [`Run ${run.id}`, run.model_label, short, run.duration_s !== null ? formatSeconds(run.duration_s) : ""]
+    .filter((part) => part !== "")
+    .join(" · ");
+}
+
+/** The file name a run's sound is saved under: `music-lab-run-12.wav`. */
+export function musicFileName(run: Pick<LabMusicRun, "id" | "url">): string {
+  const extension = run.url?.split("?")[0].split(".").pop() ?? "wav";
+  return `music-lab-run-${run.id}.${extension.length <= 4 ? extension : "wav"}`;
+}
+
+/** How many runs one press starts: each chosen model, once per variant. */
+export function runCount(state: MusicLabFormState, catalog: MusicCatalog): number {
+  return selectedModels(state, catalog).length * (Number(state.variants) || 1);
 }

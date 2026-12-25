@@ -1,10 +1,13 @@
-import { Badge, Group, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Stack, Text } from "@mantine/core";
 
 import type { SceneEventsContent } from "../../api/sceneEvents";
 import type { SpeechUnitAudio } from "../../api/speechAudio";
 import type { SpeechUnitsContent } from "../../api/speechUnits";
 import type { ShotPlanContent } from "../../api/shotPlans";
-import { SHOT_TYPE, eventText, seconds, unitText } from "./shotPlanFormat";
+import { SHOT_TYPE, eventText, unitText } from "./shotPlanFormat";
+import { formatClockRange, formatSeconds } from "../../format";
+import { StatusBadge } from "../../ui/status";
+import { ICON_SIZE, Icons } from "../../ui/icons";
 
 type ShotPlanViewProps = {
   plan: ShotPlanContent;
@@ -15,6 +18,10 @@ type ShotPlanViewProps = {
   audio: SpeechUnitAudio[];
   /** The story's characters by id, so a speaker is shown by name. */
   characterNames: Record<string, string>;
+  /** The shots that footage and graphic overlays cover completely, so they are not made. */
+  hiddenShotIds?: readonly string[];
+  /** Opens a shot in the inspector (UX-020). */
+  onOpenShot: (shotId: string) => void;
 };
 
 /**
@@ -28,6 +35,8 @@ export function ShotPlanView({
   units,
   audio,
   characterNames,
+  hiddenShotIds = [],
+  onOpenShot,
 }: ShotPlanViewProps) {
   const eventsById = new Map((events?.events ?? []).map((e) => [e.id, e]));
   const unitsById = new Map((units?.units ?? []).map((u) => [u.id, u]));
@@ -62,8 +71,16 @@ export function ShotPlanView({
                 {type.label}
               </Badge>
               <Badge variant="light" color="gray" style={{ flexShrink: 0 }}>
-                {seconds(shot.target_duration)}
+                {formatSeconds(shot.target_duration, 2)}
               </Badge>
+              {hiddenShotIds.includes(shot.id) && (
+                <StatusBadge
+                  status="off"
+                  label="Hidden"
+                  style={{ flexShrink: 0 }}
+                  detail="Footage or a graphic covers every frame of this shot, so it is not made. If the cover is removed, it is made."
+                />
+              )}
               {shot.start_s != null && shot.end_s != null && (
                 <Badge
                   variant="outline"
@@ -71,7 +88,7 @@ export function ShotPlanView({
                   style={{ flexShrink: 0, textTransform: "none" }}
                   title={`Starts on word ${shot.start_word ?? "?"} of the voice take and runs to word ${shot.last_word ?? "?"}`}
                 >
-                  {`${shot.start_s.toFixed(2)} to ${shot.end_s.toFixed(2)} s`}
+                  {formatClockRange(shot.start_s, shot.end_s, true)}
                 </Badge>
               )}
               {shot.continues_previous && (
@@ -104,9 +121,18 @@ export function ShotPlanView({
                   {`Inside: ${shot.place}`}
                 </Badge>
               )}
-              <Text size="sm" style={{ wordBreak: "break-word" }}>
+              <Text size="sm" style={{ wordBreak: "break-word", flexGrow: 1 }}>
                 {shot.description}
               </Text>
+              <Button
+                size="compact-xs"
+                variant="default"
+                leftSection={<Icons.open size={ICON_SIZE.inline} />}
+                onClick={() => onOpenShot(shot.id)}
+                style={{ flexShrink: 0 }}
+              >
+                Open
+              </Button>
             </Group>
             <Stack gap={0} ml={72}>
               {shot.spoken_text != null && (
@@ -128,10 +154,10 @@ export function ShotPlanView({
                 const length = measured.get(unitId);
                 const continues = previous?.speech_unit_ids.includes(unitId);
                 return (
-                  <Text key={unitId} size="xs" c="blue.8">
+                  <Text key={unitId} size="xs" c="blue">
                     {unitId}
                     {unit ? ` \u00B7 ${unitText(unit, characterNames)}` : ""}
-                    {length !== undefined ? ` (${seconds(length)})` : ""}
+                    {length !== undefined ? ` (${formatSeconds(length, 2)})` : ""}
                     {continues ? " \u00B7 continues from the shot before" : ""}
                   </Text>
                 );

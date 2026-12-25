@@ -1,3 +1,5 @@
+import { H3_MAX_REFERENCES } from "../videoLab/videoLabView";
+
 /** The fields of a reference picture (chosen or in the catalog) that its label is made from. */
 export type PictureLike = {
   kind: string;
@@ -23,4 +25,11 @@ export function pictureLabel(picture: PictureLike): string {
   const variant =
     picture.variant === "default" ? "" : `, ${humanize(picture.variant)}`;
   return `${picture.subject_name}: ${view}${variant}`;
+}
+
+/** Why a choice of a shot's pictures cannot be saved, one sentence each (none when it can). */
+export function referenceProblems(count: number): string[] {
+  if (count < 1) return ["Choose at least one picture: a shot needs one."];
+  if (count > H3_MAX_REFERENCES) return [`Choose at most ${H3_MAX_REFERENCES} pictures: the video model takes no more.`];
+  return [];
 }

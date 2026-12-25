@@ -6,7 +6,7 @@ type FeedbackBadgeProps = {
 };
 
 /**
- * Marks a version that the model wrote after reading the user's feedback. The note shows on
+ * Marks a version that the model wrote after reading the owner's note. The note shows on
  * hover as plain text, so the user can see what the model was told.
  */
 export function FeedbackBadge({ text }: FeedbackBadgeProps) {
@@ -26,7 +26,7 @@ export function FeedbackBadge({ text }: FeedbackBadgeProps) {
         color="grape"
         style={{ cursor: "help", textTransform: "none" }}
       >
-        Made with your feedback
+        With your note
       </Badge>
     </Tooltip>
   );

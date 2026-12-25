@@ -1,6 +1,5 @@
-import { Alert, Badge, Button, ColorSwatch, Group, Loader, Paper, Stack, Table, Text } from "@mantine/core";
+import { Badge, ColorSwatch, Group, Paper, Stack, Table, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   useAskGraphicsAgain,
   useMakeAllGraphics,
@@ -8,11 +7,13 @@ import {
   type GraphicResolved,
   type GraphicRun,
 } from "../../api/graphicsLab";
-import { KIND_LABELS, OP_LABELS, secondsAt, stateText, TIMING_SOURCE_LABELS } from "./graphicsLabView";
+import { KIND_LABELS, OP_LABELS, runStatus, secondsAt, stateText, TIMING_SOURCE_LABELS } from "./graphicsLabView";
+import { StatusBadge } from "../../ui/status";
+import { PaidButton } from "../../ui/PaidButton";
 
 type GraphicsBriefPanelProps = {
   run: GraphicRun;
-  /** Opens another run: **Ask again** makes a new run with the same line. */
+  /** Opens another run: **Regenerate** makes a new run with the same line. */
   onOpenRun: (id: number) => void;
 };
 
@@ -28,6 +29,20 @@ const THEME_SWATCHES = [
 ] as const;
 
 /**
+ * The most model calls **Make all** starts: the brief when it is not written yet, one call the
+ * two template engines share, and one for the generated component. Engines that are not built,
+ * retired or already rendered are skipped.
+ */
+function makeAllCalls(run: GraphicRun): number {
+  const starts = run.engines.filter(
+    (engine) => engine.built && !engine.retired && engine.renders.length === 0,
+  );
+  const templates = starts.some((engine) => engine.key !== "generated_component") ? 1 : 0;
+  const component = starts.some((engine) => engine.key === "generated_component") ? 1 : 0;
+  return (run.state === "brief_ready" ? 0 : 1) + templates + component;
+}
+
+/**
  * The brief of a run: what the director decided and what code worked out from it. The three
  * buttons are paid model calls and start only from a click.
  */
@@ -37,16 +52,14 @@ export function GraphicsBriefPanel({ run, onOpenRun }: GraphicsBriefPanelProps) 
   const askAgain = useAskGraphicsAgain();
 
   const busy = writeBrief.isPending || makeAll.isPending || askAgain.isPending;
-  const writing = run.state === "writing_brief";
   // The brief is resolved from the real word times, so it waits for the voice (GFX-004).
   const waitingForVoice = run.state === "making_voice" || run.state === "voice_failed";
   const noEngineBuilt = run.engines.every((engine) => !engine.built);
-  const failure = [writeBrief, makeAll, askAgain].find((click) => click.isError)?.error;
   // A brief job that ended without saying why on the run (cancelled, or failed by a restart).
   const lastError = run.last_error ?? (run.state === "brief_failed" ? run.brief_job?.error : null);
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
@@ -54,7 +67,7 @@ export function GraphicsBriefPanel({ run, onOpenRun }: GraphicsBriefPanelProps) 
               Brief
             </Text>
             <Group gap="xs">
-              {(writing || run.state === "making_voice") && <Loader size="xs" />}
+              <StatusBadge status={runStatus(run.state)} />
               <Text size="sm" c="dimmed">
                 {stateText(run.state)}.
               </Text>
@@ -63,36 +76,59 @@ export function GraphicsBriefPanel({ run, onOpenRun }: GraphicsBriefPanelProps) 
 
           <Group gap="xs">
             {!waitingForVoice && (run.state === "new" || run.state === "brief_failed") && (
-              <Button
+              <PaidButton
                 size="compact-sm"
                 variant="default"
+                cost={{ paidCalls: 1 }}
+                confirm={{
+                  title: run.state === "new" ? "Generate the brief?" : "Retry the brief?",
+                  body: "The director model writes the brief for this line. It asks a second time only if the first answer cannot be used.",
+                  confirmLabel: run.state === "new" ? "Generate" : "Retry",
+                }}
+                onConfirm={() => writeBrief.mutate(run.id)}
                 loading={writeBrief.isPending}
                 disabled={busy}
-                onClick={() => writeBrief.mutate(run.id)}
               >
-                {run.state === "new" ? "Write the brief" : "Try again"}
-              </Button>
+                {run.state === "new" ? "Generate the brief" : "Retry"}
+              </PaidButton>
             )}
             {!waitingForVoice && run.state !== "writing_brief" && (
-              <Button
+              <PaidButton
                 size="compact-sm"
+                cost={{ paidCalls: makeAllCalls(run), upTo: true }}
+                confirm={{
+                  title: run.state === "brief_ready" ? "Generate the missing renders of this run?" : "Generate everything for this run?",
+                  body:
+                    run.state === "brief_ready"
+                      ? "Every built engine without a render starts: the template engines share one model call and the generated component takes one. The renders themselves run here, free."
+                      : "The model writes the brief, then every built engine starts: the template engines share one model call and the generated component takes one. The renders themselves run here, free.",
+                  confirmLabel: "Generate",
+                }}
+                onConfirm={() => makeAll.mutate(run.id)}
                 loading={makeAll.isPending}
                 disabled={busy || (run.state === "brief_ready" && noEngineBuilt)}
-                onClick={() => makeAll.mutate(run.id)}
               >
-                Make all
-              </Button>
+                {run.state === "brief_ready" ? "Generate missing" : "Generate all"}
+              </PaidButton>
             )}
             {run.state === "brief_ready" && (
-              <Button
+              <PaidButton
                 size="compact-sm"
                 variant="default"
+                cost={{ paidCalls: 1 }}
+                confirm={{
+                  title: "Regenerate the brief in a new run?",
+                  body: "A new run with the same line is made and the model writes its brief. This run stays as it is.",
+                  confirmLabel: "Regenerate",
+                }}
+                onConfirm={() =>
+                  askAgain.mutate(run.id, { onSuccess: (made) => onOpenRun(made.id) })
+                }
                 loading={askAgain.isPending}
                 disabled={busy}
-                onClick={() => askAgain.mutate(run.id, { onSuccess: (made) => onOpenRun(made.id) })}
               >
-                Ask again
-              </Button>
+                Regenerate
+              </PaidButton>
             )}
           </Group>
         </Group>
@@ -107,22 +143,16 @@ export function GraphicsBriefPanel({ run, onOpenRun }: GraphicsBriefPanelProps) 
         {!waitingForVoice && run.state !== "brief_ready" && run.state !== "writing_brief" && (
           <Text size="xs" c="dimmed">
             Writing the brief is one paid model call (two at most, if the first answer cannot be
-            used). Make all writes the brief and then starts the building blocks and the generated
-            component.
+            used). Generate all writes the brief and then starts the generated component.
           </Text>
         )}
         {run.state === "brief_ready" && noEngineBuilt && (
           <Text size="xs" c="dimmed">
-            No engine is built yet, so Make all has nothing to start. Ask again makes a new run with
-            the same line and a new brief.
+            No engine is built yet, so Generate missing has nothing to start. Regenerate makes a new
+            run with the same line and a new brief.
           </Text>
         )}
 
-        {failure !== undefined && (
-          <Alert color="red" title="That did not start">
-            {describeError(failure)}
-          </Alert>
-        )}
         {lastError && (
           <Text size="sm" c="red" style={{ wordBreak: "break-word" }}>
             {lastError}

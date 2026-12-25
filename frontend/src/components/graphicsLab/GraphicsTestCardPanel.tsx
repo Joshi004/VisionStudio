@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Alert, Badge, Button, Group, NumberInput, SegmentedControl, Stack, Text } from "@mantine/core";
+import { formatSeconds } from "../../format";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useNewestGraphicsTestCard,
   useRenderGraphicsTestCard,
@@ -10,6 +11,7 @@ import {
 } from "../../api/graphicsLab";
 import { isJobActive } from "../../api/polling";
 import { ORIENTATION_LABELS } from "./graphicsLabView";
+import { VideoPlayer } from "../../ui/media";
 
 // The limits of the server (a test card is 3 to 180 seconds at 24 frames a second).
 const MIN_FRAMES = 72;
@@ -35,7 +37,7 @@ function checksOf(result: GraphicTestCardResult): [string, boolean][] {
 
 function renderSeconds(result: GraphicTestCardResult): string | null {
   const metrics = result.metrics as { render_s?: unknown } | null;
-  return typeof metrics?.render_s === "number" ? `${metrics.render_s.toFixed(1)} s` : null;
+  return typeof metrics?.render_s === "number" ? formatSeconds(metrics.render_s) : null;
 }
 
 function fileSize(bytes: number): string {
@@ -107,15 +109,14 @@ export function GraphicsTestCardPanel() {
         </Button>
       </Group>
 
-      {render.isError && (
-        <Alert color="red" title="The test card was not started">
-          {describeError(render.error)}
-        </Alert>
-      )}
       {newest.isError && (
-        <Alert color="red" title="Could not load the test card">
-          {describeError(newest.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the test card"
+          error={newest.error}
+          onRetry={newest.refetch}
+          retrying={newest.isRefetching}
+        />
       )}
       {active && job !== null && (
         <Text size="sm" c="dimmed">
@@ -130,16 +131,12 @@ export function GraphicsTestCardPanel() {
 
       {result !== null && (
         <Stack gap="xs">
-          <video
-            controls
-            preload="metadata"
+          <VideoPlayer
             src={result.url}
-            style={{
-              width: "100%",
-              maxWidth: result.orientation === "portrait" ? 270 : 640,
-              aspectRatio: `${result.width} / ${result.height}`,
-              background: "black",
-            }}
+            poster={result.poster_url}
+            ratio={{ width: result.width, height: result.height }}
+            maxWidth={result.orientation === "portrait" ? 270 : 640}
+            label={`Test card, ${ORIENTATION_LABELS[result.orientation].toLowerCase()}`}
           />
           <Text size="xs" c="dimmed">
             {ORIENTATION_LABELS[result.orientation]}, {result.width} x {result.height}, {result.frames}{" "}

@@ -14,12 +14,14 @@ Each model has:
   messages are left out (see `jobs/write_chat_reply.py`). The Qwen3.8 server refuses more than
   `qwen38.MESSAGES_MAX_CHARS` characters in total, so that is its limit. For Bitdeer models it is
   a safe size well inside each model's context window.
-- `reasoning_effort`: whether the request carries `reasoning_effort`. Only the GLM-5.3 models are
-  known to take it. For the others it is left out until the owner has checked that the model
-  accepts it (see the owner checks in the plan).
+- `reasoning_effort`: whether the request carries `reasoning_effort`. Only the GLM models are
+  known to take it (Z.ai gives GLM-5.4 the same levels as GLM-5.3: low, high and max, read
+  2026-12-24). For the others it is left out until the owner has checked that the model accepts
+  it (see the owner checks in the plan).
 
 The Bitdeer model list and the context sizes come from Bitdeer's public documentation read in
-November 2026. A model that Bitdeer retires or renames has to be changed here.
+November 2026. GLM-5.4 was added on 2026-12-24, when Bitdeer's model list API showed it. A model
+that Bitdeer retires or renames has to be changed here.
 """
 
 from __future__ import annotations
@@ -60,6 +62,14 @@ MODELS: Final[tuple[ChatModel, ...]] = (
     ChatModel(
         id="zai-org/GLM-5.3",
         label="GLM-5.3 (Bitdeer)",
+        provider=PROVIDER_BITDEER,
+        max_tokens=32_000,
+        max_history_chars=400_000,
+        reasoning_effort=True,
+    ),
+    ChatModel(
+        id="zai-org/GLM-5.4",
+        label="GLM-5.4 (Bitdeer)",
         provider=PROVIDER_BITDEER,
         max_tokens=32_000,
         max_history_chars=400_000,

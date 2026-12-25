@@ -1,0 +1,65 @@
+When Alibaba released its first open Qwen4 model last week, it showed 1 chart. 12 tests, 4 models. And the model you'd most want to see isn't on it.
+
+The one it replaces.
+
+Qwen3.6-35B-A3B, from April. Same lab. Same name, apart from the version number. Same size, on paper. When Qwen3.6 launched, Alibaba charted the model it replaced, even where the new one lost. This time, nothing.
+
+So I put them side by side myself.
+
+By the end, you'll know what really changed, which claims hold up, and the one thing that got worse. It's not on any chart. And on one test, the old model scored exactly 0.
+
+I'm Naresh Joshi, CEO of Techsergy. We help companies choose AI models, and fine-tune their own. And this is what clients actually ask me: I'm on the old one. Should I switch?
+
+Let's start with the files.
+
+Both models have 40 layers and 256 experts. Both read images and video, with a vision system of exactly the same size. We counted every parameter in both downloads. The experts hold 32.2 billion parameters in each. Identical, to the last digit.
+
+What's new are 4 additions, which I covered in my architecture video: the token picker, the 4 streams, a 1 million token window, and a lookup table with 20 billion parameters.
+
+That table takes the model from about 36 billion parameters to almost 57. The full download grows from 72GB to 114GB. Same name. 58% bigger.
+
+Now, the launch made 4 headline claims. Let's test them.
+
+Claim 1: a native 1 million token window. But Qwen3.6 could already stretch to 1,010,000 tokens. What's new is the word "native": no stretching trick, which the old model card warned could hurt shorter texts.
+
+Does it hold up at 1 million? Alibaba's chart doesn't test long documents at all. And on Artificial Analysis's main long document test, Qwen3.6 has a score, 71.7%. Qwen4 doesn't, yet.
+
+Claim 2: native multimodal. True, but Qwen3.6 already had it.
+
+Claim 3: better token efficiency, with thinking that's "markedly more concise." More concise than what? The card doesn't say. Artificial Analysis found Qwen4 writes about 205,000 tokens per task. That's the most of all 19 models in its class, and more than twice the median.
+
+In fairness, it may think more cleanly. One Hacker News user wrote that Qwen3.6 "chases its own tail." With Qwen4, they saw "none of the loopy behaviour."
+
+And the cost? On Alibaba's API, Qwen3.6 costs $2.25 per million output tokens. Qwen4 costs 36 cents. So yes, tasks can cost a lot less. But the biggest reason is simple: each word got about 6 times cheaper.
+
+Which leaves claim 4, and the missing model.
+
+Qwen3.6's launch reported about 50 scores: coding, maths, general knowledge, and 22 vision tests. Qwen4's launch reported 12. Only 2 tests appear on both.
+
+Alibaba didn't just leave out the old model. It changed the exam.
+
+On the old kind of exam, they're almost the same student. On GPQA, a graduate-level science test, Qwen3.6 scored 86.0. Qwen4, 86.9. On Artificial Analysis's test of reasoning about images, 75% and 76%.
+
+Now give them the new exam: long jobs, many steps, real tools. Artificial Analysis ran both. On tasks in a computer terminal, Qwen4 scored 21.2%. Qwen3.6 scored 0. On an older, easier version of that test, the old model managed 44.9%. And on task automation, it's 5.2% for Qwen3.6, against 57.9% for Qwen4.
+
+That's claim 4: "long-horizon agentic capabilities." Against its own predecessor, it holds up.
+
+So that's what really changed. Not how much the model knows. How much it can get done.
+
+But a model trained for new jobs can lose old habits.
+
+On launch day, a developer who uses Qwen for German tax and legal work opened a bug report. Qwen4 was slipping Chinese, Russian and English words into German answers. In 5 to 11% of them. On the same prompts, Qwen3.6 did it 0 times in 336.
+
+Others added their own languages. In Turkish, it was 22.1% for Qwen4, against 1.8% for Qwen3.6.
+
+Changing the engine, the compression or the settings doesn't make it go away. Everything points to the model itself. A week later, the report is still open. Its label: "enhancement."
+
+So, should you switch? Here's my verdict, as of December 11th, 2026.
+
+Switch to Qwen4 if you build agents or coding tools, and your users work in English. The jump is real, and through the API, each token is about 6 times cheaper.
+
+Stay on Qwen3.6 if your users write in other languages, if your memory is tight, or if you mostly ask it questions about text and images. There, the gap is small, and the old model is the smaller download.
+
+In my earlier videos, I built a list of questions for any AI comparison. The last one was: in what language? Qwen4 adds a 9th. Compared with what? When a launch leaves out the model it replaces, ask why. This time, asking why led to the real story. They changed the exam.
+
+So here's my question for you. Are you still on Qwen3.6, or have you switched? Tell me in the comments, and tell me why. I read them all.

@@ -69,6 +69,7 @@ export function useStoryRenders(projectId: number) {
 export function useRenderStory(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the render" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/story-renders/run",

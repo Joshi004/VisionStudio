@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
-import { STATUS_POLL_MS } from "./polling";
+import { BACKGROUND_POLL_MS } from "./polling";
 import type { components } from "./schema";
 
 export type ConnectionTest = components["schemas"]["ConnectionTest"];
@@ -20,7 +20,7 @@ export type ApproveResponse = components["schemas"]["ApproveResponse"];
 /** Every GPU query starts with this key, so one call refreshes them all. */
 export const GPU_KEY = ["gpu"] as const;
 const GPU_CONNECTION_KEY = ["gpu", "connection"] as const;
-const GPU_STATUS_KEY = ["gpu", "status"] as const;
+const GPU_HEALTH_KEY = ["gpu", "status"] as const;
 const GPU_CONTRACT_KEY = ["gpu", "contract"] as const;
 
 async function fetchConnection() {
@@ -42,6 +42,7 @@ export function useGpuConnection() {
 export function useTestGpuConnection() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The connection test could not run", errorShownInline: true },
     mutationFn: async () => {
       const { data, response } = await api.POST("/api/gpu/connection/test");
       if (!data) {
@@ -60,20 +61,20 @@ export function useTestGpuConnection() {
 async function fetchStatus() {
   const { data, response } = await api.GET("/api/gpu/status");
   if (!data) {
-    throw new ApiError(`Could not load the GPU status (HTTP ${response.status}).`, response.status);
+    throw new ApiError(`Could not load the remote server status (HTTP ${response.status}).`, response.status);
   }
   return data;
 }
 
 /**
- * What the banner reads. Stored state only: it never calls the remote server. It is loaded
- * again every 30 seconds, so a change shows without a Refresh.
+ * What the top bar's status dot and the blocking banner read (UX-009). Stored state only: it
+ * never calls the remote server. It is loaded again every 30 seconds.
  */
 export function useGpuStatus() {
   return useQuery({
-    queryKey: GPU_STATUS_KEY,
+    queryKey: GPU_HEALTH_KEY,
     queryFn: fetchStatus,
-    refetchInterval: STATUS_POLL_MS,
+    refetchInterval: BACKGROUND_POLL_MS,
   });
 }
 
@@ -99,6 +100,7 @@ export type ExpectedFingerprints = Record<string, string>;
 export function useApproveContract() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not approve the API" },
     mutationFn: async (expected: ExpectedFingerprints) => {
       const { data, error, response } = await api.POST("/api/gpu/contract/approve", {
         body: { expected },
@@ -118,6 +120,7 @@ export function useApproveContract() {
 export function useSaveContractSources() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the sources", errorShownInline: true },
     mutationFn: async (sources: ContractSourceIn[]) => {
       const { data, error, response } = await api.PUT("/api/gpu/contract/sources", {
         body: { sources },
@@ -137,6 +140,7 @@ export function useSaveContractSources() {
 export function useResetContractSources() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not reset the sources", errorShownInline: true },
     mutationFn: async () => {
       const { data, error, response } = await api.DELETE("/api/gpu/contract/sources");
       if (!data) {

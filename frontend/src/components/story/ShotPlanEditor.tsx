@@ -15,6 +15,7 @@ import {
 import type { SceneEventsContent } from "../../api/sceneEvents";
 import type { SpeechUnitsContent } from "../../api/speechUnits";
 import type { Shot, ShotInput, ShotPlanContent } from "../../api/shotPlans";
+import { useUnsavedDraft } from "../../ui/forms/useUnsavedChanges";
 import { EditorActions } from "./editorParts";
 import { SHOT_TYPE, SHOT_TYPES, eventText, unitText } from "./shotPlanFormat";
 
@@ -30,6 +31,11 @@ type ShotPlanEditorProps = {
   error: unknown;
   onSave: (plan: { shots: ShotInput[] }) => void;
   onCancel: () => void;
+  /**
+   * Only this shot is shown to edit (the shot inspector, UX-020); the others are saved as they
+   * are, since a plan is saved whole.
+   */
+  onlyShotId?: string;
 };
 
 /** One shot being edited. The length is kept as typed, so a half-typed number is not lost. */
@@ -70,6 +76,22 @@ function isValidDuration(value: number | string): boolean {
 }
 
 /**
+ * Why the edit cannot be saved yet, one sentence per thing to fix. The server checks the rest
+ * (order, coverage, the length of the whole scene); these only keep an obviously unfinished shot
+ * from being sent.
+ */
+function planProblems(shots: ShotDraft[]): string[] {
+  return shots.flatMap((shot) => {
+    const name = shot.id.startsWith("shot_") ? `Shot ${shot.id.slice("shot_".length)}` : shot.id;
+    return [
+      ...(isValidDuration(shot.targetDuration) ? [] : [`${name}: give a target length above 0 s.`]),
+      ...(shot.eventIds.length > 0 ? [] : [`${name}: choose at least one event it shows.`]),
+      ...(shot.description.trim() !== "" ? [] : [`${name}: write a description.`]),
+    ];
+  });
+}
+
+/**
  * One scene's shots, edited by hand. Each shot keeps its id; its type, target length,
  * description and the events and speech it carries can change. Shots cannot be added, removed,
  * split or merged: to change how many there are, plan the scene again. The server checks the
@@ -84,8 +106,11 @@ export function ShotPlanEditor({
   error,
   onSave,
   onCancel,
+  onlyShotId,
 }: ShotPlanEditorProps) {
   const [shots, setShots] = useState<ShotDraft[]>(initial.shots.map(toDraft));
+  // Leaving the page with changes asks first (UX-001).
+  const dirty = useUnsavedDraft(shots);
 
   const eventOptions = (events?.events ?? []).map((event) => ({
     value: event.id,
@@ -105,14 +130,7 @@ export function ShotPlanEditor({
       ),
     );
 
-  // The server checks the rest (order, coverage, length of the whole scene); these only keep
-  // an obviously unfinished shot from being sent.
-  const canSave = shots.every(
-    (shot) =>
-      isValidDuration(shot.targetDuration) &&
-      shot.eventIds.length > 0 &&
-      shot.description.trim() !== "",
-  );
+  const problems = planProblems(shots);
 
   const save = () =>
     onSave({
@@ -130,7 +148,7 @@ export function ShotPlanEditor({
 
   return (
     <Stack gap="sm">
-      {shots.map((shot, index) => (
+      {shots.map((shot, index) => onlyShotId !== undefined && shot.id !== onlyShotId ? null : (
         <Paper key={shot.id} withBorder p="sm" radius="sm">
           <Stack gap="xs">
             <Group gap="xs" align="flex-end">
@@ -236,16 +254,17 @@ export function ShotPlanEditor({
         </Paper>
       ))}
       <Text size="xs" c="dimmed">
-        Saving adds a new plan written by you. Every shot of this scene that
-        was defined from the old plan will say it is out of date. The server
-        checks the order of the events and speech, and the timeline is built
-        again.
+        Saving adds a new plan of the whole scene, written by you. Every shot
+        of this scene that was defined from the old plan will say it is out
+        of date. The server checks the order of the events and speech, and the
+        timeline is built again.
       </Text>
       <EditorActions
+        dirty={dirty}
         saving={saving}
         error={error}
         errorTitle="Could not save the shot plan"
-        canSave={canSave}
+        problems={problems}
         onSave={save}
         onCancel={onCancel}
       />

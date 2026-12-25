@@ -1,0 +1,487 @@
+[00:00.10] Do you see this here?  I am running the
+[00:02.93] Qwen 4 35B A3B, Alibaba's brand
+[00:04.95] new open model, on my
+[00:07.96] RTX 4090 graphics card using
+[00:10.02] four-bit dynamic quantization technology, and I am getting over
+[00:12.98] 90 tokens per second locally and completely free
+[00:15.52] .  The model uses 3 billion
+[00:18.27] active parameters per code, so it runs extremely fast
+[00:20.95] on a single graphics card, and it even succeeded in
+[00:23.63] creating a copy of the zombie game I requested
+[00:26.35] from it without any errors.  This might be the best
+[00:29.04] local model you can run right now, and I highly recommend
+[00:31.69] trying it out after watching today's video.  You
+[00:34.92] essentially get a model that matches the level of the
+[00:38.62] GPT 6.1 Luna model and outperforms the Opus 4.8
+[00:41.65] locally.  Alibaba has officially released the Qwen
+[00:45.23] 4 35B A3B model, an open weighted,
+[00:47.97] multimodal model based on a mix of experts
+[00:51.64] under the Apache 2.0 license, featuring 35
+[00:54.38] billion total parameters with only 3 billion
+[00:57.81] active parameters and a native context window of up to 1 million
+[01:01.43] tokens.  According to Alibaba, this model outperforms the
+[01:05.75] Qwen 3.8 27B and matches the Qwen 3.8 Flash
+[01:08.58] Next in size, which is approximately one-third of its size.  It also
+[01:12.25] offers enhanced agent capabilities, making it
+[01:15.24] particularly effective for analyzing lengthy documents,
+[01:17.89] corporate knowledge bases, and
+[01:21.04] real-world professional tasks.  But what's even more
+[01:23.44] impressive is that you can practically run
+[01:25.68] this model locally on a single graphics card
+[01:27.72] when quantized, making
+[01:29.62] powerful multimedia AI more
+[01:31.96] accessible.  Sorry to interrupt,
+[01:33.96] guys, but if you haven't subscribed yet
+[01:35.87] , please go ahead and subscribe and like
+[01:37.74] this video, as the majority of viewers are
+[01:39.62] unsubscribed, and this really helps me to make
+[01:41.47] videos for you on a daily basis.  With that
+[01:43.67] in mind, let's get straight back to
+[01:46.30] today's content.  After conducting numerous tests
+[01:48.95] myself, I truly believe this model is the best
+[01:51.77] you can access locally, and the
+[01:54.43] performance metrics and tests I'll be demonstrating
+[01:57.21] during today's video will confirm that.  According to the analysis,
+[02:00.54] Qwen 4 35B is now the smartest model with
+[02:04.20] less than 150 billion parameters, scoring 25
+[02:07.87] points on the intelligence index, five points ahead
+[02:11.81] of Inklings to Mini and Qwen 3.8 27B.  With
+[02:14.52] only 3 billion active parameters, this is the
+[02:18.29] biggest improvement resulting from the agent's scientific thinking
+[02:22.34] , gaining 16 points in Terminal Bench
+[02:25.24] 4.1 and 10 points in Crypt Pit version
+[02:27.92] 2.  Speaking of Terminal Bench
+[02:30.83] 4.1, this model scored 21 points in
+[02:34.13] this particular test, which puts this
+[02:37.49] local model with 35 billion parameters above
+[02:41.09] Grok 4.6 in this particular test and
+[02:44.09] slightly below Opus 4.8, which is truly incredible
+[02:47.24] .  Another surprising finding is that the
+[02:50.46] Qwen 4 35B A3B model has an incredibly low rate of hallucinations
+[02:53.20] .  Smaller models typically struggle
+[02:55.86] with real-world reliability.
+[02:58.69] However, this model ranks among the top 20% of
+[03:01.55] models performing in this test, and even outperforms
+[03:04.91] leading models such as Fable and Astra.
+[03:07.65] This is particularly impressive, considering
+[03:10.76] that this model only has 3
+[03:13.34] billion active operators.  While we're talking about
+[03:16.86] Opus 4.8, we find that the Qwen 4 35B outperforms it
+[03:19.97] in six out of ten
+[03:23.47] directly comparable tests, including Deep Sway,
+[03:27.15] Apex, Agent, AAA Briefcase and
+[03:29.10] Automation Bench.  Although Opus 4.8 is still
+[03:31.30] stronger in graduate-level inference
+[03:34.17] and repository development, the fact
+[03:37.04] that an open-weighted model with only 3 billion
+[03:39.75] parameters can compete with a previous leading cloud model
+[03:42.66] is truly impressive.
+[03:45.67] Another impressive fact is its efficiency.  It
+[03:48.70] costs only 55 cents per task, making it
+[03:52.18] more than six times cheaper than its predecessor, with
+[03:55.81] API pricing of just 0.06 cents for
+[03:58.69] input and 0.36 cents for output per million
+[04:02.22] tokens.  Based on Alibaba's official tests
+[04:05.38] , the Qwen 4 35B A3B outperforms the much larger Qwen 3.8
+[04:07.45] Flash Next in six out of 12
+[04:10.30] different tests, particularly in
+[04:13.25] software engineering, task automation,
+[04:16.69] healthcare reasoning, and multimedia comprehension.
+[04:19.97] But it also significantly outperforms Qwen 3.8
+[04:24.77] 27B in almost every rating.  Its biggest improvement is
+[04:29.36] in Deep Sway and Terminal Bench, highlighting
+[04:31.81] how capable the smaller model is of programming
+[04:34.99] and proxy tasks despite having only 3 billion
+[04:38.31] laboratories.  This part of the video is sponsored by
+[04:41.58] Magic X, and it is honestly one of the most
+[04:44.32] interesting releases I've seen this year.
+[04:47.30] It is a new model called Intent One, and it
+[04:49.92] addresses something we have all become accustomed to without
+[04:53.15] noticing.  Every assistant and research fund
+[04:56.02] today operates on a role-based system.  You can write a
+[04:59.09] complete question, and then they will ask you something in return.
+[05:02.10] You answer him, and only then do you get anything
+[05:05.74] useful.  Intent One does not wait until you finish.  It
+[05:09.42] reads your sentences as you are still typing them, understands what
+[05:13.11] you actually mean, and immediately shows you the correct option as
+[05:16.86] real in-product actions.  Let me show
+[05:20.62] you what that looks like.  I'm on a travel app and all I
+[05:23.91] typed was "Trip to Tokyo
+[05:26.50] next weekend, something cheap".  Before I press the
+[05:29.70] enter button, it already shows me
+[05:32.84] real flights sorted by date and price, ready to be
+[05:36.31] booked.  The same thing happens in online stores
+[05:38.67] as well, where I am in the middle of a sentence
+[05:41.33] and the products I was looking for are
+[05:44.00] already on the screen.  For developers, the
+[05:46.79] setup is done in one line in your programming agent
+[05:49.18] .  It responds in 200 milliseconds
+[05:52.16] or less and works on the web and iOS.
+[05:54.88] In addition, it has just been released and is
+[05:57.26] available now, so you can try it yourself via
+[05:59.48] the links in the description below, which is something I really
+[06:01.90] recommend.  What is arguably the
+[06:04.72] most exciting part is how efficiently the
+[06:07.75] Qwen 4 35B model operates locally.  This is thanks to the
+[06:10.51] quantization feature that allows you to
+[06:13.06] run it with as little as 18GB of RAM
+[06:15.90] while supporting GGUF and MLX formats.  We have
+[06:18.63] already seen some amazing generation speeds
+[06:22.03] where people are running it on an RTX
+[06:25.24] 5090 at 512 symbols per second, and on an
+[06:28.16] RTX Pro 6000 at approximately 436 symbols per second
+[06:30.94] .  On an RTX 4090 card, I ran it
+[06:34.20] myself and basically got
+[06:37.47] around 150 symbols per second.
+[06:40.57] Some people use it on a DGX Spark and get
+[06:42.96] about 104 symbols per second, and on a
+[06:45.54] 16GB Blackwell GPU
+[06:47.73] they get about 102 symbols per
+[06:50.15] second with task offloading for experts.  These
+[06:52.91] results use different quantification and inference settings
+[06:55.75] , but what is impressive is that some of
+[06:58.51] these tests are preliminary and there is still room for
+[07:01.43] further improvement.  To achieve this
+[07:03.93] level of intelligence and speed of hundreds of codes per
+[07:06.50] second on consumer devices is certainly a
+[07:09.25] huge victory for native artificial intelligence.
+[07:11.77] Now, folks, if you're looking to try out and
+[07:14.94] get your hands on the Qwen 4 35B model, here are
+[07:17.67] several ways to get there.  You can access it
+[07:20.64] via the API through the
+[07:23.20] Qwen Cloud platform.  You can also access it for
+[07:25.31] free now through
+[07:27.42] Qwen's cloud chat platform.  You also have the
+[07:29.78] Llama app where you can officially access
+[07:32.39] and operate different sleeve gastrectomy sizes.  You can also
+[07:35.37] access different sleeve gastrectomy sizes from the
+[07:37.93] Hugging Face website.  The On-slot desktop application
+[07:39.73] is where you can run
+[07:42.19] dynamic GGUF quantization with at
+[07:44.55] least 18GB of RAM and automatic
+[07:46.73] task dumping.  There is also Llama CPP where you can
+[07:49.12] run GGUF versions locally with
+[07:51.55] customizable inference settings, as well as MLX
+[07:54.24] and She-lang.  These are all different ways of doing it
+[07:56.98] .  If you want to get a
+[07:59.96] better idea of ​​how this model will run based
+[08:02.94] on your hardware, you should definitely take a look
+[08:05.89] at the "World of AI" benchmarking tool. It
+[08:08.46] clearly identifies your hardware, RAM,
+[08:11.65] processor core, and other settings to tell you the most
+[08:14.77] appropriate scaling size for your device.  So this is a
+[08:17.62] great way to actually understand which size of sleeve gastrectomy
+[08:20.15] will work best on your own devices.
+[08:22.62] For our first test, we will start by developing the
+[08:25.01] front-ends and testing the visual design
+[08:27.58] .  Here we will compare the Qwen 4 35B model
+[08:30.58] versus the GPT-6 Luna with high inductive voltage.  In
+[08:33.88] this comparison, both models were given the same
+[08:36.88] claim, and Qwen 4 was 1.8 times faster,
+[08:39.53] 34% cheaper, and used
+[08:42.23] 9% fewer tokens in this test.  This is the level you
+[08:45.25] will get locally.  In this case, the
+[08:48.00] command was executed via an API, but it
+[08:50.89] operated at a speed of 91 to 95 codes per second with a
+[08:53.47] context window of 64,000 codes.  But what I'm trying to
+[08:56.29] explain is that you're seeing Luna-class performance in
+[08:59.22] this particular test within this range of a
+[09:02.14] small, open-weight model that you can run
+[09:05.02] on your own machine.  While we are talking about GPT-6
+[09:08.47] Luna, this is a comparison that looks at execution speed
+[09:12.60] and task success rate, where Qwen 4 35B achieves a
+[09:16.43] success rate of about 79%, surpassing
+[09:20.50] Claude Haiku 5.5 at 70% and coming
+[09:24.01] remarkably close to GPT-6 Luna at 82%.  But the fact is
+[09:27.44] that Qwen's speed here is optimized for a local Mac,
+[09:29.97] while the other two models use
+[09:32.90] APIs.  Now, I don't know if you would
+[09:35.98] use this model specifically for
+[09:38.70] front-end development, but it has a
+[09:41.89] truly unique visual appeal that I haven't seen in any previous Qwen model.
+[09:44.80] He does very well with any task you ask
+[09:48.00] him to do in relation to front-end development, and
+[09:51.25] he executes it using the fonts you described
+[09:54.19] in addition to all those little features you
+[09:57.48] actually asked him to implement.  And he does all of
+[10:00.90] that.  You can see that from a few
+[10:03.80] different examples I'm showing now; it's able to
+[10:06.45] perform well in almost all of these functions
+[10:09.14] , whether it's scrolling triggers, adding
+[10:11.58] different dynamic movements, or even working with
+[10:14.24] various software packages.  In this case, I asked
+[10:16.78] him to create this isometric room
+[10:19.09] , and he did a good job with this
+[10:21.25] 3D generation using 3.js.
+[10:23.46] You have all these great elements, and he has done a very
+[10:25.77] good job in this particular direction.
+[10:28.24] Here's another version of it.  Now, this is probably the best
+[10:31.77] 3D generation I've seen of this model, and
+[10:35.17] since Christmas is just around the corner, he was
+[10:38.26] asked to create a special Christmas snow globe
+[10:41.43] and test his creative programming abilities to
+[10:44.51] simulate the snow globe.  You can see Santa Claus
+[10:47.66] with his reindeer wandering around him, and honestly, it really seems
+[10:50.30] amazing that this model was able
+[10:52.93] to bring out this level of detail.  The
+[10:55.60] taste for visual design and the ability to deliver a
+[10:58.22] three-dimensional festive scene with such a
+[11:00.93] high degree of detail and animation is truly
+[11:03.79] remarkable to see a local model able to
+[11:06.30] pull it off.
+[11:07.64] Now, let me show you a
+[11:10.65] quick explanation and comparison test.  This is what the Qwen
+[11:13.51] 3.8 27B model provided 3 months ago, when I asked it to create a
+[11:16.22] similar version of the Call of Duty game, and this is the
+[11:18.93] level of detail I got from the model
+[11:22.16] .  It is truly amazing that he was able to produce this, a
+[11:24.98] model with 27 billion parameters that delivers this
+[11:27.39] level of detail, but there are many
+[11:30.26] different problems with this.  Many
+[11:33.19] things didn't actually work correctly.
+[11:35.69] There are those simple animations which are
+[11:38.39] great, but there are a lot of
+[11:40.93] small things that weren't as accurate as the
+[11:43.59] output I've seen, especially with
+[11:46.29] other models of this size.  But take a look at what
+[11:50.13] this model was able to produce, the
+[11:53.91] Qwen 4 35B model.  He even added a volume control bar
+[11:56.46] , which is great, and you can see that he
+[11:59.05] was able to improve on all these
+[12:01.52] little details.  You can see the different zombies
+[12:04.49] breaking different types of
+[12:07.40] wooden planks, and you can actually see the
+[12:10.19] different textures that he managed to add.  I can even
+[12:13.25] buy different types of weapons that I can
+[12:16.14] use to eliminate different zombies.  You can
+[12:19.07] see that I am capable of doing a very good job
+[12:22.12] .  I'm sorry if I got distracted while talking because
+[12:24.64] this game is extremely difficult.  Oh God, please let me
+[12:27.63] live.
+[12:29.45] Good.  Let's get rid of this man and then close the
+[12:32.65] openings with boards.
+[12:34.65] Now I want to show the other room because that one is
+[12:37.31] really great.  This is where
+[12:40.19] everything was done by this model, guys
+[12:43.03] , and not even in Qwen's code.  This was through the
+[12:45.69] actual conversation that I had to generate in a
+[12:48.78] single HTML file.  It's not very impressive
+[12:51.34] or anything, but it's very cool that it's
+[12:53.90] even able to animate those simple drawings.  You have
+[12:56.65] different weapons.  You have a mysterious box, I think,
+[13:00.28] here.  I think I'm going to die here, so I can't
+[13:03.19] even show you, but this is crazy, guys.   The
+[13:05.70] level of detail this model produces is
+[13:08.04] amazing because you can see the
+[13:10.38] tiny animations while shooting.  This pistol,
+[13:13.00] you even notice that the actual bullet casings
+[13:15.78] fall out during firing.  And if I display the
+[13:18.80] new mystery weapon once I kill these
+[13:21.84] men, it's the mystery box fee.  Here
+[13:24.63] he can actually display those animations just like the
+[13:27.86] original game.  And it even drops this
+[13:31.15] new weapon.  And there is this function that allows you to
+[13:34.35] play with different weapons, something I was not
+[13:37.18] able to do previously with the
+[13:40.10] other generation of the Qwen model.  This is crazy, guys.
+[13:43.28] This is the level of detail we
+[13:45.93] now get from these local models.
+[13:49.45] Loctar has done a remarkable job with this
+[13:52.66] demonstration, highlighting how the model has managed to
+[13:56.34] capture the complex geometry of a sunflower petal
+[14:00.07] along with bee anatomy, organic texture,
+[14:03.80] lighting, and depth simulation of a
+[14:07.38] bee extracting pollen from the flower.
+[14:10.38] Honestly, if you had told me that the Kimi model
+[14:13.84] created this, I would have believed you. This is the
+[14:17.14] level of detail that the model was able to
+[14:20.44] produce. The Qwen 435B did a great job of
+[14:23.59] rendering the simulation and translating this natural element
+[14:27.25] into a fully complex visual scene through code.   It
+[14:30.76] took about 283,000 codes to get
+[14:33.39] this result, and the details look
+[14:36.19] incredibly precise in everything from the bee to the
+[14:39.06] sunflower.  Surprisingly, he
+[14:42.26] performs well with SVG files, as I asked
+[14:45.48] him to create a scene of New York City using
+[14:48.84] SVG, and I requested no less than 2000 lines of code
+[14:51.77] without manipulation or padding.  He has succeeded in this
+[14:54.95] specific generation very well, and you can see that
+[14:57.85] here.  Everything looks very smooth.  Even
+[15:01.01] the reflection of the sun has been simulated in this
+[15:04.21] specific environment.  Everything looks
+[15:07.53] very good, including the moonrise, sunset, and
+[15:10.83] boat movement, and the day-night cycle has also been simulated
+[15:14.19] here.  Therefore, in general,
+[15:17.24] the result is very good in terms of its ability to generate
+[15:20.91] this simulation in SVG format.
+[15:23.55] This is an SVG canvas that he has already copied, and although the
+[15:27.25] front end looks a little broken, the
+[15:31.21] SVG drawing itself is very nice, and you can
+[15:34.69] change environments and scenes such as switching to
+[15:38.54] twilight or golden hour mode, with
+[15:42.13] small animations appearing as you move between these two
+[15:46.04] scenes.
+[15:47.45] It is truly remarkable that he was able to create this
+[15:51.05] creative and descriptive output in SVG format.
+[15:54.55] One of the most interesting aspects of this
+[15:57.70] model is that many have overlooked its
+[16:00.71] architecture despite it being advertised as a model with 35
+[16:03.77] billion parameters.  It actually contains
+[16:06.70] about 57 billion parameters when you account for its
+[16:09.06] additional components.  You can obtain the
+[16:11.51] backbone of the expert mix (MoE) with a size of
+[16:13.89] 35 billion parameters.  It consists of approximately 256
+[16:16.49] experts with only 1 billion active parameters, a
+[16:19.86] massive 20-billion N-gram embedding table, and an
+[16:22.75] additional 2 billion-parameter multi-symbol prediction module
+[16:26.07] designed to accelerate token generation, an
+[16:29.48] architecture similar to what I believe DeepSeek
+[16:32.05] uses in its models.  But the clever thing is
+[16:35.21] how Alibaba is handling the inclusion schedule
+[16:37.80] that includes 20 billion.  Instead of storing
+[16:40.55] everything in the GPU's extensive memory, the table can be
+[16:43.52] stored in DDR5 system memory with minimal
+[16:46.24] burden on performance, according to reports.  This allows
+[16:49.28] the model to access millions of gram
+[16:52.27] and trigram patterns without requiring the same
+[16:55.02] computational resources as a traditional model of this
+[16:58.01] size.  We have also seen a similar approach with
+[17:01.98] Qwen 3.8 Flash Next, as well as, as I mentioned, with the
+[17:05.07] DeepSeek version 4.1 Flash model.  But
+[17:08.04] bringing this technology to a smaller model is much
+[17:11.21] better.  Essentially,
+[17:13.73] AI labs are certainly finding new ways
+[17:16.26] to scale up these models, knowledge, and
+[17:18.57] capabilities without a proportional increase in their
+[17:21.20] computational requirements.  Combined with multi-
+[17:24.30] symbol prediction for faster decryption, this makes Qwen
+[17:27.32] 4 an incredibly efficient architecture.  Obviously,
+[17:30.31] this does not mean that we will be on par
+[17:33.10] globally with Qwen 6 Luna.  It only helps us
+[17:35.76] to explain why the Qwen 4 is so far superior to its
+[17:38.44] advertised category.  If you enjoyed this video and
+[17:41.17] would like to support the channel, you can consider
+[17:43.65] donating to my channel through the "Super Thanks
+[17:45.88] " option below, or you can consider joining
+[17:48.32] our Discord where you can access
+[17:50.62] multiple subscriptions to different AI tools for
+[17:53.29] free on a monthly basis, as well as
+[17:55.80] daily AI news,
+[17:58.14] exclusive content and more.  Now, this is a
+[18:01.04] 3D scene created in Three.js, and
+[18:04.26] here Qwen 4 has done a great job with this
+[18:07.92] visual output.   He did a
+[18:09.34] great job with reflections
+[18:12.19] and terrain generation for everything shown to
+[18:15.27] this lake in Lake Tahoe.   I can't
+[18:18.51] believe this is what we get
+[18:21.60] from this local model.  Now, remember a
+[18:24.76] while back, let's say maybe only in December 2025,
+[18:27.95] we had those early prototypes of Gemini that
+[18:31.19] were already struggling to create versions of
+[18:34.47] Minecraft.  We now have a model with 35 billion
+[18:37.46] parameters that has mastered the water physics of the
+[18:39.89] Minecraft version of the original open-world game
+[18:42.87] .  He has mastered almost all the textures perfectly
+[18:45.71] .  He even added an inventory system, and that's
+[18:48.86] now the level of detail we get from a
+[18:52.35] local model.  At that time, we were really struggling to
+[18:55.53] get these kinds of results
+[18:58.09] using a new and improved Gemini model or a
+[19:00.64] new Sonnet model.  But now we are getting
+[19:03.28] this level of detail and output from these
+[19:06.25] local models, which shows how amazing this
+[19:09.06] field really is.  I didn't want to test this
+[19:12.21] on another website or SVG file, so I gave it a
+[19:15.14] real proxy-based task.  I linked
+[19:18.23] Quinn 4 to Quinn Code, directed it to a model
+[19:20.44] running on my GPU
+[19:23.23] , and then gave it my November Design Studio ledgers
+[19:25.37] with credit card statements, a
+[19:28.12] bank statement, 21 unstructured receipts, a
+[19:30.76] supplier list, and an expense policy.  Then I asked
+[19:33.76] him to complete the month's closing completely, which
+[19:36.60] meant matching every charge to the receipt, finding every
+[19:39.61] problem, and writing a report for me.  Herein lies the challenge
+[19:42.79] .  I secretly planted 12 different problems in the
+[19:45.44] notebooks, as well as some traps that
+[19:48.10] make them appear as if they don't exist.  Once I
+[19:50.82] pressed the enter button, I didn't touch anything.   The
+[19:53.75] first command stopped responding, then I switched
+[19:56.67] to its file tools and it read the policy,
+[19:59.67] both disclosures, and each receipt separately.  Then he came back to me with the
+[20:02.59] results.  Here he found the
+[20:05.75] twelve different problems, and you can see that he didn't make
+[20:08.65] any false alarms either, as he discovered that
+[20:11.23] Staples was indeed charging me excessive fees.
+[20:13.79] This was for a fee of $54.  You can
+[20:17.65] see that he was also able to check the
+[20:21.20] policy, as he ignored the 4% Slack price increase
+[20:24.65] because the policy only flags
+[20:27.66] fees that exceed 10%, which is truly amazing
+[20:30.91] , and he arrived at the exact total that
+[20:34.41] I had previously calculated, including the cents.  It is
+[20:37.65] also amazing to see his ability to perform well
+[20:40.83] in these agency tasks,
+[20:43.62] these real-world tasks, he even wrote this memo
+[20:46.45] that you can hand to an employer explaining exactly
+[20:49.62] what needs fixing.  The whole thing took about
+[20:52.30] 10 minutes at a speed of 80 characters per second, and nothing
+[20:54.54] came out of my computer,
+[20:56.91] without using any API
+[20:59.15] .  All of this was done locally using Quen Code, and it's truly
+[21:01.35] amazing that this model was
+[21:03.52] able to do it.  If you want to
+[21:05.71] get the best AI tools,
+[21:07.73] workflows, and releases before anyone else,
+[21:09.66] join my free newsletter via the
+[21:11.61] link in the description below. It's
+[21:13.40] completely free.  Now, to give you my personal opinion
+[21:16.19] on this model, I honestly believe it is one of the most important
+[21:19.05] releases of small open-weight models
+[21:22.02] that we have seen in a long time.  The Inclu 2
+[21:25.02] Mini was fairly good, but this model
+[21:28.26] surpasses it. What impresses me is not just its performance in
+[21:31.56] raw benchmarks, but how
+[21:34.70] Alibaba managed to achieve this level of intelligence
+[21:37.94] while maintaining amazing computational efficiency,
+[21:41.75] strong agency capabilities, powerful creative programming, and a
+[21:45.50] remarkably low hallucination rate with
+[21:49.10] native multimedia.  You also have a context window with a capacity of one million
+[21:52.48] tokens, fully integrated into the "Apache
+[21:55.62] 2.0" model.  Obviously, I wouldn't go so far as to
+[21:57.89] say it's a complete replacement for the GPT-6 Luna or
+[22:00.06] other large, corporate-owned models,
+[22:02.82] especially when it comes to
+[22:05.20] complex inference and long-range proxy tasks.  But
+[22:07.95] for day-to-day programming, automation, and building
+[22:10.76] AI-powered applications,
+[22:13.58] this may be a sufficient model that people can
+[22:16.06] use, and it is something that many will actually benefit from
+[22:18.69] .  What excites me most is the direction
+[22:21.63] Alibaba is taking with this architecture.
+[22:24.49] Instead of simply adding more parameters
+[22:27.70] or computing power, they are finding smarter ways to
+[22:30.56] scale up intelligence while reducing
+[22:33.45] hardware requirements.  Ultimately, I would say that this
+[22:36.53] is the best local model currently available, and it is something
+[22:39.61] I recommend everyone try to see if it
+[22:42.56] meets their needs. It will certainly accomplish
+[22:45.43] the task at hand, especially given its ability to meet
+[22:48.60] all needs in every specific area.  I will leave
+[22:51.50] all the links I used in
+[22:53.47] today's video in the description below.  Be sure to check out the
+[22:55.95] "World of AI Insider Club" which
+[22:57.89] will be launching very soon.  Take a look at the
+[23:00.75] "World of AI Benchmark" standard.  Take a look
+[23:03.07] at our second channel.  Subscribe to the
+[23:05.19] newsletter, join Discord, follow me
+[23:07.07] on Twitter, and finally, make sure to subscribe
+[23:08.96] , turn on notifications, and like this
+[23:10.76] video. Please check out our
+[23:12.59] previous videos to stay up-to-date on everything happening in the
+[23:14.39] world of artificial intelligence.  With these thoughts,
+[23:16.32] guys, I wish you a wonderful day. Spread
+[23:18.12] positivity, and I'll see you very soon.  Goodbye,
+[23:20.31] guys.

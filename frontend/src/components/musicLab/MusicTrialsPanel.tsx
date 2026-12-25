@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   Alert,
   Badge,
+  Code,
   Group,
   List,
   Loader,
@@ -26,18 +27,22 @@ import {
   type TrialAnswer,
 } from "../../api/musicLab";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { Measurements, OutsideWindowLine, Verdict } from "./MusicRunRating";
-import { secondsText } from "./musicEditView";
+import { Measurements, OutsideWindowLine } from "./MusicRunRating";
+import { MusicRunVerdict } from "./MusicRunVerdict";
 import { sentLines } from "./musicLabView";
 import {
   ANSWER_LABELS,
   caseStatus,
   progressLine,
   runLabel,
-  STATUS_COLORS,
-  STATUS_LABELS,
   TRIAL_GROUPS,
 } from "./musicTrialsView";
+import { EmptyState } from "../../ui/EmptyState";
+import { ErrorState } from "../../ui/ErrorState";
+import { Disclosure } from "../../ui/Disclosure";
+import { formatSeconds } from "../../format";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { AudioPlayer } from "../../ui/media";
 
 const ANSWERS: TrialAnswer[] = ["yes", "partly", "no"];
 
@@ -50,17 +55,17 @@ function SourcePlayer({ source }: { source: MusicTrialSource }) {
         {source.duration_s !== null && (
           <Text span size="xs" c="dimmed">
             {" "}
-            ({secondsText(source.duration_s)})
+            ({formatSeconds(source.duration_s)})
           </Text>
         )}
       </Text>
       {source.seam_s !== null && (
         <Text size="xs" c="dimmed">
-          The two pieces meet at {secondsText(source.seam_s)}.
+          The two pieces meet at {formatSeconds(source.seam_s)}.
         </Text>
       )}
       {source.url !== null ? (
-        <audio controls preload="none" src={source.url} style={{ width: "100%" }} />
+        <AudioPlayer src={source.url} label="The source" variant="compact" />
       ) : (
         <Text size="xs" c="dimmed">
           The recording is not available yet.
@@ -82,7 +87,7 @@ function OutputCard({
 }) {
   const failed = run.job?.status === "failed";
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Stack gap={0}>
@@ -97,7 +102,7 @@ function OutputCard({
         </Group>
 
         {run.url !== null ? (
-          <audio controls preload="none" src={run.url} style={{ width: "100%" }} />
+          <AudioPlayer src={run.url} label={`Run ${run.id}`} variant="compact" />
         ) : failed ? (
           <Alert color="red" title="The run failed" p="xs">
             <Text size="xs" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
@@ -113,20 +118,17 @@ function OutputCard({
         <Measurements run={run} />
         <OutsideWindowLine run={run} />
 
-        <details>
-          <summary style={{ cursor: "pointer", fontSize: "var(--mantine-font-size-xs)" }}>
-            What was sent
-          </summary>
-          <Stack gap={2} mt={4}>
+        <Disclosure label="Technical">
+          <Stack gap={2}>
             {sentLines(run, catalog).map((line) => (
               <Text key={line} size="xs" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                 {line}
               </Text>
             ))}
           </Stack>
-        </details>
+        </Disclosure>
 
-        {run.url !== null && <Verdict run={run} />}
+        {run.url !== null && <MusicRunVerdict run={run} />}
       </Stack>
     </Paper>
   );
@@ -189,16 +191,14 @@ function CaseCard({ trial, catalog }: { trial: MusicTrialCase; catalog: MusicCat
   const guide = trial.guide;
   const hasOutputs = trial.runs.length > 0 || trial.local_outputs.length > 0;
   return (
-    <Paper withBorder p="md" radius="md" id={`trial-${trial.id}`}>
+    <Paper withBorder p="md" id={`trial-${trial.id}`}>
       <Stack gap="md">
         <Group justify="space-between" align="flex-start">
           <Group gap="xs">
             <Badge variant="outline">{trial.id}</Badge>
             <Text fw={600}>{trial.title}</Text>
           </Group>
-          <Badge color={STATUS_COLORS[status]} variant="light">
-            {STATUS_LABELS[status]}
-          </Badge>
+          <StatusBadge status={toStatus(status, "trial")} />
         </Group>
 
         <Stack gap={4}>
@@ -248,7 +248,7 @@ function CaseCard({ trial, catalog }: { trial: MusicTrialCase; catalog: MusicCat
           {trial.local_outputs.length > 0 && (
             <SimpleGrid cols={{ base: 1, md: 2 }}>
               {trial.local_outputs.map((source) => (
-                <Paper key={source.source_id ?? source.label} withBorder p="sm" radius="md">
+                <Paper key={source.source_id ?? source.label} withBorder p="sm">
                   <SourcePlayer source={source} />
                 </Paper>
               ))}
@@ -282,24 +282,34 @@ export function MusicTrialsPanel() {
 
   return (
     <Stack gap="md">
-      <Text size="sm" c="dimmed">
-        Each card is one question about the models. Read what to verify, play the source audio, then
-        play what came out and rate each result Good, Usable or Bad. Finish a card with your answer
-        to its question, and a note: those answers decide how the music pipeline is built. Nothing
-        on this screen starts a paid run.
-      </Text>
+      {all.length > 0 && (
+        <Text size="sm" c="dimmed">
+          Each card is one question about the models. Read what to verify, play the source audio, then
+          play what came out and rate each result Good, Usable or Bad. Finish a card with your answer
+          to its question, and a note: those answers decide how the music pipeline is built. Nothing
+          on this screen starts a paid run.
+        </Text>
+      )}
 
       {trials.isLoading && <Loader size="sm" />}
       {trials.isError && (
-        <Alert color="red" title="Could not load the trial cases">
-          {describeError(trials.error)} Press Refresh to try again.
-        </Alert>
+        <ErrorState
+          title="Could not load the trial cases"
+          error={trials.error}
+          onRetry={trials.refetch}
+          retrying={trials.isRefetching}
+        />
       )}
       {trials.data && all.length === 0 && (
-        <Alert color="gray" title="No cases yet">
-          The cases are written to the app by the trial helper (<code>music_lab_trials/round2.py sync</code>
-          ).
-        </Alert>
+        <EmptyState
+          framed
+          title="No trial cases yet."
+          description={
+            <>
+              The cases are written to the app by the trial helper (<Code>music_lab_trials/round2.py sync</Code>).
+            </>
+          }
+        />
       )}
 
       {all.length > 0 && (

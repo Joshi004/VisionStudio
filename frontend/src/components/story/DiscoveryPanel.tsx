@@ -1,18 +1,13 @@
 import { useState } from "react";
-import {
-  Alert,
-  Badge,
-  Button,
-  Group,
-  Loader,
-  Paper,
-  Select,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Alert, Button, Group, Paper, Stack } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { useCharacterLinks } from "../../api/characterLinks";
+import { useEnvironmentLinks } from "../../api/environmentLinks";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
+import { ErrorState } from "../../ui/ErrorState";
+import { Icons } from "../../ui/icons";
+import { useEntityOpener } from "../entities/entityOpener";
+import { useLinkedPicture } from "../entities/pictures";
 import { isJobActive } from "../../api/polling";
 import {
   useDiscovery,
@@ -26,6 +21,12 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { DiscoveryListEditor } from "./DiscoveryListEditor";
 import { ReplaceManualModal } from "./ReplaceManualModal";
+import { PaidButton } from "../../ui/PaidButton";
+import type { Cost } from "../../ui/cost";
+import { stepHelp } from "../../help";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OutOfDateNotice, PanelHeader } from "../../ui/step";
+import { VersionSelect } from "./VersionSelect";
 
 type DiscoveryPanelProps = {
   projectId: number;
@@ -34,23 +35,70 @@ type DiscoveryPanelProps = {
   hasStory: boolean;
 };
 
-const TEXTS: Record<
-  DiscoveryKind,
-  { title: string; description: string; result: string; noun: string }
-> = {
+const TEXTS: Record<DiscoveryKind, { title: string; result: string; noun: string }> = {
   characters: {
     title: "Characters",
-    description: "The people and presences the story needs, with a short note on each.",
     result: "Characters found",
     noun: "character",
   },
   environments: {
     title: "Environments",
-    description: "The places the story happens in, with a short note on each.",
     result: "Environments found",
     noun: "environment",
   },
 };
+
+type Linked = { libraryId: number; pinnedVersion: number; name: string };
+
+/** For each found id, the library item it is linked to, if it is. */
+function useLinkedIds(projectId: number, kind: DiscoveryKind): Map<string, Linked> {
+  const characters = useCharacterLinks(kind === "characters" ? projectId : 0);
+  const environments = useEnvironmentLinks(kind === "environments" ? projectId : 0);
+  const found = new Map<string, Linked>();
+  if (kind === "characters") {
+    for (const entry of characters.data?.entries ?? []) {
+      if (entry.link) {
+        found.set(entry.id, { libraryId: entry.link.character_id, pinnedVersion: entry.link.pinned_version, name: entry.link.name });
+      }
+    }
+  } else {
+    for (const entry of environments.data?.entries ?? []) {
+      if (entry.link) {
+        found.set(entry.id, { libraryId: entry.link.environment_id, pinnedVersion: entry.link.pinned_version, name: entry.link.name });
+      }
+    }
+  }
+  return found;
+}
+
+type DiscoveredRowProps = {
+  kind: DiscoveryKind;
+  item: { id: string; name: string; description: string };
+  /** The library item it is linked to; undefined for an older version or an unlinked item. */
+  link: Linked | undefined;
+  opener: ReturnType<typeof useEntityOpener>;
+};
+
+/** One found character or place, with its picture once it is linked; it opens its card. */
+function DiscoveredRow({ kind, item, link, opener }: DiscoveredRowProps) {
+  const picture = useLinkedPicture(kind, link?.libraryId ?? null, link?.pinnedVersion ?? null, item.name);
+  const openable = link !== undefined;
+  return (
+    <EntityRow
+      title={item.name}
+      subtitle={item.id}
+      shape={kind === "characters" ? "portrait" : "landscape"}
+      picture={picture}
+      placeholderIcon={kind === "characters" ? Icons.characters : Icons.environments}
+      description={item.description}
+      onOpen={openable ? () => opener.open(item.id, "overview") : undefined}
+      active={opener.isActive(item.id)}
+    />
+  );
+}
+
+/** Finding the characters or the environments is one model call. */
+const RUN_COST: Cost = { paidCalls: 1 };
 
 /**
  * One discovery stage (the characters, or the environments): a Run / Re-run button, the state
@@ -59,8 +107,13 @@ const TEXTS: Record<
  */
 export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProps) {
   const texts = TEXTS[kind];
-  const { data, isLoading, isError, error } = useDiscovery(projectId, kind);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useDiscovery(
+    projectId,
+    kind,
+  );
   const bible = useStoryBible(projectId);
+  const links = useLinkedIds(projectId, kind);
+  const opener = useEntityOpener(kind === "characters" ? "character" : "environment");
   const run = useRunDiscovery(projectId, kind);
   const save = useSaveDiscovery(projectId, kind);
   const [editing, setEditing] = useState(false);
@@ -80,11 +133,11 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
   // Why the button cannot be used yet. The server refuses the same cases.
   let blocker: string | null = null;
   if (!hasStory) {
-    blocker = "Save the story above first: the list is found in the saved text.";
+    blocker = "Save the story text first: the list is found in the saved text.";
   } else if (bible.data && bible.data.latest === null) {
-    blocker = "Run the Story Bible first: the list is found with its help.";
+    blocker = "Generate the Story Bible first: the list is found with its help.";
   } else if (bible.data?.out_of_date) {
-    blocker = "The Story Bible is out of date. Re-run it first.";
+    blocker = "The Story Bible is out of date. Regenerate it first.";
   }
 
   const startRun = (confirmReplaceManual: boolean) => {
@@ -95,90 +148,75 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>{texts.title}</Title>
-              <Text size="sm" c="dimmed">
-                {texts.description}
-              </Text>
-            </Stack>
-            <Group gap="sm" align="flex-end">
-              {data && data.versions.length > 1 && (
-                <Select
-                  aria-label="Version"
-                  w={190}
-                  allowDeselect={false}
-                  data={data.versions.map((version, index) => ({
-                    value: String(version.version),
-                    label: `Version ${version.version}${index === 0 ? " (newest)" : ""}`,
-                  }))}
-                  value={shownVersion === null ? null : String(shownVersion)}
-                  onChange={(value) => value !== null && setPicked(Number(value))}
-                />
-              )}
-              <Button
-                variant="default"
-                onClick={() => {
-                  save.reset();
-                  setPicked(null);
-                  setEditing(true);
-                }}
-                disabled={!hasStory || editing || latest === null || active}
-              >
-                Edit
-              </Button>
-              <Button
-                onClick={() => (data?.needs_confirmation ? setConfirming(true) : startRun(false))}
-                loading={run.isPending || active}
-                disabled={
-                  blocker !== null ||
-                  isLoading ||
-                  isError ||
-                  bible.isLoading ||
-                  bible.isError ||
-                  editing
-                }
-              >
-                {latest ? "Re-run" : "Run"}
-              </Button>
-            </Group>
-          </Group>
-
-          {blocker !== null && (
-            <Text size="sm" c="dimmed">
-              {blocker}
-            </Text>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <Alert color="red" title={`Could not load the ${kind}`}>
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title={`Could not start the ${kind} search`}>
-              {describeError(run.error)}
-            </Alert>
+      <PanelHeader
+        title={texts.title}
+        help={stepHelp(kind === "characters" ? "character_discovery" : "environment_discovery")}
+        updatedAt={dataUpdatedAt}
+        blocked={blocker}
+        primary={
+          <PaidButton
+            cost={RUN_COST}
+            confirm={{
+              title: latest ? `Regenerate the ${texts.noun}s?` : `Generate the ${texts.noun}s?`,
+              body: `The model reads the saved story and lists its ${texts.noun}s. Earlier versions stay.`,
+              confirmLabel: latest ? "Regenerate" : "Generate",
+            }}
+            askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+            onConfirm={() => startRun(false)}
+            loading={run.isPending || active}
+            disabled={
+              blocker !== null || isLoading || isError || bible.isLoading || bible.isError || editing
+            }
+          >
+            {latest ? "Regenerate" : "Generate"}
+          </PaidButton>
+        }
+        secondary={
+          <Button
+            variant="default"
+            onClick={() => {
+              save.reset();
+              setPicked(null);
+              setEditing(true);
+            }}
+            disabled={!hasStory || editing || latest === null || active}
+          >
+            Edit
+          </Button>
+        }
+      />
+      {isLoading && <SkeletonRows count={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title={`Could not load the ${kind}`}
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {((data && data.versions.length > 1) || (job && job.status !== "succeeded")) && (
+        <Group gap="sm">
+          {data && data.versions.length > 1 && (
+            <VersionSelect versions={data.versions} value={shownVersion} onChange={setPicked} />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-          {job?.status === "failed" && (
-            <Alert color="red" title="The last run failed">
-              {job.error ?? "The job failed."}
-            </Alert>
-          )}
-          {data?.out_of_date && !viewingOlder && (
-            <Alert color="yellow" title="Out of date">
-              The story or the Story Bible has changed since this list was made. Press Re-run to
-              make a new one.
-            </Alert>
-          )}
-        </Stack>
-      </Paper>
+        </Group>
+      )}
+      {job?.status === "failed" && (
+        <Alert color="red" title="The last run failed">
+          {job.error ?? "The job failed."}
+        </Alert>
+      )}
+      {data?.out_of_date && !viewingOlder && (
+        <OutOfDateNotice
+          message="The story or the Story Bible has changed since this list was made."
+          hint="Regenerate it to make a new one."
+        />
+      )}
 
       {editing && latest && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <DiscoveryListEditor
             noun={texts.noun}
             initial={latest.items}
@@ -197,40 +235,34 @@ export function DiscoveryPanel({ projectId, kind, hasStory }: DiscoveryPanelProp
           jobId={shown.job_id}
           createdAt={shown.created_at}
         >
-          <Stack gap="xs">
+          <EntityList aria-label={texts.result}>
             {shown.items.map((item) => (
-              <Group key={item.id} align="flex-start" wrap="nowrap" gap="sm">
-                <Badge
-                  variant="outline"
-                  color="gray"
-                  miw={120}
-                  style={{ flexShrink: 0, textTransform: "none" }}
-                >
-                  {item.id}
-                </Badge>
-                <Stack gap={0}>
-                  <Text size="sm" fw={500}>
-                    {item.name}
-                  </Text>
-                  <Text size="sm" c="dimmed">
-                    {item.description}
-                  </Text>
-                </Stack>
-              </Group>
+              <DiscoveredRow
+                key={item.id}
+                kind={kind}
+                item={item}
+                link={viewingOlder ? undefined : links.get(item.id)}
+                opener={opener}
+              />
             ))}
-          </Stack>
+          </EntityList>
         </ArtifactViewer>
       )}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
       <ReplaceManualModal
         opened={confirming}
-        title={`Find the ${texts.noun}s again?`}
+        title={`Regenerate the ${texts.noun}s?`}
         what={`The newest list of ${texts.noun}s`}
-        confirmLabel="Re-run"
+        confirmLabel="Regenerate"
+        cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);

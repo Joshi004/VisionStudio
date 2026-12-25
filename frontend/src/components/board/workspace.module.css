@@ -1,0 +1,565 @@
+/*
+ * The project workspace (UI/UX revamp §4.7): the project bar, the step rail, the step content and
+ * the inspector. The page fills the content area edge to edge (`handle.width: "workspace"`).
+ *
+ * Offsets come from the shell's variables, never from fixed numbers:
+ * - `--app-shell-header-offset` (Mantine): the top bar's height;
+ * - `--app-sticky-top` (the shell, `shell.module.css`): where sticky things stop under the bars.
+ *   Inside the workspace it also counts the project bar, so a sticky table header in a step
+ *   stops under it.
+ */
+
+.workspace {
+  --project-bar-height: 56px;
+  --rail-width: 280px;
+  --rail-collapsed-width: 56px;
+  --inspector-width: 440px;
+  --app-sticky-top: calc(var(--app-shell-header-offset, 0px) + var(--project-bar-height));
+
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--app-shell-header-offset, 0px));
+}
+
+/* --- Project bar ----------------------------------------------------------------------------- */
+
+.projectBar {
+  container: projectbar / inline-size;
+  position: sticky;
+  top: var(--app-shell-header-offset, 0px);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  height: var(--project-bar-height);
+  padding-inline: var(--mantine-spacing-lg) var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--app-border);
+  background-color: var(--app-surface);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-width: 96px;
+  flex: 0 1 auto;
+}
+
+.projectName {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-xl);
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  height: 24px;
+  padding-inline: 8px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-xl);
+  background-color: transparent;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.runState {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 19px;
+  white-space: nowrap;
+}
+
+.runWord {
+  color: var(--app-text);
+  font-weight: 500;
+}
+
+.runText {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.runPart {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.runSeparator {
+  color: var(--app-faint);
+}
+
+/* "41 of 47 done": a quiet link that opens the running job in the inspector. */
+.progressLink {
+  padding: 2px 0;
+  margin: -2px 0;
+  border: 0;
+  border-radius: var(--mantine-radius-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-decoration-color: var(--app-border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.progressLink:hover {
+  color: var(--app-text);
+  text-decoration-color: currentColor;
+}
+
+.progress {
+  font-variant-numeric: tabular-nums;
+}
+
+.attention {
+  color: var(--mantine-color-orange-text);
+  font-weight: 500;
+}
+
+.problem {
+  color: var(--mantine-color-red-text);
+  font-weight: 500;
+}
+
+/* Never shrunk: the state's word, the count and the attention counts. Only the "what" gives way. */
+.runWord,
+.runSeparator,
+.progress,
+.progressLink,
+.attention,
+.problem {
+  flex-shrink: 0;
+}
+
+.optional {
+  display: contents;
+}
+
+/*
+ * A narrow bar (a narrow window, or the inspector beside it) keeps the name, the run state and the
+ * actions: the kind goes first, then the shape and the out-of-date count.
+ */
+/* The shared video format chip (UX-012) sits in this wrapper so the narrow bar can drop it. */
+.shapeChip {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+@container projectbar (max-width: 1040px) {
+  .kindChip,
+  .optional {
+    display: none;
+  }
+}
+
+@container projectbar (max-width: 900px) {
+  .shapeChip {
+    display: none;
+  }
+}
+
+.barActions {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  flex-shrink: 0;
+}
+
+.barDivider {
+  width: 1px;
+  height: 20px;
+  margin-inline: 4px;
+  background-color: var(--app-border);
+  flex-shrink: 0;
+}
+
+/* --- Body: rail, content, inspector --------------------------------------------------------- */
+
+.body {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.railDock {
+  position: sticky;
+  top: var(--app-sticky-top);
+  flex-shrink: 0;
+  width: var(--rail-width);
+  height: calc(100vh - var(--app-sticky-top));
+  border-right: 1px solid var(--app-border);
+  background-color: var(--app-surface);
+  transition: width var(--app-motion-expand) var(--app-ease-out);
+}
+
+.railDock[data-collapsed] {
+  width: var(--rail-collapsed-width);
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  padding: var(--mantine-spacing-lg);
+}
+
+.inspectorDock {
+  position: sticky;
+  top: var(--app-sticky-top);
+  flex-shrink: 0;
+  width: var(--inspector-width);
+  height: calc(100vh - var(--app-sticky-top));
+  border-left: 1px solid var(--app-border);
+  background-color: var(--app-surface);
+}
+
+/* --- Step rail ------------------------------------------------------------------------------- */
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.railHead {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--app-border);
+  flex-shrink: 0;
+}
+
+.railSearchRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.railScroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.railList {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 8px 16px;
+}
+
+/* Group labels: the Label role of §4.1 (12/16, 600, uppercase, 0.04 em). */
+.groupHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  margin-top: 6px;
+  padding: 4px 8px 4px 4px;
+  border: 0;
+  border-radius: var(--mantine-radius-md);
+  background: none;
+  color: var(--app-faint);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.groupHeader:hover {
+  background-color: var(--app-hover);
+  color: var(--app-muted);
+}
+
+.groupChevron {
+  display: inline-flex;
+  flex-shrink: 0;
+  transition: transform var(--app-motion-expand) var(--app-ease-out);
+}
+
+.groupHeader[aria-expanded="true"] .groupChevron {
+  transform: rotate(90deg);
+}
+
+.groupLabel {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.groupHeader:hover .groupLabel {
+  color: var(--app-muted);
+}
+
+.groupRollup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.sectionLabel {
+  margin: 12px 8px 4px 26px;
+  color: var(--app-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* One row: a status icon, the label and a count; a second line only when it is not done. */
+.row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  min-height: 32px;
+  padding: 6px 8px 6px 10px;
+  border-radius: var(--mantine-radius-md);
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-md);
+  line-height: 20px;
+  text-decoration: none;
+  transition: background-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.row:hover {
+  background-color: var(--app-hover);
+}
+
+.row[data-active] {
+  background-color: var(--mantine-color-iris-light);
+  color: var(--mantine-color-iris-light-color);
+  font-weight: 500;
+}
+
+.row[data-off] .rowLabel {
+  color: var(--app-faint);
+}
+
+.rowIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--app-faint);
+}
+
+.row[data-active] .rowIcon {
+  color: inherit;
+}
+
+.rowLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowAside {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.row[data-active] .rowAside {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.rowDetail {
+  grid-column: 2 / 4;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 16px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row[data-active] .rowDetail {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.rowDetail[data-tone="orange"],
+.row[data-active] .rowDetail[data-tone="orange"] {
+  color: var(--mantine-color-orange-text);
+  opacity: 1;
+}
+
+.rowDetail[data-tone="red"],
+.row[data-active] .rowDetail[data-tone="red"] {
+  color: var(--mantine-color-red-text);
+  opacity: 1;
+}
+
+/* "Next": the step to start next, a small iris marker (not a status). */
+.next {
+  color: var(--mantine-color-iris-text);
+  font-weight: 600;
+}
+
+.groupBody {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.railEmpty {
+  padding: 16px 10px;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+}
+
+/* --- The rail folded to icons ---------------------------------------------------------------- */
+
+.railIcons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 0;
+}
+
+.iconRule {
+  width: 24px;
+  height: 1px;
+  margin: 6px 0;
+  background-color: var(--app-border);
+}
+
+.iconButton {
+  position: relative;
+}
+
+.iconButton[data-active] {
+  background-color: var(--mantine-color-iris-light);
+  color: var(--mantine-color-iris-light-color);
+}
+
+/* The group's worst status, as a small dot on the stage icon. */
+.iconStatus {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: inline-flex;
+  padding: 1.5px;
+  border-radius: 50%;
+  background-color: var(--app-surface);
+  pointer-events: none;
+}
+
+/* --- Inspector ------------------------------------------------------------------------------- */
+
+.inspector {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.inspectorHead {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-height: 52px;
+  padding: 8px 8px 8px var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--app-border);
+  flex-shrink: 0;
+}
+
+.inspectorTitle {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.inspectorTabs {
+  padding-inline: var(--mantine-spacing-md);
+  flex-shrink: 0;
+}
+
+/* A kind with many tabs (a shot has seven, UX-020): smaller tabs on one line that scrolls. */
+.inspectorTabs[data-compact] {
+  padding-inline: var(--mantine-spacing-xs);
+}
+
+.inspectorTabs[data-compact] :global(.mantine-Tabs-list) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.inspectorTabs[data-compact] :global(.mantine-Tabs-tab) {
+  flex-shrink: 0;
+  padding-inline: 6px;
+  font-size: var(--mantine-font-size-xs);
+}
+
+.inspectorScroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.inspectorBody {
+  padding: var(--mantine-spacing-md);
+}
+
+/* The overlay forms of the rail and the inspector draw without their own padding. */
+.drawerBody {
+  height: 100%;
+  padding: 0;
+}
+
+.drawerContent {
+  display: flex;
+  flex-direction: column;
+}

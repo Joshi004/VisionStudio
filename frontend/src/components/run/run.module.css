@@ -1,0 +1,486 @@
+/* The run: its start drawer, its monitor and its review points (UI/UX revamp UX-016). Token-only colours. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--mantine-font-size-md);
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--app-muted);
+}
+
+/* --- Start drawer ------------------------------------------------------------------------- */
+
+.drawerBody {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0;
+}
+
+.drawerScroll {
+  flex: 1 1 auto;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg) var(--mantine-spacing-lg);
+}
+
+.drawerFoot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  border-top: 1px solid var(--app-border);
+  background-color: var(--app-raised);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.workList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--mantine-spacing-md);
+  row-gap: 2px;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.workList li {
+  display: contents;
+}
+
+.workCount {
+  color: var(--app-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.consent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border: 1px solid var(--mantine-color-yellow-outline);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-yellow-light);
+}
+
+/* Pause points: one row per stage with its "all" box; its steps fold under it. */
+.stages {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  overflow: hidden;
+}
+
+.stageRow + .stageRow {
+  border-top: 1px solid var(--app-border);
+}
+
+.stageHead {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-height: 38px;
+  padding: 0 var(--mantine-spacing-sm);
+}
+
+.stageToggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 38px;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.stageToggle:hover .stageName {
+  text-decoration: underline;
+}
+
+.stageToggle:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.stageName {
+  font-weight: 500;
+}
+
+.stageCount {
+  margin-left: auto;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.stageSteps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px var(--mantine-spacing-md);
+  padding: 2px var(--mantine-spacing-sm) var(--mantine-spacing-sm) 38px;
+}
+
+/* --- Run monitor ------------------------------------------------------------------------- */
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--mantine-spacing-sm);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.now {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+  padding: 8px var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-hover);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.nowText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stageLines {
+  display: flex;
+  flex-direction: column;
+}
+
+.stageLine {
+  display: grid;
+  grid-template-columns: 18px minmax(120px, 160px) minmax(80px, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  width: 100%;
+  min-height: 34px;
+  padding: 4px var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-md);
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  text-align: left;
+}
+
+.stageLine:hover {
+  background-color: var(--app-hover);
+}
+
+.stageLine:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
+}
+
+.stageLineName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.stageLineWhat {
+  overflow: hidden;
+  color: var(--app-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stepList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0 var(--mantine-spacing-xs) 42px;
+}
+
+.stepLine {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.stepCount {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scene lanes: one small cell per scene, coloured by where it stands. */
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 4px;
+}
+
+.lane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--app-surface);
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.lane:hover {
+  border-color: var(--app-border-strong);
+  background-color: var(--app-hover);
+}
+
+.lane:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.laneBar {
+  width: 70%;
+  height: 3px;
+  border-radius: 2px;
+  background-color: var(--app-border);
+  overflow: hidden;
+}
+
+.laneFill {
+  height: 100%;
+  background-color: var(--lane-color);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--mantine-spacing-md);
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* --- Review point ------------------------------------------------------------------------- */
+
+.reviewStep {
+  display: flex;
+  flex-direction: column;
+}
+
+.reviewStepHead {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-xs) 0;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+}
+
+.target {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-height: 48px;
+  padding: 6px var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-md);
+}
+
+/* Beside a docked inspector the card is narrow: the decision moves under the label. */
+.reviewCard {
+  container-type: inline-size;
+}
+
+@container (max-width: 560px) {
+  .target {
+    flex-wrap: wrap;
+  }
+
+  .targetText {
+    flex-basis: calc(100% - 80px);
+  }
+
+  .targetActions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+.target[data-open] {
+  background-color: var(--mantine-color-iris-light);
+}
+
+.thumb {
+  flex: 0 0 auto;
+  width: 64px;
+}
+
+.thumbEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 36px;
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--app-hover);
+  color: var(--app-faint);
+}
+
+.targetText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.targetLabel {
+  overflow: hidden;
+  font-size: var(--mantine-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.targetNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.targetNote span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.targetActions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.reviewFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  padding-top: var(--mantine-spacing-sm);
+  border-top: 1px solid var(--app-border);
+}
+
+/* --- Out of date -------------------------------------------------------------------------- */
+
+.group {
+  display: flex;
+  flex-direction: column;
+}
+
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-height: 40px;
+  padding: 0 var(--mantine-spacing-xs);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.groupName {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-sm);
+  padding: 8px var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-md);
+}
+
+.item + .item {
+  margin-top: 1px;
+}
+
+.itemText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.itemTitle {
+  font-size: var(--mantine-font-size-sm);
+}
+
+.itemReason {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 18px;
+}
+
+.itemActions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+}

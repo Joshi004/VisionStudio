@@ -2,11 +2,9 @@ import {
   Accordion,
   Alert,
   Badge,
-  Button,
   Group,
   Loader,
   Paper,
-  SimpleGrid,
   Stack,
   Text,
 } from "@mantine/core";
@@ -19,84 +17,31 @@ import {
   type LibraryEnvironment,
   type ReferenceCandidate,
 } from "../../api/environmentLab";
-import { describeError } from "../../api/errors";
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
+import { ErrorState } from "../../ui/ErrorState";
+import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { CandidatePicker, type Candidate } from "../lab/library";
 
-const PICTURE_STYLE = {
-  width: "100%",
-  aspectRatio: "16 / 9",
-  objectFit: "cover",
-  background: "var(--mantine-color-gray-1)",
-  borderRadius: 4,
-  display: "block",
-} as const;
-
-const PLACEHOLDER_STYLE = {
-  ...PICTURE_STYLE,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexDirection: "column",
-  gap: 6,
-} as const;
-
-function CandidateTile({
-  candidate,
-  position,
-  frozen,
-  onChoose,
-  choosing,
-}: {
-  candidate: ReferenceCandidate;
-  position: number;
-  /** The attempt was made for an older version: it is shown, but cannot be chosen from. */
-  frozen: boolean;
-  onChoose: () => void;
-  choosing: boolean;
-}) {
+/** A candidate picture of an attempt, for the picker: its picture, or its job while it is made. */
+function candidateOf(candidate: ReferenceCandidate, index: number): Candidate {
   const job = candidate.job;
   const failed = job !== null && (job.status === "failed" || job.status === "cancelled");
-  return (
-    <Stack gap={6}>
-      {candidate.url !== null ? (
-        <img
-          src={candidate.url}
-          alt={`Candidate ${position}`}
-          loading="lazy"
-          style={{
-            ...PICTURE_STYLE,
-            outline: candidate.chosen ? "3px solid var(--mantine-color-blue-6)" : "none",
-          }}
-        />
-      ) : (
-        <div style={PLACEHOLDER_STYLE}>
-          {job !== null && !failed ? <Loader size="sm" /> : null}
-          {job !== null && <JobStatusBadge job={job} />}
-        </div>
-      )}
-      {failed && job?.error && (
-        <Text size="xs" c="red" lineClamp={3} title={job.error}>
-          {job.error}
-        </Text>
-      )}
-      {candidate.chosen ? (
-        <Badge variant="filled" color="blue">
-          Canonical
-        </Badge>
-      ) : (
-        <Button
-          size="compact-sm"
-          variant={frozen ? "default" : "filled"}
-          disabled={candidate.url === null || frozen}
-          loading={choosing}
-          onClick={onChoose}
-        >
-          Use this one
-        </Button>
-      )}
-    </Stack>
-  );
+  return {
+    key: candidate.id,
+    label: `Candidate ${index + 1}`,
+    src: candidate.url,
+    chosen: candidate.chosen,
+    error: failed ? (job?.error ?? "This picture could not be made.") : null,
+    pending:
+      candidate.url === null && job !== null ? (
+        <>
+          {!failed && <Loader size="sm" />}
+          <JobStatusBadge job={job} />
+        </>
+      ) : undefined,
+  };
 }
 
 function AttemptView({
@@ -136,21 +81,21 @@ function AttemptView({
             </Text>
           ) : (
             <Text size="sm" fw={500}>
-              Choose the one you like. It becomes the picture of version {attempt.version}.
+              Use the one you like. It becomes the picture of version {attempt.version}.
             </Text>
           )}
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-            {attempt.candidates.map((candidate, index) => (
-              <CandidateTile
-                key={candidate.id}
-                candidate={candidate}
-                position={index + 1}
-                frozen={attempt.frozen}
-                choosing={choosingCandidateId === candidate.id}
-                onChoose={() => chooseFor(candidate.id)}
-              />
-            ))}
-          </SimpleGrid>
+          <CandidatePicker
+            kind="image"
+            ratio="16:9"
+            noun="candidates"
+            minWidth={220}
+            useDisabledReason={
+              attempt.frozen ? `Version ${attempt.version} is frozen: its picture cannot be changed.` : null
+            }
+            usingKey={choosingCandidateId}
+            onUse={chooseFor}
+            candidates={attempt.candidates.map((candidate, index) => candidateOf(candidate, index))}
+          />
           {!attempt.frozen && (
             <Text size="xs" c="dimmed">
               The pictures take a few minutes. This page updates by itself.
@@ -193,14 +138,23 @@ export function ReferencePicker({ environment }: { environment: LibraryEnvironme
         <Text size="sm" fw={600}>
           Reference picture
         </Text>
-        <Button
+        <PaidButton
           size="compact-sm"
+          cost={{ paidCalls: 1, remoteJobs: 4, remoteUnit: "picture" }}
+          confirm={{
+            title:
+              environment.image === null
+                ? "Generate the reference picture?"
+                : "Regenerate the reference picture?",
+            body: "The model writes the prompt and the remote server draws four wide pictures to choose from. Earlier attempts are kept.",
+            confirmLabel: environment.image === null ? "Generate" : "Regenerate",
+          }}
+          onConfirm={() => start.mutate(environment.id)}
           loading={start.isPending}
           disabled={environment.archived || environment.picture_locked || writingPrompt}
-          onClick={() => start.mutate(environment.id)}
         >
-          {environment.image === null ? "Make the picture" : "Make a new picture"}
-        </Button>
+          {environment.image === null ? "Generate the picture" : "Regenerate the picture"}
+        </PaidButton>
       </Group>
       <Text size="xs" c="dimmed">
         For version {environment.version ?? "?"}. A wide, empty view of the place, with four to
@@ -209,39 +163,33 @@ export function ReferencePicker({ environment }: { environment: LibraryEnvironme
 
       {environment.archived && (
         <Alert color="orange" p="xs">
-          This environment is archived. Unarchive it to make a picture.
+          This environment is archived. Unarchive it to generate a picture.
         </Alert>
       )}
       {environment.picture_locked && (
         <Alert color="blue" p="xs">
           A story project uses this version, and it already has its picture, so the picture cannot
-          be replaced. Edit the environment to make a new version, and make its picture here.
-        </Alert>
-      )}
-      {start.isError && (
-        <Alert color="red" p="xs" title="The picture could not be started">
-          {describeError(start.error)}
-        </Alert>
-      )}
-      {choose.isError && (
-        <Alert color="red" p="xs" title="The picture was not chosen">
-          {describeError(choose.error)}
+          be replaced. Edit the environment to make a new version, and generate its picture here.
         </Alert>
       )}
       {references.isLoading && <Loader size="xs" />}
       {references.isError && (
-        <Alert color="red" p="xs" title="Could not load the pictures">
-          {describeError(references.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the pictures"
+          error={references.error}
+          onRetry={() => void references.refetch()}
+          retrying={references.isRefetching}
+        />
       )}
       {references.data && attempts.length === 0 && (
         <Text size="xs" c="dimmed">
-          No picture has been made yet.
+          Not started: no picture yet.
         </Text>
       )}
 
       {newest !== undefined && (
-        <Paper withBorder p="sm" radius="md">
+        <Paper withBorder p="sm">
           <AttemptView
             attempt={newest}
             chooseFor={(candidateId) => chooseFor(newest, candidateId)}
@@ -263,19 +211,12 @@ export function ReferencePicker({ environment }: { environment: LibraryEnvironme
                     <Text size="sm" fw={500}>
                       Version {attempt.version}
                     </Text>
-                    <Badge
-                      variant="light"
-                      color={attempt.status === "failed" ? "red" : "gray"}
-                      size="sm"
-                    >
-                      {attempt.status === "ready"
-                        ? "pictures"
-                        : attempt.status === "failed"
-                          ? "failed"
-                          : "writing the prompt"}
-                    </Badge>
+                    <StatusBadge
+                      status={toStatus(attempt.status)}
+                      detail={attempt.status === "writing_prompt" ? "Writing the prompt" : undefined}
+                    />
                     <Text size="xs" c="dimmed">
-                      {formatDateTime(attempt.created_at)}
+                      <TimeAgo time={attempt.created_at} size="xs" c="inherit" />
                     </Text>
                   </Group>
                 </Accordion.Control>

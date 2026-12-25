@@ -5,6 +5,8 @@
 
 # Data volume mirror (never committed; real data lives in the Docker volume)
 data/
+# ...except the Demo lab's data files that are code (reviews and label fixes).
+!demo-lab/backend/app/families/legal_contracts/data/
 
 # Python
 .venv/

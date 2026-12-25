@@ -4,6 +4,7 @@ import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
 import { evidenceKey } from "./evidence";
 import { invalidateAfterJobAction } from "./jobs";
+import { mixKey } from "./mixMeter";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
@@ -62,6 +63,7 @@ export function useEvidenceClaims(projectId: number, enabled = true) {
 export function useMarkEvidenceClaim(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not mark the claim" },
     mutationFn: async (body: EvidenceMarkInput) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/evidence-claims/marks",
@@ -79,14 +81,19 @@ export function useMarkEvidenceClaim(projectId: number) {
       queryClient.setQueryData(evidenceClaimsKey(projectId), data);
       // The round of the evidence step may no longer have the claims that count.
       void queryClient.invalidateQueries({ queryKey: evidenceKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: mixKey(projectId) });
     },
   });
 }
 
-/** Changes a claim's note or kind, or keeps or drops a proposal of GLM. */
+/**
+ * Changes a claim's note or kind, makes it a sound bite (`want` and `speaker`) or ordinary
+ * evidence again, or keeps or drops a proposal of GLM.
+ */
 export function useEditEvidenceClaim(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not change the claim" },
     mutationFn: async (input: { claimId: string; edit: EvidenceClaimEdit }) => {
       const { data, error, response } = await api.PATCH(
         "/api/projects/{project_id}/evidence-claims/{claim_id}",
@@ -107,6 +114,7 @@ export function useEditEvidenceClaim(projectId: number) {
       queryClient.setQueryData(evidenceClaimsKey(projectId), data);
       // The round of the evidence step may no longer have the claims that count.
       void queryClient.invalidateQueries({ queryKey: evidenceKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: mixKey(projectId) });
     },
   });
 }
@@ -115,6 +123,7 @@ export function useEditEvidenceClaim(projectId: number) {
 export function useRemoveEvidenceClaim(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not remove the claim" },
     mutationFn: async (claimId: string) => {
       const { data, error, response } = await api.DELETE(
         "/api/projects/{project_id}/evidence-claims/{claim_id}",
@@ -132,6 +141,7 @@ export function useRemoveEvidenceClaim(projectId: number) {
       queryClient.setQueryData(evidenceClaimsKey(projectId), data);
       // The round of the evidence step may no longer have the claims that count.
       void queryClient.invalidateQueries({ queryKey: evidenceKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: mixKey(projectId) });
     },
   });
 }
@@ -140,6 +150,7 @@ export function useRemoveEvidenceClaim(projectId: number) {
 export function useSuggestEvidenceClaims(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not get claim suggestions" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/evidence-claims/suggest",
@@ -147,7 +158,7 @@ export function useSuggestEvidenceClaims(projectId: number) {
       );
       if (!data) {
         throw new ApiError(
-          detailMessage(error, `Could not ask GLM for claims (HTTP ${response.status}).`),
+          detailMessage(error, `Could not get claim suggestions (HTTP ${response.status}).`),
           response.status,
         );
       }
@@ -157,6 +168,7 @@ export function useSuggestEvidenceClaims(projectId: number) {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: evidenceClaimsKey(projectId) }),
         queryClient.invalidateQueries({ queryKey: evidenceKey(projectId) }),
+        queryClient.invalidateQueries({ queryKey: mixKey(projectId) }),
         invalidateAfterJobAction(queryClient),
       ]),
   });

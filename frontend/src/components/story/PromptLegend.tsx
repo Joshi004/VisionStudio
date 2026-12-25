@@ -5,10 +5,7 @@ import type {
   PromptSubject,
   ShotPromptContent,
 } from "../../api/shotPrompts";
-
-function humanize(value: string): string {
-  return value.replace(/_/g, " ");
-}
+import { humanize } from "./referencePictureFormat";
 
 /** What a subject is, in a few words: its name and the views of it that are sent. */
 function subjectText(subject: PromptSubject): string {

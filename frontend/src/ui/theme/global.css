@@ -1,0 +1,88 @@
+/*
+ * The app's global CSS (UI/UX revamp §4.1): the canvas, the focus ring, tabular numbers and
+ * reduced motion. Colours come from the --app-* variables of cssVariables.ts.
+ */
+
+:root {
+  color-scheme: light;
+}
+
+:root[data-mantine-color-scheme="dark"] {
+  color-scheme: dark;
+}
+
+/* The page sits on the canvas; cards, the header and the rail are the surface. */
+html,
+body {
+  background-color: var(--app-canvas);
+}
+
+body {
+  text-rendering: optimizeLegibility;
+}
+
+/* A 2 px brand ring, offset 2 px, on keyboard focus only (Mantine's controls included). */
+:focus-visible,
+.mantine-focus-auto:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+::selection {
+  background-color: var(--mantine-color-iris-light-hover);
+}
+
+/* Numbers in tables, timers, counts and timecodes. */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tabler icons (ui/icons.ts) draw with a 1.75 stroke everywhere (§4.3). CSS wins over the
+   stroke-width attribute each icon carries, so call sites only give the size. Icons do not
+   shrink in a tight row. */
+.tabler-icon {
+  stroke-width: 1.75;
+  flex-shrink: 0;
+}
+
+/* The running status icon turns (§4.11), unless reduced motion is asked for (below). */
+.app-spin {
+  animation: app-spin 1s linear infinite;
+}
+
+@keyframes app-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Media sits on the dark stage in both themes. */
+.app-stage {
+  background-color: var(--app-stage);
+  color: var(--app-on-stage);
+}
+
+/* Nothing moves when the system asks for reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* A table inside a scroll container sticks to the container's top, not below the app header.
+   Mantine makes the header cells sticky too, so both get the offset. */
+.mantine-Table-scrollContainer thead[data-sticky],
+.mantine-Table-scrollContainer thead[data-sticky] th,
+.mantine-ScrollArea-viewport thead[data-sticky],
+.mantine-ScrollArea-viewport thead[data-sticky] th {
+  top: 0;
+}

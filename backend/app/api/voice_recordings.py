@@ -10,6 +10,10 @@ and `GET .../full/{recording_id}/excerpt` gives a short part of it as a WAV (REC
 `POST .../patches/splice` splices every accepted patch into a new version of it, and
 `POST .../patches/{patch_id}/retry` transcribes a patch again after a failure.
 
+`POST /projects/{project_id}/speech-audio/{scene_id}/reading-text` gives a scene's take text laid
+out as Markdown for reading it aloud, and starts the paid job that lays it out when there is none
+for the scene's current text.
+
 `POST .../scenes/{scene_id}` receives one recording of one scene, as the raw request body (the
 browser recorder's file or an uploaded one), and makes it the scene's take. The file is checked
 and converted in the request (`services/voice_recordings.py`); the take is ready when the answer
@@ -33,7 +37,7 @@ from app.api.projects import content_length, load_project, require_octet_stream
 from app.db.models import Project
 from app.db.session import SessionDep
 from app.jobs import dispatcher
-from app.services import full_recordings, speech_synthesis, voice_recordings
+from app.services import full_recordings, reading_text, speech_synthesis, voice_recordings
 from app.services.recording_boundaries import BoundaryDecision
 
 router = APIRouter()
@@ -698,3 +702,56 @@ async def retry_patch(
         raise HTTPException(422, str(exc)) from exc
     dispatcher.nudge()
     return RetryOut(job_id=job.id)
+
+
+# --- The reading text of a scene ------------------------------------------------------------------
+
+
+class ReadingTextOut(BaseModel):
+    scene_id: str
+    # `ready` (the markdown is set), `working` (a job is laying the text out) or `failed` (the
+    # error is set).
+    status: Literal["ready", "working", "failed"]
+    # The scene's take text laid out as Markdown for reading aloud. It holds exactly the words of
+    # the take text.
+    markdown: str | None
+    error: str | None
+    job_id: int | None
+
+
+@router.post(
+    "/projects/{project_id}/speech-audio/{scene_id}/reading-text",
+    response_model=ReadingTextOut,
+    responses={
+        404: {"model": ErrorResponse, "description": "No such project."},
+        422: {
+            "model": ErrorResponse,
+            "description": "The project is not recorded, or the scene has no speech to read.",
+        },
+    },
+)
+async def get_reading_text(
+    project_id: int,
+    scene_id: DiscoveryId,
+    session: SessionDep,
+    retry: Annotated[bool, Query()] = False,
+) -> ReadingTextOut:
+    """The scene's take text laid out as Markdown, for reading it aloud while recording. It starts
+    the paid job when the scene's current text has none yet, so it can be called again and again:
+    a saved answer or a running job is returned as it is. A job that failed is only started again
+    with `retry=true`.
+    """
+    project = await load_project(session, project_id)
+    try:
+        state, queued = await reading_text.ensure(session, project, scene_id, retry=retry)
+    except reading_text.ReadingTextError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if queued:
+        dispatcher.nudge()
+    return ReadingTextOut(
+        scene_id=state.scene_id,
+        status=state.status,
+        markdown=state.markdown,
+        error=state.error,
+        job_id=state.job_id,
+    )

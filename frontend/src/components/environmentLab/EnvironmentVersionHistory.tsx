@@ -1,16 +1,17 @@
-import { Accordion, Alert, Badge, Group, Loader, Stack, Text } from "@mantine/core";
+import { Accordion, Badge, Group, Loader, Stack, Text } from "@mantine/core";
 
 import { useEnvironmentVersions, type EnvironmentVersion } from "../../api/environmentLab";
-import { describeError } from "../../api/errors";
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import { EnvironmentDefinitionView } from "./EnvironmentDefinitionView";
 import { eraText, VERSION_CHANGE_LABELS } from "./environmentLabView";
+import { tokens } from "../../ui/theme";
+import { ErrorState } from "../../ui/ErrorState";
 
 const PICTURE_STYLE = {
   width: "100%",
   aspectRatio: "16 / 9",
   objectFit: "cover",
-  background: "var(--mantine-color-gray-1)",
+  background: tokens.stage,
   borderRadius: 4,
   display: "block",
 } as const;
@@ -138,9 +139,13 @@ export function EnvironmentVersionHistory({ environmentId }: { environmentId: nu
       </Text>
       {versions.isLoading && <Loader size="xs" />}
       {versions.isError && (
-        <Alert color="red" p="xs" title="Could not load the versions">
-          {describeError(versions.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the versions"
+          error={versions.error}
+          onRetry={() => void versions.refetch()}
+          retrying={versions.isRefetching}
+        />
       )}
       {versions.data !== undefined && versions.data.length > 0 && (
         <Accordion variant="contained">
@@ -175,7 +180,7 @@ export function EnvironmentVersionHistory({ environmentId }: { environmentId: nu
                     </Badge>
                   ))}
                   <Text size="xs" c="dimmed">
-                    {formatDateTime(version.created_at)}
+                    <TimeAgo time={version.created_at} size="xs" c="inherit" />
                   </Text>
                 </Group>
               </Accordion.Control>

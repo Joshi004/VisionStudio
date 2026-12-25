@@ -1,10 +1,13 @@
+import { useMemo, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { Alert, Button, Group, Loader, Stack, Text } from "@mantine/core";
+import { Button, Group, Loader, Stack, Text } from "@mantine/core";
 
 import { avTestIsMoving, useAvTests } from "../../api/avLab";
 import type { LibraryCharacter } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { useNow } from "../../hooks/useNow";
+import { SelectAllHeader, useListKeyboard, useSelection } from "../../ui/selection";
+import { LabSampleBulkActions } from "../lab/LabSampleBulkActions";
 import { AvTestCard } from "./AvTestCard";
 import { AvTestForm } from "./AvTestForm";
 import type { AvFormState } from "./avLabView";
@@ -22,29 +25,46 @@ type AudioVideoPanelProps = {
  */
 export function AudioVideoPanel({ character, form, onChange }: AudioVideoPanelProps) {
   const tests = useAvTests(character.id);
-  const list = tests.data?.pages.flatMap((page) => page.tests) ?? [];
+  const list = useMemo(() => tests.data?.pages.flatMap((page) => page.tests) ?? [], [tests.data]);
+  const ids = useMemo(() => list.map((test) => test.id), [list]);
   const moving = list.some(avTestIsMoving);
   const now = useNow(moving, tests.dataUpdatedAt);
+  const selection = useSelection({ orderedKeys: ids, knownKeys: ids });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const keyboard = useListKeyboard({ keys: ids, containerRef, selection });
 
   return (
     <Stack gap="lg">
       <AvTestForm character={character} form={form} onChange={onChange} />
-      <Stack gap="md">
-        <Text fw={600}>Tests</Text>
+      <Stack gap="md" ref={containerRef}>
+        <Group justify="space-between">
+          <Text fw={600}>Tests</Text>
+          {list.length > 0 && <SelectAllHeader selection={selection} noun="tests" />}
+        </Group>
         {tests.isLoading && <Loader size="sm" />}
         {tests.isError && (
-          <Alert color="red" title="Could not load the tests">
-            {describeError(tests.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the tests"
+            error={tests.error}
+            onRetry={tests.refetch}
+            retrying={tests.isRefetching}
+          />
         )}
         {tests.data && list.length === 0 && (
           <Text size="sm" c="dimmed">
-            No test yet. Write a text above, mark the parts to show as video and press Make the
+            No test yet. Write a text above, mark the parts to show as video and press Generate the
             test: it appears here, and stays until you delete it.
           </Text>
         )}
         {list.map((test) => (
-          <AvTestCard key={test.id} test={test} now={now} />
+          <AvTestCard
+            key={test.id}
+            test={test}
+            now={now}
+            selection={selection}
+            focused={keyboard.focusedKey === test.id}
+          />
         ))}
         {tests.hasNextPage && (
           <Group>
@@ -53,10 +73,11 @@ export function AudioVideoPanel({ character, form, onChange }: AudioVideoPanelPr
               loading={tests.isFetchingNextPage}
               onClick={() => void tests.fetchNextPage()}
             >
-              Older
+              Load more
             </Button>
           </Group>
         )}
+        <LabSampleBulkActions kind="av_test" selection={selection} />
       </Stack>
     </Stack>
   );

@@ -1,0 +1,259 @@
+/*
+ * The playground skeleton of the Lab (UI/UX revamp §4.16, UX-029): the form column beside the
+ * runs, the gallery of identical media cards, the run drawer. Colours come from the --app-*
+ * tokens and Mantine's colour variables only.
+ */
+
+/* --- LabShell: the form (400 px, sticky) beside the runs ----------------------------------- */
+
+.shell {
+  display: grid;
+  grid-template-columns: 400px minmax(0, 1fr);
+  gap: var(--mantine-spacing-lg);
+  align-items: start;
+}
+
+.shellWide {
+  grid-template-columns: 460px minmax(0, 1fr);
+}
+
+/* Below 1200 px the content is too narrow for two columns: the form comes first. */
+@media (max-width: 75em) {
+  .shell,
+  .shellWide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.formColumn {
+  position: sticky;
+  top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-md));
+  max-height: min(
+    var(--form-room, 100vh),
+    calc(100vh - var(--app-shell-header-offset, 0px) - 2 * var(--mantine-spacing-md))
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+}
+
+@media (max-width: 75em) {
+  .formColumn {
+    position: static;
+    max-height: none;
+  }
+}
+
+.formBody {
+  padding: var(--mantine-spacing-md);
+}
+
+/* The run button and the summary stay in view at the bottom of the form column. */
+.formFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  background: var(--app-surface);
+  border-top: 1px solid var(--app-border);
+}
+
+.resultsColumn {
+  min-width: 0;
+}
+
+/* --- RunGallery ----------------------------------------------------------------------------- */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min, 200px), 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+/* --- MediaCard ------------------------------------------------------------------------------ */
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    border-color var(--app-motion-fast) var(--app-ease-out),
+    box-shadow var(--app-motion-fast) var(--app-ease-out);
+}
+
+.card:hover {
+  border-color: var(--app-border-strong);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.cardOpen {
+  border-color: var(--mantine-color-iris-filled);
+  box-shadow: 0 0 0 1px var(--mantine-color-iris-filled);
+}
+
+.preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: var(--preview-ratio, 1);
+  background: var(--app-stage);
+  color: var(--app-on-stage);
+  overflow: hidden;
+}
+
+.previewImage {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.previewText {
+  padding: var(--mantine-spacing-sm);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.45;
+  color: var(--app-on-stage);
+  opacity: 0.85;
+  text-align: center;
+}
+
+/* A sound card has no picture: the player sits on the surface, not the stage. */
+.previewAudio {
+  aspect-ratio: auto;
+  min-height: 72px;
+  /* Room on the left for the card's selection checkbox, so it never covers the play button. */
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm) var(--mantine-spacing-xs) 40px;
+  background: var(--app-raised);
+  color: var(--app-text);
+  cursor: default;
+}
+
+.previewAudio > * {
+  width: 100%;
+}
+
+.playMark {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--app-stage) 72%, transparent);
+  color: var(--app-on-stage);
+  pointer-events: none;
+}
+
+.previewCorner {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 0 6px;
+  border-radius: var(--mantine-radius-sm);
+  background: color-mix(in srgb, var(--app-stage) 72%, transparent);
+  color: var(--app-on-stage);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm) var(--mantine-spacing-sm);
+  min-width: 0;
+}
+
+.cardTitle {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardSubtitle {
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.45;
+  color: var(--app-muted);
+  overflow-wrap: anywhere;
+}
+
+.cardMeta {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-faint);
+}
+
+/* --- RunDrawer ------------------------------------------------------------------------------ */
+
+.sentPrompt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.5;
+}
+
+.sentJson {
+  max-height: 380px;
+  overflow: auto;
+  font-size: 12px;
+}
+
+/* --- VerdictControl ------------------------------------------------------------------------- */
+
+.verdictSaved {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  white-space: nowrap;
+}
+
+/* --- The lab's tab bar ---------------------------------------------------------------------- */
+
+.groupLabel {
+  align-self: center;
+  padding: 0 var(--mantine-spacing-xs) 0 0;
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.groupGap {
+  align-self: stretch;
+  width: 1px;
+  margin: 8px var(--mantine-spacing-sm);
+  background: var(--app-border);
+}
+
+/* Below 1200 px the group names make the tab bar wrap: the rule between the groups stays. */
+@media (max-width: 75em) {
+  .groupLabel {
+    display: none;
+  }
+}

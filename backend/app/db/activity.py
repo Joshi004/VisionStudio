@@ -17,10 +17,15 @@ Rules:
   (`services/activity.py`).
 - The counters are lost with the process. `BOOT_ID` is part of every revision, so a restart
   always changes it.
+
+The time of each project's last counted commit is kept beside its counter, for the projects list's
+"last activity" (UI/UX revamp B-1). It is lost with the process too, so the list also reads the
+project's job times, which are stored.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import uuid4
 
@@ -41,11 +46,17 @@ _GLOBAL: Final = "global"
 
 _global_count = 0
 _project_counts: dict[int, int] = {}
+_project_written_at: dict[int, datetime] = {}
 
 
 def counters(project_id: int) -> tuple[str, int, int]:
     """The boot id, the count of writes that belong to no project, and the project's own."""
     return BOOT_ID, _global_count, _project_counts.get(project_id, 0)
+
+
+def written_at(project_id: int) -> datetime | None:
+    """When a commit last wrote a row of the project in this process, or None."""
+    return _project_written_at.get(project_id)
 
 
 def _note(session: Session, scope: int | str) -> None:
@@ -94,6 +105,7 @@ def _on_after_commit(session: Session) -> None:
             _global_count += 1
         elif isinstance(scope, int):
             _project_counts[scope] = _project_counts.get(scope, 0) + 1
+            _project_written_at[scope] = datetime.now(UTC)
 
 
 def _on_after_rollback(session: Session) -> None:

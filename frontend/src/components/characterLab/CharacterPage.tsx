@@ -1,19 +1,5 @@
 import { useState } from "react";
-import {
-  Alert,
-  Badge,
-  Button,
-  Collapse,
-  Grid,
-  Group,
-  Loader,
-  Paper,
-  SegmentedControl,
-  SimpleGrid,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Alert, Badge, Button, Grid, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import {
   lookIsBusy,
@@ -24,12 +10,21 @@ import {
   type LibraryCharacter,
 } from "../../api/characterLab";
 import type { CharacterDefinition } from "../../api/characterDefinitions";
-import { describeError } from "../../api/errors";
-import { DeleteLibraryItemModal } from "../library/DeleteLibraryItemModal";
-import { CharacterDefinitionView } from "./CharacterDefinitionView";
+import { Disclosure } from "../../ui/Disclosure";
+import { EmptyState } from "../../ui/EmptyState";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { KeyValueList } from "../../ui/KeyValueList";
+import { ImageThumb, type LightboxItem } from "../../ui/media";
+import { notify } from "../../ui/notify";
+import { DeleteDialog } from "../../ui/selection";
+import { urlParam, useUrlParam } from "../../ui/useUrlState";
+import { LibraryItemPage, type LibraryItemTab } from "../lab/library";
+import { useLibraryItemsDeletion } from "../library/useLibraryItemsDeletion";
 import { AudioVideoPanel } from "./AudioVideoPanel";
+import { CharacterBadges } from "./CharacterLibrary";
+import { CharacterDefinitionView } from "./CharacterDefinitionView";
 import { CreatePanel } from "./CreatePanel";
-import { LOOK_STEP, PROFILE_STEP, VOICE_STEP, type DrawerStep } from "./CharacterDrawer";
+import { PROFILE_STEP, VOICE_STEP, type DrawerStep } from "./CharacterDrawer";
 import {
   ANGLE_LABELS,
   ANGLES,
@@ -37,18 +32,19 @@ import {
   CREATE_PANEL_ID,
   DEFAULT_TAKE_FORM,
   eraText,
+  frontPicture,
   referencePicture,
   takeToForm,
   type TakeFormState,
 } from "./characterLabView";
 import { DEFAULT_AV_FORM, type AvFormState } from "./avLabView";
+import { LookPicker } from "./LookPicker";
 import { Outfits } from "./Outfits";
 import { TakeGallery } from "./TakeGallery";
 import { UsedByProjects } from "./UsedByProjects";
 import { VersionHistory } from "./VersionHistory";
-
-/** What the right column shows: the takes of the Create panel, or the Audio video lab. */
-type Workspace = "takes" | "audio_video";
+import { VoicePreviewButton } from "./VoicePreviewButton";
+import { SectionHeader } from "../../ui/PageHeader";
 
 type CharacterPageProps = {
   characterId: number;
@@ -57,83 +53,52 @@ type CharacterPageProps = {
   onEdit: (step: DrawerStep) => void;
 };
 
-const PICTURE_STYLE = {
-  width: "100%",
-  aspectRatio: "2 / 3",
-  objectFit: "contain",
-  background: "var(--mantine-color-gray-1)",
-  borderRadius: 4,
-  display: "block",
-} as const;
+/** The tabs of a character (§4.16), in the address as `?tab=`. */
+const TABS = ["overview", "looks", "takes", "audio-video", "usage"] as const;
+type CharacterTab = (typeof TABS)[number];
+const TAB_CODEC = urlParam.oneOf(TABS, "overview");
 
-function Detail({ label, value }: { label: string; value: string | null }) {
-  if (value === null || value.trim() === "") {
-    return null;
-  }
-  return (
-    <Text size="sm">
-      <Text span fw={500}>
-        {label}:{" "}
-      </Text>
-      {value}
-    </Text>
-  );
-}
-
-/**
- * The structured definition (looks, default clothes, voice, behaviour), read only. It is written
- * by a project's Character definitions stage, never edited here; the profile above is what a
- * person edits.
- */
-function DefinitionSection({ definition }: { definition: CharacterDefinition | null }) {
-  const [open, setOpen] = useState(false);
-  if (definition === null) {
-    return (
-      <Text size="xs" c="dimmed">
-        No definition yet. A project&apos;s Character definitions stage writes one.
-      </Text>
-    );
-  }
-  return (
-    <Stack gap="xs">
-      <Group justify="space-between">
-        <Text size="sm" fw={600}>
-          Definition
-        </Text>
-        <Button size="compact-xs" variant="subtle" onClick={() => setOpen((value) => !value)}>
-          {open ? "Hide" : "Show"}
-        </Button>
-      </Group>
-      <Collapse expanded={open}>
-        <CharacterDefinitionView definition={definition} />
-      </Collapse>
-    </Stack>
-  );
-}
-
-function References({ character }: { character: LibraryCharacter }) {
+/** The five pictures of the look in use, each opening the Lightbox that steps through them. */
+function References({ character, onMakeLook }: { character: LibraryCharacter; onMakeLook: () => void }) {
   const look = character.current_look;
   if (look === null) {
     return (
-      <Text size="sm" c="dimmed">
-        No look yet. Press New look to make the five pictures every picture and clip starts from.
-      </Text>
+      <EmptyState
+        size="sm"
+        framed
+        title="No look yet."
+        description="A look is the five pictures every picture and clip of this character starts from."
+        action={
+          <Button size="xs" variant="default" onClick={onMakeLook}>
+            Open Looks and outfits
+          </Button>
+        }
+      />
     );
   }
   const byAngle = new Map(look.references.map((reference) => [reference.angle, reference]));
+  const gallery: LightboxItem[] = ANGLES.flatMap((angle) => {
+    const reference = byAngle.get(angle);
+    const picture = reference ? referencePicture(reference) : null;
+    return picture !== null ? [{ src: picture, alt: `${ANGLE_LABELS[angle]} view`, title: ANGLE_LABELS[angle] }] : [];
+  });
   return (
-    <SimpleGrid cols={{ base: 3, sm: 5, lg: 3 }} spacing="xs">
+    <SimpleGrid cols={{ base: 3, sm: 5 }} spacing="xs">
       {ANGLES.map((angle) => {
         const reference = byAngle.get(angle);
         const picture = reference ? referencePicture(reference) : null;
         return (
-          <Stack key={angle} gap={2}>
+          <Stack key={angle} gap={4}>
             {picture !== null ? (
-              <img src={picture} alt={`${ANGLE_LABELS[angle]} view`} loading="lazy" style={PICTURE_STYLE} />
+              <ImageThumb
+                src={picture}
+                alt={`${ANGLE_LABELS[angle]} view`}
+                ratio="2:3"
+                gallery={gallery}
+                galleryIndex={gallery.findIndex((item) => item.src === picture)}
+              />
             ) : (
-              <div style={{ ...PICTURE_STYLE, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <Loader size="xs" />
-              </div>
+              <EmptyState size="sm" title="Being made" />
             )}
             <Text size="xs" c="dimmed" ta="center">
               {ANGLE_LABELS[angle]}
@@ -146,202 +111,294 @@ function References({ character }: { character: LibraryCharacter }) {
 }
 
 /**
- * One character: its profile and pictures on the left; on the right, the Create panel and
- * everything made with it. The profile, the look and the voice are changed in the drawer.
+ * The structured definition (looks, default clothes, voice, behaviour), read only. It is written
+ * by a project's Character definitions stage, never edited here; the profile is what a person
+ * edits.
+ */
+function DefinitionSection({ definition }: { definition: CharacterDefinition | null }) {
+  if (definition === null) {
+    return (
+      <Text size="xs" c="dimmed">
+        No definition yet. A project&apos;s Character definitions step writes one.
+      </Text>
+    );
+  }
+  return (
+    <Disclosure label="Definition, written by a project">
+      <CharacterDefinitionView definition={definition} />
+    </Disclosure>
+  );
+}
+
+function Overview({
+  character,
+  onEdit,
+  onMakeLook,
+}: {
+  character: LibraryCharacter;
+  onEdit: (step: DrawerStep) => void;
+  onMakeLook: () => void;
+}) {
+  return (
+    <Grid gap="lg">
+      <Grid.Col span={{ base: 12, lg: 7 }}>
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            <SectionHeader
+              title={`Look${character.current_look ? ` ${character.current_look.version}` : ""}`}
+              actions={
+                <Button size="compact-sm" variant="subtle" onClick={onMakeLook}>
+                  All looks and outfits
+                </Button>
+              }
+            />
+            <References character={character} onMakeLook={onMakeLook} />
+          </Stack>
+        </Paper>
+      </Grid.Col>
+      <Grid.Col span={{ base: 12, lg: 5 }}>
+        <Stack gap="md">
+          <Paper withBorder p="md">
+            <Stack gap="sm">
+              <SectionHeader
+                title="Profile"
+                actions={
+                  <Button size="compact-sm" variant="subtle" onClick={() => onEdit(PROFILE_STEP)}>
+                    Edit
+                  </Button>
+                }
+              />
+              <KeyValueList
+                labelWidth={120}
+                items={[
+                  { label: "Era", value: eraText(character) },
+                  { label: "Appearance", value: character.appearance },
+                  { label: "Outfit", value: character.outfit },
+                  { label: "Personality", value: character.personality },
+                  { label: "Notes", value: character.notes },
+                  { label: "Mouth", value: character.has_visible_mouth ? "Visible" : "Not visible (no lip sync)" },
+                ]}
+              />
+              <DefinitionSection definition={character.definition} />
+            </Stack>
+          </Paper>
+          <Paper withBorder p="md">
+            <Stack gap="sm">
+              <SectionHeader
+                title="Voice"
+                actions={
+                  <Button size="compact-sm" variant="subtle" onClick={() => onEdit(VOICE_STEP)}>
+                    Change
+                  </Button>
+                }
+              />
+              {character.voice !== null ? (
+                <Group gap="xs">
+                  <Text size="sm" fw={500}>
+                    {character.voice.name}
+                  </Text>
+                  <VoicePreviewButton voiceId={character.voice.id} />
+                </Group>
+              ) : (
+                <Text size="sm" c="dimmed">
+                  Mute: pictures and silent clips only.
+                </Text>
+              )}
+              {character.voice_description && (
+                <Text size="xs" c="dimmed">
+                  {character.voice_description}
+                </Text>
+              )}
+            </Stack>
+          </Paper>
+        </Stack>
+      </Grid.Col>
+    </Grid>
+  );
+}
+
+/**
+ * One character (§4.16, UX-030), on the library item template: the header with Edit, Voice and
+ * the ⋯ menu (Archive, Delete…), then the tabs Overview, Looks and outfits, Takes, Audio–video
+ * tests, and Usage and versions, kept in the address. The profile and the voice are changed in
+ * the drawer; a look is made in its tab.
  */
 export function CharacterPage({ characterId, onBack, onEdit }: CharacterPageProps) {
   const character = useLibraryCharacter(characterId);
   // Followed here too, so a look that is made after the drawer is closed still shows up.
   const looks = useCharacterLooks(characterId);
   const edit = useEditCharacter();
-  const [deleteOpened, setDeleteOpened] = useState(false);
-  // The Create panel's form lives here, so a take in the gallery can fill it.
+  const [deleting, setDeleting] = useState<{ id: number; name: string }[] | null>(null);
+  const deletion = useLibraryItemsDeletion({
+    kind: "character",
+    items: deleting,
+    onClose: () => setDeleting(null),
+    onFinished: (deleted) => deleted.includes(characterId) && onBack(),
+  });
+  // The forms of the Takes and Audio–video tabs live here, so switching tabs keeps them, and a
+  // take in the gallery can fill the Create panel.
   const [takeForm, setTakeForm] = useState<TakeFormState>(DEFAULT_TAKE_FORM);
-  const [workspace, setWorkspace] = useState<Workspace>("takes");
-  // The Audio video form lives here too, so switching to the takes and back keeps the text.
   const [avForm, setAvForm] = useState<AvFormState>(DEFAULT_AV_FORM);
+  // The banner and the Overview open another tab.
+  const [, setTab] = useUrlParam("tab", TAB_CODEC);
 
   function reuseTake(take: CharacterTake) {
     setTakeForm(takeToForm(take));
     document.getElementById(CREATE_PANEL_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  const back = (
-    <Group>
-      <Button variant="subtle" size="compact-sm" onClick={onBack}>
-        Back to the characters
-      </Button>
-    </Group>
-  );
-
-  if (character.isLoading) {
-    return (
-      <Stack gap="md">
-        {back}
-        <Loader size="sm" />
-      </Stack>
-    );
-  }
-  if (character.isError || !character.data) {
-    return (
-      <Stack gap="md">
-        {back}
-        <Alert color="red" title="Could not open the character">
-          {describeError(character.error)}
-        </Alert>
-      </Stack>
-    );
-  }
-
   const data = character.data;
   const newest = looks.data?.[0] ?? null;
   const lookInProgress = newest !== null && lookIsBusy(newest);
+  const picture = data ? frontPicture(data) : null;
+
+  const tabs: LibraryItemTab<CharacterTab>[] = data
+    ? [
+        {
+          value: "overview",
+          label: "Overview",
+          content: () => <Overview character={data} onEdit={onEdit} onMakeLook={() => setTab("looks")} />,
+        },
+        {
+          value: "looks",
+          label: "Looks and outfits",
+          content: () => (
+            <Stack gap="lg">
+              <Paper withBorder p="md">
+                <Stack gap="sm">
+                  <SectionHeader title="Looks" />
+                  <LookPicker character={data} />
+                </Stack>
+              </Paper>
+              <Paper withBorder p="md">
+                <Outfits characterId={data.id} />
+              </Paper>
+            </Stack>
+          ),
+        },
+        {
+          value: "takes",
+          label: "Takes",
+          content: () => (
+            <Stack gap="lg">
+              <CreatePanel character={data} form={takeForm} onChange={setTakeForm} />
+              <TakeGallery characterId={data.id} onReuse={reuseTake} />
+            </Stack>
+          ),
+        },
+        {
+          value: "audio-video",
+          label: "Audio–video tests",
+          content: () => <AudioVideoPanel character={data} form={avForm} onChange={setAvForm} />,
+        },
+        {
+          value: "usage",
+          label: "Usage and versions",
+          content: () => (
+            <Grid gap="lg">
+              <Grid.Col span={{ base: 12, lg: 6 }}>
+                <Paper withBorder p="md">
+                  <UsedByProjects characterId={data.id} name={data.name} />
+                </Paper>
+              </Grid.Col>
+              <Grid.Col span={{ base: 12, lg: 6 }}>
+                <Paper withBorder p="md">
+                  <VersionHistory characterId={data.id} />
+                </Paper>
+              </Grid.Col>
+            </Grid>
+          ),
+        },
+      ]
+    : [];
 
   return (
-    <Stack gap="md">
-      {back}
-      <DeleteLibraryItemModal
-        kind="character"
-        libraryId={data.id}
-        name={data.name}
-        opened={deleteOpened}
-        onClose={() => setDeleteOpened(false)}
-        onDeleted={onBack}
-      />
-      <Grid gap="lg">
-        <Grid.Col span={{ base: 12, lg: 4 }}>
-          <Paper withBorder p="md" radius="md">
-            <Stack gap="md">
-              <Stack gap={4}>
-                <Group gap="xs" align="center">
-                  <Title order={3}>{data.name}</Title>
-                  {data.version !== null && (
-                    <Badge variant="light" color="blue" title="The newest version of this character">
-                      v{data.version}
-                    </Badge>
-                  )}
-                  {data.voice !== null ? (
-                    <Badge variant="light" color="grape">
-                      voice: {data.voice.name}
-                    </Badge>
-                  ) : (
-                    <Badge variant="light" color="gray">
-                      mute
-                    </Badge>
-                  )}
-                  {data.archived && (
-                    <Badge variant="light" color="orange">
-                      archived
-                    </Badge>
-                  )}
-                  {data.origin !== null && (
-                    <Badge
-                      variant="light"
-                      color="teal"
-                      title={`Made from the character "${data.origin.discovery_id}" of the project ${data.origin.project_name}`}
-                    >
-                      from project: {data.origin.project_name}
-                    </Badge>
-                  )}
-                </Group>
-                <Text size="sm" c="dimmed">
-                  {characterSubtitle(data)}
+    <>
+      <LibraryItemPage
+        backLabel="All characters"
+        onBack={onBack}
+        loading={character.isLoading}
+        error={character.isError ? character.error : null}
+        onRetry={() => void character.refetch()}
+        errorTitle="Could not open the character"
+        picture={picture !== null ? <img src={picture} alt="" /> : undefined}
+        title={data?.name}
+        badges={
+          data && (
+            <>
+              {data.version !== null && (
+                <Badge variant="light" title="The newest version of this character">
+                  v{data.version}
+                </Badge>
+              )}
+              <CharacterBadges character={data} full />
+            </>
+          )
+        }
+        subtitle={data ? characterSubtitle(data) : undefined}
+        actions={
+          data && (
+            <>
+              <Button
+                variant="default"
+                leftSection={<Icons.edit size={ICON_SIZE.button} />}
+                onClick={() => onEdit(PROFILE_STEP)}
+              >
+                Edit profile
+              </Button>
+              <Button variant="default" onClick={() => onEdit(VOICE_STEP)}>
+                Voice…
+              </Button>
+            </>
+          )
+        }
+        menu={
+          data
+            ? [
+                {
+                  label: data.archived ? "Unarchive" : "Archive",
+                  icon: data.archived ? Icons.unarchive : Icons.archive,
+                  disabled: edit.isPending,
+                  onClick: () =>
+                    edit.mutate(
+                      { characterId: data.id, body: { archived: !data.archived } },
+                      {
+                        onSuccess: () =>
+                          notify.success(data.archived ? `${data.name} brought back.` : `${data.name} archived.`, {
+                            undo: () => edit.mutate({ characterId: data.id, body: { archived: data.archived } }),
+                          }),
+                      },
+                    ),
+                },
+                {
+                  label: "Delete…",
+                  icon: Icons.delete,
+                  destructive: true,
+                  onClick: () => setDeleting([{ id: data.id, name: data.name }]),
+                },
+              ]
+            : []
+        }
+        banner={
+          lookInProgress && (
+            <Alert color="blue" p="xs" icon={<Icons.running size={ICON_SIZE.nav} />}>
+              <Group gap="xs" justify="space-between">
+                <Text size="sm">
+                  {newest.status === "choosing"
+                    ? "A new look is ready to choose from: use the candidate you like."
+                    : "A new look is being made. It becomes the character's look when it is ready."}
                 </Text>
-              </Stack>
-
-              <Group gap="xs">
-                <Button size="compact-sm" variant="default" onClick={() => onEdit(PROFILE_STEP)}>
-                  Edit
-                </Button>
-                <Button size="compact-sm" variant="default" onClick={() => onEdit(LOOK_STEP)}>
-                  New look
-                </Button>
-                <Button size="compact-sm" variant="default" onClick={() => onEdit(VOICE_STEP)}>
-                  Voice
-                </Button>
-                <Button
-                  size="compact-sm"
-                  variant="subtle"
-                  color="orange"
-                  loading={edit.isPending}
-                  onClick={() => edit.mutate({ characterId: data.id, body: { archived: !data.archived } })}
-                >
-                  {data.archived ? "Unarchive" : "Archive"}
-                </Button>
-                <Button
-                  size="compact-sm"
-                  variant="subtle"
-                  color="red"
-                  onClick={() => setDeleteOpened(true)}
-                >
-                  Delete
+                <Button size="compact-xs" variant="light" onClick={() => setTab("looks")}>
+                  Open Looks and outfits
                 </Button>
               </Group>
-              {edit.isError && (
-                <Alert color="red" p="xs">
-                  {describeError(edit.error)}
-                </Alert>
-              )}
-
-              {lookInProgress && (
-                <Alert color="blue" p="xs" title="A new look is being made">
-                  <Group gap="xs">
-                    <Text size="sm">
-                      {newest.status === "choosing"
-                        ? "Choose a master picture."
-                        : "It becomes the character's look when it is ready."}
-                    </Text>
-                    <Button size="compact-xs" variant="light" onClick={() => onEdit(LOOK_STEP)}>
-                      Open
-                    </Button>
-                  </Group>
-                </Alert>
-              )}
-
-              <References character={data} />
-
-              <Stack gap={4}>
-                <Detail label="Era" value={eraText(data)} />
-                <Detail label="Appearance" value={data.appearance} />
-                <Detail label="Outfit" value={data.outfit} />
-                <Detail label="Personality" value={data.personality} />
-                <Detail label="Notes" value={data.notes} />
-                <Detail label="Voice description" value={data.voice_description} />
-                <Detail label="Mouth" value={data.has_visible_mouth ? "visible" : "not visible (no lip sync)"} />
-              </Stack>
-
-              <DefinitionSection definition={data.definition} />
-
-              <Outfits characterId={data.id} />
-
-              <UsedByProjects characterId={data.id} name={data.name} />
-
-              <VersionHistory characterId={data.id} />
-            </Stack>
-          </Paper>
-        </Grid.Col>
-
-        <Grid.Col span={{ base: 12, lg: 8 }}>
-          <Stack gap="lg">
-            <SegmentedControl
-              value={workspace}
-              onChange={(value) => setWorkspace(value as Workspace)}
-              data={[
-                { value: "takes", label: "Takes" },
-                { value: "audio_video", label: "Audio video" },
-              ]}
-            />
-            {workspace === "takes" ? (
-              <>
-                <CreatePanel character={data} form={takeForm} onChange={setTakeForm} />
-                <TakeGallery characterId={data.id} onReuse={reuseTake} />
-              </>
-            ) : (
-              <AudioVideoPanel character={data} form={avForm} onChange={setAvForm} />
-            )}
-          </Stack>
-        </Grid.Col>
-      </Grid>
-    </Stack>
+            </Alert>
+          )
+        }
+        tabs={tabs}
+        tabCodec={TAB_CODEC}
+      />
+      <DeleteDialog {...deletion} />
+    </>
   );
 }

@@ -1,729 +1,566 @@
-import { useState } from "react";
-import {
-  Alert,
-  Badge,
-  Button,
-  Collapse,
-  Divider,
-  FileButton,
-  Group,
-  Loader,
-  Paper,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, Stack, Text } from "@mantine/core";
+import { useQueryClient } from "@tanstack/react-query";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
-  measuredSeconds,
+  putSceneTakeSource,
+  refreshSpeechAudio,
+  startSceneTake,
   useMakeAllSpeech,
   useMakeOneSpeech,
   useMakeSceneTake,
+  useSetSceneTakeSource,
   useSpeechAudio,
   type SpeechSceneAudio,
-  type SpeechTake,
-  type SpeechUnitAudio,
+  type TakeSource,
 } from "../../api/speechAudio";
 import {
+  planSceneSpeechUnits,
+  refreshSpeechUnits,
   usePlanAllSpeechUnits,
   usePlanOneSceneSpeechUnits,
-  totalSeconds,
   useSaveSpeechUnits,
   useSpeechUnits,
-  type SpeechUnitInput,
   type SpeechUnitsEntry,
 } from "../../api/speechUnits";
-import {
-  useUploadSceneRecording,
-  type RecordingOrigin,
-} from "../../api/voiceRecordings";
-import { ArtifactViewer } from "./ArtifactViewer";
+import { useUploadSceneRecording, type RecordingOrigin } from "../../api/voiceRecordings";
 import { FullRecordingPanel } from "./FullRecordingPanel";
-import { PromptHoverCard } from "./PromptHoverCard";
 import { ReplaceManualModal } from "./ReplaceManualModal";
-import { SceneRecordingModal } from "./SceneRecordingModal";
-import { SpeechUnitsEditor } from "./SpeechUnitsEditor";
-import { SpeechUnitsView, TimingBadge } from "./SpeechUnitsView";
+import { SceneRecordingWindow } from "./recordingWindows";
+import { SceneList } from "./speech/SceneList";
+import { SceneSpeech } from "./speech/SceneSpeech";
+import {
+  hasAudio,
+  sceneSearchText,
+  speechScenes,
+  takesOf,
+  timingProblem,
+  type SpeechPart,
+  type SpeechScene,
+} from "./speech/speechModel";
+import classes from "./speech.module.css";
+import { matchesQuery, queryWords } from "../common/spokenMatch";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmAction, confirmThen } from "../../ui/confirmAction";
+import { EmptyState } from "../../ui/EmptyState";
+import { Icons } from "../../ui/icons";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { BulkActionBar, SelectAllHeader, runBulk, useListKeyboard, useSelection, type BulkAction } from "../../ui/selection";
+import { PanelHeader, StepToolbar, type StepNote } from "../../ui/step";
+import { urlParam, useUrlState } from "../../ui/useUrlState";
+import { stepHelp } from "../../help";
 
 type SpeechUnitsPanelProps = {
   projectId: number;
+  /**
+   * The board's step this panel is open for: `units` (Plan the speech) shows each scene's units
+   * and splits, `synthesis` (Speak the lines) its takes with A/B, and `timings` (Time the words)
+   * the take's timed words. A recorded explainer's whole-video recording comes first on
+   * `synthesis`, after the scenes on the others.
+   */
+  part: SpeechPart;
 };
 
-const STATUS: Record<
-  SpeechUnitsEntry["status"],
-  { label: string; color: string }
-> = {
-  not_planned: { label: "Not planned", color: "gray" },
-  planned: { label: "Planned", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
+const FILTERS = ["all", "look"] as const;
+
+/** The open scene and the filter live in the address, so a link (the Overview's ?scene=) reopens them. */
+const SPEECH_URL = {
+  scene: urlParam.string(),
+  filter: urlParam.oneOf(FILTERS, "all"),
 };
 
-const TAKE_STATUS: Record<
-  SpeechTake["status"],
-  { label: string; color: string }
-> = {
-  unavailable: { label: "Cannot be made", color: "gray" },
-  none: { label: "Not made", color: "gray" },
-  in_progress: { label: "Being made", color: "blue" },
-  failed: { label: "Failed", color: "red" },
-  ready: { label: "Made", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
+const SCENE_NOUN = ["scene", "scenes"] as const;
 
-/** The labels of a take a person records (REC-002). Nothing is "made" or "cannot be made". */
-const RECORDED_TAKE_STATUS: Record<
-  SpeechTake["status"],
-  { label: string; color: string }
-> = {
-  unavailable: { label: "Not recorded", color: "gray" },
-  none: { label: "Not recorded", color: "gray" },
-  in_progress: { label: "Being processed", color: "blue" },
-  failed: { label: "Failed", color: "red" },
-  ready: { label: "Recorded", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
-
-type TakeLineProps = {
-  take: SpeechTake;
-  busy: boolean;
-  /** True when a person records the takes (REC-002): nothing is made, so there is no Make. */
-  recorded: boolean;
-  onMake: () => void;
-  /** Recorded voice only: whether this scene can be recorded now (its plan is current). */
-  canRecord: boolean;
-  onRecord: () => void;
-  /** Recorded voice only: a file the person chose for this scene. */
-  onUpload: (file: File | null) => void;
-};
-
-/** The files a recording may be: the server decides by what is inside, not by the name. */
-const RECORDING_ACCEPT = ".wav,.mp3,.webm,.m4a,.mp4,audio/*";
-
-/**
- * The one take of a scene of a continuous explainer (FLOW-003): its status, the presenter's
- * voice, the player with the measured length, why it is out of date or cannot be made, and the
- * button to make it. The scene's units are spoken inside it, not one by one. For a recorded
- * explainer (REC-003) the buttons record the scene in the browser or upload a file for it.
- */
-function TakeLine({
-  take,
-  busy,
-  recorded,
-  onMake,
-  canRecord,
-  onRecord,
-  onUpload,
-}: TakeLineProps) {
-  const status = recorded
-    ? RECORDED_TAKE_STATUS[take.status]
-    : TAKE_STATUS[take.status];
-  const label =
-    take.status === "none" || take.status === "unavailable"
-      ? "Make the take"
-      : take.status === "failed"
-        ? "Retry"
-        : "Make the take again";
-  return (
-    <Stack gap={4}>
-      <Group gap="xs" align="center">
-        <Badge variant="light" color={status.color}>
-          Take: {status.label}
-        </Badge>
-        {take.audio !== null && (
-          <Text size="xs" c="dimmed">
-            {take.audio.measured_seconds.toFixed(1)} s
-          </Text>
-        )}
-        {recorded && take.audio !== null && (
-          <Text size="xs" c="dimmed">
-            Recorded
-          </Text>
-        )}
-        {!recorded && take.voice_name !== null && (
-          <Text size="xs" c="dimmed">
-            {take.voice_name}, directed
-          </Text>
-        )}
-        {take.word_timing !== null && <TimingBadge timing={take.word_timing} />}
-        {!recorded && (
-          <Button
-            size="compact-xs"
-            variant="default"
-            disabled={!take.can_run || busy}
-            onClick={onMake}
-            title={`Delivery: ${take.instruction}`}
-          >
-            {label}
-          </Button>
-        )}
-        {recorded && (
-          <>
-            <Button
-              size="compact-xs"
-              variant="default"
-              disabled={!canRecord || busy}
-              onClick={onRecord}
-            >
-              {take.status === "ready" ? "Record again" : "Record this scene"}
-            </Button>
-            <FileButton onChange={onUpload} accept={RECORDING_ACCEPT}>
-              {(props) => (
-                <Button
-                  {...props}
-                  size="compact-xs"
-                  variant="default"
-                  disabled={!canRecord || busy}
-                >
-                  Upload for this scene
-                </Button>
-              )}
-            </FileButton>
-          </>
-        )}
-      </Group>
-      {take.audio !== null && (
-        <audio
-          src={take.audio.url}
-          controls
-          preload="metadata"
-          style={{ width: "100%", maxWidth: 420 }}
-        />
-      )}
-      {take.reasons.map((reason) => (
-        <Text key={reason} size="xs" c="yellow.8">
-          {reason}
-        </Text>
-      ))}
-      {take.error !== null && (
-        <Text size="xs" c="red">
-          {take.error}
-        </Text>
-      )}
-      {take.word_timing?.status === "estimated" && (
-        <Text size="xs" c="red">
-          Too few words matched ({take.word_timing.match_percent ?? 0}% of{" "}
-          {take.word_timing.threshold ?? 0}% needed) to cut on.{" "}
-          {recorded ? "Record it again." : "Make the take again."}
-        </Text>
-      )}
-      {take.blocked_reason !== null &&
-        take.status !== "in_progress" &&
-        !take.reasons.includes(take.blocked_reason) && (
-          <Text size="xs" c="dimmed">
-            {take.blocked_reason}
-          </Text>
-        )}
-    </Stack>
-  );
-}
-
-type EntryRowProps = {
-  entry: SpeechUnitsEntry;
-  characterNames: Record<string, string>;
-  /** True when nothing can be planned yet; the reason is shown once, above the list. */
-  projectBlocked: boolean;
-  busy: boolean;
-  onPlan: () => void;
-  saving: boolean;
-  saveError: unknown;
-  onStartEdit: () => void;
-  onSave: (units: SpeechUnitInput[], done: () => void) => void;
-  /** Where the audio of this scene's units stands (PHASE-019). */
-  sceneAudio: SpeechSceneAudio | undefined;
-  speechBusy: boolean;
-  onMake: (unitId: string) => void;
-  onMakeTake: () => void;
-  /** True when a person records the takes (REC-002). */
-  recorded: boolean;
-  /** Recorded voice (REC-003): sends a recording of this scene, made here or chosen as a file. */
-  onSendRecording: (
-    unitsVersion: number,
-    origin: RecordingOrigin,
-    file: Blob,
-    done: () => void,
-  ) => void;
-  /** True while a recording made in the browser is being sent, and why the last one failed. */
-  recordingSending: boolean;
-  recordingError: unknown;
-  onRecordingOpen: () => void;
-};
-
-/**
- * One scene: its status, why its plan is out of date, and the speech units themselves, which
- * can be re-split by hand.
- */
-function EntryRow({
-  entry,
-  characterNames,
-  projectBlocked,
-  busy,
-  onPlan,
-  saving,
-  saveError,
-  onStartEdit,
-  onSave,
-  sceneAudio,
-  speechBusy,
-  onMake,
-  onMakeTake,
-  recorded,
-  onSendRecording,
-  recordingSending,
-  recordingError,
-  onRecordingOpen,
-}: EntryRowProps) {
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [recordingOpen, setRecordingOpen] = useState(false);
-  const status = STATUS[entry.status];
-  const planned = entry.status === "planned" || entry.status === "out_of_date";
-  // Why this one scene cannot be planned, when that is about the scene itself.
-  const reason = projectBlocked ? null : entry.blocked_reason;
-  const audioByUnit: Record<string, SpeechUnitAudio> = Object.fromEntries(
-    (sceneAudio?.units ?? []).map((unit) => [unit.unit_id, unit]),
-  );
-  const take = sceneAudio?.take ?? null;
-  // A scene can be recorded once its speech units are planned and current: the recording is of
-  // exactly those words, and the version tells the server which words the person was shown.
-  const unitsVersion =
-    entry.status === "planned" && entry.units !== null
-      ? (entry.version?.version ?? null)
-      : null;
-  const canRecord = unitsVersion !== null && !projectBlocked;
-  const made = (sceneAudio?.units ?? []).filter(
-    (unit) => unit.audio !== null,
-  ).length;
-
-  return (
-    <Stack gap={6}>
-      <Group align="flex-start" wrap="nowrap" gap="sm">
-        <Badge
-          variant="outline"
-          color="gray"
-          miw={40}
-          style={{ flexShrink: 0, textTransform: "none" }}
-        >
-          {entry.index}
-        </Badge>
-        <Stack gap={4} style={{ flexGrow: 1 }}>
-          <Group gap="xs">
-            <Text size="sm" fw={500}>
-              {entry.title}
-            </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
-            {entry.version !== null && (
-              <PromptHoverCard
-                jobId={entry.version.job_id}
-                source={entry.version.source}
-              >
-                <Badge variant="light" style={{ cursor: "help" }}>
-                  v{entry.version.version}
-                </Badge>
-              </PromptHoverCard>
-            )}
-            {entry.units !== null && (
-              <Badge variant="light" color="gray">
-                {entry.units.units.length} units, about{" "}
-                {totalSeconds(entry.units).toFixed(1)} s
-              </Badge>
-            )}
-            {entry.units !== null &&
-              sceneAudio !== undefined &&
-              take === null && (
-                <Badge
-                  variant="light"
-                  color={made === entry.units.units.length ? "green" : "gray"}
-                  title="Units with speech, and the measured length of that speech"
-                >
-                  {made} of {entry.units.units.length} spoken
-                  {made > 0 &&
-                    `, ${measuredSeconds(sceneAudio.units).toFixed(1)} s`}
-                </Badge>
-              )}
-            {entry.units !== null && entry.units.warnings.length > 0 && (
-              <Badge
-                variant="light"
-                color="yellow"
-                title="Pieces that are over their limit and could not be cut any further"
-              >
-                {entry.units.warnings.length} over the limit
-              </Badge>
-            )}
-          </Group>
-          <Text size="sm" c="dimmed">
-            {entry.description}
-          </Text>
-          {reason !== null && (
-            <Text size="xs" c="dimmed">
-              {reason}
-            </Text>
-          )}
-          {take !== null && (
-            <TakeLine
-              take={take}
-              busy={speechBusy}
-              recorded={recorded}
-              onMake={onMakeTake}
-              canRecord={canRecord}
-              onRecord={() => {
-                onRecordingOpen();
-                setRecordingOpen(true);
-              }}
-              onUpload={(file) => {
-                if (file !== null && unitsVersion !== null) {
-                  onSendRecording(
-                    unitsVersion,
-                    "upload",
-                    file,
-                    () => undefined,
-                  );
-                }
-              }}
-            />
-          )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow.8">
-              {text}
-            </Text>
-          ))}
-        </Stack>
-        <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-          {entry.units !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? "Hide the units" : "Show the units"}
-            </Button>
-          )}
-          {entry.units !== null && (
-            <Button
-              size="compact-sm"
-              variant="default"
-              disabled={editing || busy}
-              onClick={() => {
-                onStartEdit();
-                setOpen(false);
-                setEditing(true);
-              }}
-            >
-              Edit
-            </Button>
-          )}
-          <Button
-            size="compact-sm"
-            variant="default"
-            disabled={!entry.can_run || busy || editing}
-            onClick={onPlan}
-          >
-            {planned ? "Plan again" : "Plan"}
-          </Button>
-        </Group>
-      </Group>
-      {editing && entry.units !== null && (
-        <Paper withBorder p="md" radius="sm" ml={34}>
-          <SpeechUnitsEditor
-            initial={entry.units.units}
-            characterNames={characterNames}
-            saving={saving}
-            error={saveError}
-            onSave={(units) => onSave(units, () => setEditing(false))}
-            onCancel={() => setEditing(false)}
-          />
-        </Paper>
-      )}
-      {entry.units !== null && entry.version !== null && !editing && (
-        <Collapse expanded={open}>
-          <ArtifactViewer
-            title="Speech units"
-            version={entry.version.version}
-            source={entry.version.source}
-            jobId={entry.version.job_id}
-            createdAt={entry.version.created_at}
-          >
-            <SpeechUnitsView
-              units={entry.units}
-              characterNames={characterNames}
-              audio={take === null ? audioByUnit : undefined}
-              busy={speechBusy}
-              onMake={onMake}
-            />
-          </ArtifactViewer>
-        </Collapse>
-      )}
-      {recorded && take !== null && (
-        <SceneRecordingModal
-          opened={recordingOpen}
-          onClose={() => setRecordingOpen(false)}
-          sceneTitle={entry.title}
-          text={take.text}
-          sending={recordingSending}
-          error={recordingError}
-          onSend={(file) => {
-            if (unitsVersion !== null) {
-              onSendRecording(unitsVersion, "browser", file, () =>
-                setRecordingOpen(false),
-              );
-            }
-          }}
-        />
-      )}
-    </Stack>
-  );
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
 }
 
 /**
- * The Speech Planning stage: each scene's narration and dialogue events are cut into speech
- * units with an estimated length. It is plain code, so planning is instant and uses no model. A
- * scene can only be planned once its events are extracted. **Plan all** covers every scene whose
- * units are missing or out of date.
+ * 1 when "Generate missing scenes" would make this scene's generated take in a recorded
+ * explainer, else 0 (REC-007). It mirrors the server's rule: a scene that uses its recorded take
+ * is left alone unless that take is missing or out of date and no full recording is about to
+ * give it one.
  */
-export function SpeechUnitsPanel({ projectId }: SpeechUnitsPanelProps) {
-  const { data, isLoading, isError, error } = useSpeechUnits(projectId);
+function scenesToGenerate(scene: SpeechSceneAudio): number {
+  const { take, other_take: otherTake } = scene;
+  if (take === null) {
+    return 0;
+  }
+  if (scene.take_source === "generated") {
+    return take.can_run && take.status !== "ready" ? 1 : 0;
+  }
+  const noUsableRecording = !take.awaiting_recording && (take.status === "none" || take.status === "out_of_date");
+  return noUsableRecording && otherTake !== null && otherTake.can_run && otherTake.status !== "in_progress" ? 1 : 0;
+}
+
+/** "Time the words": one warning for each take or unit whose word timing needs a look. */
+function timingNotes(scenes: readonly SpeechSceneAudio[], titles: Map<string, string>): StepNote[] {
+  const notes: StepNote[] = [];
+  for (const scene of scenes) {
+    const title = titles.get(scene.scene_id) ?? scene.scene_id;
+    const takeProblem = scene.take ? timingProblem(scene.take.word_timing) : null;
+    if (takeProblem !== null) {
+      notes.push({ key: `timing:${scene.scene_id}`, tone: "warning", text: `${title}: ${takeProblem}.` });
+    }
+    scene.units.forEach((unit, index) => {
+      const problem = timingProblem(unit.word_timing);
+      if (problem !== null) {
+        notes.push({
+          key: `timing:${scene.scene_id}:${unit.unit_id}`,
+          tone: "warning",
+          text: `${title}, unit ${index + 1}: ${problem}.`,
+        });
+      }
+    });
+  }
+  return notes;
+}
+
+/**
+ * The speech of a project, scene by scene (UX-021): the scenes on the left (status, length,
+ * selection for bulk actions, J/K to move), the open scene on the right, as the open step looks
+ * at it (`SceneSpeech`). The open scene is `?scene=`, so the Overview's scene matrix opens it.
+ *
+ * Speech units are cut by plain code (no model, nothing paid). Speech itself is made on the
+ * remote server and asks first with the count. A recorded explainer records its takes; each scene
+ * can also be generated, and **Use this** switches between the two takes, both kept.
+ */
+export function SpeechUnitsPanel({ projectId, part: view }: SpeechUnitsPanelProps) {
+  const queryClient = useQueryClient();
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useSpeechUnits(projectId);
   const planAll = usePlanAllSpeechUnits(projectId);
   const planOne = usePlanOneSceneSpeechUnits(projectId);
   const save = useSaveSpeechUnits(projectId);
-  // The scene whose newest units the user cut, waiting for "yes, plan them again".
+  // The scene whose newest units the owner cut, waiting for "yes, plan them again".
   const [confirming, setConfirming] = useState<SpeechUnitsEntry | null>(null);
   const audio = useSpeechAudio(projectId);
   const makeAll = useMakeAllSpeech(projectId);
   const makeOne = useMakeOneSpeech(projectId);
   const makeTake = useMakeSceneTake(projectId);
-  // Recorded voice (REC-003): a file the person chose, and a recording made in the modal. They
-  // are two mutations so that each one's error shows where the person is looking.
+  const switchTake = useSetSceneTakeSource(projectId);
+  // Recorded voice (REC-003): a file the owner chose, and a recording made in the window. Two
+  // mutations so that each one's error shows where the owner is looking.
   const sendFile = useUploadSceneRecording(projectId);
-  const sendRecording = useUploadSceneRecording(projectId);
+  const sendRecording = useUploadSceneRecording(projectId, { errorShownInline: true });
+  const [recordingSceneId, setRecordingSceneId] = useState<string | null>(null);
 
-  const busy = planAll.isPending || planOne.isPending;
-  const entries = data?.entries ?? [];
+  const [url, setUrl] = useUrlState(SPEECH_URL);
+  const [search, setSearch] = useState("");
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  const entries = useMemo(() => data?.entries ?? [], [data]);
   const projectBlocked = (data?.blocked_reason ?? null) !== null;
-  const characterNames = Object.fromEntries(
-    (data?.characters ?? []).map((character) => [character.id, character.name]),
+  const characterNames = useMemo(
+    () => Object.fromEntries((data?.characters ?? []).map((character) => [character.id, character.name])),
+    [data],
   );
-  // What "Plan all" would do: the scenes that may run and are not planned and current.
-  const allCount = entries.filter(
-    (entry) => entry.can_run && entry.status !== "planned",
-  ).length;
+  const audioByScene = useMemo(
+    () => Object.fromEntries((audio.data?.scenes ?? []).map((scene) => [scene.scene_id, scene])),
+    [audio.data],
+  );
+  const continuous = audio.data?.continuous ?? false;
+  // A recorded explainer (REC-002): its takes are recorded or uploaded, and each scene can
+  // instead be made by the speech model (REC-007).
+  const recorded = audio.data?.take_source === "recorded";
+
+  const scenes = useMemo(() => speechScenes(view, entries, audioByScene), [view, entries, audioByScene]);
+  const words = useMemo(() => queryWords(search), [search]);
+  const lookCount = scenes.filter((scene) => scene.needsLook).length;
+  const shown = scenes.filter(
+    (scene) => (url.filter === "all" || scene.needsLook) && matchesQuery(words, sceneSearchText(scene)),
+  );
+  const shownIds = shown.map((scene) => scene.id);
+  const allIds = useMemo(() => scenes.map((scene) => scene.id), [scenes]);
+  const open: SpeechScene | null =
+    scenes.find((scene) => scene.id === url.scene) ?? shown[0] ?? scenes[0] ?? null;
+  const openPosition = open === null ? -1 : shownIds.indexOf(open.id);
+
+  const selection = useSelection<string, SpeechScene>({
+    orderedKeys: shownIds,
+    knownKeys: allIds,
+    items: scenes,
+    keyOf: (scene) => scene.id,
+  });
+  const openScene = (sceneId: string) => setUrl({ scene: sceneId });
+  const keyboard = useListKeyboard({ keys: shownIds, containerRef: listRef, selection, onOpen: openScene });
+  const { focusedKey, setFocusedKey } = keyboard;
+  // J and K open the next scene directly, as a review queue does.
+  useEffect(() => {
+    if (focusedKey !== null && focusedKey !== url.scene) {
+      setUrl({ scene: focusedKey });
+    }
+    // Only the keyboard moves this: a click or a link sets the scene itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusedKey]);
+  // The other way round: a scene opened by a link, a click or the arrows is where J and K go on from.
+  const openId = open?.id ?? null;
+  useEffect(() => {
+    if (openId !== null && openId !== focusedKey) {
+      setFocusedKey(openId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId]);
+
+  const titles = new Map(entries.map((entry) => [entry.id, entry.title]));
+  const allCount = entries.filter((entry) => entry.can_run && entry.status !== "planned").length;
   const skipped = planAll.data?.skipped ?? [];
 
-  const audioByScene = Object.fromEntries(
-    (audio.data?.scenes ?? []).map((scene) => [scene.scene_id, scene]),
-  );
-  const speechBusy =
-    makeAll.isPending ||
-    makeOne.isPending ||
-    makeTake.isPending ||
-    sendFile.isPending ||
-    sendRecording.isPending;
-  const continuous = audio.data?.continuous ?? false;
-  // A recorded explainer (REC-002) has no Make: its takes are recorded or uploaded.
-  const recorded = audio.data?.take_source === "recorded";
-  // What "Make all" would do: the units (or, for a continuous explainer, the scene takes) that
-  // may run and have no current audio.
+  // What "Generate missing" would speak: the units (or, for a continuous explainer, the scene
+  // takes) that may run and have no current audio. In a recorded explainer (REC-007) it is the
+  // scenes with no usable recorded take that the speech model can speak, and the scenes already
+  // switched to the generated voice that have no current take.
   const speechCount = (audio.data?.scenes ?? []).reduce(
     (sum, scene) =>
       sum +
-      (continuous ? [scene.take] : scene.units).filter(
-        (item) =>
-          item !== null &&
-          item.can_run &&
-          item.status !== "ready" &&
-          item.status !== "in_progress",
-      ).length,
+      (recorded
+        ? scenesToGenerate(scene)
+        : (continuous ? [scene.take] : scene.units).filter(
+            (item) => item !== null && item.can_run && item.status !== "ready" && item.status !== "in_progress",
+          ).length),
     0,
   );
-  // The units "Make all" left alone, one line for each reason.
+  const speechUnit = recorded || continuous ? "scene take" : "speech unit";
+  // The units "Generate missing" left alone, one line for each reason.
   const leftAlone = new Map<string, number>();
   for (const item of makeAll.data?.skipped ?? []) {
     leftAlone.set(item.reason, (leftAlone.get(item.reason) ?? 0) + 1);
   }
 
-  return (
-    <Paper withBorder p="md" radius="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Speech units</Title>
-            <Text size="sm" c="dimmed">
-              Cuts each scene&apos;s narration and dialogue into units that can
-              each be turned into speech, with an estimated length. Long
-              narration is cut at sentences and clauses; dialogue only when it
-              would not fit one shot. The pace and the limits are in Settings,
-              under Speech. Each unit can then be spoken in its character&apos;s
-              saved voice (or the narrator&apos;s); the real length is measured
-              from the speech. A continuous explainer speaks each scene as one
-              take instead, in the presenter&apos;s voice with one delivery, so
-              its pace is even. With recorded voice, you record the whole video
-              in one go, or each scene on its own, in the browser or from a
-              file, and read the text word for word. A whole recording is cut
-              into the scenes at your pauses.
-            </Text>
-          </Stack>
-          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-            <Button
-              onClick={() => planAll.mutate()}
-              loading={planAll.isPending}
-              disabled={
-                isLoading || isError || busy || projectBlocked || allCount === 0
-              }
-            >
-              Plan all
-            </Button>
-            {!recorded && (
-              <Button
-                variant="default"
-                onClick={() => makeAll.mutate()}
-                loading={makeAll.isPending}
-                disabled={
-                  audio.isLoading ||
-                  audio.isError ||
-                  speechBusy ||
-                  projectBlocked ||
-                  speechCount === 0
-                }
-                title="Speak every unit (or every scene, for a continuous explainer) that has no current speech"
-              >
-                Make all speech
-              </Button>
-            )}
-          </Group>
-        </Group>
+  const planButton = (
+    <Button
+      variant={view === "units" ? "filled" : "default"}
+      onClick={() => planAll.mutate()}
+      loading={planAll.isPending}
+      disabled={isLoading || isError || projectBlocked || allCount === 0}
+      title="Cut every scene that has no current units. It is plain code: nothing is paid."
+    >
+      {entries.every((entry) => entry.status === "not_planned") ? "Generate all" : `Generate missing (${allCount})`}
+    </Button>
+  );
+  const speechButton = (
+    <PaidButton
+      variant={view === "units" ? "default" : "filled"}
+      cost={{ remoteJobs: speechCount, remoteUnit: speechUnit }}
+      confirm={{
+        title: recorded
+          ? `Generate the speech of ${plural(speechCount, "scene", "scenes")}?`
+          : `Generate ${plural(speechCount, "speech", "speeches")}?`,
+        body: recorded
+          ? "The speech model speaks each scene that has no usable recording, in the presenter's voice, on the remote server, and switches those scenes to it. Your recordings are kept."
+          : "The speech model speaks each item that has no current speech, on the remote server. Earlier speech stays.",
+        confirmLabel: "Generate",
+      }}
+      onConfirm={() => makeAll.mutate()}
+      loading={makeAll.isPending}
+      disabled={audio.isLoading || audio.isError || projectBlocked || speechCount === 0}
+      tooltip={
+        recorded
+          ? "Generate the speech of every scene that has no usable recording, and switch those scenes to it"
+          : "Speak every unit (or every scene, for a continuous explainer) that has no current speech"
+      }
+    >
+      {recorded ? `Generate missing scenes (${speechCount})` : `Generate missing speech (${speechCount})`}
+    </PaidButton>
+  );
+  // The whole-video recording is how the lines are spoken: it leads on "Speak the lines" and
+  // follows the scenes elsewhere.
+  const recordingFirst = view === "synthesis";
 
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <Alert color="red" title="Could not load the speech units">
-            {describeError(error)}
-          </Alert>
-        )}
-        {planAll.isError && (
-          <Alert color="red" title="Could not plan the speech units">
-            {describeError(planAll.error)}
-          </Alert>
-        )}
-        {planOne.isError && (
-          <Alert color="red" title="Could not plan the speech units">
-            {describeError(planOne.error)}
-          </Alert>
-        )}
-        {audio.isError && (
-          <Alert color="red" title="Could not load the speech audio">
-            {describeError(audio.error)}
-          </Alert>
-        )}
-        {makeAll.isError && (
-          <Alert color="red" title="Could not make the speech">
-            {describeError(makeAll.error)}
-          </Alert>
-        )}
-        {makeTake.isError && (
-          <Alert color="red" title="Could not make the take">
-            {describeError(makeTake.error)}
-          </Alert>
-        )}
-        {sendFile.isError && (
-          <Alert color="red" title="Could not use the file">
-            {describeError(sendFile.error)}
-          </Alert>
-        )}
-        {makeOne.isError && (
-          <Alert color="red" title="Could not make the speech">
-            {describeError(makeOne.error)}
-          </Alert>
-        )}
-        {makeAll.data !== undefined && leftAlone.size > 0 && (
-          <Alert
-            color="blue"
-            title={`Made ${makeAll.data.job_ids.length} speech${
-              makeAll.data.job_ids.length === 1 ? "" : "es"
-            }. Left alone:`}
-          >
-            <Stack gap={2}>
-              {[...leftAlone.entries()].map(([reason, count]) => (
-                <Text key={reason} size="sm">
-                  {count} {count === 1 ? "item" : "items"}: {reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not planned">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.scene_id} size="sm">
-                  {item.title}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {recorded && <FullRecordingPanel projectId={projectId} />}
-        {entries.length > 0 && <Divider />}
+  const notes: StepNote[] = [
+    ...(view === "timings" ? timingNotes(audio.data?.scenes ?? [], titles) : []),
+    ...skipped.map((item) => ({
+      key: `skipped:${item.scene_id}`,
+      tone: "warning" as const,
+      text: `Not planned: ${item.title}: ${item.reason}`,
+    })),
+    ...(makeAll.data !== undefined
+      ? [...leftAlone.entries()].map(([reason, count]) => ({
+          key: `left:${reason}`,
+          text: `Left alone by the last Generate (${makeAll.data.job_ids.length} started): ${plural(count, "item", "items")}, ${reason}`,
+        }))
+      : []),
+  ];
 
-        {entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            characterNames={characterNames}
-            projectBlocked={projectBlocked}
-            busy={busy}
-            onPlan={() =>
-              entry.needs_confirmation
-                ? setConfirming(entry)
-                : planOne.mutate({
-                    sceneId: entry.id,
-                    confirmReplaceManual: false,
-                  })
-            }
-            saving={save.isPending}
-            saveError={save.error}
-            onStartEdit={() => save.reset()}
-            onSave={(units, done) =>
-              save.mutate({ sceneId: entry.id, units }, { onSuccess: done })
-            }
-            sceneAudio={audioByScene[entry.id]}
-            speechBusy={speechBusy}
-            onMake={(unitId) => makeOne.mutate({ sceneId: entry.id, unitId })}
-            onMakeTake={() => makeTake.mutate({ sceneId: entry.id })}
-            recorded={recorded}
-            onSendRecording={(unitsVersion, origin, file, done) => {
-              const mutation = origin === "upload" ? sendFile : sendRecording;
-              mutation.mutate(
-                { sceneId: entry.id, unitsVersion, origin, file },
-                { onSuccess: done },
-              );
+  // --- Bulk actions on the selected scenes -----------------------------------------------------
+
+  const selected = selection.items;
+  const refreshAll = () =>
+    Promise.all([refreshSpeechUnits(queryClient, projectId), refreshSpeechAudio(queryClient, projectId)]);
+
+  const plannable = selected.filter((scene) => scene.entry.can_run);
+  const handCut = plannable.filter((scene) => scene.entry.needs_confirmation);
+  const regenerateUnits: BulkAction = {
+    id: "plan",
+    label: `Regenerate units (${plannable.length})`,
+    icon: Icons.regenerate,
+    applies: plannable.length,
+    skipReason: "cannot be cut now",
+    noneReason: "None of the selected scenes can be cut now.",
+    onRun: () =>
+      void (async () => {
+        if (
+          handCut.length > 0 &&
+          !(await confirmAction({
+            title: `Regenerate the units of ${plural(plannable.length, "scene", "scenes")}?`,
+            body: `${plural(handCut.length, "of them was", "of them were")} cut by you; those cuts are replaced. Earlier versions stay.`,
+            confirmLabel: "Regenerate",
+          }))
+        ) {
+          return;
+        }
+        await runBulk({
+          verb: { label: "Regenerate", doing: "Regenerating", done: "regenerated" },
+          noun: SCENE_NOUN,
+          items: plannable,
+          keyOf: (scene) => scene.id,
+          labelOf: (scene) => `Scene ${scene.index}`,
+          run: (scene) => planSceneSpeechUnits(projectId, scene.id, scene.entry.needs_confirmation),
+          onSettled: () => void refreshAll(),
+        });
+      })(),
+  };
+
+  // Recorded projects: switch the selected scenes to one take, kept both ways (Undo switches back).
+  const switchable = (source: TakeSource) =>
+    selected.filter((scene) => {
+      const takes = takesOf(scene.audio);
+      const target = source === "recorded" ? takes.recorded : takes.generated;
+      return scene.audio?.take !== null && takes.inUse !== source && hasAudio(target);
+    });
+  const switchAction = (source: TakeSource): BulkAction => {
+    const items = switchable(source);
+    const other: TakeSource = source === "recorded" ? "generated" : "recorded";
+    return {
+      id: `use-${source}`,
+      label: source === "recorded" ? `Use recorded (${items.length})` : `Use generated (${items.length})`,
+      icon: Icons.useThis,
+      applies: items.length,
+      skipReason: `use it already or have no ${source} take`,
+      noneReason: `None of the selected scenes can switch to a ${source} take.`,
+      onRun: () =>
+        void runBulk({
+          verb: { label: "Switch", doing: "Switching", done: `switched to the ${source} take` },
+          noun: SCENE_NOUN,
+          items,
+          keyOf: (scene) => scene.id,
+          labelOf: (scene) => `Scene ${scene.index}`,
+          run: (scene) => putSceneTakeSource(projectId, scene.id, source),
+          undo: {
+            verb: { label: "Undo", doing: "Switching back", done: "switched back" },
+            run: (scene) => putSceneTakeSource(projectId, scene.id, other),
+          },
+          onSettled: () => void refreshSpeechAudio(queryClient, projectId),
+        }),
+    };
+  };
+
+  // Continuous explainers: generate the selected scenes' takes (paid, asks first with the count).
+  const generatable = selected.filter((scene) => {
+    const generated = takesOf(scene.audio).generated;
+    return generated !== null && generated.can_run && generated.status !== "in_progress";
+  });
+  const generateTakes: BulkAction = {
+    id: "generate",
+    label: `Generate (${generatable.length})`,
+    icon: Icons.generate,
+    applies: generatable.length,
+    skipReason: "cannot be generated now",
+    noneReason: "None of the selected scenes can be generated now.",
+    cost: { remoteJobs: generatable.length, remoteUnit: "scene take" },
+    onRun: () =>
+      confirmThen(
+        {
+          title: `Generate the takes of ${plural(generatable.length, "scene", "scenes")}?`,
+          body: recorded
+            ? "The speech model speaks each scene in the presenter's voice, on the remote server, and the scenes switch to it. Your recordings are kept."
+            : "The speech model speaks each scene as one take, on the remote server. Earlier takes stay.",
+          cost: { remoteJobs: generatable.length, remoteUnit: "scene take" },
+          confirmLabel: `Generate ${generatable.length}`,
+        },
+        () =>
+          void runBulk({
+            verb: { label: "Start", doing: "Starting", done: "started" },
+            noun: ["scene take", "scene takes"],
+            items: generatable,
+            keyOf: (scene) => scene.id,
+            labelOf: (scene) => `Scene ${scene.index}`,
+            run: (scene) => startSceneTake(projectId, scene.id),
+            onSettled: () => void refreshSpeechAudio(queryClient, projectId),
+          }),
+      ),
+  };
+
+  const bulkActions: BulkAction[] =
+    view === "units"
+      ? [regenerateUnits]
+      : continuous
+        ? [...(recorded ? [switchAction("recorded"), switchAction("generated")] : []), generateTakes]
+        : [regenerateUnits];
+
+  // --- The open scene --------------------------------------------------------------------------
+
+  const sendSceneRecording = (scene: SpeechScene, origin: RecordingOrigin, file: Blob, done: () => void) => {
+    const unitsVersion =
+      scene.entry.status === "planned" && scene.entry.units !== null ? (scene.entry.version?.version ?? null) : null;
+    if (unitsVersion === null) {
+      return;
+    }
+    const mutation = origin === "upload" ? sendFile : sendRecording;
+    mutation.mutate({ sceneId: scene.id, unitsVersion, origin, file }, { onSuccess: done });
+  };
+  const recordingScene = scenes.find((scene) => scene.id === recordingSceneId) ?? null;
+
+  const workspace =
+    scenes.length === 0 ? null : (
+      <Stack gap="sm" className={classes.workspace}>
+        <StepToolbar
+          search={{
+            value: search,
+            onChange: setSearch,
+            placeholder: "Search the spoken words",
+            matched: shown.length,
+            total: scenes.length,
+          }}
+          filters={{
+            label: "Scenes",
+            value: url.filter,
+            onChange: (filter) => setUrl({ filter }),
+            options: [
+              { value: "all", label: "All", count: scenes.length },
+              { value: "look", label: "Needs a look", count: lookCount },
+            ],
+          }}
+          select={<SelectAllHeader selection={selection} noun="scenes" compact />}
+        />
+        <div className={classes.columns}>
+          <SceneList
+            scenes={shown}
+            openId={open?.id ?? null}
+            onOpen={(sceneId) => {
+              setFocusedKey(sceneId);
+              openScene(sceneId);
             }}
-            recordingSending={sendRecording.isPending}
-            recordingError={sendRecording.error}
-            onRecordingOpen={() => sendRecording.reset()}
+            selection={selection}
+            focusedId={focusedKey}
+            containerRef={listRef}
           />
-        ))}
+          {open !== null && (
+            <SceneSpeech
+              key={open.id}
+              projectId={projectId}
+              part={view}
+              scene={open}
+              position={Math.max(openPosition, 0)}
+              count={shown.length}
+              onPrevious={openPosition > 0 ? () => openScene(shownIds[openPosition - 1]) : null}
+              onNext={
+                openPosition >= 0 && openPosition < shownIds.length - 1 ? () => openScene(shownIds[openPosition + 1]) : null
+              }
+              characterNames={characterNames}
+              projectBlocked={projectBlocked}
+              continuous={continuous}
+              recordedProject={recorded}
+              planning={planOne.isPending && planOne.variables?.sceneId === open.id}
+              onPlan={() =>
+                open.entry.needs_confirmation
+                  ? setConfirming(open.entry)
+                  : planOne.mutate({ sceneId: open.id, confirmReplaceManual: false })
+              }
+              saving={save.isPending}
+              saveError={save.error}
+              onStartEdit={() => save.reset()}
+              onSave={(units, done) => save.mutate({ sceneId: open.id, units }, { onSuccess: done })}
+              making={makeTake.isPending && makeTake.variables?.sceneId === open.id}
+              onMakeTake={() => makeTake.mutate({ sceneId: open.id })}
+              startingUnit={makeOne.isPending && makeOne.variables?.sceneId === open.id ? makeOne.variables.unitId : null}
+              onMakeUnit={(unitId) =>
+                confirmThen(
+                  {
+                    title: "Speak this unit?",
+                    body: "The speech model speaks this unit in its voice, on the remote server. Earlier speech stays.",
+                    cost: { remoteJobs: 1, remoteUnit: "speech unit" },
+                    confirmLabel: "Generate",
+                  },
+                  () => makeOne.mutate({ sceneId: open.id, unitId }),
+                )
+              }
+              switching={switchTake.isPending && switchTake.variables?.sceneId === open.id}
+              onUse={(source) => switchTake.mutate({ sceneId: open.id, source })}
+              uploading={sendFile.isPending && sendFile.variables?.sceneId === open.id}
+              onRecord={() => {
+                sendRecording.reset();
+                setRecordingSceneId(open.id);
+              }}
+              onUpload={(file) => sendSceneRecording(open, "upload", file, () => undefined)}
+            />
+          )}
+        </div>
+        <BulkActionBar selection={selection} actions={bulkActions} />
       </Stack>
+    );
+
+  return (
+    <Stack gap="sm">
+      <PanelHeader
+        title="Speech units"
+        help={stepHelp(view === "synthesis" ? "speech_synthesis" : view === "timings" ? "word_timings" : "speech_units")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={notes}
+        primary={view === "units" ? planButton : speechButton}
+        secondary={view === "units" ? speechButton : planButton}
+      />
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState size="sm" title="Could not load the speech units" error={error} onRetry={refetch} retrying={isRefetching} />
+      )}
+      {audio.isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the speech audio"
+          error={audio.error}
+          onRetry={audio.refetch}
+          retrying={audio.isRefetching}
+        />
+      )}
+      {recorded && recordingFirst && <FullRecordingPanel projectId={projectId} />}
+      {data !== undefined && scenes.length === 0 && !projectBlocked && (
+        <EmptyState title="No scenes yet" description="The speech is planned scene by scene once the scenes exist." />
+      )}
+      {workspace}
+      {recorded && !recordingFirst && <FullRecordingPanel projectId={projectId} />}
+      {recordingScene !== null && recordingScene.audio?.take != null && (
+        <SceneRecordingWindow
+          opened
+          onClose={() => setRecordingSceneId(null)}
+          projectId={projectId}
+          sceneId={recordingScene.id}
+          sceneTitle={`Scene ${recordingScene.index}`}
+          text={recordingScene.audio.take.text}
+          sending={sendRecording.isPending}
+          error={sendRecording.error}
+          onSend={(file) => sendSceneRecording(recordingScene, "browser", file, () => setRecordingSceneId(null))}
+        />
+      )}
       <ReplaceManualModal
         opened={confirming !== null}
-        title="Plan the speech units again?"
+        title="Regenerate the speech units?"
         what={`The newest speech units of ${confirming?.title ?? "this scene"}`}
-        confirmLabel="Plan again"
+        confirmLabel="Regenerate"
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (confirming !== null) {
-            planOne.mutate({
-              sceneId: confirming.id,
-              confirmReplaceManual: true,
-            });
+            planOne.mutate({ sceneId: confirming.id, confirmReplaceManual: true });
           }
           setConfirming(null);
         }}
       />
-    </Paper>
+      {open === null && data !== undefined && scenes.length > 0 && (
+        <Text size="sm" c="dimmed">
+          No scene matches.
+        </Text>
+      )}
+    </Stack>
   );
 }

@@ -8,11 +8,10 @@ alpha channel (`graphics_render.CALLOUT_ENCODING`), downloads it to the render's
 checks it with ffprobe. At most `graphics_max_parallel_renders` clips are drawn at once.
 
 **Fallbacks (CM-10).** A callout whose drawing fails (the service says it could not draw it, the
-file is not what was asked for, or the attempt is gone) is drawn with its other version when the
-timeline recorded one, and, when that fails too, as a box (the render's ASS file draws it, as it
-does for a project of boxes). Each fallback is a `callout_fallback` warning on the render. A
-motion service that cannot be reached at all fails the render with a message: no callout is
-quietly turned into a box because a service is down.
+file is not what was asked for, or the attempt is gone) is drawn as a box (the render's ASS file
+draws it, as it does for a project of boxes). Each fallback is a `callout_fallback` warning on the
+render. A motion service that cannot be reached at all fails the render with a message: no callout
+is quietly turned into a box because a service is down.
 
 The frozen timeline is never changed: what was drawn is recorded on the render's `levels`.
 Nothing is cached (CM-11): every render draws every motion callout again. Logs hold the job id and
@@ -147,10 +146,6 @@ def _label(entry: callout_render.CalloutEntry) -> str:
     return f'"{entry.parts[0].text}"'
 
 
-def _version(engine: str) -> str:
-    return callout_graphics.ENGINE_LABELS.get(engine, engine).lower()
-
-
 def has_motion(track: callout_render.CalloutTrack | None) -> bool:
     return track is not None and any(entry.motion is not None for entry in track.entries)
 
@@ -186,12 +181,8 @@ def _probe_problem(
     return None
 
 
-async def _attempt(
-    ref: callout_render.MotionRef, project_id: int
-) -> tuple[dict[str, Any], Any, str | None]:
-    """The resolved callout and what is drawn (a block scene or the code) of an attempt. Raises
-    DrawFailed.
-    """
+async def _attempt(ref: callout_render.MotionRef, project_id: int) -> tuple[dict[str, Any], str]:
+    """The resolved callout and the code of an attempt. Raises DrawFailed."""
     async with SessionLocal() as session:
         row = await session.get(CalloutGraphic, ref.graphic_id)
         await session.commit()
@@ -201,15 +192,10 @@ async def _attempt(
     resolved = inputs.get("resolved")
     if not isinstance(resolved, dict) or row.input is None:
         raise DrawFailed("Its graphic has nothing to draw.")
-    if ref.engine == callout_graphics.BLOCKS:
-        try:
-            return resolved, callout_graphic_common.scene_of(row.input), None
-        except RenderFailed as exc:
-            raise DrawFailed(str(exc)) from exc
     code = graphics_render.code_of(row.input)
     if code is None:
         raise DrawFailed("Its component has no code to draw.")
-    return resolved, None, code
+    return resolved, code
 
 
 async def _draw_version(
@@ -222,12 +208,12 @@ async def _draw_version(
     entry: callout_render.CalloutEntry,
     ref: callout_render.MotionRef,
 ) -> tuple[Clip, dict[str, Any]]:
-    """Draws one version of a callout. Raises DrawFailed for what is wrong with this callout, and
+    """Draws a callout's component. Raises DrawFailed for what is wrong with this callout, and
     RenderFailed for a motion service that cannot be reached.
     """
     motion = entry.motion
     assert motion is not None
-    resolved, scene, code = await _attempt(ref, project_id)
+    resolved, code = await _attempt(ref, project_id)
     try:
         request = callout_graphics.render_request(
             resolved, motion, entry.start_ms, entry.end_ms, fps
@@ -235,13 +221,13 @@ async def _draw_version(
     except callout_graphics.CalloutGraphicsError as exc:
         raise DrawFailed(str(exc)) from exc
     body = graphics_render.render_body(
-        callout_graphic_common.MOTION_ENGINES[ref.engine],
+        callout_graphic_common.MOTION_ENGINE,
         width=motion.width,
         height=motion.height,
         fps=fps,
         frames=request.frames,
         resolved=request.resolved,
-        input=scene,
+        input=None,
         code=code,
         encoding=graphics_render.CALLOUT_ENCODING,
     )
@@ -273,51 +259,41 @@ async def _draw_entry(
     fps: int,
     entry: callout_render.CalloutEntry,
 ) -> _Result:
-    """Draws a callout with its version, else with the other one, else it stays a box."""
+    """Draws a callout with its component, else it stays a box."""
     motion = entry.motion
     assert motion is not None
-    tries = [motion.use] + ([motion.other] if motion.other is not None else [])
-    failures: list[str] = []
+    ref = motion.use
     async with gate:
-        for index, ref in enumerate(tries):
-            try:
-                clip, measured = await _draw_version(
-                    job_id, base_url, storage, temp_paths, project_id, fps, entry, ref
-                )
-            except DrawFailed as exc:
-                failures.append(f"{callout_graphics.ENGINE_LABELS[ref.engine]}: {exc}")
-                continue
-            warning = None
-            if index > 0:
-                warning = {
-                    "code": callout_render.CODE_FALLBACK,
-                    "message": f"The callout {_label(entry)} is drawn with its "
-                    f"{_version(ref.engine)} version, because its "
-                    f"{_version(motion.use.engine)} version could not be drawn: {failures[0]}",
-                }
+        try:
+            clip, measured = await _draw_version(
+                job_id, base_url, storage, temp_paths, project_id, fps, entry, ref
+            )
+        except DrawFailed as exc:
+            failure = f"{callout_graphics.ENGINE_LABELS.get(ref.engine, ref.engine)}: {exc}"
+        else:
             record = {
                 "id": entry.id,
                 "engine": ref.engine,
                 "graphic_id": ref.graphic_id,
-                "fallback": index > 0,
-                "because": failures[0] if index > 0 else None,
+                "fallback": False,
+                "because": None,
                 **measured,
             }
-            return _Result(clip, record, warning)
+            return _Result(clip, record, None)
     record = {
         "id": entry.id,
         "engine": BOX,
         "graphic_id": None,
         "fallback": True,
-        "because": "; ".join(failures),
+        "because": failure,
         "render_s": None,
         "size_bytes": None,
         "frames": None,
     }
     warning = {
         "code": callout_render.CODE_FALLBACK,
-        "message": f"The callout {_label(entry)} is drawn as a simple box, because neither "
-        f"version of its graphic could be drawn: {'; '.join(failures)}",
+        "message": f"The callout {_label(entry)} is drawn as a simple box, because its "
+        f"graphic could not be drawn: {failure}",
     }
     return _Result(None, record, warning)
 

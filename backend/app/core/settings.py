@@ -145,6 +145,12 @@ MUSIC_CUE_PUSHBACK_ROUNDS_KEY = "music_cue_pushback_rounds"
 # How many times a take of a cue that fails its technical check is made again, with the same
 # prompt and a new seed, in one round (MUSIC-010).
 MUSIC_TAKE_MAX_RETRIES_KEY = "music_take_max_retries"
+# How many takes (each with its own seed) one prompt of a project's sound effect gets (EXM-006).
+SOUND_EFFECT_TAKES_KEY = "sound_effect_takes"
+# How far under the voice a project's sound effects play in the render (EXM-007), in dB.
+SOUND_EFFECT_LEVEL_KEY = "sound_effect_level_db"
+# The beat sounds of GRX-005 (`graphic_beat_sounds`, `graphic_beat_sound_db`) were removed in
+# SND-007: the graphics now sound from their own motion. Migration 0118 deleted their rows.
 # How exact music placement is (MUSIC-011, QM-11). Whole milliseconds and percent, because
 # settings are whole numbers.
 MUSIC_PLACE_TIGHT_KEY = "music_place_tight_ms"
@@ -155,6 +161,9 @@ MUSIC_CROSSFADE_KEY = "music_crossfade_ms"
 MUSIC_DUCK_LOW_KEY = "music_duck_low_db"
 MUSIC_DUCK_MEDIUM_KEY = "music_duck_medium_db"
 MUSIC_BED_SHOT_DUCK_KEY = "music_bed_shot_duck_db"
+# How the music sits under a continuous explainer's voice (EXM-005).
+EXPLAINER_MUSIC_DUCK_KEY = "explainer_music_duck_db"
+EXPLAINER_POST_RISE_KEY = "explainer_music_post_rise_db"
 # The loudness every finished story video is brought to (MUSIC-012, MD-19).
 RENDER_LOUDNESS_KEY = "render_loudness_lufs"
 RENDER_TRUE_PEAK_KEY = "render_true_peak_db"
@@ -432,7 +441,7 @@ REGISTRY: tuple[SettingSpec, ...] = (
         key=IMAGE_PROMPT_PROVIDER_KEY,
         group=GROUP_LLM,
         label="Image prompt provider",
-        help=_provider_help("writes the image prompts for character looks"),
+        help=_provider_help("writes the image prompts for character looks and for thumbnail ideas"),
         value_type="string",
         default=PROVIDER_BITDEER,
         choices=_PROVIDER_CHOICES,
@@ -442,8 +451,8 @@ REGISTRY: tuple[SettingSpec, ...] = (
         group=GROUP_LLM,
         label="Image prompt model (Bitdeer)",
         help=(
-            "Bitdeer model that writes the image prompt for a character look. It uses the "
-            "LLM URL above, and only when its provider is "
+            "Bitdeer model that writes the image prompt for a character look and for a "
+            "thumbnail idea. It uses the LLM URL above, and only when its provider is "
             "Bitdeer."
         ),
         value_type="string",
@@ -927,6 +936,39 @@ REGISTRY: tuple[SettingSpec, ...] = (
         max_value=5,
     ),
     SettingSpec(
+        key=SOUND_EFFECT_TAKES_KEY,
+        group=GROUP_MUSIC,
+        label="Takes of a project's sound effect",
+        help=(
+            "How many takes, each with its own seed, the prompt of a sound effect gets (the "
+            "graphic sound and the evidence sound of a continuous explainer). The first take "
+            "that passes its technical check is selected. A take that fails is made again, as "
+            "set by the retries of a music take. Each take is a paid remote server job. It "
+            "applies the next time the sound is made."
+        ),
+        value_type="integer",
+        default=3,
+        min_value=1,
+        max_value=6,
+    ),
+    SettingSpec(
+        key=SOUND_EFFECT_LEVEL_KEY,
+        group=GROUP_MUSIC,
+        label="Sound effects: level under the voice (dB)",
+        help=(
+            "How loud the sound effects of a continuous explainer play in the render, compared "
+            "with the voice: the evidence sound, and the graphics' sounds from the sound kit "
+            "(each kind of sound a little softer or louder than this, by its role). A negative "
+            "number of decibels: -14 is well under the voice, -6 is close to it. While the "
+            "voice speaks they are also lowered a little more, like the music. It applies the "
+            "next time the video is rendered, and to the Graphics lab's sound previews."
+        ),
+        value_type="integer",
+        default=-14,
+        min_value=-30,
+        max_value=-3,
+    ),
+    SettingSpec(
         key=MUSIC_PLACE_TIGHT_KEY,
         group=GROUP_MUSIC,
         label="Tight placement window (milliseconds)",
@@ -1006,6 +1048,35 @@ REGISTRY: tuple[SettingSpec, ...] = (
         default=-10,
         min_value=-40,
         max_value=-1,
+    ),
+    SettingSpec(
+        key=EXPLAINER_MUSIC_DUCK_KEY,
+        group=GROUP_MUSIC,
+        label="Explainer: music level under the voice (dB)",
+        help=(
+            "For a continuous explainer, how far the music is lowered while the presenter "
+            "speaks. It stays lowered between ordinary sentences and only rises at the planned "
+            "posts. A negative number of decibels: -22 is much quieter, -10 only a little. It "
+            "applies the next time the video is rendered."
+        ),
+        value_type="integer",
+        default=-22,
+        min_value=-40,
+        max_value=-1,
+    ),
+    SettingSpec(
+        key=EXPLAINER_POST_RISE_KEY,
+        group=GROUP_MUSIC,
+        label="Explainer: how far the music rises at a planned post (dB)",
+        help=(
+            "For a continuous explainer, how much louder the music gets inside the pause of a "
+            "planned post, on top of its lowered level. It comes back down before the voice "
+            "does. It applies the next time the video is rendered."
+        ),
+        value_type="integer",
+        default=8,
+        min_value=1,
+        max_value=18,
     ),
     SettingSpec(
         key=MUSIC_BED_SHOT_DUCK_KEY,
@@ -1102,10 +1173,11 @@ REGISTRY: tuple[SettingSpec, ...] = (
             "How many times the language model is asked to repair a generated component of an "
             "explainer's graphic shot when its check in the browser or its render fails. Each "
             "repair is a paid call that sends the code and the error. The repairs are counted over "
-            "one chain of attempts, started by one press of Make the graphics or Ask again. When "
-            "they are used up, the component has failed outright and the video uses the building "
-            "blocks instead. 0 means no repair. A motion service that cannot be reached spends no "
-            "repair. It applies to the next job that starts; running jobs are not changed."
+            "one chain of attempts, started by one press of Make the graphics or New try. When "
+            "they are used up, the component has failed outright: the shot has no graphic until "
+            "it is made again, and a motion callout is drawn as a text box. 0 means no repair. A "
+            "motion service that cannot be reached spends no repair. It applies to the next job "
+            "that starts; running jobs are not changed."
         ),
         value_type="integer",
         default=2,

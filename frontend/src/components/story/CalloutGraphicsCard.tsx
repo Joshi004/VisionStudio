@@ -5,13 +5,9 @@ import {
   Button,
   Group,
   List,
-  Loader,
   Paper,
-  SegmentedControl,
-  SimpleGrid,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
 import {
@@ -19,147 +15,125 @@ import {
   useCalloutGraphics,
   useMakeCalloutGraphic,
   useMakeCalloutGraphics,
-  useSetCalloutGraphicChoice,
   type CalloutGraphic,
   type CalloutGraphicEngine,
-  type CalloutGraphicEngineKey,
 } from "../../api/calloutGraphics";
 import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
+import { formatClock } from "../../format";
+import { TYPE_LABELS } from "./calloutPlanView";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { VideoPlayer } from "../../ui/media";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OffNotice, PanelHeader } from "../../ui/step";
+import { panelHelp } from "../../help";
+
+/** Generating or regenerating one version of a callout is one model call. */
+const ONE_CALL: Cost = { paidCalls: 1 };
 
 type CalloutGraphicsCardProps = {
   projectId: number;
+  /**
+   * For a project that does not draw its callouts as motion graphics: draw nothing (inside the
+   * callout plan, the default) or say the step is off (the step of its own).
+   */
+  whenOff?: "hide" | "notice";
 };
 
-const ENGINE_BADGE: Record<
-  CalloutGraphicEngine["status"],
-  { label: string; color: string }
-> = {
-  none: { label: "Nothing yet", color: "gray" },
-  writing: { label: "Writing", color: "blue" },
-  rendering: { label: "Drawing", color: "blue" },
-  ready: { label: "Ready", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-  failed: { label: "Failed", color: "red" },
-};
-
-const TYPE_LABELS: Record<string, string> = {
-  emphasis: "Emphasis",
-  number: "Number",
-  question: "Question",
-  comparison: "Comparison",
-  list: "List",
-  section_title: "Section title",
-};
-
-function formatClock(seconds: number): string {
-  const whole = Math.max(0, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+/** What an engine is doing while it works, on hover of its status. */
+function engineDetail(status: CalloutGraphicEngine["status"]): string | undefined {
+  if (status === "writing") return "Writing the component";
+  if (status === "rendering") return "Drawing the preview";
+  return undefined;
 }
 
-const CALLOUT_BADGE: Record<
-  CalloutGraphic["status"],
-  { label: string; color: string }
-> = {
-  none: { label: "Nothing yet", color: "gray" },
-  working: { label: "Being made", color: "blue" },
-  ready: { label: "Ready", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-  failed: { label: "Failed", color: "red" },
-};
-
-const AUTOMATIC = "automatic";
-
-/** Which version the video uses for a callout, and why, in the owner's words. */
+/** What the video uses for a callout, and why, in the owner's words. */
 function usedText(callout: CalloutGraphic): string {
   const used = callout.used;
   if (used === null) {
     return "Nothing is ready to use yet.";
   }
   if (used.engine === "box") {
-    return "A text box: both versions failed.";
+    return "A text box: the generated component failed.";
   }
   const label =
     callout.engines.find((item) => item.key === used.engine)?.label ??
     used.engine;
-  switch (used.because) {
-    case "chosen":
-      return `${label} (your choice).`;
-    case "component_failed":
-      return `${label}: the generated component failed.`;
-    default:
-      return `${label} (automatic).`;
-  }
+  return `${label}.`;
 }
 
 /**
- * The two versions of every callout of a motion explainer: a component the model writes in the
- * callout look, and a scene of building blocks it composes in the same look, each with a preview
- * (the callout on a grey backdrop). The owner chooses per callout which one the video uses, or
- * leaves it on Automatic: the component, and the blocks only when the component failed. A
- * callout whose two versions both failed is drawn as a text box. Nothing is shown for a project
- * that does not draw its callouts as motion graphics.
+ * The graphic of every callout of a motion explainer: a component the model writes in the
+ * callout look, with a preview (the callout on a grey backdrop). A callout whose component failed
+ * for good is drawn as a text box. Nothing is shown for a project that does not draw its callouts
+ * as motion graphics.
  */
-export function CalloutGraphicsCard({ projectId }: CalloutGraphicsCardProps) {
-  const { data, isLoading, isError, error } = useCalloutGraphics(projectId);
+export function CalloutGraphicsCard({ projectId, whenOff = "hide" }: CalloutGraphicsCardProps) {
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useCalloutGraphics(projectId);
   const makeAll = useMakeCalloutGraphics(projectId);
 
   if (data !== undefined && !data.wanted) {
-    return null;
+    return whenOff === "notice" ? (
+      <OffNotice
+        what="Motion callouts"
+        plural
+        settingsTo={`/projects/${projectId}/settings`}
+        description="This project does not draw its callouts as motion graphics, so this step is skipped. Choose motion callouts in the project settings to make them."
+      />
+    ) : null;
   }
 
   const blocked = data?.blocked_reason ?? null;
   const working =
     data?.callouts.some((callout) => callout.status === "working") ?? false;
   const cannotRun = isLoading || isError || blocked !== null;
+  const toMake = data?.callouts.filter((callout) => callout.engines.length > 0).length ?? 0;
+  // Nothing made yet: "Generate all"; else only the graphics not made yet are written.
+  const anyMade = data?.callouts.some((callout) => callout.status !== "none") ?? false;
 
   return (
-    <Paper withBorder p="md" radius="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Callout graphics</Title>
-            <Text size="sm" c="dimmed">
-              Each callout that is turned on gets two versions in the callout
-              look: a generated component and a scene of building blocks, with a
-              preview of each. Every callout costs two model calls. Choose which
-              version the video uses, or leave it on Automatic.
-            </Text>
-          </Stack>
-          <Button
-            onClick={() => makeAll.mutate()}
+    <Stack gap="sm">
+      <PanelHeader
+        title="Callout graphics"
+        help={panelHelp("callout_graphics_list")}
+        updatedAt={dataUpdatedAt}
+        blocked={blocked}
+        primary={
+          <PaidButton
+            cost={{ paidCalls: toMake, upTo: true }}
+            confirm={{
+              title: anyMade ? "Generate the missing callout graphics?" : "Generate all the callout graphics?",
+              body: "The model writes a component for each callout that is turned on, then each is drawn as a preview. Graphics that are done stay as they are.",
+              confirmLabel: anyMade ? "Generate missing" : "Generate all",
+            }}
+            onConfirm={() => makeAll.mutate()}
             loading={makeAll.isPending || working}
             disabled={cannotRun}
           >
-            Make callout graphics
-          </Button>
-        </Group>
+            {anyMade ? "Generate missing" : "Generate all"}
+          </PaidButton>
+        }
+      />
+      {isLoading && <SkeletonRows count={5} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the callout graphics"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
 
-        {blocked !== null && (
-          <Text size="sm" c="dimmed">
-            {blocked}
-          </Text>
-        )}
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <Alert color="red" title="Could not load the callout graphics">
-            {describeError(error)}
-          </Alert>
-        )}
-        {makeAll.isError && (
-          <Alert color="red" title="Could not make the callout graphics">
-            {describeError(makeAll.error)}
-          </Alert>
-        )}
-
-        {data?.callouts.map((callout) => (
-          <CalloutRow
-            key={callout.id}
-            projectId={projectId}
-            callout={callout}
-          />
-        ))}
-      </Stack>
-    </Paper>
+      {data?.callouts.map((callout) => (
+        <CalloutRow key={callout.id} projectId={projectId} callout={callout} />
+      ))}
+    </Stack>
   );
 }
 
@@ -167,7 +141,7 @@ function warningsOf(value: unknown): string[] {
   return Array.isArray(value) ? value.map((item) => String(item)) : [];
 }
 
-/** A callout: one line while closed, the choice and both versions with their previews open. */
+/** A callout: one line while closed, its graphic with its preview open. */
 function CalloutRow({
   projectId,
   callout,
@@ -176,22 +150,16 @@ function CalloutRow({
   callout: CalloutGraphic;
 }) {
   const [open, setOpen] = useState(false);
-  const make = useMakeCalloutGraphic(projectId);
-  const setChoice = useSetCalloutGraphicChoice(projectId);
-  const badge = CALLOUT_BADGE[callout.status];
   const enabled = callout.engines.length > 0;
-  const working = callout.status === "working";
-  const idle = callout.status === "none" || callout.status === "out_of_date";
-  const mutationError = make.error ?? setChoice.error;
 
   return (
-    <Paper withBorder p="sm" radius="md" data-callout={callout.id}>
+    <Paper withBorder p="sm" data-callout={callout.id}>
       <Stack gap="xs">
         <Group justify="space-between" align="flex-start" gap="xs">
           <Stack gap={2}>
             <Group gap="xs">
               <Badge variant="outline">
-                {TYPE_LABELS[callout.type] ?? callout.type}
+                {TYPE_LABELS[callout.type as keyof typeof TYPE_LABELS] ?? callout.type}
               </Badge>
               <Text size="xs" c="dimmed">
                 {formatClock(callout.estimated_start_s)}
@@ -200,27 +168,22 @@ function CalloutRow({
                   : ""}
               </Text>
             </Group>
-            {callout.texts.map((text) => (
-              <Text key={text} size="sm" fw={600}>
+            {callout.texts.map((text, index) => (
+              <Text key={`${index}:${text}`} size="sm" fw={600}>
                 {text}
               </Text>
             ))}
             {enabled && (
               <Text size="xs" c="dimmed">
-                Used in the video: {usedText(callout)}
+                In use: {usedText(callout)}
               </Text>
             )}
           </Stack>
           {!enabled ? (
-            <Badge color="gray" variant="light">
-              Off
-            </Badge>
+            <StatusBadge status="off" />
           ) : (
             <Group gap="xs" wrap="nowrap">
-              {working && <Loader size="xs" />}
-              <Badge color={badge.color} variant="light">
-                {badge.label}
-              </Badge>
+              <StatusBadge status={toStatus(callout.status)} />
               <Button
                 size="compact-xs"
                 variant="default"
@@ -240,46 +203,19 @@ function CalloutRow({
                 p="xs"
                 title="This callout will be a text box"
               >
-                Both versions failed, and nothing more will be tried for them.
-                Ask again on either version to try a new one.
+                The generated component failed, and nothing more will be tried
+                for it. Regenerate to try a new one.
               </Alert>
             )}
             {callout.reasons.length > 0 && (
               <List size="xs">
-                {callout.reasons.map((reason) => (
-                  <List.Item key={reason}>{reason}</List.Item>
+                {callout.reasons.map((reason, index) => (
+                  <List.Item key={`${index}:${reason}`}>{reason}</List.Item>
                 ))}
               </List>
             )}
 
-            <Stack gap={4}>
-              <Text size="xs" fw={600}>
-                Version for the video
-              </Text>
-              <SegmentedControl
-                size="xs"
-                value={callout.choice ?? AUTOMATIC}
-                onChange={(value) =>
-                  setChoice.mutate({
-                    calloutId: callout.id,
-                    engine:
-                      value === AUTOMATIC
-                        ? null
-                        : (value as CalloutGraphicEngineKey),
-                  })
-                }
-                disabled={setChoice.isPending}
-                data={[
-                  { value: AUTOMATIC, label: "Automatic" },
-                  ...callout.engines.map((item) => ({
-                    value: item.key,
-                    label: item.label,
-                  })),
-                ]}
-              />
-            </Stack>
-
-            <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
+            <Stack gap="sm">
               {callout.engines.map((item) => (
                 <VersionCard
                   key={item.key}
@@ -288,25 +224,7 @@ function CalloutRow({
                   engine={item}
                 />
               ))}
-            </SimpleGrid>
-
-            {mutationError && (
-              <Text size="xs" c="red">
-                {describeError(mutationError)}
-              </Text>
-            )}
-            {idle && (
-              <Group gap="xs">
-                <Button
-                  size="compact-xs"
-                  onClick={() => make.mutate({ calloutId: callout.id })}
-                  loading={make.isPending}
-                  disabled={!callout.can_run}
-                >
-                  Make both versions
-                </Button>
-              </Group>
-            )}
+            </Stack>
           </>
         )}
       </Stack>
@@ -331,45 +249,33 @@ function VersionCard({
     engine.attempts.find((item) => item.url !== null) ?? engine.attempts[0];
   const warnings = warningsOf(attempt?.warnings);
   const mutationError = make.error ?? askAgain.error;
-  const badge = ENGINE_BADGE[engine.status];
   const blocked =
     callout.blocked_reason !== null && callout.status !== "working";
   const idle = engine.status === "none" || engine.status === "out_of_date";
   const inUse = callout.used?.engine === engine.key;
 
   return (
-    <Paper withBorder p="xs" radius="md" data-engine={engine.key}>
+    <Paper withBorder p="xs" data-engine={engine.key}>
       <Stack gap="xs">
         <Group justify="space-between" gap="xs">
           <Text size="sm" fw={600}>
             {engine.label}
           </Text>
           <Group gap={6} wrap="nowrap">
-            {inUse && (
-              <Badge color="teal" variant="outline">
-                In use
-              </Badge>
-            )}
-            {busy && <Loader size="xs" />}
-            <Badge color={badge.color} variant="light">
-              {badge.label}
-            </Badge>
+            {inUse && <StatusBadge status="in_use" />}
+            <StatusBadge status={toStatus(engine.status)} detail={engineDetail(engine.status)} />
           </Group>
         </Group>
 
         {attempt?.url ? (
-          <video
+          <VideoPlayer
             src={attempt.url}
+            poster={attempt.poster_url}
+            neutral
             muted
             loop
-            controls
-            playsInline
-            preload="metadata"
-            style={{
-              width: "100%",
-              borderRadius: 4,
-              background: "#808080",
-            }}
+            compact
+            label={`Attempt ${attempt.attempt}`}
           />
         ) : (
           <Text size="xs" c="dimmed">
@@ -389,11 +295,11 @@ function VersionCard({
               : ""}
           </Text>
         )}
-        {warnings.map((warning) => (
+        {warnings.map((warning, index) => (
           <Text
-            key={warning}
+            key={`${index}:${warning}`}
             size="xs"
-            c="yellow.8"
+            c="yellow"
             style={{ wordBreak: "break-word" }}
           >
             {warning}
@@ -415,25 +321,42 @@ function VersionCard({
             <Button
               size="compact-xs"
               onClick={() =>
-                make.mutate({ calloutId: callout.id, engine: engine.key })
+                confirmThen(
+                  {
+                    title: "Generate this callout graphic?",
+                    body: `The model writes the ${engine.label} version of this callout, then it is drawn as a preview.`,
+                    cost: ONE_CALL,
+                    confirmLabel: "Generate",
+                  },
+                  () => make.mutate({ calloutId: callout.id }),
+                )
               }
               loading={make.isPending}
               disabled={busy || blocked}
+              rightSection={<CostIcon cost={ONE_CALL} size={12} />}
             >
-              Make
+              Generate
             </Button>
           )}
           <Button
             size="compact-xs"
             variant="default"
             onClick={() =>
-              askAgain.mutate({ calloutId: callout.id, engine: engine.key })
+              confirmThen(
+                {
+                  title: "Regenerate this graphic?",
+                  body: "The model makes the graphic again as a new attempt. Earlier attempts stay.",
+                  cost: ONE_CALL,
+                  confirmLabel: "Regenerate",
+                },
+                () => askAgain.mutate({ calloutId: callout.id }),
+              )
             }
             loading={askAgain.isPending}
             disabled={busy || blocked}
-            title="A paid model call: makes this version again as a new attempt."
+            rightSection={<CostIcon cost={ONE_CALL} size={12} />}
           >
-            Ask again
+            Regenerate
           </Button>
         </Group>
       </Stack>

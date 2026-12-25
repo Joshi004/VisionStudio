@@ -40,6 +40,7 @@ from app.jobs import store
 from app.services import (
     caption_plan,
     evidence_clips,
+    footage_clips,
     music_placement,
     provenance,
     render_music,
@@ -50,6 +51,7 @@ from app.services import (
     speech_synthesis,
     story_render_plan,
     story_renders,
+    take_warnings,
 )
 
 _logger = logging.getLogger(__name__)
@@ -141,7 +143,16 @@ class _Context:
     switched: set[tuple[str, str]]
     graphics: dict[tuple[str, str], shot_graphics.UsedVideo | None]
     evidence: dict[tuple[str, str], evidence_clips.ShotClipEntry]
+    soundbites: dict[tuple[str, str], evidence_clips.SoundbiteClipEntry]
     sources: list[story_render_plan.SceneSource]
+    # The graphic overlays now (OVL-005), by `(scene id, overlay id)`.
+    overlays: dict[tuple[str, str], shot_graphics.ShotEntry]
+    # The evidence beside the graphic overlays now (OVL-007), by `(scene id, segment id)`.
+    splits: dict[tuple[str, str], evidence_clips.SplitClipEntry]
+    # The footage placed over the shots now (FTG-006), by `(scene id, placed key)`.
+    footage: dict[tuple[str, str], footage_clips.PieceClipEntry]
+    # The sound effects the next render would use (EXM-007), or None for a render without them.
+    sound_effects: story_render_plan.SoundEffectSource | None = None
 
 
 async def _context(session: AsyncSession, project: Project, *, place: bool) -> _Context:
@@ -174,7 +185,12 @@ async def _context(session: AsyncSession, project: Project, *, place: bool) -> _
         switched=await shot_voice_sources.clip_shots(session, project),
         graphics=await story_renders.graphic_videos(session, project),
         evidence=await story_renders.evidence_clips_now(session, project),
+        soundbites=await story_renders.soundbite_clips_now(session, project),
         sources=sources,
+        overlays=await story_renders.overlay_videos(session, project),
+        splits=await story_renders.split_clips_now(session, project),
+        footage=await story_renders.footage_clips_now(session, project),
+        sound_effects=await story_renders.sound_effect_gate(session, project),
     )
 
 
@@ -215,6 +231,8 @@ def _plan_scene(context: _Context, scene: story_render_plan.SceneSource) -> _Sce
             captions=captions,
             captions_burned=story_renders.captions_burned(project),
             callouts=callouts,
+            sound_effects=context.sound_effects,
+            hold_short_clips=take_warnings.warns_only(project),
         )
 
     source = context.music.source
@@ -282,6 +300,36 @@ def _music_reasons(recorded: dict[str, Any], context: _Context) -> list[str]:
     return reasons
 
 
+def _soundbite_reasons(
+    shot: dict[str, Any], entry: shot_plans.SceneEntry, shot_label: str, context: _Context
+) -> list[str]:
+    """Why a recorded sound bite shot (SB-008) is not what the cut plan and the timeline have
+    now: its clip changed, or its cut was trimmed again so it plays for another time. A shot
+    that played its clip (SB-009) is also out of date when the clip was made again or the music
+    choice under it changed, and a placeholder when its clip is ready now."""
+    recorded = shot["soundbite"]
+    current = None
+    if entry.row is not None:
+        for planned in entry.row.content.get("shots") or []:
+            if isinstance(planned, dict) and planned.get("id") == shot.get("shot_id"):
+                current = planned.get("soundbite")
+    spans = entry.timeline.shots if entry.timeline is not None else []
+    span = next((item for item in spans if item.shot_id == shot.get("shot_id")), None)
+    if not isinstance(current, dict) or span is None:
+        return [f"{shot_label} is no longer a sound bite shot."]
+    if current.get("item_key") != recorded.get("item_key"):
+        return [f"{shot_label} plays another clip now."]
+    seconds = recorded.get("seconds")
+    if isinstance(seconds, int | float) and abs(seconds - (span.end_s - span.start_s)) > 0.001:
+        return [f"{shot_label} plays a clip that was trimmed again since this video was made."]
+    if "clip_id" in recorded:
+        return story_renders.soundbite_reasons(shot, context.soundbites)
+    made = context.soundbites.get((str(shot.get("scene_id")), str(shot.get("shot_id"))))
+    if made is not None and made.done:
+        return [f"{shot_label} has a sound bite clip now where this video shows a placeholder."]
+    return []
+
+
 def _scene_reasons(
     row: SceneRender,
     entry: shot_plans.SceneEntry | None,
@@ -320,6 +368,9 @@ def _scene_reasons(
             continue
         if isinstance(shot.get("evidence"), dict):
             reasons.extend(story_renders.evidence_reasons(shot, context.evidence))
+            continue
+        if isinstance(shot.get("soundbite"), dict):
+            reasons.extend(_soundbite_reasons(shot, entry, shot_label, context))
             continue
         now = shots_now.get(key)
         if now is None:
@@ -378,7 +429,19 @@ def _scene_reasons(
         elif made.audio.id != unit.get("audio_id"):
             reasons.append(f"{unit_label} was made again since this video was made.")
 
+    reasons.extend(story_renders.overlay_reasons(recorded, context.overlays, str(entry.item["id"])))
+    reasons.extend(story_renders.split_reasons(recorded, context.splits, str(entry.item["id"])))
+    reasons.extend(story_renders.footage_reasons(recorded, context.footage, str(entry.item["id"])))
     reasons.extend(_music_reasons(recorded, context))
+    reasons.extend(
+        story_renders.sound_effect_reasons(
+            recorded,
+            context.sound_effects,
+            story_renders.graphic_events_now(
+                story_renders.played_graphics(context.graphics, context.overlays)
+            ),
+        )
+    )
     reasons.extend(story_renders.caption_reasons(recorded, context.project))
     reasons.extend(
         story_renders.callout_reasons(
@@ -481,7 +544,7 @@ async def state(session: AsyncSession, project: Project) -> SceneRendersState:
                 warnings=planned.plan.warnings if planned.plan is not None else [],
                 planned_frames=timeline["total_frames"] if timeline is not None else None,
                 placeholders=(
-                    sum(1 for shot in timeline["shots"] if shot.get("placeholder"))
+                    sum(1 for shot in timeline["shots"] if _shows_placeholder(shot))
                     if timeline is not None
                     else 0
                 ),
@@ -518,6 +581,9 @@ async def start_render(session: AsyncSession, project: Project, scene_id: str) -
     if planned.plan is None:
         raise SceneRendersError(planned.blocked_reason or "This scene cannot be rendered now.")
 
+    await story_renders.queue_graphic_traces(
+        session, story_renders.played_graphics(context.graphics, context.overlays, scene_id)
+    )
     job, created = await store.create_job(
         session,
         project_id=project.id,
@@ -540,7 +606,7 @@ async def start_render(session: AsyncSession, project: Project, scene_id: str) -
             job.id,
             len(planned.plan.timeline["shots"]),
             planned.plan.timeline["total_frames"],
-            sum(1 for shot in planned.plan.timeline["shots"] if shot.get("placeholder")),
+            sum(1 for shot in planned.plan.timeline["shots"] if _shows_placeholder(shot)),
         )
     return job
 
@@ -614,6 +680,15 @@ def _by_scene(items: object, scene_id: str) -> list[dict[str, Any]]:
     return [item for item in items if isinstance(item, dict) and item.get("scene_id") == scene_id]
 
 
+def _shows_placeholder(shot: dict[str, Any]) -> bool:
+    """Whether a shot of a frozen timeline stands in for a clip that is not there yet. A shot that
+    footage and overlays cover completely and that was not made (FTG-016) does not: nothing is
+    missing.
+    """
+    placeholder = shot.get("placeholder")
+    return isinstance(placeholder, dict) and placeholder.get("hidden") is not True
+
+
 def _take_text(shot: dict[str, Any]) -> str:
     graphic = shot.get("graphic")
     if isinstance(graphic, dict):
@@ -623,6 +698,9 @@ def _take_text(shot: dict[str, Any]) -> str:
         return f"evidence clip {evidence.get('clip_id')}"
     if isinstance(shot.get("placeholder"), dict):
         return "a placeholder"
+    bite = shot.get("soundbite")
+    if isinstance(bite, dict):
+        return f"sound bite clip {bite.get('clip_id')}"
     return f"take {shot.get('take_number')}"
 
 
@@ -648,12 +726,13 @@ def compare_scene(
         before = then_shots.pop(shot_id, None)
         if before is None:
             reasons.append(f"The shot {shot_id} of {label} is not in its scene render.")
-        elif isinstance(before.get("placeholder"), dict):
+        elif _shows_placeholder(before):
             reasons.append(f"The shot {shot_id} of {label} was a placeholder in its scene render.")
         elif (
             before.get("take_id") != shot.get("take_id")
             or before.get("graphic") != shot.get("graphic")
             or before.get("evidence") != shot.get("evidence")
+            or before.get("soundbite") != shot.get("soundbite")
         ):
             reasons.append(
                 f"The shot {shot_id} of {label} uses {_take_text(shot)} "

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Avatar, Badge, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { Alert, Avatar, Button, Group, Loader, Stack, Text } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
 import {
@@ -10,6 +10,10 @@ import {
   type YouTubeChannel,
 } from "../../api/youtube";
 import { DisconnectYouTubeChannelModal } from "./DisconnectYouTubeChannelModal";
+import { FormSection } from "../../ui/forms";
+import { notify } from "../../ui/notify";
+import { StatusBadge } from "../../ui/status";
+import { TimeAgo } from "../../ui/TimeAgo";
 
 /** What the sign-in came back with (`?youtube=` on the Settings address), in words. */
 const SIGN_IN_RESULTS: Record<string, { color: string; text: string }> = {
@@ -72,20 +76,33 @@ function ChannelRow({
             <Text fw={500}>{channel.title}</Text>
             <Text size="xs" c="dimmed">
               {channel.channel_id}
-              {channel.last_used_at
-                ? ` · last used ${new Date(channel.last_used_at).toLocaleString()}`
-                : ""}
+              {channel.last_used_at && (
+                <>
+                  {" · "}
+                  <TimeAgo time={channel.last_used_at} prefix="last used" size="xs" c="inherit" />
+                </>
+              )}
             </Text>
           </Stack>
-          <Badge color={needsReconnect ? "orange" : "green"}>
-            {needsReconnect ? "Needs reconnecting" : "Connected"}
-          </Badge>
+          {needsReconnect ? (
+            <StatusBadge status="needs_you" label="Needs reconnecting" />
+          ) : (
+            <StatusBadge status="done" label="Connected" />
+          )}
         </Group>
         <Group gap="xs">
           <Button
             variant="default"
             size="xs"
-            onClick={() => check.mutate(channel.id)}
+            onClick={() =>
+              check.mutate(channel.id, {
+                onSuccess: (result) => {
+                  if (result.status === "connected") {
+                    notify.success("Google accepted the sign-in.", { title: channel.title });
+                  }
+                },
+              })
+            }
             loading={check.isPending}
           >
             Check
@@ -107,11 +124,6 @@ function ChannelRow({
       {check.isError && (
         <Text c="red" size="sm">
           Could not check the channel: {describeError(check.error)}
-        </Text>
-      )}
-      {check.isSuccess && check.data.status === "connected" && (
-        <Text c="green" size="sm">
-          Google accepted the sign-in.
         </Text>
       )}
       {check.isSuccess && check.data.status === "needs_reconnect" && (
@@ -141,26 +153,21 @@ export function YouTubeChannelsSection({
   const result = signInResult ? SIGN_IN_RESULTS[signInResult] : undefined;
 
   return (
-    <Paper withBorder p="md" radius="md">
+    <FormSection
+      title="YouTube channels"
+      description="Connect each channel you publish to once."
+      info={
+        "Open the app at the same address as the redirect address in .env when you connect. " +
+        "While the Google app is in Testing, a connection stops working after 7 days: press " +
+        "**Reconnect** then."
+      }
+      actions={
+        <Button onClick={() => startSignIn.mutate()} loading={startSignIn.isPending} disabled={!ready}>
+          Connect a channel
+        </Button>
+      }
+    >
       <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Text fw={600}>YouTube channels</Text>
-            <Text size="sm" c="dimmed">
-              Connect each channel you publish to once. Open the app at the same address as the
-              redirect address in .env when you connect. While the Google app is in Testing, a
-              connection stops working after 7 days: press Reconnect then.
-            </Text>
-          </Stack>
-          <Button
-            onClick={() => startSignIn.mutate()}
-            loading={startSignIn.isPending}
-            disabled={!ready}
-          >
-            Connect a channel
-          </Button>
-        </Group>
-
         {result && (
           <Alert color={result.color} withCloseButton onClose={onDismissSignInResult}>
             {result.text}
@@ -227,6 +234,6 @@ export function YouTubeChannelsSection({
           onClose={() => setDisconnecting(null)}
         />
       )}
-    </Paper>
+    </FormSection>
   );
 }

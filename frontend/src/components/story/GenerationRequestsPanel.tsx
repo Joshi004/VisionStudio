@@ -1,164 +1,49 @@
 import { useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
-  Collapse,
-  Divider,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
-  Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useGenerationRequests,
   usePlanAllRequests,
   usePlanOneShotRequest,
   usePlanSceneRequests,
   type GenerationRequestEntry,
-  type RequestAudio,
-  type RequestPicture,
   type SceneGenerationRequests,
 } from "../../api/generationRequests";
 import { shotsNotLoaded } from "../../api/sceneQuery";
 import { PromptHoverCard } from "./PromptHoverCard";
+import { RequestLines } from "./requestParts";
 import { SceneSection } from "./SceneSection";
+import { formatSeconds } from "../../format";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { useShotOpener } from "./shot/shotItem";
 
 type GenerationRequestsPanelProps = {
   projectId: number;
 };
 
-const STATUS: Record<
-  GenerationRequestEntry["status"],
-  { label: string; color: string }
-> = {
-  not_planned: { label: "Not planned", color: "gray" },
-  planned: { label: "Planned", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
-
-const ROUTE_LABELS: Record<string, string> = {
-  reference: "Reference clip (pictures and speech)",
-  text: "Text clip (no pictures)",
-  first_frame: "Continuation clip (first frame, no other pictures)",
-};
-
-function humanize(value: string): string {
-  return value.replace(/_/g, " ");
-}
-
-function seconds(value: number): string {
-  return `${value.toFixed(2)} s`;
-}
-
-/** What a picture is, in a few words: whose, which angle, which look or state. */
-function pictureLabel(picture: RequestPicture): string {
-  if (picture.kind === "anchor") {
-    return picture.subject_name;
-  }
-  const view = picture.kind === "environment" ? "place" : humanize(picture.view);
-  const variant =
-    picture.variant === "default" ? "" : `, ${humanize(picture.variant)}`;
-  return `${picture.subject_name}: ${view}${variant}`;
-}
-
-/** One picture of the request. A character is shown at 2:3 and a place at 16:9. */
-function Thumbnail({ picture }: { picture: RequestPicture }) {
-  const environment = picture.kind === "environment";
-  if (picture.kind === "anchor") {
-    // The last frame of the shot before: it is cut from that shot's selected take when this
-    // shot is generated, so there is no picture to show yet.
-    return (
-      <Stack gap={2} w={160}>
-        <Text size="xs" c="dimmed">
-          Cut from the selected take when the shot is generated.
-        </Text>
-        <Text size="xs" style={{ wordBreak: "break-word" }}>
-          &lt;{picture.label}&gt; {pictureLabel(picture)}
-        </Text>
-      </Stack>
-    );
-  }
-  return (
-    <Stack gap={2} w={environment ? 160 : 90}>
-      {picture.url !== null ? (
-        <PromptHoverCard imageId={picture.lab_image_id} block>
-          <img
-            src={picture.url}
-            alt={pictureLabel(picture)}
-            loading="lazy"
-            style={{
-              width: "100%",
-              aspectRatio: environment ? "16 / 9" : "2 / 3",
-              objectFit: "cover",
-              borderRadius: 4,
-              display: "block",
-              background: "var(--mantine-color-gray-1)",
-            }}
-          />
-        </PromptHoverCard>
-      ) : (
-        <Text size="xs" c="red">
-          The picture no longer exists.
-        </Text>
-      )}
-      <Text size="xs" style={{ wordBreak: "break-word" }}>
-        &lt;{picture.label}&gt; {pictureLabel(picture)}
-      </Text>
-    </Stack>
-  );
-}
-
-/** One dialogue audio of the request: who says it, when it starts, and a player. */
-function AudioRow({ audio }: { audio: RequestAudio }) {
-  return (
-    <Stack gap={2}>
-      <Group gap="xs">
-        <Badge variant="light" color="gray" style={{ textTransform: "none" }}>
-          &lt;{audio.label}&gt;
-        </Badge>
-        <Text size="sm">
-          {audio.speaker_id}: &ldquo;{audio.text}&rdquo;
-        </Text>
-        {!audio.speaker_visible && (
-          <Badge variant="light" color="grape">
-            unseen speaker
-          </Badge>
-        )}
-        <Badge variant="light" color="gray" style={{ textTransform: "none" }}>
-          {audio.marker}
-        </Badge>
-      </Group>
-      <Text size="xs" c="dimmed">
-        Starts {seconds(audio.starts_in_shot_seconds)} into the shot, lasts{" "}
-        {seconds(audio.duration_s)}.
-      </Text>
-      {audio.url !== null ? (
-        <audio controls preload="none" src={audio.url} style={{ height: 32 }} />
-      ) : (
-        <Text size="xs" c="red">
-          The speech file is no longer stored.
-        </Text>
-      )}
-    </Stack>
-  );
-}
-
 type ShotRowProps = {
   entry: GenerationRequestEntry;
   busy: boolean;
   onPlan: () => void;
+  /** Opens the shot in the inspector (UX-020). */
+  onOpen: () => void;
 };
 
 /** One shot: its status, why it is out of date, and the request it is generated from. */
-function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
-  const [open, setOpen] = useState(false);
+function ShotRow({ entry, busy, onPlan, onOpen }: ShotRowProps) {
   const { shot, request, version } = entry;
-  const status = STATUS[entry.status];
   const planned = entry.status !== "not_planned";
 
   return (
@@ -174,9 +59,7 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
         </Badge>
         <Stack gap={2} style={{ flexGrow: 1 }}>
           <Group gap="xs">
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
+            <StatusBadge status={toStatus(entry.status)} />
             {version !== null && (
               <PromptHoverCard
                 source={version.source}
@@ -190,7 +73,7 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
             {request !== null && (
               <Badge variant="light" color="gray" style={{ textTransform: "none" }}>
                 {request.target_seconds} s target, {request.num_frames} frames (
-                {seconds(request.clip_seconds)}), {request.width}x
+                {formatSeconds(request.clip_seconds, 2)}), {request.width}x
                 {request.height}
               </Badge>
             )}
@@ -198,89 +81,42 @@ function ShotRow({ entry, busy, onPlan }: ShotRowProps) {
               {shot.description}
             </Text>
           </Group>
-          {request !== null && (
-            <Text size="xs" c="dimmed">
-              {ROUTE_LABELS[request.route] ?? request.route}: {request.endpoint}
-              ; {request.pictures.length}{" "}
-              {request.pictures.length === 1 ? "picture" : "pictures"},{" "}
-              {request.audios.length}{" "}
-              {request.audios.length === 1 ? "audio" : "audios"}
-            </Text>
-          )}
-          {request?.anchor != null && (
-            <Text size="xs" c="dimmed">
-              Continues {request.anchor.from_shot_id}: the last frame of its
-              selected take is{" "}
-              {request.anchor.use === "first_frame"
-                ? "this clip's first frame"
-                : `one more reference picture (Picture ${request.anchor.picture_order})`}
-              .
-            </Text>
-          )}
-          {request?.exchange != null && (
-            <Text size="xs" c="dimmed">
-              Rapid exchange, cut at each line:{" "}
-              {request.exchange.cuts
-                .map(
-                  (cut) =>
-                    `Shot ${cut.shot} at ${seconds(cut.at_s)} (Audio ${cut.audio}, ${cut.speaker_id})`,
-                )
-                .join("; ")}
-              .
-            </Text>
-          )}
+          {request !== null && <RequestLines request={request} />}
           {!entry.can_run && entry.blocked_reason !== null && (
             <Text size="xs" c="dimmed">
               {entry.blocked_reason}
             </Text>
           )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow.8">
+          {entry.reasons.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="yellow">
               {text}
             </Text>
           ))}
-          {request?.notes.map((text) => (
-            <Text key={text} size="xs" c="dimmed">
+          {request?.notes.map((text, index) => (
+            <Text key={`${index}:${text}`} size="xs" c="dimmed">
               {text}
             </Text>
           ))}
         </Stack>
         <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-          {request !== null && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? "Hide the request" : "Show the request"}
-            </Button>
-          )}
+          <Button
+            size="compact-xs"
+            variant="default"
+            leftSection={<Icons.open size={ICON_SIZE.inline} />}
+            onClick={onOpen}
+          >
+            Open
+          </Button>
           <Button
             size="compact-xs"
             variant="default"
             disabled={!entry.can_run || busy || entry.status === "planned"}
             onClick={onPlan}
           >
-            {planned ? "Plan again" : "Plan"}
+            {planned ? "Regenerate" : "Generate"}
           </Button>
         </Group>
       </Group>
-      {request !== null && (
-        <Collapse expanded={open}>
-          <Stack gap="sm" pt={4}>
-            {request.pictures.length > 0 && (
-              <Group gap="md" align="flex-start">
-                {request.pictures.map((picture) => (
-                  <Thumbnail key={picture.order} picture={picture} />
-                ))}
-              </Group>
-            )}
-            {request.audios.map((audio) => (
-              <AudioRow key={audio.order} audio={audio} />
-            ))}
-          </Stack>
-        </Collapse>
-      )}
     </Stack>
   );
 }
@@ -293,6 +129,8 @@ type SceneRowProps = {
   busy: boolean;
   onPlanScene: () => void;
   onPlanShot: (shotId: string) => void;
+  /** Opens a shot in the inspector (the workspace, UX-020). */
+  onOpenShot: (shotId: string) => void;
 };
 
 /**
@@ -307,6 +145,7 @@ function SceneRow({
   busy,
   onPlanScene,
   onPlanShot,
+  onOpenShot,
 }: SceneRowProps) {
   const { total, by_status: byStatus, todo } = scene.summary;
   const planned = byStatus.planned ?? 0;
@@ -323,13 +162,9 @@ function SceneRow({
       badges={
         <>
           <Badge variant="light" color="gray">
-            {planned} of {total} planned
+            {planned} of {total} done
           </Badge>
-          {outOfDate > 0 && (
-            <Badge variant="light" color="yellow">
-              {outOfDate} out of date
-            </Badge>
-          )}
+          {outOfDate > 0 && <StatusBadge status="out_of_date" label={`${outOfDate} out of date`} />}
         </>
       }
       actions={
@@ -339,7 +174,7 @@ function SceneRow({
           disabled={busy || todo === 0}
           onClick={onPlanScene}
         >
-          Plan scene
+          {planned + outOfDate > 0 ? `Generate missing (${todo})` : `Generate all (${todo})`}
         </Button>
       }
     >
@@ -349,6 +184,7 @@ function SceneRow({
           entry={entry}
           busy={busy}
           onPlan={() => onPlanShot(entry.shot.id)}
+          onOpen={() => onOpenShot(entry.shot.id)}
         />
       ))}
     </SceneSection>
@@ -367,19 +203,23 @@ export function GenerationRequestsPanel({
 }: GenerationRequestsPanelProps) {
   // Only the shots of one scene are loaded and shown at a time; every scene is listed closed.
   const [openSceneId, setOpenSceneId] = useState<string | null>(null);
-  const { data, isLoading, isError, error } = useGenerationRequests(
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = useGenerationRequests(
     projectId,
     openSceneId,
   );
   const planAll = usePlanAllRequests(projectId);
   const planScene = usePlanSceneRequests(projectId);
   const planOne = usePlanOneShotRequest(projectId);
+  const opener = useShotOpener();
 
   const entries = data?.entries ?? [];
   const busy = planAll.isPending || planScene.isPending || planOne.isPending;
   const projectBlocked = (data?.blocked_reason ?? null) !== null;
-  // What "Plan all" would do: the shots that may be planned and have no current request.
+  // What "Generate missing" would do: the shots that may be planned and have no current request.
   const allCount = entries.reduce((sum, scene) => sum + scene.summary.todo, 0);
+  const anyPlanned = entries.some(
+    (scene) => (scene.summary.by_status.planned ?? 0) + (scene.summary.by_status.out_of_date ?? 0) > 0,
+  );
   // The shots the last press could not do, with why.
   const skipped = [
     ...(planAll.data?.skipped ?? []),
@@ -387,89 +227,67 @@ export function GenerationRequestsPanel({
     ...(planOne.data?.skipped ?? []),
   ].filter((item) => item.shot_id !== null);
 
+  const notStarted: StepNote[] = skipped
+    .filter((item) => !item.reason.startsWith("Already"))
+    .map((item) => ({
+      tone: "warning",
+      key: `${item.scene_id}/${item.shot_id}`,
+      text: `Not started: ${item.title}, ${item.shot_id}: ${item.reason}`,
+    }));
+
   return (
-    <Paper withBorder p="md" radius="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Generation planning</Title>
-            <Text size="sm" c="dimmed">
-              Works out the exact request each shot is made from: the kind of
-              clip, the number of frames (never shorter than the shot), the
-              size, the reference pictures and the speech of the shot&apos;s
-              dialogue. Narration is never sent. This is done by rule, not by a
-              model, and by itself when a shot&apos;s references are chosen.
-            </Text>
-          </Stack>
+    <Stack gap="sm">
+      <PanelHeader
+        title="Generation planning"
+        help={stepHelp("generation_requests")}
+        updatedAt={dataUpdatedAt}
+        blocked={data?.blocked_reason ?? null}
+        notes={notStarted}
+        primary={
           <Button
             onClick={() => planAll.mutate()}
             loading={planAll.isPending}
-            disabled={
-              isLoading || isError || busy || projectBlocked || allCount === 0
-            }
-            style={{ flexShrink: 0 }}
+            disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
           >
-            Plan all
+            {anyPlanned ? `Generate missing (${allCount})` : `Generate all (${allCount})`}
           </Button>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <Alert color="red" title="Could not load the generation requests">
-            {describeError(error)}
-          </Alert>
-        )}
-        {[planAll, planScene, planOne].map(
-          (mutation, position) =>
-            mutation.isError && (
-              <Alert
-                key={position}
-                color="red"
-                title="Could not plan the requests"
-              >
-                {describeError(mutation.error)}
-              </Alert>
-            ),
-        )}
-        {skipped.some((item) => !item.reason.startsWith("Already")) && (
-          <Alert color="blue" title="Not planned">
-            <Stack gap={2}>
-              {skipped
-                .filter((item) => !item.reason.startsWith("Already"))
-                .map((item) => (
-                  <Text key={`${item.scene_id}/${item.shot_id}`} size="sm">
-                    {item.title}, {item.shot_id}: {item.reason}
-                  </Text>
-                ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((scene) => (
-          <SceneRow
-            key={scene.id}
-            projectId={projectId}
-            scene={scene}
-            opened={scene.id === openSceneId}
-            onToggle={() =>
-              setOpenSceneId((current) =>
-                current === scene.id ? null : scene.id,
-              )
-            }
-            busy={busy}
-            onPlanScene={() => planScene.mutate(scene.id)}
-            onPlanShot={(shotId) =>
-              planOne.mutate({ sceneId: scene.id, shotId })
-            }
-          />
-        ))}
-      </Stack>
-    </Paper>
+        }
+      />
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the generation requests"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {entries.length > 0 && (
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            {entries.map((scene) => (
+              <SceneRow
+                key={scene.id}
+                projectId={projectId}
+                scene={scene}
+                opened={scene.id === openSceneId}
+                onToggle={() =>
+                  setOpenSceneId((current) =>
+                    current === scene.id ? null : scene.id,
+                  )
+                }
+                busy={busy}
+                onPlanScene={() => planScene.mutate(scene.id)}
+                onPlanShot={(shotId) =>
+                  planOne.mutate({ sceneId: scene.id, shotId })
+                }
+                onOpenShot={(shotId) => opener.open(scene.id, shotId, "request")}
+              />
+            ))}
+          </Stack>
+        </Paper>
+      )}
+    </Stack>
   );
 }

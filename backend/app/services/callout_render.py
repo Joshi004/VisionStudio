@@ -115,7 +115,7 @@ _LAYOUTS: Final = (LAYOUT_LANDSCAPE, LAYOUT_PORTRAIT)
 
 CODE_AT_UNIT_START: Final = "callout_at_unit_start"
 CODE_DROPPED: Final = "callout_dropped"
-# A motion callout drawn as a box (CMO-005): at plan time because both versions failed outright,
+# A motion callout drawn as a box (CMO-005): at plan time because its component failed outright,
 # at render time because its drawing failed (the render job adds those).
 CODE_FALLBACK: Final = "callout_fallback"
 # An evidence shot was drawn split for a callout that is not on screen (EVD-016).
@@ -125,8 +125,7 @@ CODE_SPLIT_EMPTY: Final = "evidence_split_empty"
 STYLE_BOXES: Final = "boxes"
 STYLE_MOTION: Final = "motion"
 ENGINE_COMPONENT: Final = "generated_component"
-ENGINE_BLOCKS: Final = "remotion_blocks"
-MOTION_ENGINES: Final = (ENGINE_COMPONENT, ENGINE_BLOCKS)
+MOTION_ENGINES: Final = (ENGINE_COMPONENT,)
 PLACEMENTS: Final = ("presenter", "broll", "portrait", "title")
 # The smallest zone the motion service draws, and its sizes are even (yuv420p).
 MIN_SIDE_PX: Final = 64
@@ -168,13 +167,11 @@ class MotionRef:
 
 @dataclass(frozen=True)
 class MotionPick:
-    """How the rule of §4.5 draws one callout: `use` is the version it is drawn with (None for a
-    box, when both versions failed outright) and `other` the other version's current attempt, if
-    it has one, which the render tries when `use` cannot be drawn.
+    """How the rule of §4.5 draws one callout: `use` is the attempt it is drawn with (None for a
+    box, when the component failed outright).
     """
 
     use: MotionRef | None
-    other: MotionRef | None = None
 
 
 @dataclass(frozen=True)
@@ -184,7 +181,6 @@ class MotionDraw:
     """
 
     use: MotionRef
-    other: MotionRef | None
     placement: str
     x: int
     y: int
@@ -666,6 +662,30 @@ def _named(labels: list[str]) -> str:
     return shown if len(labels) <= 5 else f"{shown} and {len(labels) - 5} more"
 
 
+def _clear_of(
+    candidates: list[_Placed], spans: Sequence[tuple[int, int]], dropped: list[str]
+) -> list[_Placed]:
+    """The callouts that are clear of `spans` (the shots of graphics, evidence or sound bites):
+    one that starts inside a span is left out, and one that would run into the next span ends
+    `CUT_BEFORE_NEXT_MS` before it, or is left out when it would then show for less than
+    `MIN_VISIBLE_MS`. The labels of the callouts left out are added to `dropped`."""
+    clear: list[_Placed] = []
+    for placed in candidates:
+        if any(start <= placed.start_ms < end for start, end in spans):
+            dropped.append(_label(placed.callout))
+            continue
+        next_span = min((start for start, _end in spans if start > placed.start_ms), default=None)
+        if next_span is not None:
+            cut = next_span - CUT_BEFORE_NEXT_MS
+            if placed.natural_end_ms > cut:
+                if cut - placed.start_ms < MIN_VISIBLE_MS:
+                    dropped.append(_label(placed.callout))
+                    continue
+                placed.natural_end_ms = cut
+        clear.append(placed)
+    return clear
+
+
 def resolve(
     source: CalloutSource,
     units: Sequence[CalloutUnit],
@@ -677,6 +697,7 @@ def resolve(
     measure: Measure,
     graphics: Sequence[tuple[int, int]] = (),
     splits: Sequence[tuple[int, int]] = (),
+    bites: Sequence[tuple[int, int]] = (),
 ) -> Resolution:
     """The callout track of a render, and its warnings. `shots` and `dialogue` are
     `(start_ms, end_ms)` spans on the story's timeline, and `total_ms` is the length of the video.
@@ -684,6 +705,10 @@ def resolve(
     that starts inside one is left out, and one that would run into one ends `CUT_BEFORE_NEXT_MS`
     before it, or is left out when it would then show for less than `MIN_VISIBLE_MS`. Without
     graphics, nothing changes.
+
+    `bites` are the spans of the sound bite shots (SB-008), handled as `graphics` are, but named in
+    a sentence of their own: a callout over a real person's clip would hide the clip. Without
+    sound bites, nothing changes.
 
     `splits` are the spans of the evidence shots drawn split (EVD-016). A callout that starts
     inside one is kept, drawn in the callout panel and ended with the shot (it is left out, with
@@ -708,28 +733,15 @@ def resolve(
         candidates.append(placed)
     candidates.sort(key=lambda item: item.start_ms)
 
+    on_bite: list[str] = []
+    if bites:
+        candidates = _clear_of(candidates, bites, on_bite)
     on_graphic: list[str] = []
     if graphics:
-        clear: list[_Placed] = []
-        for placed in candidates:
-            if any(start <= placed.start_ms < end for start, end in graphics):
-                on_graphic.append(_label(placed.callout))
-                continue
-            next_graphic = min(
-                (start for start, _end in graphics if start > placed.start_ms), default=None
-            )
-            if next_graphic is not None:
-                cut = next_graphic - CUT_BEFORE_NEXT_MS
-                if placed.natural_end_ms > cut:
-                    if cut - placed.start_ms < MIN_VISIBLE_MS:
-                        on_graphic.append(_label(placed.callout))
-                        continue
-                    placed.natural_end_ms = cut
-            clear.append(placed)
-        candidates = clear
+        candidates = _clear_of(candidates, graphics, on_graphic)
 
     if splits:
-        clear = []
+        clear: list[_Placed] = []
         for placed in candidates:
             inside = next(((s, e) for s, e in splits if s <= placed.start_ms < e), None)
             if inside is not None:
@@ -788,7 +800,6 @@ def resolve(
                 )
                 motion = MotionDraw(
                     use=pick.use,
-                    other=pick.other,
                     placement=placement_of(kind, on_presenter, style.layout, placed.split),
                     x=x,
                     y=y,
@@ -818,13 +829,18 @@ def resolve(
                 f"show where their line starts: {_named(guessed)}.",
             }
         )
-    if lost or on_graphic:
+    if lost or on_graphic or on_bite:
         # One warning, so a render's warnings keep one entry for the code.
         sentences: list[str] = []
         if lost:
             sentences.append(
                 "These callouts are left out because they would overlap another "
                 f"callout, or have no place in the video: {_named(lost)}."
+            )
+        if on_bite:
+            sentences.append(
+                "These callouts are left out because they fall on a sound bite, where a real "
+                f"person's clip plays: {_named(on_bite)}."
             )
         if on_graphic:
             sentences.append(
@@ -903,15 +919,10 @@ def track_dict(track: CalloutTrack) -> dict[str, Any]:
     }
 
 
-def _ref_dict(ref: MotionRef | None) -> dict[str, Any] | None:
-    return None if ref is None else {"graphic_id": ref.graphic_id, "engine": ref.engine}
-
-
 def _motion_dict(motion: MotionDraw) -> dict[str, Any]:
     return {
         "graphic_id": motion.use.graphic_id,
         "engine": motion.use.engine,
-        "other": _ref_dict(motion.other),
         "placement": motion.placement,
         "x": motion.x,
         "y": motion.y,
@@ -1005,12 +1016,12 @@ def _ref_of(raw: object) -> MotionRef:
 
 
 def _motion_of(raw: object) -> MotionDraw:
+    # An `other` version recorded by a render made before the building blocks were removed
+    # (revision 0113) is ignored.
     data = _object(raw)
-    other = data.get("other")
     placement = _text(data.get("placement"))
     motion = MotionDraw(
         use=_ref_of(data),
-        other=None if other is None else _ref_of(other),
         placement=placement,
         x=_whole(data.get("x")),
         y=_whole(data.get("y")),

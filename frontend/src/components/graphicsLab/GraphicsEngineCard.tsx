@@ -1,21 +1,24 @@
-import { Badge, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { Button, Group, Paper, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   useAskEngineAgain,
   useRenderGraphicAgain,
+  useUpdateGraphicsRender,
   type GraphicEngine,
   type GraphicRender,
   type GraphicResolved,
 } from "../../api/graphicsLab";
 import { GraphicsAttemptList } from "./GraphicsAttemptList";
-import { GraphicsBlockScene } from "./GraphicsBlockScene";
 import { GraphicsComponentCode } from "./GraphicsComponentCode";
+import { GraphicsMotionEvents } from "./GraphicsMotionEvents";
 import { GraphicsRenderMetrics } from "./GraphicsRenderMetrics";
-import { GraphicsRenderVerdict } from "./GraphicsRenderVerdict";
+import { GraphicsSoundsSwitch } from "./GraphicsSoundsSwitch";
 import { GraphicsTemplateSpec } from "./GraphicsTemplateSpec";
 import { GraphicsVideoFrame } from "./GraphicsVideoFrame";
 import { renderState } from "./graphicsLabView";
+import { PaidButton } from "../../ui/PaidButton";
+import { VerdictControl } from "../lab/playground";
+import { StatusBadge } from "../../ui/status";
 
 /** The engines that draw from a template spec (GFX-006). They share one model call. */
 const TEMPLATE_ENGINES: ReadonlyArray<GraphicEngine["key"]> = [
@@ -39,6 +42,11 @@ type GraphicsEngineCardProps = {
   onLoaded: () => void;
   /** Chooses the attempt to show (null: the newest). */
   onShow: (renderId: number | null) => void;
+  /** Shows a frame in every video of the run (a motion event's row, SND-003). */
+  onSeekFrame: (frame: number) => void;
+  /** The card plays its sound preview (SND-006), and is the one heard. */
+  withSounds: boolean;
+  onWithSounds: (withSounds: boolean) => void;
 };
 
 /**
@@ -60,6 +68,9 @@ export function GraphicsEngineCard({
   videoRef,
   onLoaded,
   onShow,
+  onSeekFrame,
+  withSounds,
+  onWithSounds,
 }: GraphicsEngineCardProps) {
   const askAgain = useAskEngineAgain();
   const renderAgain = useRenderGraphicAgain();
@@ -67,6 +78,8 @@ export function GraphicsEngineCard({
   const isTemplate = TEMPLATE_ENGINES.includes(engine.key);
   // Any attempt of the engine still being written or drawn stops a new click (the server agrees).
   const working = engine.renders.some((render) => renderState(render).busy);
+  const soundsUrl = shown?.sounds_url ?? null;
+  const playsSounds = withSounds && soundsUrl !== null;
 
   function ask() {
     askAgain.mutate({ runId, engine: engine.key }, { onSuccess: () => onShow(null) });
@@ -79,26 +92,16 @@ export function GraphicsEngineCard({
   }
 
   return (
-    <Paper withBorder p="sm" radius="md" data-engine={engine.key}>
+    <Paper withBorder p="sm" data-engine={engine.key}>
       <Stack gap="xs">
         <Group justify="space-between" gap="xs">
           <Text size="sm" fw={600}>
             {engine.label}
           </Text>
-          {!engine.built && (
-            <Badge variant="light" color="gray">
-              Not built yet
-            </Badge>
-          )}
-          {engine.retired && (
-            <Badge variant="light" color="gray">
-              Retired
-            </Badge>
-          )}
+          {!engine.built && <StatusBadge status="not_started" detail="This engine is not built yet." />}
+          {engine.retired && <StatusBadge status="off" label="Retired" />}
           {engine.built && !engine.retired && !engine.renderer_built && (
-            <Badge variant="light" color="gray">
-              Renderer not built yet
-            </Badge>
+            <StatusBadge status="waiting" label="Renderer not built" detail="The engine is built; its renderer is not yet." />
           )}
         </Group>
 
@@ -110,15 +113,18 @@ export function GraphicsEngineCard({
 
         {state !== null && (
           <Group gap={6} wrap="nowrap">
-            {state.busy && <Loader size="xs" />}
-            <Badge variant="light" color={state.color} style={{ maxWidth: "100%" }}>
-              {state.label}
-            </Badge>
+            <StatusBadge status={state.status} label={state.label} />
+            {state.busy && state.detail !== undefined && (
+              <Text size="xs" c="dimmed">
+                {state.detail}
+              </Text>
+            )}
           </Group>
         )}
 
         <GraphicsVideoFrame
-          url={shown?.url ?? null}
+          url={playsSounds ? soundsUrl : (shown?.url ?? null)}
+          poster={shown?.poster_url ?? null}
           width={width}
           height={height}
           resolved={resolved}
@@ -128,6 +134,13 @@ export function GraphicsEngineCard({
           videoRef={videoRef}
           onLoaded={onLoaded}
         />
+        {engine.key === "generated_component" && shown?.url != null && (
+          <GraphicsSoundsSwitch
+            soundsUrl={soundsUrl}
+            withSounds={playsSounds}
+            onChange={onWithSounds}
+          />
+        )}
 
         {shown !== undefined && (
           <>
@@ -136,31 +149,51 @@ export function GraphicsEngineCard({
               {engine.renders.length > 1 ? ` of ${engine.renders.length}` : ""}
             </Text>
             {isTemplate && <GraphicsTemplateSpec render={shown} />}
-            {engine.key === "remotion_blocks" && <GraphicsBlockScene render={shown} />}
             {engine.key === "generated_component" && <GraphicsComponentCode render={shown} />}
             <GraphicsRenderMetrics render={shown} />
+            {engine.key === "generated_component" && shown.url !== null && (
+              <GraphicsMotionEvents
+                key={shown.id}
+                source={{ kind: "lab", renderId: shown.id }}
+                traced={shown.traced}
+                traceError={shown.trace_error}
+                eventsCount={shown.events_count}
+                eventsError={shown.events_error}
+                onSeekFrame={onSeekFrame}
+              />
+            )}
             {shown.last_error !== null && (
               <Text size="xs" c="red" style={{ wordBreak: "break-word" }}>
                 {shown.last_error}
               </Text>
             )}
-            <GraphicsRenderVerdict key={shown.id} render={shown} />
+            <RenderVerdict key={shown.id} render={shown} />
           </>
         )}
 
         {engine.built && !engine.retired && (
           <Stack gap={4}>
             <Group gap="xs">
-              <Button
+              <PaidButton
                 size="compact-xs"
                 variant="default"
-                onClick={ask}
+                cost={{ paidCalls: 1 }}
+                confirm={{
+                  title: isTemplate
+                    ? "Regenerate both template cards?"
+                    : `Regenerate ${engine.label}?`,
+                  body: isTemplate
+                    ? "The model writes the input of both template engines again, and each renders it as a new attempt. Earlier attempts stay."
+                    : "The model writes this engine's input again and renders it as a new attempt. Earlier attempts stay.",
+                  confirmLabel: "Regenerate",
+                }}
+                onConfirm={ask}
+                tooltip="Writes this engine's input again and renders it as a new attempt."
                 loading={askAgain.isPending}
                 disabled={working || resolved === null}
-                title="A paid model call: writes this engine's input again and renders it as a new attempt."
               >
-                {isTemplate ? "Ask again (both template cards)" : "Ask again"}
-              </Button>
+                {isTemplate ? "Regenerate (both template cards)" : "Regenerate"}
+              </PaidButton>
               <Button
                 size="compact-xs"
                 variant="default"
@@ -171,19 +204,9 @@ export function GraphicsEngineCard({
                 }
                 title="Free: renders the same input again and compares the frames with this attempt."
               >
-                Render again
+                Repeat render
               </Button>
             </Group>
-            {askAgain.isError && (
-              <Text size="xs" c="red">
-                {describeError(askAgain.error)}
-              </Text>
-            )}
-            {renderAgain.isError && (
-              <Text size="xs" c="red">
-                {describeError(renderAgain.error)}
-              </Text>
-            )}
           </Stack>
         )}
 
@@ -192,5 +215,18 @@ export function GraphicsEngineCard({
         )}
       </Stack>
     </Paper>
+  );
+}
+
+/** The verdict of the render shown: the lab's one verdict control (§4.16). */
+function RenderVerdict({ render }: { render: GraphicRender }) {
+  const update = useUpdateGraphicsRender();
+  return (
+    <VerdictControl
+      verdict={render.verdict}
+      note={render.note}
+      notePlaceholder="A note: what you saw"
+      onSave={(body) => update.mutateAsync({ renderId: render.id, body })}
+    />
   );
 }

@@ -25,18 +25,25 @@ import {
   type LibraryCharacter,
   type LookCandidate,
 } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { LAB_UPLOAD_MAX_MB, useLabUpload } from "../../api/imageLab";
 import { ACCEPT } from "../imageLab/ReferenceTray";
 import { PromptHoverCard } from "../story/PromptHoverCard";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ANGLE_LABELS, ANGLES, referencePicture } from "./characterLabView";
+import { tokens } from "../../ui/theme";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+import { PaidButton } from "../../ui/PaidButton";
+import { smallPictureUrl } from "../../ui/media";
+import { CandidatePicker, type Candidate } from "../lab/library";
 
 const PICTURE_STYLE = {
   width: "100%",
   aspectRatio: "2 / 3",
   objectFit: "contain",
-  background: "var(--mantine-color-gray-1)",
+  background: tokens.stage,
   borderRadius: 4,
   display: "block",
 } as const;
@@ -50,45 +57,38 @@ const PLACEHOLDER_STYLE = {
   gap: 6,
 } as const;
 
-function CandidateTile({
-  candidate,
-  position,
-  onChoose,
-  choosing,
-}: {
-  candidate: LookCandidate;
-  position: number;
-  onChoose: () => void;
-  choosing: boolean;
-}) {
+/** A master candidate of a new look, for the picker: its picture, or its job while it is made. */
+function candidateOf(candidate: LookCandidate, index: number): Candidate {
   const job = candidate.job;
   const failed = job !== null && (job.status === "failed" || job.status === "cancelled");
-  return (
-    <Stack gap={6}>
-      {candidate.url !== null ? (
-        <img src={candidate.url} alt={`Candidate ${position}`} loading="lazy" style={PICTURE_STYLE} />
-      ) : (
-        <div style={PLACEHOLDER_STYLE}>
-          {job !== null && !failed ? <Loader size="sm" /> : null}
-          {job !== null && <JobStatusBadge job={job} />}
-        </div>
-      )}
-      {failed && job?.error && (
-        <Text size="xs" c="red" lineClamp={3} title={job.error}>
-          {job.error}
-        </Text>
-      )}
-      <Button size="compact-sm" disabled={candidate.url === null} loading={choosing} onClick={onChoose}>
-        Use this one
-      </Button>
-    </Stack>
-  );
+  return {
+    key: candidate.id,
+    label: `Candidate ${index + 1}`,
+    src: candidate.url,
+    error: failed ? (job?.error ?? "This picture could not be made.") : null,
+    pending:
+      candidate.url === null && job !== null ? (
+        <>
+          {!failed && <Loader size="sm" />}
+          <JobStatusBadge job={job} />
+        </>
+      ) : undefined,
+  };
 }
 
 /**
- * The five angle pictures of a look. Without `onRedo` there are no Redo buttons (the story
+ * The five angle pictures of a look. Without `onRedo` there are no Regenerate buttons (the story
  * workspace shows the strip with its own).
  */
+/** One new picture of one angle, on the remote server. */
+const ANGLE_COST: Cost = { remoteJobs: 1, remoteUnit: "picture" };
+
+/** A new look: one call for the prompts, four candidates now and four angles once one is chosen. */
+const LOOK_COST: Cost = { paidCalls: 1, remoteJobs: 8, remoteUnit: "picture" };
+
+const LOOK_BODY =
+  "The model writes the prompts, the remote server makes four candidates, and four more pictures for the angles once you choose one. Earlier looks are kept.";
+
 export function ReferenceStrip({
   look,
   onRedo,
@@ -142,8 +142,9 @@ export function ReferenceStrip({
                   variant="default"
                   loading={redoingAngle === angle}
                   onClick={() => onRedo(angle)}
+                  rightSection={<CostIcon cost={ANGLE_COST} size={12} />}
                 >
-                  Redo
+                  Regenerate
                 </Button>
               )
             )}
@@ -151,36 +152,6 @@ export function ReferenceStrip({
         );
       })}
     </SimpleGrid>
-  );
-}
-
-function EarlierLookTile({
-  look,
-  onUse,
-  using,
-  disabled,
-}: {
-  look: CharacterLook;
-  onUse: () => void;
-  using: boolean;
-  disabled: boolean;
-}) {
-  const front = look.references.find((reference) => reference.angle === "front");
-  const picture = front ? referencePicture(front) : null;
-  return (
-    <Stack gap={6}>
-      {picture !== null ? (
-        <img src={picture} alt={`Look ${look.version}`} loading="lazy" style={PICTURE_STYLE} />
-      ) : (
-        <div style={PLACEHOLDER_STYLE} />
-      )}
-      <Text size="sm" fw={500}>
-        Look {look.version}
-      </Text>
-      <Button size="compact-sm" variant="default" loading={using} disabled={disabled} onClick={onUse}>
-        Use this look
-      </Button>
-    </Stack>
   );
 }
 
@@ -216,26 +187,23 @@ export function LookPicker({
   const earlierLooks = (looks.data ?? []).filter(
     (look) => look.status === "ready" && look.id !== character.current_look?.id,
   );
-  const failure = start.isError
-    ? start.error
-    : upload.isError
-      ? upload.error
-      : startFromPicture.isError
-        ? startFromPicture.error
-        : choose.isError
-          ? choose.error
-          : redo.isError
-            ? redo.error
-            : setCurrent.isError
-              ? setCurrent.error
-              : null;
 
   function chooseFile(file: File | null) {
     resetFileButton.current?.();
     if (file) {
-      upload.mutate(file, {
-        onSuccess: (image) => startFromPicture.mutate({ characterId: character.id, imageId: image.id }),
-      });
+      confirmThen(
+        {
+          title: "Generate looks from this picture?",
+          body: `The four candidates keep the picture's face, hair and build. ${LOOK_BODY}`,
+          cost: LOOK_COST,
+          confirmLabel: "Generate",
+        },
+        () =>
+          upload.mutate(file, {
+            onSuccess: (image) =>
+              startFromPicture.mutate({ characterId: character.id, imageId: image.id }),
+          }),
+      );
     }
   }
 
@@ -248,9 +216,13 @@ export function LookPicker({
 
       {looks.isLoading && <Loader size="sm" />}
       {looks.isError && (
-        <Alert color="red" title="Could not load the looks">
-          {describeError(looks.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the looks"
+          error={looks.error}
+          onRetry={looks.refetch}
+          retrying={looks.isRefetching}
+        />
       )}
 
       {latest !== null &&
@@ -265,8 +237,9 @@ export function LookPicker({
       {latest?.reference_url && (latest.status === "writing_prompt" || latest.status === "choosing") && (
         <Group gap="sm">
           <img
-            src={latest.reference_url}
+            src={smallPictureUrl(latest.reference_url)}
             alt="Your picture"
+            loading="lazy"
             style={{ ...PICTURE_STYLE, width: 64 }}
           />
           <Text size="xs" c="dimmed">
@@ -276,7 +249,7 @@ export function LookPicker({
       )}
 
       {latest?.status === "waiting" && (
-        <Paper withBorder p="sm" radius="md">
+        <Paper withBorder p="sm">
           <Group gap="sm">
             <Loader size="sm" />
             <Text size="sm">
@@ -287,7 +260,7 @@ export function LookPicker({
       )}
 
       {latest?.status === "writing_prompt" && (
-        <Paper withBorder p="sm" radius="md">
+        <Paper withBorder p="sm">
           <Group gap="sm">
             <Loader size="sm" />
             <Text size="sm">Writing the master prompt...</Text>
@@ -299,19 +272,17 @@ export function LookPicker({
       {latest?.status === "choosing" && (
         <Stack gap="sm">
           <Text size="sm" fw={500}>
-            Choose the one you like. It becomes the master.
+            Use the one you like. It becomes the master.
           </Text>
-          <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
-            {latest.candidates.map((candidate, index) => (
-              <CandidateTile
-                key={candidate.id}
-                candidate={candidate}
-                position={index + 1}
-                choosing={choose.isPending && choose.variables?.candidateId === candidate.id}
-                onChoose={() => choose.mutate({ lookId: latest.id, candidateId: candidate.id })}
-              />
-            ))}
-          </SimpleGrid>
+          <CandidatePicker
+            kind="image"
+            ratio="2:3"
+            noun="candidates"
+            minWidth={150}
+            usingKey={choose.isPending ? (choose.variables?.candidateId ?? null) : null}
+            onUse={(candidateId) => choose.mutate({ lookId: latest.id, candidateId })}
+            candidates={latest.candidates.map((candidate, index) => candidateOf(candidate, index))}
+          />
           <Text size="xs" c="dimmed">
             The pictures take a few minutes. This page updates by itself. If none is right, make
             new looks.
@@ -329,7 +300,17 @@ export function LookPicker({
           <ReferenceStrip
             look={latest}
             redoingAngle={redo.isPending ? (redo.variables?.angle ?? null) : null}
-            onRedo={(angle) => redo.mutate({ lookId: latest.id, angle })}
+            onRedo={(angle) =>
+              confirmThen(
+                {
+                  title: "Regenerate this angle?",
+                  body: "The remote server makes a new picture for this angle.",
+                  cost: ANGLE_COST,
+                  confirmLabel: "Regenerate",
+                },
+                () => redo.mutate({ lookId: latest.id, angle }),
+              )
+            }
           />
         </Stack>
       )}
@@ -352,35 +333,37 @@ export function LookPicker({
             Use an earlier look to make new pictures and clips from it. This adds a new version of
             the character; nothing is lost.
           </Text>
-          <SimpleGrid cols={{ base: 3, sm: 5 }} spacing="sm">
-            {earlierLooks.map((look) => (
-              <EarlierLookTile
-                key={look.id}
-                look={look}
-                using={setCurrent.isPending && setCurrent.variables?.lookId === look.id}
-                disabled={setCurrent.isPending}
-                onUse={() => setCurrent.mutate({ characterId: character.id, lookId: look.id })}
-              />
-            ))}
-          </SimpleGrid>
+          <CandidatePicker
+            kind="image"
+            ratio="2:3"
+            noun="looks"
+            minWidth={130}
+            useDisabledReason={setCurrent.isPending ? "A look is being put in use." : null}
+            usingKey={setCurrent.isPending ? (setCurrent.variables?.lookId ?? null) : null}
+            onUse={(lookId) => setCurrent.mutate({ characterId: character.id, lookId })}
+            candidates={earlierLooks.map((look) => {
+              const front = look.references.find((reference) => reference.angle === "front");
+              return { key: look.id, label: `Look ${look.version}`, src: front ? referencePicture(front) : null };
+            })}
+          />
         </Stack>
-      )}
-
-      {failure !== null && (
-        <Alert color="red" p="xs">
-          {describeError(failure)}
-        </Alert>
       )}
 
       <Stack gap={4} align="flex-start">
         <Group gap="sm">
-          <Button
+          <PaidButton
+            cost={LOOK_COST}
+            confirm={{
+              title: latest === null ? "Generate looks?" : "Generate new looks?",
+              body: LOOK_BODY,
+              confirmLabel: "Generate",
+            }}
+            onConfirm={() => start.mutate(character.id)}
             loading={start.isPending}
             disabled={busy || pictureBusy}
-            onClick={() => start.mutate(character.id)}
           >
             {latest === null ? "Generate looks" : "Generate new looks"}
-          </Button>
+          </PaidButton>
           <FileButton resetRef={resetFileButton} onChange={chooseFile} accept={ACCEPT}>
             {(props) => (
               <Button
@@ -388,22 +371,29 @@ export function LookPicker({
                 variant="default"
                 loading={pictureBusy}
                 disabled={busy || start.isPending}
+                rightSection={<CostIcon cost={LOOK_COST} />}
               >
                 Generate from my picture
               </Button>
             )}
           </FileButton>
           {photoImageId !== null && (
-            <Button
+            <PaidButton
               variant="default"
-              loading={startFromPicture.isPending}
-              disabled={busy || start.isPending || pictureBusy}
-              onClick={() =>
+              cost={LOOK_COST}
+              confirm={{
+                title: "Generate looks from this photo?",
+                body: `The four candidates keep the photo's face, hair and build. ${LOOK_BODY}`,
+                confirmLabel: "Generate",
+              }}
+              onConfirm={() =>
                 startFromPicture.mutate({ characterId: character.id, imageId: photoImageId })
               }
+              loading={startFromPicture.isPending}
+              disabled={busy || start.isPending || pictureBusy}
             >
               Use this photo for the look
-            </Button>
+            </PaidButton>
           )}
         </Group>
         <Text size="xs" c="dimmed">

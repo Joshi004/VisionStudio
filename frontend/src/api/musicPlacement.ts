@@ -93,6 +93,7 @@ export function useMusicPlacementVersion(
 export function useRunMusicPlacement(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the music placement" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/music-placement/run",

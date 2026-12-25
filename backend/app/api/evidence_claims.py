@@ -3,9 +3,12 @@
 
 - `GET ...` answers the claims as they stand in the story now, the newest job, and whether the
   project has claims at all. Marks that moved with an edit of the story, and claims whose words
-  are gone (`words_changed`), are worked out on every read.
+  are gone (`words_changed`), are worked out on every read. So are the script rules of a sound
+  bite (`soundbite_block`, `soundbite_warnings`, `soundbite_hints`, SB-005).
 - `POST .../marks` marks words of the saved story as a claim, with an optional note and kind.
-- `PATCH .../{claim_id}` changes a claim's note or kind, or keeps or drops a proposal of GLM.
+- `PATCH .../{claim_id}` changes a claim's note, kind, `want` or `speaker`, or keeps or drops a
+  proposal of GLM. A sound bite is refused (422) unless the words are whole sentences in
+  quotation marks.
 - `DELETE .../{claim_id}` removes one of the owner's marks.
 - `POST .../suggest` starts the `suggest_evidence_claims` job: one model call proposes more claims.
 
@@ -47,9 +50,20 @@ _INVALID = {
 
 Origin = Literal["owner", "glm"]
 Kind = Literal["number", "quote", "statement", "event", "other"]
+Want = Literal["evidence", "soundbite"]
+WantBy = Literal["owner", "glm"]
 
 
 # --- What the claims hold --------------------------------------------------------------------
+
+
+class SoundbiteWarningOut(BaseModel):
+    """One script rule a sound bite breaks without being blocked (SB-005)."""
+
+    code: str
+    message: str
+    # The offending words: shared words, the filler phrase, or the end of the lead-in. May be empty.
+    words: list[str]
 
 
 class EvidenceClaimOut(BaseModel):
@@ -61,6 +75,13 @@ class EvidenceClaimOut(BaseModel):
     text: str
     hint: str
     kind_hint: Kind
+    # `soundbite` when the owner wants a clip of the person saying the quote (SB-001).
+    want: Want
+    # Who says a sound bite; null for any other claim.
+    speaker: str | None
+    # Who last chose `want`: the owner, or GLM when it proposed claims (SB-015). Null when nobody
+    # chose it. GLM never changes a claim whose `want` the owner chose.
+    want_by: WantBy | None
     # GLM's reason; empty for the owner's marks.
     reason: str
     # True for the owner's marks. For a proposal: null until the owner decides, then true (kept)
@@ -68,6 +89,14 @@ class EvidenceClaimOut(BaseModel):
     kept: bool | None
     # The words of the claim are no longer in the story, or no longer stand alone there.
     words_changed: bool
+    # Why the words cannot be (or no longer are) a sound bite: they must be whole sentences in
+    # quotation marks. Null when they can, and for a claim whose words changed. Worked out on
+    # every read (SB-005).
+    soundbite_block: str | None
+    # Script rules a sound bite breaks without being blocked. Empty for any other claim.
+    soundbite_warnings: list[SoundbiteWarningOut]
+    # Advice the owner judges alone. Empty for any other claim.
+    soundbite_hints: list[str]
 
 
 class EvidenceClaimsJobOut(BaseModel):
@@ -106,7 +135,7 @@ class EvidenceMarkIn(BaseModel):
     end: StrictInt = Field(ge=0, le=_MAX_INT)
     # The words as the owner saw them in the saved story: a stale page is refused.
     text: StrictStr = Field(max_length=500)
-    hint: StrictStr = Field(default="", max_length=1000)
+    hint: StrictStr = Field(default="", max_length=claims_service.HINT_MAX_CHARS)
     # Left out: "number" when the words say a number, otherwise "statement".
     kind_hint: Kind | None = None
 
@@ -115,10 +144,13 @@ class EvidenceClaimEditIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Left out: not changed.
-    hint: StrictStr | None = Field(default=None, max_length=1000)
+    hint: StrictStr | None = Field(default=None, max_length=claims_service.HINT_MAX_CHARS)
     kind_hint: Kind | None = None
-    # Only for a proposal of GLM.
+    # Only for a proposal of GLM. Left out: not changed; null: back to undecided (undo).
     kept: StrictBool | None = None
+    # Left out: not changed. A sound bite needs a speaker; choosing "evidence" clears it.
+    want: Want | None = None
+    speaker: StrictStr | None = Field(default=None, max_length=300)
 
 
 # --- Mapping ---------------------------------------------------------------------------------
@@ -221,7 +253,9 @@ async def edit_evidence_claim(
     body: EvidenceClaimEditIn,
     session: SessionDep,
 ) -> EvidenceClaimsState:
-    """Changes a claim's note or kind, or keeps or drops a proposal of GLM."""
+    """Changes a claim's note, kind, `want` or `speaker`, or keeps or drops a proposal of GLM.
+    `kept: null` takes a proposal back to undecided.
+    """
     project = await load_project(session, project_id)
     try:
         await claims_service.update_claim(
@@ -231,6 +265,9 @@ async def edit_evidence_claim(
             hint=body.hint,
             kind_hint=body.kind_hint,
             kept=body.kept,
+            undecide="kept" in body.model_fields_set and body.kept is None,
+            want=body.want,
+            speaker=body.speaker,
         )
     except claims_service.EvidenceClaimsError as exc:
         raise _refusal(exc) from exc

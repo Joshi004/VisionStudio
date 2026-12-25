@@ -1,7 +1,8 @@
-import { Alert, Drawer, Loader, Title } from "@mantine/core";
+import { Alert, Loader, Title } from "@mantine/core";
 
 import { useLibraryEnvironment, type LibraryEnvironment } from "../../api/environmentLab";
 import { describeError } from "../../api/errors";
+import { GuardedDrawer } from "../../ui/forms";
 import { EnvironmentForm } from "./EnvironmentForm";
 
 type DrawerBodyProps = {
@@ -45,7 +46,10 @@ type EnvironmentDrawerProps = {
   onSaved: (environment: LibraryEnvironment, created: boolean) => void;
 };
 
-/** Making or changing an environment's profile in a drawer. */
+/**
+ * Making or changing an environment's profile in a drawer. Closing it asks first while the
+ * profile has unsaved changes (UX-030).
+ */
 export function EnvironmentDrawer({
   opened,
   onClose,
@@ -53,7 +57,7 @@ export function EnvironmentDrawer({
   onSaved,
 }: EnvironmentDrawerProps) {
   return (
-    <Drawer
+    <GuardedDrawer
       opened={opened}
       onClose={onClose}
       position="right"
@@ -65,6 +69,6 @@ export function EnvironmentDrawer({
       }
     >
       <DrawerBody environmentId={environmentId} onSaved={onSaved} />
-    </Drawer>
+    </GuardedDrawer>
   );
 }

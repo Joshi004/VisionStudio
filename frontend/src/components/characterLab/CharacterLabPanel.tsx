@@ -1,9 +1,9 @@
 import { useState } from "react";
 
+import { useOpenLibraryItem } from "../lab/library";
 import { CharacterDrawer, PROFILE_STEP, type DrawerStep } from "./CharacterDrawer";
 import { CharacterLibrary } from "./CharacterLibrary";
 import { CharacterPage } from "./CharacterPage";
-import { useOpenCharacter } from "./useOpenCharacter";
 
 type DrawerConfig = {
   opened: boolean;
@@ -13,12 +13,13 @@ type DrawerConfig = {
 };
 
 /**
- * The Characters tab: the library, or one character's page when the address says which
- * (`?character=`). Making or changing a character happens in a drawer over either of them.
- * Nothing here is kept in the Lab page: a character, its looks and takes live on the server.
+ * The Characters tab: the library grid, or one character's page when the address says which
+ * (`?character=`, with its tab in `?tab=`). Making or changing a character's profile and voice
+ * happens in a drawer over either of them. Nothing here is kept in the Lab page: a character,
+ * its looks and takes live on the server.
  */
 export function CharacterLabPanel() {
-  const [openId, openCharacter] = useOpenCharacter();
+  const [openId, openCharacter] = useOpenLibraryItem("character");
   // `opened` is kept apart from the rest, so the drawer does not change its title while it
   // slides out.
   const [drawer, setDrawer] = useState<DrawerConfig>({

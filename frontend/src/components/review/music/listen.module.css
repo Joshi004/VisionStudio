@@ -1,0 +1,283 @@
+/* The listening review (music and sound effects, UX-022) and the steps' lists. Tokens only. */
+
+.wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.focusHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+}
+
+.focusTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-lg);
+  line-height: 24px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.words {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-md);
+  line-height: 24px;
+  max-width: 72ch;
+  word-break: break-word;
+}
+
+/* Where the cue sits in the story: the whole story as a thin bar, the cue's span tinted. */
+.place {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+.placeBar {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background-color: var(--app-hover);
+  overflow: hidden;
+}
+
+.placeSpan {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 3px;
+  border-radius: 4px;
+  background-color: var(--mantine-primary-color-filled);
+}
+
+.placeText {
+  flex-shrink: 0;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.lineHint {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 20px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* The one transport: the focused take's waveform, large. */
+.transport {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--mantine-spacing-xs);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-surface);
+}
+
+.transportHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+  padding-inline: 4px;
+}
+
+.transportEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+}
+
+/* The takes: one row each, the focused one marked; a click (or 1–9) moves the transport to it. */
+.takes {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  overflow: hidden;
+}
+
+.take {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--app-border);
+  background: transparent;
+  color: var(--app-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.take:last-child {
+  border-bottom: 0;
+}
+
+.take:hover {
+  background-color: var(--app-hover);
+}
+
+.take:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+.take[aria-pressed="true"] {
+  background-color: var(--mantine-primary-color-light);
+  box-shadow: inset 3px 0 0 var(--mantine-primary-color-filled);
+}
+
+.take[data-rejected] .takeLabel {
+  color: var(--app-muted);
+  text-decoration: line-through;
+}
+
+.takeKey {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--mantine-radius-xs);
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.takeText {
+  display: flex;
+  align-items: baseline;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+}
+
+.takeLabel {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.takeMeta {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.takeBadges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The details column. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.section:first-child {
+  padding-top: 0;
+}
+
+.section:last-child {
+  border-bottom: 0;
+}
+
+/* The Label role of §4.1. */
+.label {
+  color: var(--app-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--mantine-spacing-sm);
+  margin: 0;
+  font-size: var(--mantine-font-size-xs);
+  line-height: 18px;
+}
+
+.fields dt {
+  color: var(--app-muted);
+}
+
+.fields dd {
+  margin: 0;
+  color: var(--app-text);
+  word-break: break-word;
+}
+
+/* The steps' compact list. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.listGroup {
+  padding: 14px 2px 4px;
+  color: var(--app-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  scroll-margin-top: calc(var(--app-sticky-top, 0px) + 12px);
+}
+
+.listGroup:first-child {
+  padding-top: 4px;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fieldRow {
+  display: contents;
+}

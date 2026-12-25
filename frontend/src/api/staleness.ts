@@ -79,10 +79,14 @@ type AcceptInput = {
 /**
  * "Accept as is": keeps one out-of-date artifact as it is. The answer is the new overview. The
  * stage panels are loaded again too, because the accepted artifact is a new version.
+ *
+ * `feedback: "inline"` for a caller that shows the failure itself (a bulk accept lists each one in
+ * its result dialog), so no toast is added.
  */
-export function useAcceptAsIs(projectId: number) {
+export function useAcceptAsIs(projectId: number, { feedback = "toast" }: { feedback?: "toast" | "inline" } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not accept it as it is", errorShownInline: feedback === "inline" },
     mutationFn: async (input: AcceptInput) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/staleness/accept",

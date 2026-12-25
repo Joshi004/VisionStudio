@@ -1,9 +1,9 @@
-import { Alert, Anchor, Badge, Code, Collapse, Group, Loader, Stack, Text } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import { Alert, Badge, Code, Group, Loader, Stack, Text } from "@mantine/core";
 
 import type { GraphicRender } from "../../api/graphicsLab";
 import { isJobActive } from "../../api/polling";
 import { readTemplateInput, TEMPLATE_LABELS } from "./graphicsLabView";
+import { Disclosure } from "../../ui/Disclosure";
 
 type GraphicsTemplateSpecProps = {
   /** The newest render of a template engine. */
@@ -16,7 +16,6 @@ type GraphicsTemplateSpecProps = {
  */
 export function GraphicsTemplateSpec({ render }: GraphicsTemplateSpecProps) {
   const spec = readTemplateInput(render.input);
-  const [showSpec, { toggle }] = useDisclosure(false);
 
   if (isJobActive(render.input_job)) {
     return (
@@ -50,14 +49,11 @@ export function GraphicsTemplateSpec({ render }: GraphicsTemplateSpecProps) {
               </Text>
             )}
           </Group>
-          <Anchor component="button" type="button" size="xs" onClick={toggle} ta="left">
-            {showSpec ? "Hide the spec" : "Show the spec"}
-          </Anchor>
-          <Collapse expanded={showSpec}>
+          <Disclosure label="Technical" title="The template spec the model wrote">
             <Code block style={{ maxHeight: 280, overflow: "auto" }}>
               {JSON.stringify(render.input, null, 2)}
             </Code>
-          </Collapse>
+          </Disclosure>
         </>
       )}
     </Stack>

@@ -101,6 +101,10 @@ class DeletionItemOut(BaseModel):
     how: Literal["created", "mapped", "cast", "made_for_project"]
     archived: bool
     in_cast: bool
+    # True when the project made it itself: only then can it be deleted with the project.
+    owned: bool
+    # For an item that is not owned: the project that made it, or None for the Laboratory.
+    owner_project_name: str | None
     other_projects: list[str]
     blocked_reason: str | None
 
@@ -116,7 +120,8 @@ class ProjectDeletionPreviewOut(BaseModel):
 
 
 class ProjectDeleteIn(BaseModel):
-    """The library items to delete with the project. Anything left out stays in the library.
+    """The library items to delete with the project. Anything left out stays in the library. Only
+    items the project made itself are accepted; any other is refused (422).
     `purge_server` also asks the GPU server to delete what it still holds for them.
     """
 
@@ -147,6 +152,8 @@ def _item_out(item: project_deletion.ItemPreview) -> DeletionItemOut:
         how=item.how,
         archived=item.archived,
         in_cast=item.in_cast,
+        owned=item.owned,
+        owner_project_name=item.owner_project_name,
         other_projects=item.other_projects,
         blocked_reason=item.blocked_reason,
     )

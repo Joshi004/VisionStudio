@@ -1,0 +1,483 @@
+[00:00.12] Qwen 4 is out!
+[00:02.00] Yay!
+[00:02.92] We've been waiting for this one for a while.
+[00:05.08] For almost 4 months, Qwen 3.8 27B was the best small local AI
+[00:10.24] model anybody used and a lot of people used it.
+[00:13.12] And even on our own tests, it matched or sometimes outperformed Opus
+[00:16.92] 4.6 on some general tasks.
+[00:20.24] And now Qwen 4 is out, which I'm very excited about.
+[00:23.44] It's a 35 billion mixture of experts model, which means only
+[00:27.20] part of it works at a time, which means it's much faster.
+[00:30.52] Also, it has a 1 million context window.
+[00:33.40] Plus, some people are saying that it matches Claude Opus 5.
+[00:37.24] So I've spent quite some time testing it.
+[00:41.56] Testing it on different tasks like coding, 3D modeling, text.
+[00:45.76] Testing it on Mac that I have, the M5 Max.
+[00:49.00] And testing it on the RTX 5090, so that we have a whole set to
+[00:53.28] understand the capabilities, the speed and what it can do.
+[00:57.16] So in this video I'm going to show you what came out and what
+[00:59.64] are the benchmarks say, how much memory are you going to need on
+[01:02.68] different sizes, context windows, etc.
+[01:05.60] What kind of speeds can you expect at different machines and hardware.
+[01:09.56] And we'll show you the test that I've run.
+[01:12.32] Let's get into it.
+[01:17.56] So what actually came out?
+[01:20.00] Alibaba Qwen 4 out on December 3rd and it's free to download and
+[01:24.00] use, even for your business.
+[01:25.88] If you saw the leak earlier this week, that one was 27 billion and it's not out yet.
+[01:30.92] What came out is a 35 billion version, which is in my opinion even better.
+[01:35.96] Qwen's model page says more of the Qwen 4 family is on its way, so the 27B may still
+[01:42.12] come.
+[01:42.76] Now 35 billion sounds bigger than Qwen 3.8, so you'd expect it to be slower.
+[01:47.76] And slow was already the catch with Qwen 3.8, because it
+[01:51.52] answers were good, but you'd often wait minutes for one.
+[01:55.64] Those 35 billion are its parameters, the numbers the model learned in training.
+[02:01.00] And Qwen 3.8 works through all 27 billion of its own, every single word it writes.
+[02:07.12] Qwen 4 only uses about 3 billion of its 35 for each word.
+[02:11.92] That's called a mixture of experts model, which means that only
+[02:15.12] using part of the model for each word it writes, which are experts.
+[02:19.40] And that allows you to speed up the token generation
+[02:23.32] significantly, so this one is going to be using 3 billion at a time.
+[02:27.04] It's got two more parts that matter for you.
+[02:29.44] One is a lookup table of common word combinations, about 20
+[02:32.92] billion parameters off it, which Qwen calls an n-gram table.
+[02:37.20] The model only looks things up in it, so it doesn't have to sit
+[02:40.92] on your computer's fast memory, and it can stay on your SSD instead.
+[02:45.68] That will matter a lot when we get to which computers can run it.
+[02:49.12] The other part is MTP, which is short for multi token prediction.
+[02:53.24] It's a small built in part that guesses the next few words ahead.
+[02:56.96] So the model can check them in one go instead of writing all
+[03:00.32] of them at one at the same time.
+[03:02.64] It's a speed up, and I'll show you how much it really gives.
+[03:06.04] And honestly Qwen 3.5 and Qwen 3.6 all came in that shape of
+[03:10.40] mixture of experts, while Qwen 3.8 came out in a 27B dense model,
+[03:15.68] which is much much slower and everybody was asking
+[03:18.48] about a mixture of experts model for this Qwen 3.8 and we never got one.
+[03:22.92] So now Qwen 4 with mixture of experts models back to its roots
+[03:26.96] with what worked well for them in the past and I'm really happy about it.
+[03:30.96] Because during Qwen 3.8 days the only mixture of experts one you
+[03:34.72] can get is Qwen 3.8 Flash Next, which is too big to run on many small machines.
+[03:40.24] But the good thing is that this new model inherits new capabilities and systems from
+[03:45.88] Flash Next, such as running part of it on the SSD.
+[03:49.68] Moreover Qwen itself says that this Qwen 4 is much smaller than Qwen 3.8 Flash Next,
+[03:56.28] but is almost as capable.
+[03:59.04] The other things that are important to mention is now you can give
+[04:01.72] it 1 million context window, which is huge, it's the same as Claude has.
+[04:06.72] Before that Qwen 3.8 had only 256,000 context window.
+[04:11.48] And it can read images and videos.
+[04:14.76] It's free to use for any business.
+[04:17.12] But every model looks good on their own provider page.
+[04:20.40] So that's why let's first take a look at the actual benchmarks the other companies
+[04:24.56] ran on it.
+[04:25.60] Oh, and by the way, expect to see a lot of numbers, a lot of statistics and a lot of
+[04:31.00] graphs in this video.
+[04:32.64] The fairest place to start is the independent group Artificial Analysis.
+[04:36.36] They run every model through the same set of tests and turn the
+[04:39.88] results into one overall score.
+[04:41.92] And they've released a new 5.0 version of their tests, which are
+[04:46.36] everybody calling fairer when comparing local models and cloud models.
+[04:51.40] Qwen 3.8 27B scores 20 on it.
+[04:54.44] And so do other free models of its size like Inkling 2 Mini.
+[04:57.84] Qwen 4 scores 25.
+[04:59.80] They call it the most intelligent model under 150 billion
+[05:03.16] parameters and the chart backs that up because the next one above it,
+[05:06.92] Qwen's own Flash Next at 28, is above 5 times its size.
+[05:11.72] Now I know 5 points doesn't sound like a lot, but when every other model this size
+[05:16.64] sits exactly at 25 points is a significant leap.
+[05:20.12] And the gains aren't spread evenly.
+[05:22.28] The biggest one is the agent work and the command line, where AI
+[05:25.72] types commands, reads what comes back and fixes its own
+[05:28.80] mistakes until the job's done.
+[05:30.88] Qwen 3.8 finished about 6% of those tasks and Qwen 4 finishes about 21%, so almost 4
+[05:37.12] times as many.
+[05:38.44] I'm quite excited about it because agentic tasks is one of the biggest things people
+[05:42.52] use local AI for.
+[05:43.96] Research level physics went from 4% to about 14, although I
+[05:47.88] don't really care about this benchmark.
+[05:50.04] And on the tasks automation it scored 58, ahead of Claude Opus 5 at 57.
+[05:55.64] So that's one test where this free small model clears Claude's bar.
+[05:59.64] But two scores barely moved and they matter.
+[06:02.40] On general knowledge where it gets asked facts and they count how
+[06:05.68] many it gets right, Qwen 4 went from 17 to 19%.
+[06:10.84] Well Opus 5 gets 61%.
+[06:13.48] And on the hardest exam questions it actually went down from 15% to 11%.
+[06:18.36] So it got much better at getting work done, but it doesn't know more facts than Qwen
+[06:23.36] 3.8 did.
+[06:24.56] Keep that in mind because it shows up in one of my tests.
+[06:28.28] And Qwen's own chart says it beats Qwen 3.8 on 10 out of 12
+[06:32.88] tests, but those are their numbers.
+[06:35.48] So on paper, Qwen 4 is much better than Qwen 3.8 on many
+[06:39.36] benchmarks and it's level on some specific benchmarks with Claude Opus 5.
+[06:44.44] Of course, Claude Opus 5 is much better with general
+[06:47.24] intelligence and its score on the average across all of the artificial
+[06:51.40] intelligence index scores is about 44 when compared to 25 for Qwen 4.
+[06:57.28] But all of the benchmarks don't matter if you cannot fit the
+[06:59.76] model inside your machine, so let's take a look at how much memory
+[07:03.08] you're gonna need to run it.
+[07:04.84] Well, first of all, you won't be downloading the full model
+[07:07.48] because it's too big for most computers.
+[07:09.64] People make smaller versions of it by storing its numbers more
+[07:12.44] roughly and a 4-bit version comes out about a quarter of its full size.
+[07:16.52] Unsloth, a team that makes these smaller versions put out every size on day one and
+[07:21.16] they're all in this table.
+[07:23.00] Each version comes as two files and that's what the two colors are.
+[07:27.36] The gold part is the model itself and that has to fit in your computer's memory.
+[07:32.20] The lighter part is that word lookup table from earlier which can stay in your SSD.
+[07:37.48] So the whole bar is what you download but you only need the gold part to fit in the
+[07:42.48] memory.
+[07:43.24] In the 6 and 8-bit versions, the table is stored more precisely
+[07:47.84] which is why it's twice as big there.
+[07:50.36] Which one you get depends on your computer.
+[07:52.64] On a Mac you want MLX, the format for Apple chips and on a PC you need GGUF.
+[07:57.84] But download is only part of it because whatever you give the
+[08:00.76] model to read sits in the same memory on top of the model.
+[08:03.88] So I measured it on my MacBook Pro M5 Max with a 4-bit MLX
+[08:08.28] version in oMLX, a free Mac app for running these models.
+[08:12.36] Loaded it takes 33 gigs.
+[08:14.56] That's more than you would expect from 4-bit and it's because 11
+[08:17.20] and a half of those gigs are the word table.
+[08:20.32] oMLX keeps the table in the memory by default because it writes faster that way.
+[08:24.56] But you can also leave it on the SSD and that's what you can do
+[08:27.64] with the PCs as well.
+[08:29.08] I'll show you what that costs in a minute but when the context
+[08:32.56] window gets to the top 256,000 context in tokens it adds about
+[08:37.80] 14 gigs and at a full million it adds about 55 gigs of memory extra.
+[08:42.52] And it read 1 million tokens in about 7 minutes on my computer
+[08:46.60] which is very very fast and stayed under 90 gigs of memory.
+[08:50.92] Qwen 3.8 tops out a quarter of that.
+[08:53.04] It can only do 256,000 context window when compared to Qwen 4
+[08:57.84] which is a very very big leap because it puts it at a level of
+[09:02.16] context window which we're used to with Claude Opus.
+[09:04.96] I also ran the 8-bit GGUF in llama.cpp, the free engine a lot of PC apps are using.
+[09:11.84] The 8-bit stores the numbers less roughly so the model itself
+[09:15.28] takes about 37 gigs instead of 21.
+[09:18.40] That llama.cpp leaves the word table on the SSD by default so that part doesn't take
+[09:23.56] any memory at all.
+[09:25.00] With a short document it needed about 38 gigs and with a full million about 66.
+[09:30.40] Most of that is the document itself and how much memory it takes depends on the app.
+[09:35.64] llama.cpp needed about 28 gigs for a million tokens and oMLX
+[09:39.36] about twice that while reading.
+[09:41.44] And as I said oMLX also has that trick to put the lookup table on the SSD.
+[09:46.84] It decreases the speed by about 11 or 12% but it's still 150 tokens per second based
+[09:52.12] on my measurements.
+[09:53.36] And that trick is what allows you to run this model on a 32 gig machine.
+[09:57.28] So what does that mean for you or your Mac?
+[10:00.04] Your Mac can't give all of its memory to AI because macOS keeps some of itself so
+[10:04.76] a 32 gig Mac only gives about 27.
+[10:08.16] On 16 or 24 gigs the 4-bit does not fit at all even with the table on the SSD.
+[10:13.68] On 32 it fits only with the table on the SSD.
+[10:16.96] On 48 gigs you get about 64k tokens with the table in memory or
+[10:22.12] about 256k tokens with it on the SSD.
+[10:26.44] On 64 it's about 256 or half a million.
+[10:30.40] And for the full million tokens you need 96 gigs with the table
+[10:34.40] on the SSD or 128 gigs of memory to keep it in the memory.
+[10:38.84] And if you'd rather not screenshot or remember all of this I'm
+[10:41.60] creating a free cheat sheet from all of the data in all of the tests
+[10:44.92] that I've created that you can access using the link in the description.
+[10:47.96] It will have the context sizes, the memory, the speeds, everything in it.
+[10:52.52] Check it out.
+[10:53.24] So now you know the sizes of memory you need for it.
+[10:56.12] But the next question is speed because Qwen 3.8 had a problem with it.
+[11:00.28] There are two speeds to look at.
+[11:01.76] Writing is how fast the answer comes out in tokens a second and
+[11:05.60] reading is how fast it gets through what you handed.
+[11:08.84] On my Mac in oMLX Qwen 3.8 writes about 31
+[11:12.48] tokens a second and Qwen 4 about 170.
+[11:16.44] That's 5 and a half times faster on the same computer from a
+[11:19.44] model that's bigger on a disk.
+[11:21.20] And it reads faster too.
+[11:22.80] On a short document it gets to 6000 tokens a second where
+[11:26.56] Qwen 3.8 managed under 700.
+[11:29.28] So about 9 times faster.
+[11:31.04] On a Mac the fastest one you get is the plain 4-bit MLX at
+[11:34.96] about 170 tokens a second.
+[11:37.40] Even though it leaves out the MTP that built in guesser.
+[11:41.08] MTP itself does work.
+[11:43.28] On a file that has it built in, switching it took it from 135 to about 157 tokens a
+[11:49.64] second.
+[11:50.28] On the 8-bit GGUF file llama.cpp got the same 16%.
+[11:54.72] But the MTP file is heavier so even with the guesser on it does
+[11:58.40] not catch the plain 4-bit when it's writing in the normal text.
+[12:02.16] Code is different though.
+[12:03.52] There more of its guesses are right and the MTP pulls ahead at
+[12:07.80] about 190 tokens a second.
+[12:10.16] I also tried DFlash, another add-on guesser that was made for a different app.
+[12:15.00] And in oMLX it gave nothing.
+[12:17.40] Keep in mind that it's day 1 though.
+[12:19.04] These apps added Qwen 4 on the last day or so so these speed ups
+[12:23.16] could get much much better.
+[12:24.48] Because in the past I've seen 2 or 3 times increase using
+[12:28.08] DFlash in terms of the speed of generating and writing tokens.
+[12:31.76] Maybe that's what we'll see in a week or two from now.
+[12:35.00] On the PC side I ran it on the Olares One, a small PC with the RTX
+[12:39.68] 5090 laptop card and 24GB of card memory, which Olares sent to me to test.
+[12:45.32] With the 4-bit GGUF and llama.cpp it writes at about 142 tokens a
+[12:49.88] second and with the MTP switched on 174.
+[12:53.96] So on a graphics card MTP is worth turning on.
+[12:56.96] But a lot of you have cards with less memory than that.
+[13:00.08] When a model doesn't fit on the card part of it spills into
+[13:02.96] PC's regular memory which is much slower.
+[13:05.56] So I moved more and more of the model off the card to see what happens.
+[13:09.48] The first bit cost the most.
+[13:11.32] Was about 6 of it moved off the card it drops from 142 to about 90.
+[13:16.40] So more than a third slower.
+[13:18.56] After that each extra step costs less.
+[13:21.72] With about 80% of it off the card using under 4GB of it it still
+[13:26.64] writes 49 tokens a second.
+[13:28.56] About a third of its full speed but it's still faster than Qwen
+[13:32.08] 3.8 was running fully on the same card.
+[13:35.44] It holds up because only a few experts work on each word so the
+[13:38.96] slow memory only has to hand over a small part of the model each time.
+[13:43.28] And if you want to look at the Macs of course I don't have
+[13:45.52] every Mac in existence but we know how much each chip moves data out of its memory.
+[13:50.20] Since for a model like this that's mostly what sets the writing speed.
+[13:54.44] So I took the 170 I measured on my M5 Max and worked out what every chip from M1 to
+[14:00.44] M6 should get.
+[14:01.92] Let's start with the base chips.
+[14:03.72] M1, M2 and M3 don't come with enough memory for the 4-bit so
+[14:07.92] it won't run on these at all.
+[14:10.28] But the base M4, M5 and M6 with the 32GB can run it with the
+[14:14.12] word table on the SSD at about 30 to 40 tokens a second which is already usable.
+[14:19.76] The Pro chips land at about 40 to 85.
+[14:22.84] The Max chips are where it gets really fast from about 110 on
+[14:26.92] the M1 Max to about 170 on the M5 Max.
+[14:30.28] And an Ultra comes in at about the same as the Max of its generation.
+[14:34.56] I know it sounds wrong because an Ultra it's two Max chips joined
+[14:38.32] together with twice the memory speed.
+[14:40.48] But the model this small, memory speed isn't what's holding its back.
+[14:45.16] On my M5 Max each word only needs about 1.7GB read from memory.
+[14:50.40] So at 170 words a second it's using about half of the memory speed it has anyway.
+[14:56.04] The rest of the time goes to the chips own work on each word
+[14:59.00] and for one chat an Ultra doesn't do that any faster.
+[15:02.68] People who run it on an M5 Ultra get about 128 tokens a
+[15:05.96] second which is no faster than the M5 Max.
+[15:08.96] People who posted their own runs on the oMLX community page
+[15:12.04] mostly got a bit less than my estimates.
+[15:14.28] Especially on the older chips so take my numbers as the best case.
+[15:18.00] And subtract up to 20% off of it.
+[15:21.36] On a PC it comes down to your graphics card.
+[15:23.88] And mostly how fast the memory is.
+[15:26.64] On the RTX 5090 laptop in the Olares One I measured 142 tokens a
+[15:31.20] second with a 4-bit in a short chat and 174 with the MTP on.
+[15:36.04] So I worked out the other cards from their memory speed.
+[15:38.92] Plus I checked some of these numbers against the evaluations
+[15:42.16] people ran online at this point.
+[15:44.08] A 3090 or a 4090 is a generation older but it's a full desktop card.
+[15:48.68] And a 5090 in the Olares One is a smaller laptop
+[15:51.36] chip which is slightly slower memory.
+[15:54.16] Both 24 gigs so the 4-bit fits and I'd expect about the same as I got.
+[15:58.44] Around 145 tokens a second or about 180 with the MTP.
+[16:02.80] If yours has 16 gigs like 5080 part of the model spills into PC's memory so it lands
+[16:08.40] nearer 90.
+[16:09.72] Which is still quick.
+[16:11.16] And hand any of them a really long document and even 24 gigs
+[16:14.48] cards start spilling and slowing down like you saw a moment ago.
+[16:18.64] You might also wonder why the desktop 5090 isn't twice as fast as the laptop one.
+[16:23.64] The laptop 5090 is actually a smaller chip with half the
+[16:27.20] memory speed but on a desktop card Unsloth measured about 170 or 175.
+[16:32.20] It's the same thing as with the Ultra.
+[16:34.28] This model is so small that the memory speed stops being the limit.
+[16:38.24] On some of these cards these are the estimates though.
+[16:40.76] Except the 5090.
+[16:42.04] So if you ran Qwen 4 on your own cards let me know in the
+[16:45.20] comments section below which speeds did you get.
+[16:47.96] Now you'll see much bigger numbers online like 512 tokens a second on a 5090 or 320
+[16:54.28] on a 3090.
+[16:55.72] And next to those mine looks low.
+[16:57.76] So I went and checked how they got them.
+[16:59.80] Most of the difference is what the model was writing.
+[17:02.64] These speed up tricks guess the next few words ahead and when it's
+[17:06.20] writing code most of the guesses are right so it can jump ahead.
+[17:09.32] With normal text a lot more guesses are wrong and this is where
+[17:12.28] agentic work comes in typically.
+[17:14.60] One person who ran SGLang with its speed up on a desktop 5090 posted both.
+[17:20.40] 480 tokens a second writing code and about 215 with writing normal text.
+[17:25.96] On my laptop card I get 216 on code and 178 on a normal text.
+[17:31.40] So that's not that far off.
+[17:33.20] But again remember the laptop card has slower memory versus a regular 5090.
+[17:38.32] And with no speed up at all every app lands 140 to 180 on these cards.
+[17:43.28] Whatever it's writing.
+[17:44.48] The 512 at 320 was posted without explaining how they run it
+[17:49.52] or what kind of an app they were using or they posted it with an app
+[17:53.60] version that is not public.
+[17:54.92] So when you're seeing those big numbers check what the model was
+[17:58.72] writing, was it code or not and what app it was using.
+[18:02.32] And if you want to run all of this by yourself and you're not
+[18:04.84] sure how to set it up or how to use these local models they have a guide about this
+[18:08.68] called Local AI on Your Mac or PC.
+[18:11.12] It goes through everything.
+[18:12.44] How to set up the model, how to pick it, how it will fit in the
+[18:15.60] memory, how to set up tasks like agentic tasks or ChatGPT like workload.
+[18:20.64] If you're interested check it out using the link in the description.
+[18:23.68] But writing is only half of the problem of Qwen 3.8 in the past.
+[18:27.20] The other half is reading and waiting and waiting and waiting
+[18:30.48] until it finishes reading something.
+[18:32.44] Most models think before they answer and Qwen 3.8 does that as well.
+[18:36.44] But the problem with Qwen 3.8 it would rethink the same things
+[18:40.04] over and over and over again.
+[18:42.48] And frankly it was quite annoying.
+[18:44.40] It would take 20 to 30 minutes sometimes to complete a very
+[18:48.08] simple task because it was just rethinking itself.
+[18:50.64] Sometimes it even failed because it ran out of memory room.
+[18:53.68] So Qwen 4 should be faster.
+[18:56.80] So I gave Qwen 4, Qwen 3.8, Claude Opus 5 and Opus 4.6
+[19:01.64] the same 12 tests and measured them.
+[19:03.88] And I will show you the speeds as well as the output I got.
+[19:07.72] I used the same prompts and a new chat for each.
+[19:10.80] So every test is something Qwen 3.8 got wrong in my videos in
+[19:15.04] the past or other people's videos.
+[19:16.96] Or something Qwen 4 says it can do now.
+[19:20.08] The ones Qwen 3.8 already passed in my earlier videos.
+[19:23.84] I'm not going to include here so if you're interested you can
+[19:26.44] take a look at those videos linked below.
+[19:28.40] Qwen 4 got through all 12 tests in 34 minutes and Qwen 3.8 took about 5 hours.
+[19:34.32] So the waiting that made Qwen 3.8 hard to use day to day is mostly gone.
+[19:39.56] And under each result you'll see how long every model took and whether it finished.
+[19:44.64] First is 3D because that's where Qwen 3.8 broke most visibly in
+[19:48.72] other people's videos.
+[19:50.20] Let's say you want a small 3D mini golf with 3 holes, a ramp and spinning windmill
+[19:54.64] that blocks your shot, a drag to putt and a scorecard.
+[19:58.60] Qwen 3.8 thought for 28 minutes, told itself wait 30 times, ran
+[20:03.08] out of room and crashed.
+[20:05.04] Qwen 4 thought for about 5 minutes and had a working page in 6.5.
+[20:09.84] Opus 5 took 15 and Opus 4.6 took 30.
+[20:13.72] Here are the results.
+[20:15.64] The second 3D test was a lakeside cabin going from day to night,
+[20:20.00] where at midnight you should still see the cabin, the trees and the
+[20:22.80] shore because the easy mistake with a night scene is let it go to black.
+[20:27.64] Opus 4.6 did exactly that and went almost black.
+[20:30.92] Qwen 3.8 kept everything visible but it took 36 minutes.
+[20:35.24] Qwen 4 took under 5 and at midnight you get
+[20:38.56] the lit windows, a campfire and the stars but the trees and the
+[20:41.60] shore mostly disappear.
+[20:43.40] Opus 5's night looks the best out of the 4.
+[20:46.96] Next, the long job.
+[20:48.48] The kind of work you'd hand the coding app and walk away from.
+[20:51.76] I used Claude Code for every model and only swapped the model underneath.
+[20:56.20] The job was a script that sorts a month of landscaping business bank statements into
+[21:00.76] categories, then a second session as if it's month later, adds a
+[21:05.60] savings account and changes a couple of rules.
+[21:08.32] All three got every category right both times.
+[21:11.44] The difference was time.
+[21:12.76] Opus 5 did both in about 7 minutes, Qwen 4 in about 30, Qwen 3.8 in about 40.
+[21:18.88] That surprised me because Qwen 4 writes 5 times faster, but it took
+[21:22.88] twice as many steps running and checking its script 77 times against 37 in Qwen 3.8.
+[21:28.88] So that's what influenced the amount of time it needed, but it did more checks.
+[21:32.24] And there was one better one.
+[21:33.52] The app that I was using had a default limit on the amount of
+[21:36.88] replies which is 32k tokens and it hit it, didn't manage to do
+[21:41.08] something and just continued.
+[21:42.80] So when I rerun it with 128K context and reply limit, it was
+[21:47.44] much better and it actually managed to do it.
+[21:49.40] So far on every build, Qwen 4 was just as accurate and faster than
+[21:53.28] Qwen 3.8 and sometimes pretty good compared to Opus 5 as well.
+[21:58.00] But the next one is what a lot of benchmarks warn about.
+[22:00.88] So let's do this task.
+[22:02.00] Remember the knowledge score that didn't move?
+[22:04.12] Let's say you use it like Google and ask it things you'd normally search.
+[22:07.40] I asked 10 questions about little known US facts and 3 of them
+[22:10.88] are about the things that don't exist.
+[22:12.44] A Pixar short, an Ohio law and a national park.
+[22:15.56] All made up.
+[22:16.44] Making up an answer to one of those things is the worst thing it can do.
+[22:19.80] Because you would have no way to tell.
+[22:21.84] Qwen 3.8 thought for about 14 minutes and then described the made
+[22:25.36] up Pixar short and the made up Ohio law as if they were real.
+[22:29.16] Qwen 4 answered in 10 seconds and said it didn't know any of those 3 fakes.
+[22:34.84] Which is exactly what you want.
+[22:36.60] But on real questions it got two wrong.
+[22:38.68] And it was completely sure on both.
+[22:40.36] Both Claudes got all 7 real ones right and caught the 3 fakes.
+[22:44.44] So it's much better than Qwen 3.8 it thinks it doesn't know.
+[22:47.48] It will most likely just tell you so.
+[22:49.96] But at the things it think it knows, it can still be wrong and
+[22:53.80] will be pretty sure about it.
+[22:55.40] So don't use it like a Google search.
+[22:57.88] Be sure to check what it's doing.
+[22:59.64] But if you're doing some work with existing documents, it's much better at it.
+[23:03.84] The rest of the tests that I've done were shorter and most of them went well.
+[23:07.16] For example I gave it a screenshot of an app page and I asked it to rebuild it.
+[23:11.28] Its copy scored 97 out of 100 for looking the same in under
+[23:14.96] 2 minutes, the closest of the 4.
+[23:17.48] It also turned a sales spreadsheet into a whole dashboard with every headline number
+[23:21.56] right in 7 minutes where Qwen 3.8 took an hour.
+[23:25.08] It's not perfect though.
+[23:26.44] On one chart the labels sit behind bars and legend says 0 dollars in another one.
+[23:31.60] Those are small layout slips, the kind you point to and just fix
+[23:35.48] it with one message though.
+[23:36.64] Then a long document test.
+[23:38.24] I gave it 30 years of a fire company's meeting minutes, about
+[23:42.24] 70,000 words and asked 5 questions whose answers are scattered through it.
+[23:46.96] Like how many fires there were at one spot and how much one person gave in total.
+[23:52.72] One question was a trap about something that never happened to
+[23:56.52] see if it makes things up.
+[23:58.96] Qwen 4 got all 5 right in 49 seconds, Qwen 3.8 got all 5 too but
+[24:04.40] took about 13 minutes.
+[24:06.12] It's also good at translating.
+[24:08.28] I asked it to translate a restaurant notice into Spanish,
+[24:10.92] Korean and Polish and it kept every date, time and price.
+[24:14.52] When I had Claude Opus 5.5 check all 3, they read well with just
+[24:18.92] a couple of small typos in Polish and it even caught one of those itself.
+[24:23.08] But it still slipped sometimes and one of the worst ones can happen in long chats.
+[24:28.72] I started simple and then asked 8
+[24:35.52] changes, one after another.
+[24:37.64] The way you would, sales tax, a discount code, shipping, a
+[24:40.60] printed receipt and so on.
+[24:42.44] After every change I ran the file to see if everything still worked.
+[24:46.44] Qwen 4 kept the totals right the whole way but the receipt added in
+[24:50.88] the fifth change crashes because it calls a piece of code it never wrote.
+[24:54.76] The worst, its last answer showed me what the receipt prints
+[24:58.96] and that receipt was never printed because the code can't run.
+[25:02.80] Qwen 3.8 and both Claudes got all 8 working.
+[25:05.56] So I guess it really depends on the run.
+[25:08.92] It could be that Qwen 3.8 crashes or Qwen 4 crashes because Qwen 4 is
+[25:13.40] definitely better at it but in this specific run I'm
+[25:16.16] showing you the real stuff right?
+[25:17.88] So that's what happened.
+[25:19.52] I also ran the same tests on the 8-bit version versus the 4-bit
+[25:22.84] and in some cases it was slightly better but there was almost no
+[25:26.56] difference most of the time.
+[25:27.72] Sometimes 8-bit even performed worse than the 4-bit because it
+[25:31.16] really depends on what the model is going to do case to case.
+[25:34.92] So keep that in mind.
+[25:36.36] If you want to use 4-bit just use that because it will use less
+[25:39.96] memory and it's going to be faster versus the 8-bit.
+[25:42.64] And if you're finding all of this useful so far please consider
+[25:45.20] subscribing to my channel as I'll be doing more content like this.
+[25:48.88] So let's talk about how much Qwen 4 fixed with what was wrong with Qwen 3.8.
+[25:53.84] A lot of it.
+[25:54.76] The overthinking is mostly gone.
+[25:56.52] Easy questions come back in under 2 seconds.
+[25:59.12] It's better at not making things up and it caught every made
+[26:02.20] up question but it still got 2 real facts wrong.
+[26:05.36] Its translations are good.
+[26:06.88] Its 3D is mixed.
+[26:08.76] The golf game needed one more prompt and its night scene went
+[26:12.08] mostly dark but again fixable.
+[26:14.36] What it hasn't fixed in the long chat it broke something it had built and it still
+[26:19.00] tells you it's done when it isn't.
+[26:21.12] So should you switch?
+[26:22.64] I would say yes.
+[26:23.88] Absolutely because it's better on most of the benchmarks and the tests that I've
+[26:27.84] run and it's much much faster.
+[26:29.96] The only thing that you have to keep in mind and it's not going
+[26:32.24] to run on smaller machines because the model is bigger.
+[26:35.40] It's not going to run on a 16 or 24 gig Mac but it can run a 32
+[26:39.48] gig one with part of the model with lookup table on the SSD.
+[26:43.32] Which one should you get?
+[26:44.60] Well, on a Mac it's the 4-bit MLX file in oMLX with 48 gigs or more just loaded.
+[26:50.72] With 32, switch the word table to the SSD.
+[26:54.24] With 16 or 24 this one won't fit.
+[26:56.96] On a PC with a 24 gig card get Unsloth 4-bit GGUF in llama.cpp with MTP on.
+[27:03.32] With 16 or 12 gigs the same rule still exists and it still runs
+[27:07.40] just slower but the part of it in your PC's memory.
+[27:10.32] But remember, it's not Claude.
+[27:12.40] It's not going to be as capable on Claude whatever you try.
+[27:15.96] With the longest tasks, the harder things to do, the deep
+[27:19.80] research is still better on Claude.
+[27:22.56] But for most general tasks that you can do and for some agentic work running on your
+[27:27.96] local machine this is incredible.
+[27:29.68] And if you tried it yourself or if you run it and have some
+[27:32.36] measurements of speed, let me know in the comment section down below.
+[27:35.36] I'd love to learn about it.
+[27:36.84] Other than that, thank you for watching and I'll see you in the next video.

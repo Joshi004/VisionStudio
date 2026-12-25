@@ -1,7 +1,9 @@
-import { Badge, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { Group, Paper, Stack, Text } from "@mantine/core";
 
 import type { GraphicVoice } from "../../api/graphicsLab";
 import { TIMING_SOURCE_LABELS, voiceStageText } from "./graphicsLabView";
+import { StatusBadge, toStatus } from "../../ui/status";
+import { AudioPlayer } from "../../ui/media";
 
 type GraphicsVoicePanelProps = {
   voice: GraphicVoice;
@@ -13,10 +15,8 @@ type GraphicsVoicePanelProps = {
  * The brief waits until the timing is stored.
  */
 export function GraphicsVoicePanel({ voice }: GraphicsVoicePanelProps) {
-  const working = voice.state === "speaking" || voice.state === "timing";
-
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="xs">
         <Group justify="space-between" align="flex-start">
           <Stack gap={2}>
@@ -26,10 +26,10 @@ export function GraphicsVoicePanel({ voice }: GraphicsVoicePanelProps) {
             <Text size="sm">{voice.voice_name ?? "A saved voice that was deleted"}</Text>
           </Stack>
           <Group gap="xs">
-            {working && <Loader size="xs" />}
-            <Badge variant="light" color={voice.state === "failed" ? "red" : voice.state === "ready" ? "green" : "blue"}>
+            <StatusBadge status={toStatus(voice.state)} />
+            <Text size="xs" c="dimmed">
               {voiceStageText(voice.state)}
-            </Badge>
+            </Text>
           </Group>
         </Group>
 
@@ -54,7 +54,7 @@ export function GraphicsVoicePanel({ voice }: GraphicsVoicePanelProps) {
 
         {/* The speech alone, to compare with the times of the beats. */}
         {voice.speech_url !== null && (
-          <audio controls preload="none" src={voice.speech_url} style={{ width: "100%" }} />
+          <AudioPlayer src={voice.speech_url} label="The speech" />
         )}
       </Stack>
     </Paper>

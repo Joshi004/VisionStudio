@@ -3,7 +3,6 @@ import { Alert, Button, Group, Paper, SegmentedControl, Stack, Text, Textarea } 
 
 import { useCreateAvTest } from "../../api/avLab";
 import type { LibraryCharacter } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
 import { FirstFramePicker } from "../videoLab/FirstFramePicker";
 import { AUDIO_MARKER_HINTS, ORIENTATION_LABELS } from "./characterLabView";
 import {
@@ -24,6 +23,8 @@ import {
 } from "./avLabView";
 import { AvMarkedText } from "./AvMarkedText";
 import type { AvMarker } from "../../api/avLab";
+import { PaidButton } from "../../ui/PaidButton";
+import { confirmAction } from "../../ui/confirmAction";
 
 type AvTestFormProps = {
   character: LibraryCharacter;
@@ -38,7 +39,8 @@ const ORIENTATIONS: AvOrientation[] = ["portrait", "landscape"];
  * way a clip uses its part of the speech, and the picture every clip starts from.
  *
  * The parts are marked by selecting words in the text box and pressing "Mark as video". They
- * count words, so changing the text clears them.
+ * count words, so changing the text clears them: while parts are marked the text is locked, and
+ * **Change the text…** asks before it clears them (UX-030).
  */
 export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
   const create = useCreateAvTest();
@@ -56,6 +58,24 @@ export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
     // A part is a range of word numbers, so another text means other words.
     update({ text, parts: [] });
   }
+
+  /** Unlocks the text: the marked parts are cleared, once the owner agrees. */
+  function unlockText() {
+    const count = form.parts.length;
+    void confirmAction({
+      title: `Clear the ${count === 1 ? "marked part" : `${count} marked parts`}?`,
+      body: "The parts count words of the text, so changing it clears them. You mark them again afterwards.",
+      confirmLabel: count === 1 ? "Clear the part" : "Clear the parts",
+      cancelLabel: "Keep them",
+    }).then((confirmed) => {
+      if (confirmed) {
+        changeText(form.text);
+        textBox.current?.focus();
+      }
+    });
+  }
+
+  const textLocked = form.parts.length > 0;
 
   function markSelection() {
     const box = textBox.current;
@@ -82,15 +102,8 @@ export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
   const wordCount = wordsOf(form.text).length;
 
   return (
-    <Paper withBorder p="md" radius="md">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (problem === null && !create.isPending) {
-            create.mutate({ characterId: character.id, body: toAvTestIn(form) });
-          }
-        }}
-      >
+    <Paper withBorder p="md">
+      <form onSubmit={(event) => event.preventDefault()}>
         <Stack gap="md">
           <Text fw={600}>New test</Text>
           <Text size="sm" c="dimmed">
@@ -102,13 +115,26 @@ export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
           <Textarea
             ref={textBox}
             label="Text"
-            description={`${form.text.length} of ${AV_TEXT_MAX_CHARS} characters, ${wordCount} words.`}
+            description={
+              textLocked
+                ? `${form.text.length} of ${AV_TEXT_MAX_CHARS} characters, ${wordCount} words. Locked while parts are marked: words can still be selected.`
+                : `${form.text.length} of ${AV_TEXT_MAX_CHARS} characters, ${wordCount} words.`
+            }
             value={form.text}
+            readOnly={textLocked}
             onChange={(event) => changeText(event.currentTarget.value)}
             autosize
             minRows={4}
             maxRows={14}
           />
+
+          {textLocked && (
+            <Group gap="xs" mt={-8}>
+              <Button size="compact-xs" variant="subtle" onClick={unlockText}>
+                Change the text…
+              </Button>
+            </Group>
+          )}
 
           <Textarea
             label="How it is spoken"
@@ -213,19 +239,26 @@ export function AvTestForm({ character, form, onChange }: AvTestFormProps) {
           />
 
           <Group gap="sm" align="center">
-            <Button type="submit" loading={create.isPending} disabled={problem !== null}>
-              Make the test
-            </Button>
+            <PaidButton
+              cost={{ remoteJobs: 1 + form.parts.length }}
+              confirm={{
+                title: "Generate this test?",
+                body: `The remote server makes one speech and ${form.parts.length} video clip${form.parts.length === 1 ? "" : "s"}. The clips start by themselves once the speech is made and its words are timed.`,
+                confirmLabel: "Generate the test",
+              }}
+              onConfirm={() =>
+                create.mutate({ characterId: character.id, body: toAvTestIn(form) })
+              }
+              loading={create.isPending}
+              disabled={problem !== null}
+            >
+              Generate the test
+            </PaidButton>
             <Text size="xs" c="dimmed">
               {problem ??
                 `Costs one speech and ${form.parts.length} video clip${form.parts.length === 1 ? "" : "s"}. The clips start by themselves once the speech is made and its words are timed.`}
             </Text>
           </Group>
-          {create.isError && (
-            <Alert color="red" p="xs" title="Nothing was started">
-              {describeError(create.error)}
-            </Alert>
-          )}
         </Stack>
       </form>
     </Paper>

@@ -76,8 +76,8 @@ def motion_resolved(
         "fonts": resolved["fonts"],
         "look": resolved["look"],
     }
-    # A block scene needs the frame's width and the video's motion (CMO-004); a component ignores
-    # them. An attempt made before they existed does not have them.
+    # The frame's width and the video's motion were for the block scenes (CMO-004, removed in
+    # revision 0113); a component ignores them, and they are passed on as recorded.
     for key in ("frame_width", "motion"):
         if key in resolved:
             body[key] = resolved[key]

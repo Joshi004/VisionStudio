@@ -42,14 +42,15 @@ export function otherMarker(marker: AvMarker): AvMarker {
   return marker === "fully_copy" ? "partially_copy" : "fully_copy";
 }
 
-export const AV_STATUS_BADGES: Record<AvStatus, { label: string; color: string }> = {
-  speaking: { label: "making the speech", color: "blue" },
-  timing: { label: "timing the words", color: "blue" },
-  clips: { label: "making the clips", color: "blue" },
-  ready: { label: "clips ready", color: "teal" },
-  rendering: { label: "rendering", color: "blue" },
-  done: { label: "done", color: "green" },
-  failed: { label: "failed", color: "red" },
+/** What a test is doing, in words: the detail next to its status. */
+export const AV_STEP_WORDS: Record<AvStatus, string> = {
+  speaking: "Making the speech",
+  timing: "Timing the words",
+  clips: "Making the clips",
+  ready: "Clips made, the videos can be rendered",
+  rendering: "Rendering the videos",
+  done: "Videos rendered",
+  failed: "Stopped",
 };
 
 // --- The words of the text ---------------------------------------------------------------------
@@ -158,9 +159,4 @@ export function toAvTestIn(form: AvFormState): AvTestCreate {
     first_frame: { source: firstFrame.source, id: firstFrame.id },
     parts: form.parts,
   };
-}
-
-/** `5.2 s`: a length in seconds, rounded to a tenth. */
-export function secondsText(seconds: number): string {
-  return `${seconds.toFixed(1)} s`;
 }

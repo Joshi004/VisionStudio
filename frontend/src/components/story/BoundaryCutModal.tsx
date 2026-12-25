@@ -7,10 +7,15 @@ import {
   Modal,
   Stack,
   Text,
+  useComputedColorScheme,
 } from "@mantine/core";
 
 import { describeError } from "../../api/errors";
+import { formatSeconds } from "../../format";
 import { uploadError } from "../../api/projects";
+import { claimPlayback, drawWaveform, peaksOf, waveformColors, type Peaks } from "../../ui/media";
+import { useShortcut } from "../../ui/keyboard";
+import { KEY_SCOPES } from "../shell/keyboardMap";
 import {
   PREVIEW_SPAN_S,
   recordingExcerptUrl,
@@ -21,7 +26,8 @@ import {
 const MAX_SHOWN_S = 9.99;
 /** How much of the recording is shown either side of the window the cut may be in. */
 const CONTEXT_S = 1;
-const CANVAS_WIDTH = 800;
+/** Peaks drawn across the part (one per pixel column of the widest modal). */
+const PEAK_COUNT = 800;
 const CANVAS_HEIGHT = 140;
 /** One arrow key press moves the cut by this much; with Shift, ten times as much. */
 const KEY_STEP_S = 0.005;
@@ -81,6 +87,8 @@ function CutEditor({
   const { start, end } = shownRange(boundary);
   const url = recordingExcerptUrl(projectId, recordingId, start, end);
   const [audio, setAudio] = useState<AudioBuffer | null>(null);
+  const [peaks, setPeaks] = useState<Peaks | null>(null);
+  const colorScheme = useComputedColorScheme("light");
   const [loadError, setLoadError] = useState<string | null>(null);
   // Where the cut may be: the boundary's window, kept to what is shown.
   const windowStart = Math.max(boundary.min_cut_s, start);
@@ -96,8 +104,11 @@ function CutEditor({
   );
   const context = useRef<AudioContext | null>(null);
   const playing = useRef<AudioBufferSourceNode | null>(null);
+  // Hands the preview back to the media coordinator when it ends.
+  const release = useRef<(() => void) | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const track = useRef<HTMLDivElement | null>(null);
+  const slider = useRef<HTMLDivElement | null>(null);
 
   // Loads and decodes the part of the recording.
   useEffect(() => {
@@ -126,53 +137,62 @@ function CutEditor({
       abort.abort();
       playing.current?.stop();
       playing.current = null;
+      release.current?.();
+      release.current = null;
       context.current = null;
       void audioContext.close();
     };
   }, [url]);
 
-  // Draws the waveform: the window the cut may be in is shaded, and the loudest and quietest
-  // sample of each column is a bar.
+  // The peaks of the part, worked out once it is decoded (the media kit's waveform, UX-008).
   useEffect(() => {
-    const element = canvas.current;
-    const drawing = element?.getContext("2d");
-    if (element === null || !drawing || audio === null) {
+    if (audio === null) {
       return;
     }
-    const samples = audio.getChannelData(0);
-    const middle = CANVAS_HEIGHT / 2;
-    const seconds = audio.duration;
-    drawing.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-    const shadeFrom = ((windowStart - start) / seconds) * CANVAS_WIDTH;
-    const shadeTo = ((windowEnd - start) / seconds) * CANVAS_WIDTH;
-    drawing.fillStyle = "rgba(34, 139, 230, 0.18)";
-    drawing.fillRect(shadeFrom, 0, Math.max(1, shadeTo - shadeFrom), CANVAS_HEIGHT);
-    drawing.fillStyle = "#868e96";
-    for (let column = 0; column < CANVAS_WIDTH; column += 1) {
-      const from = Math.floor((column / CANVAS_WIDTH) * samples.length);
-      const to = Math.max(
-        from + 1,
-        Math.floor(((column + 1) / CANVAS_WIDTH) * samples.length),
-      );
-      let low = 0;
-      let high = 0;
-      for (let index = from; index < to && index < samples.length; index += 1) {
-        low = Math.min(low, samples[index]);
-        high = Math.max(high, samples[index]);
+    let live = true;
+    void peaksOf(audio, PEAK_COUNT).then((result) => {
+      if (live) {
+        setPeaks(result);
       }
-      drawing.fillRect(
-        column,
-        middle - high * middle,
-        1,
-        Math.max(1, (high - low) * middle),
-      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [audio]);
+
+  // Draws the waveform with the theme's colours: the window the cut may be in is shaded.
+  useEffect(() => {
+    const element = canvas.current;
+    if (element === null || peaks === null || audio === null) {
+      return;
     }
-  }, [audio, start, windowStart, windowEnd]);
+    const seconds = audio.duration;
+    drawWaveform(element, peaks.values, {
+      colors: waveformColors(element),
+      shade: { from: (windowStart - start) / seconds, to: (windowEnd - start) / seconds },
+      bar: 1,
+      gap: 0,
+    });
+  }, [audio, peaks, start, windowStart, windowEnd, colorScheme]);
 
   /** The cut point nearest to a time, inside the window, to the millisecond. */
   function clampCut(seconds: number): number {
     return Math.min(Math.max(toMillis(seconds), windowStart), windowEnd);
   }
+
+  // The cut-point slider's keys, listed in the keyboard map (§4.5). They work while it has the focus.
+  const moveCut = (seconds: number) => setCut((current) => clampCut(current + seconds));
+  const sliderKeys = { scope: KEY_SCOPES.cut, within: slider } as const;
+  useShortcut("left", () => moveCut(-KEY_STEP_S), { ...sliderKeys, description: "Move the cut 5 milliseconds earlier" });
+  useShortcut("right", () => moveCut(KEY_STEP_S), { ...sliderKeys, description: "Move the cut 5 milliseconds later" });
+  useShortcut("shift+left", () => moveCut(-KEY_STEP_S * 10), {
+    ...sliderKeys,
+    description: "Move the cut 50 milliseconds earlier",
+  });
+  useShortcut("shift+right", () => moveCut(KEY_STEP_S * 10), {
+    ...sliderKeys,
+    description: "Move the cut 50 milliseconds later",
+  });
 
   function moveToPixel(clientX: number) {
     const box = track.current?.getBoundingClientRect();
@@ -185,6 +205,8 @@ function CutEditor({
   function stopPlayback() {
     playing.current?.stop();
     playing.current = null;
+    release.current?.();
+    release.current = null;
   }
 
   /** Plays `length` seconds of the part from `offset` seconds into it. */
@@ -201,9 +223,19 @@ function CutEditor({
     source.onended = () => {
       if (playing.current === source) {
         playing.current = null;
+        release.current?.();
+        release.current = null;
       }
     };
     playing.current = source;
+    // Only one thing plays at a time: anything else stops, and this stops when something starts.
+    release.current = claimPlayback(() => {
+      if (playing.current === source) {
+        playing.current = null;
+        release.current = null;
+        source.stop();
+      }
+    });
     source.start(0, offset, length);
   }
 
@@ -251,12 +283,7 @@ function CutEditor({
             borderRadius: 4,
           }}
         >
-          <canvas
-            ref={canvas}
-            width={CANVAS_WIDTH}
-            height={CANVAS_HEIGHT}
-            style={{ display: "block", width: "100%", height: CANVAS_HEIGHT }}
-          />
+          <canvas ref={canvas} style={{ display: "block", width: "100%", height: CANVAS_HEIGHT }} />
           <div
             role="slider"
             tabIndex={0}
@@ -264,16 +291,7 @@ function CutEditor({
             aria-valuemin={windowStart}
             aria-valuemax={windowEnd}
             aria-valuenow={cut}
-            onKeyDown={(event) => {
-              const step = event.shiftKey ? KEY_STEP_S * 10 : KEY_STEP_S;
-              if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                setCut(clampCut(cut - step));
-              } else if (event.key === "ArrowRight") {
-                event.preventDefault();
-                setCut(clampCut(cut + step));
-              }
-            }}
+            ref={slider}
             style={{
               position: "absolute",
               top: 0,
@@ -281,15 +299,15 @@ function CutEditor({
               left: `${(position / seconds) * 100}%`,
               width: 3,
               marginLeft: -1,
-              background: "var(--mantine-color-red-6)",
+              background: "var(--mantine-color-red-filled)",
             }}
           />
         </div>
       )}
       <Text size="sm">
-        Cut point: <b>{cut.toFixed(3)} s</b>{" "}
+        Cut point: <b>{formatSeconds(cut, 3)}</b>{" "}
         <Text span size="xs" c="dimmed">
-          (allowed from {windowStart.toFixed(3)} to {windowEnd.toFixed(3)} s)
+          (allowed from {formatSeconds(windowStart, 3)} to {formatSeconds(windowEnd, 3)})
         </Text>
       </Text>
       <Group gap="xs">

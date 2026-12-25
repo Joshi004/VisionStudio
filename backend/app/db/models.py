@@ -118,6 +118,28 @@ class Project(Base):
     # continuous explainer can have it on. Can be changed at any time: switching it off deletes
     # nothing, the evidence is only ignored.
     evidence: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    # EXM-006 (XM-8). Whether a continuous explainer has its two sound effects, one for graphic
+    # shots and one for evidence. On by default for a continuous explainer on the create form,
+    # off for every project that existed. Only a continuous explainer can have it on. Independent
+    # of `music_enabled`. Can be changed at any time: switching it off deletes nothing.
+    sound_effects: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    # FTG-001 (FT-3). Whether a continuous explainer has footage: real pictures shown full screen
+    # while the narrator talks. On by default for a continuous explainer on the create form, off
+    # for every project that existed. Only a continuous explainer can have it on. Can be changed
+    # at any time: switching it off deletes nothing, the footage is only ignored.
+    footage: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    # VIS-001 (VA-4). Whether GLM is asked for evidence claims, footage marks and graphic
+    # proposals (paid calls). Off by default and for every project that existed: the visuals are
+    # decided by the visuals agent. Only a continuous explainer can have it on. Switching it off
+    # deletes nothing: proposals already made stay and can still be kept or dropped.
+    ai_suggestions: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    # VIS-009 (VA-9). With AI suggestions off, each visuals layer waits for the visuals pass:
+    # the run does not go past it until the layer is decided, by the visuals agent's apply or by
+    # the owner. A decided layer with items is "set"; one with none is "None for this video".
+    # Adding an item by hand does not decide a layer. Read only while `ai_suggestions` is off.
+    evidence_decided: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    footage_decided: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    graphics_decided: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     # SCN-002. The scene the owner pushed to the front of the GPU server's queue (its id in the
     # scene discovery). Its clips are sent with the most urgent priority. NULL: none is pushed.
     pushed_scene_id: Mapped[str | None] = mapped_column(default=None)
@@ -126,6 +148,12 @@ class Project(Base):
     # can be `recorded`. Can be changed at any time: switching deletes nothing.
     take_source: Mapped[str] = mapped_column(
         default="generated", server_default=text("'generated'")
+    )
+    # REC-007. The ids of the scenes of a `recorded` project that use the generated take (the
+    # speech model, in the presenter's voice) instead of the recorded one. Only read while
+    # `take_source` is `recorded`. Both kinds of take are kept, so a scene can be switched back.
+    generated_take_scenes: Mapped[Any] = mapped_column(
+        JSON, default=list, server_default=text("'[]'")
     )
 
 
@@ -190,7 +218,13 @@ class Job(Base):
         # of one scene, since revision 0085, and the writing of thumbnail concepts, since
         # revision 0086, and the writing of the callout look, since revision 0089, and the two
         # callout component jobs, since revision 0090, and the two YouTube jobs, since revision
-        # 0096, and the four evidence jobs, since revision 0098.
+        # 0096, and the four evidence jobs, since revision 0098, and the transcription of a
+        # sound bite clip, since revision 0100, and the writing of a sound effect's prompt, since
+        # revision 0104, and the five footage jobs, since revision 0106, and the layout of a
+        # scene's text for reading aloud, since revision 0108, and the thumbnail idea and its
+        # image prompt, since revision 0111, and the two motion trace jobs, since revision 0115,
+        # and the slicing of a sound kit source, since revision 0116, and the sound preview of a
+        # graphic, since revision 0117.
         CheckConstraint(
             "type IN ('lab_image', 'lab_video', 'write_lab_video_prompt', 'lab_voice', "
             "'write_character_look_prompt', 'write_character_take_prompt', 'write_story_bible', "
@@ -208,18 +242,24 @@ class Job(Base):
             "'preview_music_mix', 'time_speech_words', 'write_callout_plan', "
             "'time_lab_speech_words', 'render_av_test', "
             "'write_lab_graphic_brief', 'write_lab_graphic_template_spec', "
-            "'write_lab_graphic_block_scene', 'write_lab_graphic_component', "
+            "'write_lab_graphic_component', "
             "'render_lab_graphic', 'time_lab_graphic_words', "
             "'write_graphic_theme', 'write_shot_graphic_brief', "
-            "'write_shot_graphic_component', 'write_shot_graphic_scene', "
+            "'write_shot_graphic_component', "
             "'render_shot_graphic', 'describe_photo', 'render_scene', "
             "'write_thumbnail_concepts', 'write_callout_look', 'write_callout_component', "
-            "'render_callout_preview', 'write_callout_scene', "
+            "'render_callout_preview', "
             "'time_voice_recording', 'split_voice_recording', "
             "'splice_voice_recording', 'write_chat_reply', "
             "'write_youtube_draft', 'publish_youtube', "
             "'suggest_evidence_claims', 'write_evidence_brief', 'import_evidence', "
-            "'render_evidence_clip')",
+            "'render_evidence_clip', 'transcribe_evidence_clip', 'write_sound_effect', "
+            "'suggest_footage_marks', 'write_footage_brief', 'import_footage', "
+            "'prepare_footage_file', 'render_footage_clip', "
+            "'suggest_graphic_suggestions', 'format_reading_text', "
+            "'write_thumbnail_ideas', 'write_thumbnail_prompt', "
+            "'trace_shot_graphic', 'trace_lab_graphic', 'slice_sound_kit', "
+            "'preview_graphic_sounds')",
             name="type_valid",
         ),
         CheckConstraint(
@@ -525,6 +565,148 @@ class MusicTake(Base):
     rejected_at: Mapped[datetime | None] = mapped_column(default=None)
     reject_note: Mapped[str | None] = mapped_column(default=None)
     locked_at: Mapped[datetime | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class SoundEffectTake(Base):
+    """One take of one of a continuous explainer's two sound effects (EXM-006, XM-9, XM-11,
+    revision 0104).
+
+    `role` is `graphic` or `evidence`. The audio is the Music lab run `lab_run_id`, as for a
+    music take. `fields` are the prompt fields as sent, `check_result` the technical check with
+    the measured facts. `round` is 1 for the first takes, and one more for the takes made after
+    a rejection with a note (`feedback`) or after a fresh start. `retry_of_id` is the failed take
+    a retry replaces. `prompt_job_id` is the `write_sound_effect` job that wrote the prompt. The
+    selected take of a role is its take that is not rejected and has the newest `selected_at`;
+    `locked_at` can only be set on a selected take. Nothing else about a stored take changes.
+    """
+
+    __tablename__ = "sound_effect_take"
+    __table_args__ = (
+        CheckConstraint("role IN ('graphic', 'evidence')", name="role_valid"),
+        CheckConstraint(
+            "selected_by IS NULL OR selected_by IN ('auto', 'owner')", name="selected_by_valid"
+        ),
+        CheckConstraint(
+            "locked_at IS NULL OR selected_at IS NOT NULL", name="lock_needs_selection"
+        ),
+        Index("idx_sound_effect_take_role", "project_id", "role"),
+        Index("idx_sound_effect_take_run", "lab_run_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    role: Mapped[str]
+    round: Mapped[int]
+    retry_of_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sound_effect_take.id", ondelete="SET NULL"), default=None
+    )
+    lab_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lab_music_run.id", ondelete="SET NULL"), default=None
+    )
+    prompt_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    seed: Mapped[int]
+    fields: Mapped[Any] = mapped_column(JSON)
+    requested_s: Mapped[float]
+    # `{of_take_id, note, job_id, claim}` for a take made after a rejection.
+    feedback: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    check_result: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    selected_at: Mapped[datetime | None] = mapped_column(default=None)
+    selected_by: Mapped[str | None] = mapped_column(default=None)
+    rejected_at: Mapped[datetime | None] = mapped_column(default=None)
+    reject_note: Mapped[str | None] = mapped_column(default=None)
+    locked_at: Mapped[datetime | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+_SOUND_KIT_ROLE_CHECK = (
+    "role IN ('pop', 'thump', 'tick', 'swish_short', 'swish', 'draw', 'shimmer', 'riser', 'ding')"
+)
+
+
+class SoundKitSource(Base):
+    """One file the sound kit's takes are cut from (SND-004, revision 0116).
+
+    The kit is one library for the whole channel, so a source belongs to no project. Its audio is
+    always a Music lab run (`lab_run_id`): a Stable Audio 3 generation started from the Sound kit
+    screen (`origin` `generated`), or a project's graphic sound effect take copied in as a swish
+    (`origin` `app`, with `sound_effect_take_id`). `batch_key` groups the sources of one generate
+    click. `prompt`, `seed` and `requested_s` are copied from the run. `energy` is what the owner
+    chose for the batch, if anything. The `slice_sound_kit` job (`slice_job_id`) cuts the file into
+    takes and sets `sliced_at`; `slice_error` says why it found none or could not read the file.
+    """
+
+    __tablename__ = "sound_kit_source"
+    __table_args__ = (
+        CheckConstraint(_SOUND_KIT_ROLE_CHECK, name="role_valid"),
+        CheckConstraint("origin IN ('generated', 'app')", name="origin_valid"),
+        CheckConstraint(
+            "energy IS NULL OR energy IN ('soft', 'medium', 'bold')", name="energy_valid"
+        ),
+        Index("idx_sound_kit_source_run", "lab_run_id", unique=True),
+        Index("idx_sound_kit_source_role", "role"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    role: Mapped[str]
+    origin: Mapped[str]
+    lab_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("lab_music_run.id", ondelete="SET NULL"), default=None
+    )
+    sound_effect_take_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sound_effect_take.id", ondelete="SET NULL"), default=None
+    )
+    batch_key: Mapped[str]
+    prompt: Mapped[str | None] = mapped_column(default=None)
+    seed: Mapped[int | None] = mapped_column(default=None)
+    requested_s: Mapped[float | None] = mapped_column(default=None)
+    energy: Mapped[str | None] = mapped_column(default=None)
+    slice_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    slice_error: Mapped[str | None] = mapped_column(default=None)
+    sliced_at: Mapped[datetime | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class SoundKitTake(Base):
+    """One take of the sound kit: one hit cut from a source (SND-004, revision 0116).
+
+    `path` is the take's own file under `kit/`, already brought to the kit level: `gain_db` is
+    the gain that was applied, so the takes of one role play at matched loudness. `start_s` and
+    `end_s` are where the hit sits in the source file. `peak_s` is the moment of the take that
+    lands on the frame (its loudest 10 ms). `level_lufs` is the take's momentary loudness peak and
+    `true_peak_dbtp` its true peak, both measured on the stored file; `integrated_lufs` is NULL for
+    a take too short to measure that way. `check_result` is `{passed, problems, facts}`. `state` is
+    `candidate`, `kept` or `dropped`, set by the owner; `state_at` is when it last changed.
+    """
+
+    __tablename__ = "sound_kit_take"
+    __table_args__ = (
+        CheckConstraint(_SOUND_KIT_ROLE_CHECK, name="role_valid"),
+        CheckConstraint("state IN ('candidate', 'kept', 'dropped')", name="state_valid"),
+        Index("idx_sound_kit_take_role", "role", "state"),
+        Index("idx_sound_kit_take_source", "source_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sound_kit_source.id", ondelete="CASCADE"))
+    role: Mapped[str]
+    state: Mapped[str] = mapped_column(default="candidate", server_default=text("'candidate'"))
+    state_at: Mapped[datetime | None] = mapped_column(default=None)
+    hit_index: Mapped[int]
+    path: Mapped[str]
+    start_s: Mapped[float]
+    end_s: Mapped[float]
+    duration_s: Mapped[float]
+    peak_s: Mapped[float]
+    level_lufs: Mapped[float | None] = mapped_column(default=None)
+    true_peak_dbtp: Mapped[float | None] = mapped_column(default=None)
+    gain_db: Mapped[float]
+    integrated_lufs: Mapped[float | None] = mapped_column(default=None)
+    check_result: Mapped[Any] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
 
 
@@ -1477,7 +1659,9 @@ class ThumbnailConcepts(Base):
     Follows the artifact provenance convention (DATABASE_STRUCTURE.md Section 2.1): every run or
     edit is a new row with the next `version`, and a stored row is never changed. `inputs` holds
     the Story Bible (and the render, when frames were used) it was written from, so staleness is
-    worked out on read. `content` is `{concepts: [...]}`.
+    worked out on read. `content` is `{hooks, concepts: [...]}`. Since migration 0111 nothing
+    writes it: every version was converted into `ThumbnailHooks`, `ThumbnailIdea` and
+    `ThumbnailPrompt` rows, and it is kept only as the record of what was converted.
     """
 
     __tablename__ = "thumbnail_concepts"
@@ -1500,26 +1684,127 @@ class ThumbnailConcepts(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
 
 
-class Thumbnail(Base):
-    """One thumbnail picture made from one concept of one concept version (migration 0086).
+class ThumbnailHooks(Base):
+    """One version of what the model found clickable in a project's video (migration 0111): the
+    viewer, the promise and the hooks the thumbnail ideas are built on.
 
-    `lab_run_id` is the Image lab run that makes the picture and `background_image_id` the lab
-    image it made. `path` is the finished PNG (the picture with the headline drawn on it) under
-    the project's media folder, NULL until the picture exists. `headline` and `text_area` start
-    as the concept's and the owner may change the headline later. At most one thumbnail of a
-    project is `chosen`.
+    Every run that looks for hooks adds a row with the next `version`, and a stored row is never
+    changed. `inputs` holds the Story Bible and the hash of the script it was found from. `content`
+    is `{viewer, promise, hooks: [...]}`.
     """
 
-    __tablename__ = "thumbnails"
+    __tablename__ = "thumbnail_hooks"
     __table_args__ = (
-        Index("idx_thumbnails_project", "project_id"),
-        Index("idx_thumbnails_lab_run", "lab_run_id"),
+        UniqueConstraint("project_id", "version"),
+        Index("idx_thumbnail_hooks_project", "project_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
-    concept_version: Mapped[int]
-    concept_index: Mapped[int]
+    version: Mapped[int]
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    inputs: Mapped[Any] = mapped_column(JSON)
+    content: Mapped[Any] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class ThumbnailIdea(Base):
+    """One thumbnail idea of a project (migration 0111): what the picture shows, the strategy,
+    the headline and who appears. Its image prompts are `ThumbnailPrompt` rows.
+
+    `number` counts the project's ideas from 1 ("Idea 7"). `request` is what the owner asked for
+    (`{hint, presenter}`), NULL for an idea written without one or by hand. `inputs` holds the
+    Story Bible and the hash of the script, so staleness is worked out on read. A hand edit is a
+    new row (`edited_from_id`) and the edited row is hidden: `hidden` is the only column that
+    changes. `content` is `{label, strategy, hook_id, click_reason, scene, headline, text_area,
+    people, environment, people_reason}` (`services/thumbnail_idea_writer.check_idea`).
+    """
+
+    __tablename__ = "thumbnail_ideas"
+    __table_args__ = (
+        CheckConstraint("source IN ('ai', 'manual')", name="source_valid"),
+        UniqueConstraint("project_id", "number"),
+        Index("idx_thumbnail_ideas_project", "project_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    number: Mapped[int]
+    hooks_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thumbnail_hooks.id", ondelete="SET NULL"), default=None
+    )
+    source: Mapped[str]
+    # The job that wrote it. NULL for an idea the owner edited.
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    edited_from_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thumbnail_ideas.id", ondelete="SET NULL"), default=None
+    )
+    request: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    inputs: Mapped[Any] = mapped_column(JSON)
+    content: Mapped[Any] = mapped_column(JSON)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class ThumbnailPrompt(Base):
+    """One version of the image prompt of one thumbnail idea (migration 0111), written by the
+    model (`ai`) or by the owner (`manual`). A stored row is never changed. `inputs` holds the
+    owner's note and the prompt it was about, when there was one.
+    """
+
+    __tablename__ = "thumbnail_prompts"
+    __table_args__ = (
+        CheckConstraint("source IN ('ai', 'manual')", name="source_valid"),
+        UniqueConstraint("idea_id", "version"),
+        Index("idx_thumbnail_prompts_project", "project_id"),
+        Index("idx_thumbnail_prompts_idea", "idea_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    idea_id: Mapped[int] = mapped_column(ForeignKey("thumbnail_ideas.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    source: Mapped[str]
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    inputs: Mapped[Any] = mapped_column(JSON)
+    prompt: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class Thumbnail(Base):
+    """One thumbnail picture (migration 0086), drawn from one image prompt of one idea (migration
+    0111: `idea_id`, `prompt_id`). `concept_version` and `concept_index` are only set on a picture
+    made before the ideas had rows of their own.
+
+    `lab_run_id` is the Image lab run that makes the picture and `background_image_id` the lab
+    image it made. `path` is the finished PNG (the picture with the headline drawn on it) under
+    the project's media folder, NULL until the picture exists. `headline` and `text_area` start
+    as the idea's and the owner may change the headline later. At most one thumbnail of a
+    project is `chosen`.
+
+    `origin` (migration 0121) is `upload` for a picture the owner brought: it has no idea and no
+    run, `background_image_id` is the uploaded lab image, and `crop_x` / `crop_y` (0 to 1, NULL
+    for centred) say where the crop that fits it to the thumbnail size sits.
+    """
+
+    __tablename__ = "thumbnails"
+    __table_args__ = (
+        CheckConstraint("origin IN ('generated', 'upload')", name="origin_valid"),
+        Index("idx_thumbnails_project", "project_id"),
+        Index("idx_thumbnails_lab_run", "lab_run_id"),
+        Index("idx_thumbnails_idea", "idea_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    concept_version: Mapped[int | None] = mapped_column(default=None)
+    concept_index: Mapped[int | None] = mapped_column(default=None)
     lab_run_id: Mapped[int | None] = mapped_column(
         ForeignKey("lab_run.id", ondelete="SET NULL"), default=None
     )
@@ -1533,6 +1818,15 @@ class Thumbnail(Base):
     text_area: Mapped[str]
     chosen: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+    idea_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thumbnail_ideas.id", ondelete="SET NULL"), default=None
+    )
+    prompt_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thumbnail_prompts.id", ondelete="SET NULL"), default=None
+    )
+    origin: Mapped[str] = mapped_column(default="generated", server_default=text("'generated'"))
+    crop_x: Mapped[float | None] = mapped_column(default=None)
+    crop_y: Mapped[float | None] = mapped_column(default=None)
 
 
 class ShotGraphicBrief(Base):
@@ -1543,12 +1837,17 @@ class ShotGraphicBrief(Base):
     `shot_id` the shot's id in that scene's shot plan; `shot_plan_id` is the plan the brief was
     written for. `inputs` holds the plan, the skeleton hash, the context and its hash, and the
     take and timing used. `content` is the brief.
+
+    `target` (OVL-001, revision 0102) is `shot` for a graphic shot or `overlay` for an overlay
+    graphic. For an overlay, `shot_id` is `{first}-{last}` (the overlay's first and last word in
+    the take, counted from 1) and `shot_plan_id` is NULL.
     """
 
     __tablename__ = "shot_graphic_brief"
     __table_args__ = (
         CheckConstraint("source IN ('ai', 'manual')", name="source_valid"),
-        UniqueConstraint("project_id", "scene_id", "shot_id", "version"),
+        CheckConstraint("target IN ('shot', 'overlay')", name="target_valid"),
+        UniqueConstraint("project_id", "target", "scene_id", "shot_id", "version"),
         Index("idx_shot_graphic_brief_project_scene", "project_id", "scene_id"),
     )
 
@@ -1556,6 +1855,7 @@ class ShotGraphicBrief(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
     scene_id: Mapped[str]
     shot_id: Mapped[str]
+    target: Mapped[str] = mapped_column(default="shot", server_default=text("'shot'"))
     # The shot plan row this was written for. NULL when that row was deleted.
     shot_plan_id: Mapped[int | None] = mapped_column(
         ForeignKey("shot_plan.id", ondelete="SET NULL"), default=None
@@ -1574,21 +1874,33 @@ class ShotGraphicBrief(Base):
 class ShotGraphic(Base):
     """One attempt of one engine for the brief of a graphic shot (EXG-001, revision 0080).
 
-    `engine` is `generated_component` or `remotion_blocks`. `attempt` counts the attempts of one
-    engine for a brief from 1, and nothing is replaced. `input` is what the engine draws from
-    (the component code or the block scene), `input_job_id` the model call that wrote it and
+    `engine` is `generated_component` (the building blocks, `remotion_blocks`, were removed in
+    revision 0113). `attempt` counts the attempts of one engine for a brief from 1, and nothing is
+    replaced. `input` is what the engine draws from (the component code), `input_job_id` the model
+    call that wrote it and
     `repair_of` the attempt a repaired component was made from. `inputs` records the resolved
     brief and the theme version the attempt was made with. The row is made when its model call
     is queued, so `input`, `inputs` and the video columns are NULL until they are written.
     `failed_outright` is set on the newest attempt of a component that has no video and that
-    nothing more will be tried for (EXG-006); the rule of EXG-007 then uses the blocks.
+    nothing more will be tried for (EXG-006); the shot then has no graphic until it is made again.
+
+    `target` (OVL-001, revision 0102) is `shot` or `overlay`, the same as its brief's; for an
+    overlay, `shot_id` is `{first}-{last}`.
+
+    The motion trace (SND-002, revision 0115): `trace_path` is the gzipped record of every element
+    at every frame (`media/<project_id>/<hex>.gz`), made by `trace_job_id` after the video;
+    `trace_error` says why the graphic could not be traced. `motion_events` and `events_version`
+    are the motion events worked out from the trace (SND-003).
+
+    The sound preview (SND-006, revision 0117): `sounds_path` is the video with its planned
+    sounds (`media/<project_id>/<hex>.mp4`), `sound_plan` the plan it plays, made by
+    `sounds_job_id`; `sounds_error` says why the last one could not be made.
     """
 
     __tablename__ = "shot_graphic"
     __table_args__ = (
-        CheckConstraint(
-            "engine IN ('generated_component', 'remotion_blocks')", name="engine_valid"
-        ),
+        CheckConstraint("engine IN ('generated_component')", name="engine_valid"),
+        CheckConstraint("target IN ('shot', 'overlay')", name="target_valid"),
         UniqueConstraint("brief_id", "engine", "attempt"),
         Index("idx_shot_graphic_brief_engine", "brief_id", "engine"),
         Index("idx_shot_graphic_project_scene", "project_id", "scene_id"),
@@ -1598,6 +1910,7 @@ class ShotGraphic(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
     scene_id: Mapped[str]
     shot_id: Mapped[str]
+    target: Mapped[str] = mapped_column(default="shot", server_default=text("'shot'"))
     brief_id: Mapped[int] = mapped_column(ForeignKey("shot_graphic_brief.id", ondelete="CASCADE"))
     engine: Mapped[str]
     attempt: Mapped[int]
@@ -1619,21 +1932,40 @@ class ShotGraphic(Base):
     last_error: Mapped[str | None] = mapped_column(default=None)
     failed_outright: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+    trace_path: Mapped[str | None] = mapped_column(default=None)
+    trace_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    trace_error: Mapped[str | None] = mapped_column(default=None)
+    motion_events: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    events_version: Mapped[int | None] = mapped_column(default=None)
+    sounds_path: Mapped[str | None] = mapped_column(default=None)
+    sound_plan: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    sounds_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    sounds_error: Mapped[str | None] = mapped_column(default=None)
 
 
 class ShotGraphicChoice(Base):
-    """The version of a graphic shot the owner chose (EXG-001, revision 0080).
+    """The attempt of a graphic shot the owner picked (EXG-001, revision 0080; REV-006, revision
+    0112).
 
-    One row per shot, like `ShotVoiceSource`. It names the brief it was set on and counts only
-    while that brief is the shot's current one, so a new brief puts the shot back on the rule.
+    One row per shot, like `ShotVoiceSource`. `attempt_id` is the **pick**: the owner pinned that
+    attempt, of any brief of the shot, as the video it uses. `brief_id` and `engine` are the
+    attempt's, and the row holds while the attempt still fits, across new briefs. A row with no
+    `attempt_id` was a choice between the two versions; revision 0113 removed the building blocks
+    and deleted those rows, and the code no longer writes or reads one.
+
+    `target` (OVL-001, revision 0102) is `shot` or `overlay`; for an overlay, `shot_id` is
+    `{first}-{last}`.
     """
 
     __tablename__ = "shot_graphic_choice"
     __table_args__ = (
-        CheckConstraint(
-            "engine IN ('generated_component', 'remotion_blocks')", name="engine_valid"
-        ),
-        UniqueConstraint("project_id", "scene_id", "shot_id"),
+        CheckConstraint("engine IN ('generated_component')", name="engine_valid"),
+        CheckConstraint("target IN ('shot', 'overlay')", name="target_valid"),
+        UniqueConstraint("project_id", "target", "scene_id", "shot_id"),
         Index("idx_shot_graphic_choice_project", "project_id"),
     )
 
@@ -1641,8 +1973,40 @@ class ShotGraphicChoice(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
     scene_id: Mapped[str]
     shot_id: Mapped[str]
+    target: Mapped[str] = mapped_column(default="shot", server_default=text("'shot'"))
     brief_id: Mapped[int] = mapped_column(ForeignKey("shot_graphic_brief.id", ondelete="CASCADE"))
     engine: Mapped[str]
+    attempt_id: Mapped[int | None] = mapped_column(
+        ForeignKey("shot_graphic.id", ondelete="CASCADE"), default=None
+    )
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class ReviewMark(Base):
+    """The owner's mark that a graphic is reviewed (REV-003, revision 0110).
+
+    One row per graphic. `fingerprint` is what was reviewed: the id of the attempt whose video is
+    used, and for an overlay with a full-screen drawing also that drawing's attempt id
+    (`"<used>/<full>"`). The mark holds while the fingerprint worked out now is the same; when it
+    differs, the mark has lapsed and the row stays until the owner marks or unmarks again.
+
+    `kind` is `graphic_shot` or `graphic_overlay`; `item_id` is the shot id, or the overlay's
+    `{first}-{last}`.
+    """
+
+    __tablename__ = "review_mark"
+    __table_args__ = (
+        CheckConstraint("kind IN ('graphic_shot', 'graphic_overlay')", name="kind_valid"),
+        UniqueConstraint("project_id", "kind", "scene_id", "item_id"),
+        Index("idx_review_mark_project", "project_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    kind: Mapped[str]
+    scene_id: Mapped[str]
+    item_id: Mapped[str]
+    fingerprint: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
 
 
@@ -1677,20 +2041,18 @@ class CalloutLook(Base):
 class CalloutGraphic(Base):
     """One attempt of one engine for one callout (CMO-002, revision 0089).
 
-    `engine` is `generated_component` or `remotion_blocks`. `match_key` identifies a callout
-    across plan versions (its unit, phrase, type and number of items or sides). `attempt` counts
-    the attempts of one engine for a match key from 1, and nothing is replaced. `input` is what
-    the engine draws from (the component code or the block scene), `input_job_id` the model call
-    that wrote it and `repair_of` the attempt a repaired component was made from. `inputs`
-    records the resolved callout and its hash. Written from CMO-003 (the component) and CMO-004
-    (the block scene).
+    `engine` is `generated_component` (the building blocks, `remotion_blocks`, were removed in
+    revision 0113, with `callout_graphic_choice`). `match_key` identifies a callout across plan
+    versions (its unit, phrase, type and number of items or sides). `attempt` counts the attempts
+    of one engine for a match key from 1, and nothing is replaced. `input` is what the engine
+    draws from (the component code), `input_job_id` the model call that wrote it and `repair_of`
+    the attempt a repaired component was made from. `inputs` records the resolved callout and its
+    hash. Written from CMO-003.
     """
 
     __tablename__ = "callout_graphic"
     __table_args__ = (
-        CheckConstraint(
-            "engine IN ('generated_component', 'remotion_blocks')", name="engine_valid"
-        ),
+        CheckConstraint("engine IN ('generated_component')", name="engine_valid"),
         UniqueConstraint("project_id", "match_key", "engine", "attempt"),
         Index("idx_callout_graphic_project_key_engine", "project_id", "match_key", "engine"),
     )
@@ -1721,28 +2083,6 @@ class CalloutGraphic(Base):
     warnings: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
     last_error: Mapped[str | None] = mapped_column(default=None)
     failed_outright: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
-    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
-
-
-class CalloutGraphicChoice(Base):
-    """The version of a callout the owner chose (CMO-002, revision 0089).
-
-    One row per callout, named by its match key. Choosing Automatic deletes the row. Written
-    from CMO-004.
-    """
-
-    __tablename__ = "callout_graphic_choice"
-    __table_args__ = (
-        CheckConstraint(
-            "engine IN ('generated_component', 'remotion_blocks')", name="engine_valid"
-        ),
-        UniqueConstraint("project_id", "match_key"),
-    )
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
-    match_key: Mapped[str]
-    engine: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
 
 
@@ -3259,21 +3599,26 @@ class LabGraphicRun(Base):
 class LabGraphicRender(Base):
     """One engine's attempt at a Graphics lab run (GFX-002, revision 0079).
 
-    `engine` is one of the four engines. `input` is what the engine draws from (the template
-    spec, the block scene or the component code) and `input_job_id` the model call that wrote it;
-    the two template engines share one spec but have a render each. `attempt` counts the renders
-    of one engine of a run from 1: asking the model again, or rendering again, adds one.
-    `repeat_of` names the render a "render again" was made from, with the same input and no
-    model call. `render_job_id` and `media_path` (under `media/lab/`) are the render and its
-    video, `metrics` and `warnings` what was measured, and `verdict` and `note` what the owner
-    decided after watching.
+    `engine` is one of the engines (the block engine, `remotion_blocks`, was removed in revision
+    0113). `input` is what the engine draws from (the template spec or the component code) and
+    `input_job_id` the model call that wrote it; the two template engines share one spec but have a
+    render each. `attempt` counts the renders of one engine of a run from 1: asking the model
+    again, or rendering again, adds one. `repeat_of` names the render a "render again" was made
+    from, with the same input and no model call. `render_job_id` and `media_path` (under
+    `media/lab/`) are the render and its video, `metrics` and `warnings` what was measured, and
+    `verdict` and `note` what the owner decided after watching.
+
+    The motion trace (SND-002, revision 0115) of a `generated_component` render: `trace_path`
+    (`media/lab/<hex>.gz`), `trace_job_id` and `trace_error`, as on `shot_graphic`, and the motion
+    events of SND-003 (`motion_events`, `events_version`). Its sound preview (SND-006, revision
+    0117): `sounds_path` (`media/lab/<hex>.mp4`, the video with its planned sounds and the run's
+    voice), `sound_plan`, `sounds_job_id` and `sounds_error`, as on `shot_graphic`.
     """
 
     __tablename__ = "lab_graphic_render"
     __table_args__ = (
         CheckConstraint(
-            "engine IN ('remotion_templates', 'python_templates', 'remotion_blocks', "
-            "'generated_component')",
+            "engine IN ('remotion_templates', 'python_templates', 'generated_component')",
             name="engine_valid",
         ),
         CheckConstraint(
@@ -3306,6 +3651,19 @@ class LabGraphicRender(Base):
     verdict: Mapped[str | None] = mapped_column(default=None)
     note: Mapped[str | None] = mapped_column(default=None)
     last_error: Mapped[str | None] = mapped_column(default=None)
+    trace_path: Mapped[str | None] = mapped_column(default=None)
+    trace_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    trace_error: Mapped[str | None] = mapped_column(default=None)
+    motion_events: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    events_version: Mapped[int | None] = mapped_column(default=None)
+    sounds_path: Mapped[str | None] = mapped_column(default=None)
+    sound_plan: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    sounds_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    sounds_error: Mapped[str | None] = mapped_column(default=None)
 
 
 class LabChat(Base):
@@ -3474,8 +3832,10 @@ class EvidenceClaimList(Base):
     keep or drop choices and `ai` for GLM's proposals (`job_id` is that job). `inputs` holds the
     hash of the script the version was made against and the version it was based on, so "out of
     date" is worked out on read. `content` is `{next_id, claims}`; a claim is `{id, origin,
-    start, end, text, hint, kind_hint, reason, kept}`. `origin` is `owner` or `glm`, and `kept`
-    is true for an owner's claim and NULL for a GLM proposal the owner has not decided on.
+    start, end, text, hint, kind_hint, want, speaker, reason, kept}`. `origin` is `owner` or
+    `glm`, and `kept` is true for an owner's claim and NULL for a GLM proposal the owner has not
+    decided on. `want` is `evidence` or `soundbite` and `speaker` names who says a sound bite
+    (SB-001); a claim stored before that has neither key and reads as `evidence` and no speaker.
     """
 
     __tablename__ = "evidence_claim_list"
@@ -3561,12 +3921,18 @@ class EvidenceItem(Base):
     decisions refer to it, not to the row id). `kind`, `relation` and `source_tier` are NULL when
     the agent wrote a value the contract does not allow; such an item is stored with
     `usable` false and its reasons in `checks`. The file columns hold paths relative to the media
-    folder, each with its SHA-256, and are NULL for a file that was not copied.
+    folder, each with its SHA-256, and are NULL for a file that was not copied. A `video` piece
+    (SB-001, revision 0100) also has the columns from `video_path` to `transcribe_job_id`; the
+    captions' plain text is in `text_path`.
     """
 
     __tablename__ = "evidence_item"
     __table_args__ = (
-        CheckConstraint("kind IS NULL OR kind IN ('web', 'pdf')", name="kind_valid"),
+        CheckConstraint("kind IS NULL OR kind IN ('web', 'pdf', 'video')", name="kind_valid"),
+        CheckConstraint(
+            "fidelity IS NULL OR fidelity IN ('exact', 'near', 'paraphrase', 'mismatch')",
+            name="fidelity_valid",
+        ),
         CheckConstraint(
             "relation IS NULL OR relation IN "
             "('supports', 'partly_supports', 'contradicts', 'context')",
@@ -3603,9 +3969,57 @@ class EvidenceItem(Base):
     text_sha256: Mapped[str | None] = mapped_column(default=None)
     pdf_path: Mapped[str | None] = mapped_column(default=None)
     pdf_sha256: Mapped[str | None] = mapped_column(default=None)
+    # Sound bites (SB-001, revision 0100). The downloaded window of a `video` piece and YouTube's
+    # caption track, with their hashes.
+    video_path: Mapped[str | None] = mapped_column(default=None)
+    video_sha256: Mapped[str | None] = mapped_column(default=None)
+    captions_path: Mapped[str | None] = mapped_column(default=None)
+    captions_sha256: Mapped[str | None] = mapped_column(default=None)
+    # `{text, words: [{text, start, end}]}`, seconds from the start of the window. Filled in by
+    # the transcription job (SB-006).
+    heard_words: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    # `exact`, `near`, `paraphrase` or `mismatch`.
+    fidelity: Mapped[str | None] = mapped_column(default=None)
+    # `{in_s, out_s, in_clean, out_clean}`.
+    proposed_trim: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    # `[{code, message}]`: what the owner must acknowledge before accepting the clip.
+    flags: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    transcribe_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
     usable: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     checks: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
     warnings: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class EvidenceStrip(Base):
+    """One strip of a web page that holds two pieces' screens from one page load (CNT-005,
+    revision 0109). It belongs to the piece `item_id` that was captured with it; `partner_item_id`
+    is the other piece, of the same import and claim. `path` is relative to the media folder.
+    `image_px` is `[width, height]`, and `box` and `partner_box` are `[x, y, w, h]`: the piece's
+    and the partner's screens, as fractions of the strip. `partner_diff` is the capture tool's
+    mean grey difference of the partner's own image and the strip, from 0 to 255. A row is never
+    changed: a new import adds its own rows.
+    """
+
+    __tablename__ = "evidence_strip"
+    __table_args__ = (
+        UniqueConstraint("item_id", "partner_item_id"),
+        Index("idx_evidence_strip_import", "import_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    import_id: Mapped[int] = mapped_column(ForeignKey("evidence_import.id", ondelete="CASCADE"))
+    item_id: Mapped[int] = mapped_column(ForeignKey("evidence_item.id", ondelete="CASCADE"))
+    partner_item_id: Mapped[int] = mapped_column(ForeignKey("evidence_item.id", ondelete="CASCADE"))
+    path: Mapped[str]
+    sha256: Mapped[str]
+    image_px: Mapped[Any] = mapped_column(JSON)
+    box: Mapped[Any] = mapped_column(JSON)
+    partner_box: Mapped[Any] = mapped_column(JSON)
+    partner_diff: Mapped[float]
     created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
 
 
@@ -3641,7 +4055,11 @@ class EvidenceClip(Base):
 
     `purpose` is `preview` (from the review screen, with no scene or shot), `shot` (the clip of
     an evidence shot at its exact length) or `card` (EVD-011, revision 0099: a transparent clip
-    laid over a presenter or B-roll shot; `shot_id` is the first shot it covers).
+    laid over a presenter or B-roll shot; `shot_id` is the first shot it covers) or `soundbite`
+    (SB-001, revision 0100: the trimmed, gain-matched clip of a sound bite and its overlay) or
+    `split` (OVL-007, revision 0103: the evidence side of a stretch where a graphic overlay and
+    evidence share the screen, drawn in its half of the frame; `shot_id` is the evidence shot it
+    shows, NULL for a card's piece).
     `inputs.items` is the ordered list of the pieces the
     clip shows; `item_id` is set when it shows exactly one. The row is made when its render is
     queued, so the video columns are NULL until the render has written them, like `ShotGraphic`.
@@ -3649,7 +4067,10 @@ class EvidenceClip(Base):
 
     __tablename__ = "evidence_clip"
     __table_args__ = (
-        CheckConstraint("purpose IN ('preview', 'shot', 'card')", name="purpose_valid"),
+        CheckConstraint(
+            "purpose IN ('preview', 'shot', 'card', 'soundbite', 'split')",
+            name="purpose_valid",
+        ),
         Index("idx_evidence_clip_project_scene", "project_id", "scene_id"),
         Index("idx_evidence_clip_item", "item_id"),
     )
@@ -3662,6 +4083,278 @@ class EvidenceClip(Base):
     )
     scene_id: Mapped[str | None] = mapped_column(default=None)
     shot_id: Mapped[str | None] = mapped_column(default=None)
+    # The shot plan row the clip was made for. NULL for a preview, or when that row was deleted.
+    shot_plan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("shot_plan.id", ondelete="SET NULL"), default=None
+    )
+    attempt: Mapped[int] = mapped_column(default=1, server_default=text("1"))
+    render_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    inputs: Mapped[Any] = mapped_column(JSON)
+    media_path: Mapped[str | None] = mapped_column(default=None)
+    sha256: Mapped[str | None] = mapped_column(default=None)
+    frame_count: Mapped[int | None] = mapped_column(default=None)
+    metrics: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    warnings: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    last_error: Mapped[str | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class FootageMarkList(Base):
+    """One version of a project's footage marks (FTG-001, revision 0106).
+
+    Follows the artifact provenance convention: every change is a new row with the next
+    `version`, and a stored row is never changed. `source` is `manual` for the owner's marks and
+    keep or drop choices and `ai` for GLM's proposals (`job_id` is that job). `inputs` holds the
+    hash of the script the version was made against and the version it was based on, so "out of
+    date" is worked out on read. `content` is `{next_id, marks}`; a mark is `{id, origin, start,
+    end, text, note, kind_hint, reason, kept}`. `origin` is `owner` or `glm`, and `kept` is true
+    for an owner's mark, NULL for a GLM proposal the owner has not decided on and false for a
+    dropped one.
+    """
+
+    __tablename__ = "footage_mark_list"
+    __table_args__ = (
+        CheckConstraint("source IN ('ai', 'manual')", name="source_valid"),
+        UniqueConstraint("project_id", "version"),
+        Index("idx_footage_mark_list_project", "project_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    source: Mapped[str]
+    # The job that produced it. NULL for a manual version.
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    inputs: Mapped[Any] = mapped_column(JSON)
+    content: Mapped[Any] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class GraphicProposalList(Base):
+    """One version of a project's GLM graphic proposals (revision 0107).
+
+    Follows the artifact provenance convention: every change is a new row with the next
+    `version`, and a stored row is never changed. `source` is `ai` for GLM's proposals (`job_id`
+    is that job) and `manual` for the owner's keep or drop choices. `inputs` holds the hash of the
+    script the version was made against and the version it was based on, so "out of date" is
+    worked out on read. `content` is `{next_id, proposals}`; a proposal is `{id, start, end, text,
+    kind_hint, reason, kept}`, where `kind_hint` is `chart`, `diagram` or `text` and `kept` is NULL
+    until the owner decides, true when kept and false when dropped. A kept proposal is also copied
+    into `project.graphic_suggestions`, the list that counts; this table holds only what GLM
+    proposed, so nothing downstream sees an undecided one.
+    """
+
+    __tablename__ = "graphic_proposal_list"
+    __table_args__ = (
+        CheckConstraint("source IN ('ai', 'manual')", name="source_valid"),
+        UniqueConstraint("project_id", "version"),
+        Index("idx_graphic_proposal_list_project", "project_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    source: Mapped[str]
+    # The job that produced it. NULL for a manual version.
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    inputs: Mapped[Any] = mapped_column(JSON)
+    content: Mapped[Any] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class FootageRound(Base):
+    """One research brief written for one mark list version (FTG-001, revision 0106).
+
+    The round's id in the brief is `r<round_no>`. `folder` is the round folder, relative to the
+    files folder (`footage/<project_id>/r<round_no>`). `brief` is exactly the `footage.json`
+    written, and `brief_sha256` its hash. Whether the round is imported or reviewed is worked out
+    from the import and decision rows, never stored here.
+    """
+
+    __tablename__ = "footage_round"
+    __table_args__ = (
+        UniqueConstraint("project_id", "round_no"),
+        Index("idx_footage_round_project", "project_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    round_no: Mapped[int]
+    mark_list_id: Mapped[int] = mapped_column(
+        ForeignKey("footage_mark_list.id", ondelete="CASCADE")
+    )
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    folder: Mapped[str]
+    brief: Mapped[Any] = mapped_column(JSON)
+    brief_sha256: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class FootageImport(Base):
+    """One import of one footage round's results (FTG-001, revision 0106).
+
+    `version` counts the imports of the round from 1, and a stored row is never changed.
+    `results` holds each mark's `{status, summary, attempts, problems}` (`status` is NULL when the
+    mark has no usable result) and `report` the counts by status.
+    """
+
+    __tablename__ = "footage_import"
+    __table_args__ = (
+        UniqueConstraint("round_id", "version"),
+        Index("idx_footage_import_project", "project_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    round_id: Mapped[int] = mapped_column(ForeignKey("footage_round.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    results: Mapped[Any] = mapped_column(JSON)
+    report: Mapped[Any] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class FootageItem(Base):
+    """One piece of footage (FTG-001, revision 0106).
+
+    `origin` is `agent` for a piece of an import (`import_id` set) and `owner` for a file the
+    owner added to a mark (`import_id` NULL, and `piece_id` made by the app). `item_key` tells an
+    item that is unchanged from one import to the next (the owner's decisions refer to it, not to
+    the row id). `kind`, `tier`, `same_event` and `on_screen_text` are NULL when the agent wrote
+    a value the contract does not allow; such an item is stored with `usable` false and its
+    reasons in `checks`. The file columns hold paths relative to the media folder, each with its
+    SHA-256, and are NULL for a file the piece does not have or that was not copied. `upload_*`
+    is the owner's original video, read by the job that makes the stored copy. `cuts` is the cut
+    times in seconds of the stored video. `credit` is the owner's own credit line, if any.
+    """
+
+    __tablename__ = "footage_item"
+    __table_args__ = (
+        CheckConstraint("origin IN ('agent', 'owner')", name="origin_valid"),
+        CheckConstraint(
+            "(origin = 'agent' AND import_id IS NOT NULL) "
+            "OR (origin = 'owner' AND import_id IS NULL)",
+            name="import_matches_origin",
+        ),
+        CheckConstraint(
+            "kind IS NULL OR kind IN ('video', 'image', 'page', 'pdf')", name="kind_valid"
+        ),
+        CheckConstraint(
+            "tier IS NULL OR tier IN ('official', 'press', 'commons', 'news', 'creator', 'other')",
+            name="tier_valid",
+        ),
+        CheckConstraint(
+            "same_event IS NULL OR same_event IN ('yes', 'no', 'unknown')",
+            name="same_event_valid",
+        ),
+        CheckConstraint(
+            "on_screen_text IS NULL OR on_screen_text IN ('none', 'small', 'large')",
+            name="on_screen_text_valid",
+        ),
+        UniqueConstraint("import_id", "mark_id", "piece_id"),
+        Index("idx_footage_item_import", "import_id"),
+        Index("idx_footage_item_project_key", "project_id", "item_key"),
+        Index("idx_footage_item_project_mark", "project_id", "mark_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    import_id: Mapped[int | None] = mapped_column(
+        ForeignKey("footage_import.id", ondelete="CASCADE"), default=None
+    )
+    mark_id: Mapped[str]
+    piece_id: Mapped[str]
+    item_key: Mapped[str]
+    origin: Mapped[str]
+    kind: Mapped[str | None] = mapped_column(default=None)
+    tier: Mapped[str | None] = mapped_column(default=None)
+    source: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    what_it_shows: Mapped[str | None] = mapped_column(default=None)
+    same_event: Mapped[str | None] = mapped_column(default=None)
+    event_date: Mapped[str | None] = mapped_column(default=None)
+    on_screen_text: Mapped[str | None] = mapped_column(default=None)
+    credit: Mapped[str | None] = mapped_column(default=None)
+    agent_notes: Mapped[str | None] = mapped_column(default=None)
+    capture: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    video_path: Mapped[str | None] = mapped_column(default=None)
+    video_sha256: Mapped[str | None] = mapped_column(default=None)
+    strip_path: Mapped[str | None] = mapped_column(default=None)
+    strip_sha256: Mapped[str | None] = mapped_column(default=None)
+    image_path: Mapped[str | None] = mapped_column(default=None)
+    image_sha256: Mapped[str | None] = mapped_column(default=None)
+    text_path: Mapped[str | None] = mapped_column(default=None)
+    text_sha256: Mapped[str | None] = mapped_column(default=None)
+    pdf_path: Mapped[str | None] = mapped_column(default=None)
+    pdf_sha256: Mapped[str | None] = mapped_column(default=None)
+    upload_path: Mapped[str | None] = mapped_column(default=None)
+    upload_sha256: Mapped[str | None] = mapped_column(default=None)
+    cuts: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    # The `prepare_footage_file` job that made the stored copy of an owner's video.
+    prepare_job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("job.id", ondelete="SET NULL"), default=None
+    )
+    usable: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
+    checks: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    warnings: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class FootageDecision(Base):
+    """One version of the owner's footage decisions for the whole project (FTG-001, 0106).
+
+    Every change is a new row with the next `version`, and a stored row is never changed. Every
+    version is the owner's, so there is no `source`. One list covers the project, not one round,
+    because an owner's own file has no round. `inputs` is `{decision_version}` of the version it
+    was based on. `content` is `{marks: [{mark_id, items: [{item_key, verdict}], shown, use,
+    framing, no_footage}], reviewed_rounds}` with `verdict` `accepted` or `rejected`, `shown`
+    the item keys to show in order, `use` the moved start and end of a clip by item key, `framing`
+    the portrait choice and `no_footage` the owner's "no footage here". A decision names an item
+    by `item_key`, so a new import keeps the decisions for unchanged items.
+    """
+
+    __tablename__ = "footage_decision"
+    __table_args__ = (UniqueConstraint("project_id", "version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    inputs: Mapped[Any] = mapped_column(JSON)
+    content: Mapped[Any] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, server_default=_CURRENT_TIMESTAMP)
+
+
+class FootageClip(Base):
+    """One rendered footage video (FTG-001, revision 0106).
+
+    `purpose` is `preview` (from the mark card or the review, with no scene) or `piece` (a placed
+    piece drawn at its exact length; `placed_key` is `{run}:{item_key}`). A clip shows exactly
+    one item. The row is made when its render is queued, so the video columns are NULL until the
+    render has written them, like `EvidenceClip`.
+    """
+
+    __tablename__ = "footage_clip"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('preview', 'piece')", name="purpose_valid"),
+        Index("idx_footage_clip_project_scene", "project_id", "scene_id"),
+        Index("idx_footage_clip_item", "item_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    purpose: Mapped[str]
+    item_id: Mapped[int] = mapped_column(ForeignKey("footage_item.id", ondelete="CASCADE"))
+    scene_id: Mapped[str | None] = mapped_column(default=None)
+    placed_key: Mapped[str | None] = mapped_column(default=None)
     # The shot plan row the clip was made for. NULL for a preview, or when that row was deleted.
     shot_plan_id: Mapped[int | None] = mapped_column(
         ForeignKey("shot_plan.id", ondelete="SET NULL"), default=None

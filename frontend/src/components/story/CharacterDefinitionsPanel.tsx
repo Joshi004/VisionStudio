@@ -1,294 +1,170 @@
-import { useState } from "react";
-import {
-  Alert,
-  Anchor,
-  Badge,
-  Button,
-  Collapse,
-  Divider,
-  Group,
-  Loader,
-  Modal,
-  Paper,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
-import { Link } from "react-router";
+import { useRef } from "react";
+import { Stack } from "@mantine/core";
 
 import {
   useCharacterDefinitions,
   useDefineAll,
-  useDefineOne,
   type DefinitionEntry,
 } from "../../api/characterDefinitions";
-import { describeError } from "../../api/errors";
 import { isJobActive } from "../../api/polling";
-import { CharacterDefinitionView } from "../characterLab/CharacterDefinitionView";
-import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { ArtifactViewer } from "./ArtifactViewer";
+import { stepHelp } from "../../help";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
+import { ErrorState } from "../../ui/ErrorState";
+import { Icons } from "../../ui/icons";
+import { PaidButton } from "../../ui/PaidButton";
+import { BulkActionBar, SelectAllHeader } from "../../ui/selection";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { PanelHeader, StepToolbar } from "../../ui/step";
+import { toStatus } from "../../ui/status";
+import { characterName, DEFINE_COST, isDefined, useCharacterActions, type CharacterActions } from "../entities/characterActions";
+import { useEntityOpener } from "../entities/entityOpener";
+import { FromLibraryBadge, StartButton } from "../entities/parts";
+import { useCharacterPicture } from "../entities/pictures";
+import { byId, useEntityList } from "../entities/useEntityList";
 
 type CharacterDefinitionsPanelProps = {
   projectId: number;
 };
 
-const STATUS: Record<DefinitionEntry["status"], { label: string; color: string }> = {
-  unlinked: { label: "Not linked", color: "gray" },
-  not_defined: { label: "Not defined", color: "gray" },
-  defined: { label: "Defined", color: "green" },
-  out_of_date: { label: "Out of date", color: "yellow" },
-};
-
-function labPath(characterId: number): string {
-  return `/lab/characters?character=${characterId}`;
-}
-
-type EntryRowProps = {
+type RowProps = {
   entry: DefinitionEntry;
-  /** True when nothing can be defined yet; the reason is shown once, above the list. */
   projectBlocked: boolean;
-  busy: boolean;
-  onDefine: () => void;
+  actions: CharacterActions;
+  list: ReturnType<typeof useEntityList<DefinitionEntry>>;
+  opener: ReturnType<typeof useEntityOpener>;
 };
 
-/**
- * One character: its status, the library character it is saved to and the version the project
- * pins, why its definition is out of date, the job's failure when the last run failed, and the
- * definition itself, read only.
- */
-function EntryRow({ entry, projectBlocked, busy, onDefine }: EntryRowProps) {
-  const [open, setOpen] = useState(false);
-  const job = entry.job;
-  const active = isJobActive(job);
-  const status = STATUS[entry.status];
-  const defined = entry.status === "defined" || entry.status === "out_of_date";
-  // Why this one character cannot be defined, when that is about the character itself.
+function DefinitionRow({ entry, projectBlocked, actions, list, opener }: RowProps) {
+  const name = characterName(entry);
+  const picture = useCharacterPicture(entry.character_id, entry.pinned_version, name);
+  const active = isJobActive(entry.job);
   const reason = projectBlocked || active ? null : entry.blocked_reason;
-
   return (
-    <Stack gap={6}>
-      <Group align="flex-start" wrap="nowrap" gap="sm">
-        <Badge
-          variant="outline"
-          color="gray"
-          miw={120}
-          style={{ flexShrink: 0, textTransform: "none" }}
+    <EntityRow
+      title={name}
+      subtitle={entry.id}
+      picture={picture}
+      placeholderIcon={Icons.characters}
+      status={active ? "running" : toStatus(entry.status)}
+      statusDetail={entry.status === "unlinked" ? "Link it to a library character first." : undefined}
+      version={entry.pinned_version}
+      badges={entry.needs_confirmation && <FromLibraryBadge what="generating its definition" />}
+      description={entry.description}
+      progress={active ? "Writing the definition…" : null}
+      note={reason}
+      reasons={entry.reasons}
+      failure={entry.job?.status === "failed" ? { title: "The last definition failed", message: entry.job.error ?? "The job failed." } : null}
+      actions={
+        <StartButton
+          cost={DEFINE_COST}
+          loading={active || actions.defining(entry.id)}
+          disabled={!entry.can_run}
+          onClick={() => actions.define(entry)}
         >
-          {entry.id}
-        </Badge>
-        <Stack gap={4} style={{ flexGrow: 1 }}>
-          <Group gap="xs">
-            <Text size="sm" fw={500}>
-              {entry.name}
-            </Text>
-            <Badge variant="light" color={status.color}>
-              {status.label}
-            </Badge>
-            {entry.character_id !== null && entry.character_name !== null && (
-              <Anchor component={Link} to={labPath(entry.character_id)} size="sm">
-                {entry.character_name}
-              </Anchor>
-            )}
-            {entry.needs_confirmation && (
-              <Badge
-                variant="light"
-                color="teal"
-                title="Chosen from the Character Lab: defining it asks first, because it overwrites the profile"
-              >
-                from the library
-              </Badge>
-            )}
-            {entry.pinned_version !== null && (
-              <Badge variant="light" title="The version of the character this project uses">
-                pins v{entry.pinned_version}
-              </Badge>
-            )}
-            {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-          </Group>
-          <Text size="sm" c="dimmed">
-            {entry.description}
-          </Text>
-          {reason !== null && (
-            <Text size="xs" c="dimmed">
-              {reason}
-            </Text>
-          )}
-          {entry.reasons.map((text) => (
-            <Text key={text} size="xs" c="yellow.8">
-              {text}
-            </Text>
-          ))}
-          {job?.status === "failed" && (
-            <Alert color="red" p="xs" title="The last definition failed">
-              {job.error ?? "The job failed."}
-            </Alert>
-          )}
-        </Stack>
-        <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-          {entry.definition !== null && (
-            <Button size="compact-xs" variant="default" onClick={() => setOpen((value) => !value)}>
-              {open ? "Hide the definition" : "Show the definition"}
-            </Button>
-          )}
-          <Button
-            size="compact-sm"
-            variant="default"
-            loading={active}
-            disabled={!entry.can_run || busy}
-            onClick={onDefine}
-          >
-            {defined ? "Re-define" : "Define"}
-          </Button>
-        </Group>
-      </Group>
-      {entry.definition !== null && entry.version !== null && (
-        <Collapse expanded={open}>
-          <ArtifactViewer
-            title="Definition"
-            version={entry.version.version}
-            source={entry.version.source}
-            jobId={entry.version.job_id}
-            createdAt={entry.version.created_at}
-          >
-            <CharacterDefinitionView definition={entry.definition} />
-          </ArtifactViewer>
-        </Collapse>
-      )}
-    </Stack>
+          {isDefined(entry) ? "Regenerate" : "Generate"}
+        </StartButton>
+      }
+      selection={{ selection: list.selection, itemKey: entry.id, label: name }}
+      onOpen={() => opener.open(entry.id, "definition")}
+      active={opener.isActive(entry.id)}
+      focused={list.keyboard.focusedKey === entry.id}
+    >
+    </EntityRow>
   );
 }
 
 /**
- * The Character Definition stage: one model call per linked character writes its looks, default
- * clothes, voice and behaviour. The definition is saved onto the character's Character Lab
- * profile as a new version, and the project pins that version. **Define all** covers the
- * characters made for this project; one chosen from the library is defined on its own, after
- * the user confirms that its profile will be overwritten.
+ * The Character Definition stage, as the definitions' view of the characters (UX-025): one row
+ * per character with its picture, status, the version the project uses and its last failure.
+ * One model call per linked character writes its looks, default clothes, voice and behaviour,
+ * saved onto its library character as a new version that the project pins. A row opens the
+ * character's card on its Definition tab. **Generate all** covers the characters made for this
+ * project; one chosen from the library is defined on its own, after its own question.
  */
 export function CharacterDefinitionsPanel({ projectId }: CharacterDefinitionsPanelProps) {
-  const { data, isLoading, isError, error } = useCharacterDefinitions(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useCharacterDefinitions(projectId);
   const defineAll = useDefineAll(projectId);
-  const defineOne = useDefineOne(projectId);
-  // The character waiting for the user to agree to overwrite its profile.
-  const [confirming, setConfirming] = useState<DefinitionEntry | null>(null);
-
-  const busy = defineAll.isPending || defineOne.isPending;
+  const actions = useCharacterActions(projectId);
+  const opener = useEntityOpener("character");
   const entries = data?.entries ?? [];
+  const listRef = useRef<HTMLDivElement>(null);
+  const list = useEntityList(listRef, entries, byId, (key) => opener.open(key, "definition"));
+
   const projectBlocked = (data?.blocked_reason ?? null) !== null;
-  // What "Define all" would start: the linked characters made for this project that may run.
+  // What "Generate all" would start: the linked characters made for this project that may run.
   const allCount = entries.filter((entry) => entry.can_run && !entry.needs_confirmation).length;
   const skipped = defineAll.data?.skipped ?? [];
-
-  const define = (entry: DefinitionEntry) => {
-    if (entry.needs_confirmation) {
-      setConfirming(entry);
-    } else {
-      defineOne.mutate({ discoveryId: entry.id, confirmOverwrite: false });
-    }
-  };
+  const anyDefined = entries.some(isDefined);
+  const bulkable = list.selected.filter((entry) => entry.can_run && !entry.needs_confirmation);
 
   return (
-    <Paper withBorder p="md" radius="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Title order={4}>Character definitions</Title>
-            <Text size="sm" c="dimmed">
-              Writes each character&apos;s looks, default clothes, voice and behaviour, and saves
-              them to its Character Lab character as a new version that this project pins.
-            </Text>
-          </Stack>
-          <Button
-            onClick={() => defineAll.mutate()}
+    <Stack gap="sm">
+      <PanelHeader
+        title="Character definitions"
+        help={stepHelp("character_definitions")}
+        updatedAt={dataUpdatedAt}
+        blocked={
+          data?.blocked_reason ??
+          (data && data.discovery_version === null
+            ? "Find the characters and link them to the Character Lab first."
+            : null)
+        }
+        notes={skipped.map((item) => ({
+          key: item.discovery_id,
+          tone: "warning" as const,
+          text: `Not started: ${item.name}. ${item.reason}`,
+        }))}
+        primary={
+          <PaidButton
+            cost={{ paidCalls: allCount }}
+            confirm={{
+              title: anyDefined ? "Regenerate all the character definitions?" : "Generate all the character definitions?",
+              body: "The model writes each character made for this project. Characters chosen from the library are defined one at a time. Earlier versions stay.",
+              confirmLabel: anyDefined ? "Regenerate all" : "Generate all",
+            }}
+            onConfirm={() => defineAll.mutate()}
             loading={defineAll.isPending}
-            disabled={isLoading || isError || busy || projectBlocked || allCount === 0}
+            disabled={isLoading || isError || defineAll.isPending || projectBlocked || allCount === 0}
           >
-            Define all
-          </Button>
-        </Group>
-
-        {isLoading && <Loader size="sm" />}
-        {isError && (
-          <Alert color="red" title="Could not load the definitions">
-            {describeError(error)}
-          </Alert>
-        )}
-        {defineAll.isError && (
-          <Alert color="red" title="Could not start the definitions">
-            {describeError(defineAll.error)}
-          </Alert>
-        )}
-        {defineOne.isError && (
-          <Alert color="red" title="Could not start the definition">
-            {describeError(defineOne.error)}
-          </Alert>
-        )}
-        {skipped.length > 0 && (
-          <Alert color="blue" title="Not started">
-            <Stack gap={2}>
-              {skipped.map((item) => (
-                <Text key={item.discovery_id} size="sm">
-                  {item.name}: {item.reason}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {data && data.blocked_reason !== null && (
-          <Text size="sm" c="dimmed">
-            {data.blocked_reason}
-          </Text>
-        )}
-        {data && data.discovery_version === null && (
-          <Text size="sm" c="dimmed">
-            Find the characters first (above), link them to the Character Lab, then define them
-            here.
-          </Text>
-        )}
-        {entries.length > 0 && <Divider />}
-
-        {entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            projectBlocked={projectBlocked}
-            busy={busy}
-            onDefine={() => define(entry)}
-          />
-        ))}
-      </Stack>
-
-      <Modal
-        opened={confirming !== null}
-        onClose={() => setConfirming(null)}
-        title="Overwrite this character?"
-        centered
-      >
-        {confirming && (
-          <Stack gap="md">
-            <Text size="sm">
-              {confirming.character_name ?? confirming.name} was chosen from the Character Lab.
-              Defining it replaces its age, gender, species, appearance, outfit, personality,
-              voice description and era with the new definition. What it has now stays readable in
-              its version history.
-            </Text>
-            <Group justify="flex-end">
-              <Button variant="default" onClick={() => setConfirming(null)}>
-                Cancel
-              </Button>
-              <Button
-                color="red"
-                onClick={() => {
-                  defineOne.mutate({ discoveryId: confirming.id, confirmOverwrite: true });
-                  setConfirming(null);
-                }}
-              >
-                Define and overwrite
-              </Button>
-            </Group>
-          </Stack>
-        )}
-      </Modal>
-    </Paper>
+            {`${anyDefined ? "Regenerate" : "Generate"} all (${allCount})`}
+          </PaidButton>
+        }
+      />
+      {isLoading && <SkeletonRows count={4} withLeading />}
+      {isError && (
+        <ErrorState size="sm" title="Could not load the definitions" error={error} onRetry={refetch} retrying={isRefetching} />
+      )}
+      {entries.length > 1 && <StepToolbar select={<SelectAllHeader selection={list.selection} noun="characters" />} />}
+      {entries.length > 0 && (
+        <EntityList ref={listRef} aria-label="Characters">
+          {entries.map((entry) => (
+            <DefinitionRow
+              key={entry.id}
+              entry={entry}
+              projectBlocked={projectBlocked}
+              actions={actions}
+              list={list}
+              opener={opener}
+            />
+          ))}
+        </EntityList>
+      )}
+      <BulkActionBar
+        selection={list.selection}
+        actions={[
+          {
+            id: "define",
+            label: list.selected.some(isDefined) ? "Regenerate" : "Generate",
+            icon: list.selected.some(isDefined) ? Icons.regenerate : Icons.generate,
+            applies: bulkable.length,
+            skipReason: "cannot be defined now, or were chosen from the library (define those one at a time)",
+            noneReason: "None of the selected characters can be defined in bulk: they are not linked yet, are being written, or were chosen from the library.",
+            cost: { paidCalls: bulkable.length },
+            onRun: () => void actions.defineMany(bulkable),
+          },
+        ]}
+      />
+    </Stack>
   );
 }

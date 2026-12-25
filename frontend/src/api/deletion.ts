@@ -32,7 +32,7 @@ function failure(error: unknown, status: number, what: string): ApiError {
  * and flags the projects that used a deleted item, so every list that could show any of them is
  * marked old.
  */
-function refreshAfterDeletion(queryClient: QueryClient) {
+export function refreshAfterDeletion(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),
     queryClient.invalidateQueries({ queryKey: CHARACTER_LAB_KEY }),
@@ -55,7 +55,12 @@ function refreshAfterDeletion(queryClient: QueryClient) {
  * time.
  */
 export function useProjectDeletionPreview(projectId: number | null) {
-  return useQuery({
+  return useQuery(projectDeletionPreviewQuery(projectId));
+}
+
+/** The query behind `useProjectDeletionPreview`, so several previews can be read with `useQueries`. */
+export function projectDeletionPreviewQuery(projectId: number | null) {
+  return {
     queryKey: [...PROJECTS_KEY, projectId, "deletion-preview"],
     queryFn: async () => {
       const { data, error, response } = await api.GET(
@@ -69,7 +74,32 @@ export function useProjectDeletionPreview(projectId: number | null) {
     },
     enabled: projectId !== null && isValidProjectId(projectId),
     gcTime: 0,
+  };
+}
+
+export type ProjectDeleteInput = {
+  characterIds: number[];
+  environmentIds: number[];
+  purgeServer: boolean;
+};
+
+/**
+ * One delete request, with no cache handling: the single dialog and the bulk `DeleteDialog` both
+ * use it.
+ */
+export async function requestDeleteProject(projectId: number, input: ProjectDeleteInput) {
+  const { error, response } = await api.POST("/api/projects/{project_id}/delete", {
+    params: { path: { project_id: projectId } },
+    body: {
+      character_ids: input.characterIds,
+      environment_ids: input.environmentIds,
+      purge_server: input.purgeServer,
+    },
   });
+  // The answer has no body (204), so success is the status and not `data`.
+  if (!response.ok) {
+    throw failure(error, response.status, "The project was not deleted");
+  }
 }
 
 /**
@@ -79,24 +109,8 @@ export function useProjectDeletionPreview(projectId: number | null) {
 export function useDeleteProject(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: {
-      characterIds: number[];
-      environmentIds: number[];
-      purgeServer: boolean;
-    }) => {
-      const { error, response } = await api.POST("/api/projects/{project_id}/delete", {
-        params: { path: { project_id: projectId } },
-        body: {
-          character_ids: input.characterIds,
-          environment_ids: input.environmentIds,
-          purge_server: input.purgeServer,
-        },
-      });
-      // The answer has no body (204), so success is the status and not `data`.
-      if (!response.ok) {
-        throw failure(error, response.status, "The project was not deleted");
-      }
-    },
+    meta: { errorTitle: "The project was not deleted" },
+    mutationFn: (input: ProjectDeleteInput) => requestDeleteProject(projectId, input),
     // What is stored for the project is gone: forget it instead of loading it again.
     onSuccess: () => queryClient.removeQueries({ queryKey: [...PROJECTS_KEY, projectId] }),
     // Not awaited: the page of the deleted item is left as soon as the answer comes, before the
@@ -111,7 +125,12 @@ export function useDeleteProject(projectId: number) {
 
 /** The projects that use a character, and why it cannot be deleted now, if so. */
 export function useCharacterDeletionPreview(characterId: number | null) {
-  return useQuery({
+  return useQuery(characterDeletionPreviewQuery(characterId));
+}
+
+/** The query behind `useCharacterDeletionPreview`, so several can be read with `useQueries`. */
+export function characterDeletionPreviewQuery(characterId: number | null) {
+  return {
     queryKey: [...CHARACTER_LAB_KEY, "deletion-preview", characterId],
     queryFn: async () => {
       const { data, error, response } = await api.GET(
@@ -125,7 +144,23 @@ export function useCharacterDeletionPreview(characterId: number | null) {
     },
     enabled: characterId !== null,
     gcTime: 0,
+  };
+}
+
+/**
+ * One delete request, with no cache handling: the single dialog and the bulk `DeleteDialog` both
+ * use it.
+ */
+export async function requestDeleteCharacter(characterId: number, purgeServer: boolean) {
+  const { error, response } = await api.DELETE("/api/lab/characters/{character_id}", {
+    params: {
+      path: { character_id: characterId },
+      query: { purge_server: purgeServer },
+    },
   });
+  if (!response.ok) {
+    throw failure(error, response.status, "The character was not deleted");
+  }
 }
 
 /**
@@ -135,17 +170,9 @@ export function useCharacterDeletionPreview(characterId: number | null) {
 export function useDeleteCharacter() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { characterId: number; purgeServer: boolean }) => {
-      const { error, response } = await api.DELETE("/api/lab/characters/{character_id}", {
-        params: {
-          path: { character_id: input.characterId },
-          query: { purge_server: input.purgeServer },
-        },
-      });
-      if (!response.ok) {
-        throw failure(error, response.status, "The character was not deleted");
-      }
-    },
+    meta: { errorTitle: "The character was not deleted" },
+    mutationFn: (input: { characterId: number; purgeServer: boolean }) =>
+      requestDeleteCharacter(input.characterId, input.purgeServer),
     // Not awaited: the page of the deleted item is left as soon as the answer comes, before the
     // lists are loaded again (loading its own page again would only find a 404).
     onSettled: () => {
@@ -156,7 +183,12 @@ export function useDeleteCharacter() {
 
 /** The projects that use an environment, and why it cannot be deleted now, if so. */
 export function useEnvironmentDeletionPreview(environmentId: number | null) {
-  return useQuery({
+  return useQuery(environmentDeletionPreviewQuery(environmentId));
+}
+
+/** The query behind `useEnvironmentDeletionPreview`, so several can be read with `useQueries`. */
+export function environmentDeletionPreviewQuery(environmentId: number | null) {
+  return {
     queryKey: [...ENVIRONMENT_LAB_KEY, "deletion-preview", environmentId],
     queryFn: async () => {
       const { data, error, response } = await api.GET(
@@ -170,7 +202,23 @@ export function useEnvironmentDeletionPreview(environmentId: number | null) {
     },
     enabled: environmentId !== null,
     gcTime: 0,
+  };
+}
+
+/**
+ * One delete request, with no cache handling: the single dialog and the bulk `DeleteDialog` both
+ * use it.
+ */
+export async function requestDeleteEnvironment(environmentId: number, purgeServer: boolean) {
+  const { error, response } = await api.DELETE("/api/lab/environments/{environment_id}", {
+    params: {
+      path: { environment_id: environmentId },
+      query: { purge_server: purgeServer },
+    },
   });
+  if (!response.ok) {
+    throw failure(error, response.status, "The environment was not deleted");
+  }
 }
 
 /**
@@ -180,17 +228,9 @@ export function useEnvironmentDeletionPreview(environmentId: number | null) {
 export function useDeleteEnvironment() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { environmentId: number; purgeServer: boolean }) => {
-      const { error, response } = await api.DELETE("/api/lab/environments/{environment_id}", {
-        params: {
-          path: { environment_id: input.environmentId },
-          query: { purge_server: input.purgeServer },
-        },
-      });
-      if (!response.ok) {
-        throw failure(error, response.status, "The environment was not deleted");
-      }
-    },
+    meta: { errorTitle: "The environment was not deleted" },
+    mutationFn: (input: { environmentId: number; purgeServer: boolean }) =>
+      requestDeleteEnvironment(input.environmentId, input.purgeServer),
     // Not awaited: the page of the deleted item is left as soon as the answer comes, before the
     // lists are loaded again (loading its own page again would only find a 404).
     onSettled: () => {
@@ -207,7 +247,12 @@ export function useDeleteEnvironment() {
  * dialog opens and is never kept: what uses the sample can change at any time.
  */
 export function useLabSampleDeletionPreview(kind: LabSampleKind | null, sampleId: number | null) {
-  return useQuery({
+  return useQuery(labSampleDeletionPreviewQuery(kind, sampleId));
+}
+
+/** The query behind `useLabSampleDeletionPreview`, so several can be read with `useQueries`. */
+export function labSampleDeletionPreviewQuery(kind: LabSampleKind | null, sampleId: number | null) {
+  return {
     queryKey: ["lab", "samples", kind, sampleId, "deletion-preview"],
     queryFn: async () => {
       const { data, error, response } = await api.GET(
@@ -221,7 +266,27 @@ export function useLabSampleDeletionPreview(kind: LabSampleKind | null, sampleId
     },
     enabled: kind !== null && sampleId !== null,
     gcTime: 0,
+  };
+}
+
+/**
+ * One delete request, with no cache handling: the single dialog and the bulk `DeleteDialog` both
+ * use it.
+ */
+export async function requestDeleteLabSample(
+  kind: LabSampleKind,
+  sampleId: number,
+  purgeServer: boolean,
+) {
+  const { error, response } = await api.DELETE("/api/lab/samples/{kind}/{sample_id}", {
+    params: {
+      path: { kind, sample_id: sampleId },
+      query: { purge_server: purgeServer },
+    },
   });
+  if (!response.ok) {
+    throw failure(error, response.status, "The sample was not deleted");
+  }
 }
 
 /**
@@ -231,17 +296,9 @@ export function useLabSampleDeletionPreview(kind: LabSampleKind | null, sampleId
 export function useDeleteLabSample() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { kind: LabSampleKind; sampleId: number; purgeServer: boolean }) => {
-      const { error, response } = await api.DELETE("/api/lab/samples/{kind}/{sample_id}", {
-        params: {
-          path: { kind: input.kind, sample_id: input.sampleId },
-          query: { purge_server: input.purgeServer },
-        },
-      });
-      if (!response.ok) {
-        throw failure(error, response.status, "The sample was not deleted");
-      }
-    },
+    meta: { errorTitle: "The sample was not deleted" },
+    mutationFn: (input: { kind: LabSampleKind; sampleId: number; purgeServer: boolean }) =>
+      requestDeleteLabSample(input.kind, input.sampleId, input.purgeServer),
     onSettled: () => {
       void refreshAfterDeletion(queryClient);
     },

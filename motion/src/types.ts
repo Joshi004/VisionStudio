@@ -53,4 +53,7 @@ export type GraphicInput = {
   // Check mode of `POST /checks` for a callout (CMO-001): the composition writes the text on screen
   // and the text that is cut to the console.
   report_callout?: boolean;
+  // Trace mode of `POST /traces` (SND-002): the `Generated` composition writes what each element of
+  // the component does at every frame to the console, for the backend's motion events.
+  trace?: boolean;
 };

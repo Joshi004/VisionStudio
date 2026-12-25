@@ -2,7 +2,6 @@ import type { Dispatch, SetStateAction } from "react";
 import {
   Accordion,
   Alert,
-  Button,
   Checkbox,
   Paper,
   SegmentedControl,
@@ -15,7 +14,6 @@ import {
 } from "@mantine/core";
 
 import { useCreateTake, type AudioMarker, type LibraryCharacter } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
 import { FirstFramePicker } from "../videoLab/FirstFramePicker";
 import { AudioReferencePicker } from "../videoLab/AudioReferencePicker";
 import { H3_STEPS_MAX, H3_STEPS_MIN } from "../videoLab/videoLabView";
@@ -44,7 +42,11 @@ import {
   type SourceMode,
   type TakeFormState,
   type VideoModel,
+  type VisibleFields,
 } from "./characterLabView";
+import { tokens } from "../../ui/theme";
+import { notify } from "../../ui/notify";
+import { PaidButton } from "../../ui/PaidButton";
 
 function labelled<T extends string>(labels: Record<T, string>, values: readonly T[]) {
   return values.map((value) => ({ value, label: labels[value] }));
@@ -65,6 +67,25 @@ const SPEECH_MODES: { value: SourceMode; label: string }[] = [
   { value: "make", label: "Make it in the character's voice" },
   { value: "pick", label: "Use an existing recording" },
 ];
+
+/** How many jobs a take starts on the remote server, as `takeCostNote` describes them. */
+function remoteJobsOf(form: TakeFormState, fields: VisibleFields, speaks: boolean): number {
+  if (form.output !== "video") {
+    return 1;
+  }
+  if (fields.h3) {
+    return (
+      1 +
+      (form.firstFrameMode === "make" ? 1 : 0) +
+      (form.lastFrameMode === "make" ? 1 : 0) +
+      (fields.h3Speech && form.audioMode === "make" ? 1 : 0)
+    );
+  }
+  if (!speaks) {
+    return 2;
+  }
+  return fields.lipSync && form.lipSync ? 4 : 3;
+}
 
 type CreatePanelProps = {
   character: LibraryCharacter;
@@ -104,15 +125,8 @@ export function CreatePanel({ character, form, onChange }: CreatePanelProps) {
   const outputs: Output[] = fields.audio ? ["image", "video", "audio"] : ["image", "video"];
 
   return (
-    <Paper withBorder p="md" radius="md" id={CREATE_PANEL_ID}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (problem === null && !create.isPending) {
-            create.mutate({ characterId: character.id, body: toTakeIn(form, character) });
-          }
-        }}
-      >
+    <Paper withBorder p="md" id={CREATE_PANEL_ID}>
+      <form onSubmit={(event) => event.preventDefault()}>
         <Stack gap="md">
           <Text fw={600}>Create</Text>
 
@@ -178,7 +192,7 @@ export function CreatePanel({ character, form, onChange }: CreatePanelProps) {
           )}
 
           {fields.h3 && (
-            <Paper withBorder p="sm" radius="md" bg="var(--mantine-color-gray-0)">
+            <Paper withBorder p="sm" bg={tokens.canvas}>
               <Stack gap="md">
                 <Text size="sm" fw={600}>
                   MiniMax H3
@@ -392,22 +406,32 @@ export function CreatePanel({ character, form, onChange }: CreatePanelProps) {
           )}
 
           <Stack gap={6} align="flex-start">
-            <Button type="submit" loading={create.isPending} disabled={problem !== null}>
+            <PaidButton
+              cost={{ paidCalls: 1, remoteJobs: remoteJobsOf(form, fields, makesSpeech) }}
+              confirm={{
+                title: "Create this take?",
+                body: takeCostNote(form, character),
+                confirmLabel: "Create",
+              }}
+              onConfirm={() =>
+                create.mutate(
+                  { characterId: character.id, body: toTakeIn(form, character) },
+                  {
+                    onSuccess: () =>
+                      notify.started("the take", {
+                        detail: "Follow it in the gallery below: this page updates by itself.",
+                      }),
+                  },
+                )
+              }
+              loading={create.isPending}
+              disabled={problem !== null}
+            >
               Create
-            </Button>
+            </PaidButton>
             {problem !== null && (lookIssue !== null || typed) && (
               <Alert color="yellow" p="xs">
                 {problem}
-              </Alert>
-            )}
-            {create.isError && (
-              <Alert color="red" p="xs" title="Nothing was started">
-                {describeError(create.error)}
-              </Alert>
-            )}
-            {create.isSuccess && (
-              <Alert color="green" p="xs">
-                Started. Follow it in the gallery below: this page updates by itself.
               </Alert>
             )}
             <Text size="xs" c="dimmed">

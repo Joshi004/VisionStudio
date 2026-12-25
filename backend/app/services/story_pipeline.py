@@ -97,6 +97,9 @@ class Step:
     # The needs of a lane step that are waited for as whole steps, like a story-wide need: every
     # scene must be done there. The other needs of a lane step are waited for scene by scene.
     whole: tuple[str, ...] = ()
+    # EXM-003: the needs of the step in a continuous explainer, when they differ from `needs`. The
+    # graph stays one graph: `needs` is the widest list, and `for_project` swaps this one in.
+    explainer_needs: tuple[str, ...] | None = None
 
 
 # The order is a valid order to look at the steps in: each comes after the steps it needs.
@@ -133,6 +136,13 @@ STEPS: Final[tuple[Step, ...]] = (
     # MUSIC-007: a recording of each theme, and its emotional versions. Also skipped as complete
     # when music is switched off.
     Step("music_themes", "Record the themes", ("music_bible",)),
+    # EXM-006: the two sounds a continuous explainer plays at its graphic and evidence moments,
+    # each made from a prompt the model writes from the Story Bible's tone and the Music Bible's
+    # palette. The Music Bible step is complete when music is off, so the sounds do not need
+    # music. Skipped as complete when the project's switch is off, and for a project that is not
+    # a continuous explainer or has neither graphics nor evidence. Nothing after it waits for it:
+    # the render plays the sounds when it has them (EXM-007).
+    Step("sound_effects", "Make the sound effects", ("story_bible", "music_bible")),
     Step("resolution", "Resolve looks and states", ("scene_definitions",)),
     Step(
         "scene_staging",
@@ -172,15 +182,37 @@ STEPS: Final[tuple[Step, ...]] = (
     # EVD-002: GLM proposes more words of the story that need proof, once, when it has never
     # been asked for the project. It reads the saved story alone. Skipped as complete for any
     # project that is not a continuous explainer with evidence on. The evidence step waits for it.
+    # VIS-009: with AI suggestions off, GLM is not asked, and the step waits for the owner until
+    # the evidence layer is decided by the visuals pass or the owner (as do the graphics and
+    # footage proposal steps), so the evidence step never sees "no claims" too early.
     Step("evidence_claims", "Propose the evidence claims"),
+    # GLM proposes places where a graphic would help, once, when it has never been asked for the
+    # project. It reads the saved story, the graphics and footage already there and the sound
+    # bites. A proposal is only a proposal until the owner keeps it, so nothing waits for the
+    # owner's decision. Skipped as complete for any project that is not a continuous explainer
+    # with graphics on. Footage waits for it, so footage keeps off the words it proposed.
+    Step("graphic_suggestions", "Propose the graphics"),
+    # FTG-002: GLM proposes places where real footage would help, once, when it has never been
+    # asked for the project. It reads the saved story and what already has proof or a graphic.
+    # Skipped as complete for any project that is not a continuous explainer with footage on.
+    Step("footage_marks", "Propose the footage", ("graphic_suggestions",)),
     # EVD-003: the research brief written for the claims, and the owner's own work outside the
     # app (the research, the import, the review). The step waits on the owner (`Target.awaiting`):
     # the run goes on with every step that does not need it, then waits (`waiting_for`) instead of
     # failing. It needs the Story Bible for the brief's topic line. Skipped as complete for any
     # project that is not a continuous explainer with evidence on, and for one with no claims.
-    # Shot planning waits for it: only the consumers wait (EV-9).
+    # A scene that needs a new shot plan waits for it (EV-9), scene by scene: `shot_plans` does
+    # not need this step as a whole (OVL-006), so a scene whose plan exists goes on while a claim
+    # added later waits for its research. The claim then gets a card, not a new plan.
     Step("evidence", "Gather the evidence", ("story_bible", "evidence_claims")),
-    # CMO-006: the callout look and both versions of every callout of a motion project. It needs
+    # FTG-007: the research brief written for the footage marks, and the owner's own work outside
+    # the app (the research, the import, the review), or "no footage here". It waits on the owner
+    # like `evidence`. It needs the Story Bible for the brief's topic line and the footage marks.
+    # Skipped as complete for any project that is not a continuous explainer with footage on, and
+    # for one with no mark. Only the full render waits for it (FT-14): shot planning, H3 clips,
+    # the music and scene renders do not.
+    Step("footage", "Gather the footage", ("story_bible", "footage_marks")),
+    # CMO-006: the callout look and the graphic of every callout of a motion project. It needs
     # the callout plan and the graphics look. Skipped as complete for any project whose callouts
     # are not drawn as motion graphics. The renders wait for it: a render is refused while a
     # callout has no graphic (`story_renders.callout_gate`).
@@ -192,17 +224,17 @@ STEPS: Final[tuple[Step, ...]] = (
     Step(
         "shot_plans",
         "Plan the shots",
-        ("speech_synthesis", "scene_staging", "evidence"),
+        ("speech_synthesis", "scene_staging"),
         kind=SCENE,
     ),
     # EXG-004: the brief of each graphic shot the cut planner chose, written from the shot's words
     # and the sentences around them. Skipped as complete for any project that is not a continuous
     # explainer with graphics on. A project with graphics on but no graphic shot has no targets.
     Step("graphic_briefs", "Write the graphic briefs", ("shot_plans",), kind=SCENE),
-    # EXG-005: both versions of each graphic shot, a generated component and a block scene,
-    # drawn to an exact clip. It needs the briefs and the video's theme. Skipped as complete for
-    # any project that is not a continuous explainer with graphics on. The music placement and
-    # the render wait for it (EXG-007): a graphic shot is a clip of the timeline.
+    # EXG-005: the generated component of each graphic shot, drawn to an exact clip. It needs the
+    # briefs and the video's theme. Skipped as complete for any project that is not a continuous
+    # explainer with graphics on. The music placement and the render wait for it (EXG-007): a
+    # graphic shot is a clip of the timeline.
     Step("graphics", "Make the graphics", ("graphic_briefs", "graphic_theme"), kind=SCENE),
     # EVD-009: the clip of each evidence shot the cut planner chose, drawn at the shot's exact
     # length from the piece of evidence the owner accepted. Skipped as complete for any project
@@ -210,6 +242,12 @@ STEPS: Final[tuple[Step, ...]] = (
     # evidence shot has no targets. The renders wait for it: an evidence shot is a clip of the
     # timeline, like a graphic shot.
     Step("evidence_clips", "Draw the evidence shots", ("shot_plans",), kind=SCENE),
+    # FTG-005: the clip of each piece of footage placed over the shots of a scene, drawn at the
+    # exact length of its place on the timeline. It draws what is shown now and does not wait for
+    # the research (a mark reviewed later adds clips). Skipped as complete for any project that is
+    # not a continuous explainer with footage on. A scene with nothing placed has no targets. The
+    # renders wait for it: a placed piece is laid over the shots (FTG-006).
+    Step("footage_clips", "Draw the footage", ("shot_plans",), kind=SCENE),
     # MUSIC-008: where score, ambience, hits and silence go. It needs every scene's timeline and
     # runs beside the shot definitions (QM-16, option b). Skipped as complete when music is off.
     Step("music_plan", "Plan the music", ("shot_plans", "music_bible")),
@@ -221,10 +259,12 @@ STEPS: Final[tuple[Step, ...]] = (
     ),
     # MUSIC-009: the exact detail of each cue and its prompts, then an audit of all prompts. A cue
     # may send the plan back once (a revision target in this step). Skipped when music is off.
+    # A continuous explainer's cues need no shot definition (EXM-003).
     Step(
         "music_cues",
         "Detail the music cues",
         ("music_plan", "music_themes", "shot_definitions"),
+        explainer_needs=("music_plan", "music_themes"),
     ),
     # MUSIC-010: a recording (a take) of each prompt of each cue, checked, and the first that
     # passes selected. A target for each item. Skipped when music is off.
@@ -256,6 +296,7 @@ STEPS: Final[tuple[Step, ...]] = (
             "shot_generation",
             "graphics",
             "evidence_clips",
+            "footage_clips",
             "callout_plan",
             "callout_graphics",
             "shot_plans",
@@ -268,21 +309,42 @@ STEPS: Final[tuple[Step, ...]] = (
     # The render waits for it (MUSIC-012): it mixes the placed music in.
     # EXG-007: both also wait for the graphics, whose videos are shots of the timeline, and
     # (EVD-009) for the evidence clips, which are too.
+    # A continuous explainer's placement is made on the voice alone, so it waits for no clip
+    # (EXM-003). It still needs the shot plans: they give the scene starts and the sound bites.
     Step(
         "music_placement",
         "Place the music",
         ("music_generation", "shot_generation", "graphics", "evidence_clips"),
+        explainer_needs=("music_generation", "shot_plans"),
     ),
     Step(
         "render",
         "Render the video",
-        ("shot_generation", "music_placement", "graphics", "evidence_clips", "callout_graphics"),
+        (
+            "shot_generation",
+            "music_placement",
+            "graphics",
+            "evidence_clips",
+            "footage",
+            "footage_clips",
+            "callout_graphics",
+        ),
     ),
 )
 
 STEP_KEYS: Final = tuple(step.key for step in STEPS)
 STEP_LABELS: Final = {step.key: step.label for step in STEPS}
 STEPS_BY_KEY: Final = {step.key: step for step in STEPS}
+
+
+def for_project(step: Step, *, explainer: bool) -> Step:
+    """The step as it waits in this project: in a continuous explainer, a step with
+    `explainer_needs` waits for those instead of `needs` (EXM-003). Any other step is returned as
+    it is. Pure.
+    """
+    if explainer and step.explainer_needs is not None:
+        return replace(step, needs=step.explainer_needs)
+    return step
 
 
 def is_lane_step(step: Step) -> bool:
@@ -325,6 +387,7 @@ SCENE_RUN_SKIPS: Final[frozenset[str]] = frozenset(
         "music_cues",
         "music_generation",
         "music_placement",
+        "sound_effects",
         "render",
     }
 )
@@ -354,6 +417,12 @@ def _check_graph() -> None:
         unknown = [key for key in step.needs if key not in seen]
         if unknown:
             raise ValueError(f"step {step.key} needs {unknown}, not before it")
+        if step.explainer_needs is not None:
+            unknown = [key for key in step.explainer_needs if key not in seen]
+            if unknown:
+                raise ValueError(f"step {step.key} needs {unknown} in an explainer, not before it")
+            if step.kind != STORY or step.whole:
+                raise ValueError(f"step {step.key} has explainer needs, but is not story-wide")
         stray = [key for key in step.whole if key not in step.needs]
         if stray:
             raise ValueError(f"step {step.key} lists {stray} as whole, but does not need them")
@@ -490,6 +559,10 @@ class Target:
     # The scene run asked for this target to be made again although it is done. Set by
     # `plan_step`, never by an adapter. Unlike `redo`, the user's consent is still needed.
     remake: bool = False
+    # The note the user wrote when rejecting it at a review point (UX-016, B-3), for a `redo`
+    # target. Set by `plan_step`, never by an adapter. A stage that takes feedback notes gets it
+    # as one (`story_pipeline_targets`); the others make it again without it.
+    note: str | None = None
 
 
 def target_scenes(target: Target) -> tuple[str, ...]:
@@ -553,6 +626,9 @@ class StepView:
     targets: list[Target]
     # Things to tell the user that are not problems.
     warnings: list[str] = field(default_factory=list)
+    # Notes for the board only, never added to a run's report (such as how many graphics the
+    # owner reviewed, REV-003).
+    board_notes: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -629,11 +705,22 @@ def exhausted_message(tries: int, last_error: str | None) -> str:
     return f"Tried {tries} times without success. The last try: {reason}"
 
 
+# How a problem that waits for the user's consent ends (`consent_message`).
+_CONSENT_TAIL: Final = (
+    " Tick “Allow overwrite” when you start the pipeline, and run it again. "
+    "Until then this is left as it is."
+)
+
+
 def consent_message(consent: str) -> str:
-    return (
-        f"{consent} Tick “Allow overwrite” when you start the pipeline, and run it again. "
-        "Until then this is left as it is."
-    )
+    return f"{consent}{_CONSENT_TAIL}"
+
+
+def is_consent_message(message: str) -> bool:
+    """Whether a run's problem is a target left alone because replacing it needs the user's
+    consent (the Overview's "Needs you", UI/UX revamp §4.8). Pure.
+    """
+    return message.endswith(_CONSENT_TAIL)
 
 
 def is_story_wide(target: Target) -> bool:
@@ -691,6 +778,7 @@ def plan_step(
     rejected: Collection[str] = (),
     remake: bool = False,
     upstream: Open | None = None,
+    notes: Mapping[str, str] | None = None,
 ) -> StepPlan:
     """What to do now about a step. Pure.
 
@@ -712,7 +800,8 @@ def plan_step(
 
     `rejected` holds the keys of the targets the user rejected at a review point (PHASE-041).
     Such a target is not done until it has been made again: while nothing was started for it
-    (`tries` is 0), while work is in progress for it, and while its newest job failed.
+    (`tries` is 0), while work is in progress for it, and while its newest job failed. `notes`
+    holds the note the user wrote for a rejected target, by key (B-3): it is put on the target.
 
     A run of some scenes (`options.scenes`, SCN-004) looks only at the targets of those scenes
     (`in_run_scenes`). With `remake` (the step the run was told to remake from) every done
@@ -726,7 +815,8 @@ def plan_step(
         if not target.done:
             pending.append(target)
         elif target.key in rejected and again:
-            pending.append(replace(target, done=False, redo=True))
+            note = (notes or {}).get(target.key)
+            pending.append(replace(target, done=False, redo=True, note=note))
         elif remake and not is_story_wide(target) and again:
             pending.append(replace(target, done=False, remake=True))
     # The groups that already have an output (a done or an out-of-date target, or one that is
@@ -889,6 +979,10 @@ def new_output() -> dict[str, Any]:
         "reviewed": [],
         # step key -> the targets the user rejected, to be made again.
         "rejected": {},
+        # step key -> target key -> the note the user wrote when rejecting it (UX-016, B-3). Kept
+        # after the target is made again, so the review shows what was asked; replaced by the
+        # next rejection of the same target.
+        "rejected_notes": {},
         # True after Continue: the next look reads the steps that were complete again, so what
         # was edited during the pause is seen.
         "recheck": False,
@@ -942,6 +1036,7 @@ def read_output(value: object) -> dict[str, Any]:
         if isinstance(rejected, dict)
         else {}
     )
+    output["rejected_notes"] = _notes_of(output.get("rejected_notes"))
     output["recheck"] = output.get("recheck") is True
     output["made_in"] = _scene_lists(output.get("made_in"), STEP_KEYS)
     output["scene_reviewed"] = _scene_lists(
@@ -965,6 +1060,17 @@ def read_output(value: object) -> dict[str, Any]:
         applied if isinstance(applied, int) and not isinstance(applied, bool) else 0
     )
     return output
+
+
+def _notes_of(value: object) -> dict[str, dict[str, str]]:
+    """Stored rejection notes (step key -> target key -> note), with anything else dropped."""
+    if not isinstance(value, dict):
+        return {}
+    return {
+        step: {key: note for key, note in notes.items() if isinstance(note, str) and note}
+        for step, notes in value.items()
+        if step in STEP_KEYS and isinstance(notes, dict)
+    }
 
 
 def _scene_lists(value: object, keys: Collection[str]) -> dict[str, list[str]]:
@@ -1167,6 +1273,7 @@ async def continue_run(
     session: AsyncSession,
     project: Project,
     rejected: Mapping[str, Sequence[str]] | None = None,
+    notes: Mapping[str, Mapping[str, str]] | None = None,
 ) -> Job:
     """Lets a paused run go on, and commits. Raises StoryPipelineError when the project has no
     run, or its run is not paused.
@@ -1175,7 +1282,8 @@ async def continue_run(
     Only a run waiting at a review point takes it, and only for the steps of that point; whether
     each target exists is checked by the caller. A rejected target gets its tries back and is
     made again, and the run waits at the same review point once more. With nothing rejected the
-    review point counts as passed.
+    review point counts as passed. `notes` (B-3) maps a step key and a rejected target's key to
+    the note the user wrote for it; the target is made again with it where its stage takes notes.
 
     A run that waits for the owner's work outside it (`waiting_for`, EVD-003) goes on by itself
     once that is done; Continue makes it look again at once, and it waits again when nothing
@@ -1204,7 +1312,7 @@ async def continue_run(
             output["continued"].append(paused)
         output["paused_at"] = None
     if review is not None:
-        _leave_review(output, review, wanted)
+        _leave_review(output, review, wanted, notes)
         output["review_at"] = None
     output["recheck"] = True
     if not await store.save_progress(
@@ -1224,6 +1332,7 @@ async def answer_scene_review(
     project: Project,
     scene_id: str,
     rejected: Mapping[str, Sequence[str]] | None = None,
+    notes: Mapping[str, Mapping[str, str]] | None = None,
 ) -> Job:
     """Records the user's answer to the review a scene waits at (SCN-010), and commits. The run
     goes on while it waits, and saves its whole state at every look, so an answer written there
@@ -1231,7 +1340,8 @@ async def answer_scene_review(
     run applies it at its next look (`apply_scene_answers`).
 
     With nothing rejected the scene passes the point and goes on. Rejected targets of the
-    point's steps are made again, and the scene waits at the same point once more. Raises
+    point's steps are made again (with the user's `notes`, B-3), and the scene waits at the same
+    point once more. Raises
     StoryPipelineError when the project has no run, or the scene is not waiting at a review.
     """
     run = await active_run(session, project.id)
@@ -1253,7 +1363,7 @@ async def answer_scene_review(
     answers = stored.get("scene_answers")
     stored["scene_answers"] = [
         *(answers if isinstance(answers, list) else []),
-        {"scene": scene_id, "rejected": wanted},
+        {"scene": scene_id, "rejected": wanted, "notes": _wanted_notes(wanted, notes)},
     ]
     if not await store.update_input(session, run.id, stored):
         await session.rollback()
@@ -1287,7 +1397,11 @@ def apply_scene_answers(output: dict[str, Any], answers: object) -> bool:
         }
         del output["scene_review_at"][scene_id]
         if any(wanted.values()):
-            _reject_targets(output, {step: keys for step, keys in wanted.items() if keys})
+            _reject_targets(
+                output,
+                {step: keys for step, keys in wanted.items() if keys},
+                _notes_of(answer.get("notes")),
+            )
         else:
             passed = output["scene_reviewed"].setdefault(point.key, [])
             if scene_id not in passed:
@@ -1300,7 +1414,25 @@ def apply_scene_answers(output: dict[str, Any], answers: object) -> bool:
     return changed
 
 
-def _leave_review(output: dict[str, Any], review: str, rejected: Mapping[str, list[str]]) -> None:
+def _wanted_notes(
+    wanted: Mapping[str, list[str]], notes: Mapping[str, Mapping[str, str]] | None
+) -> dict[str, dict[str, str]]:
+    """The notes of the rejected targets only, by step and target key."""
+    found: dict[str, dict[str, str]] = {}
+    for step, keys in wanted.items():
+        given = (notes or {}).get(step, {})
+        mine = {key: given[key] for key in keys if given.get(key)}
+        if mine:
+            found[step] = mine
+    return found
+
+
+def _leave_review(
+    output: dict[str, Any],
+    review: str,
+    rejected: Mapping[str, list[str]],
+    notes: Mapping[str, Mapping[str, str]] | None = None,
+) -> None:
     """Records the user's answer at a review point in the run's output (changes it in place)."""
     point = review_rules.POINTS_BY_KEY.get(review)
     steps = point.steps if point is not None else ()
@@ -1315,17 +1447,31 @@ def _leave_review(output: dict[str, Any], review: str, rejected: Mapping[str, li
             output["reviewed"].append(review)
         return
     # The point stays unreviewed: the run waits here again once the targets are made again.
-    _reject_targets(output, rejected)
+    _reject_targets(output, rejected, notes)
 
 
-def _reject_targets(output: dict[str, Any], rejected: Mapping[str, list[str]]) -> None:
-    """Gives the rejected targets their tries back, so the run makes them again."""
+def _reject_targets(
+    output: dict[str, Any],
+    rejected: Mapping[str, list[str]],
+    notes: Mapping[str, Mapping[str, str]] | None = None,
+) -> None:
+    """Gives the rejected targets their tries back, so the run makes them again, and records the
+    note written for each (B-3). A rejection without a note forgets an earlier note.
+    """
     for step, keys in rejected.items():
         known = output["rejected"].setdefault(step, [])
         known.extend(key for key in keys if key not in known)
+        given = (notes or {}).get(step, {})
+        kept = output["rejected_notes"].setdefault(step, {})
         for key in keys:
             output["tries"][step].pop(key, None)
             output["errors"][step].pop(key, None)
+            if given.get(key):
+                kept[key] = given[key]
+            else:
+                kept.pop(key, None)
+        if not kept:
+            del output["rejected_notes"][step]
         output["steps"][step]["status"] = "running"
 
 

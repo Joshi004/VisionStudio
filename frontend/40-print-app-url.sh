@@ -5,6 +5,6 @@
 # APP_URL is set in docker-compose.yml from APP_PORT.
 echo ""
 echo "=============================================================="
-echo "  Visio Studio is ready:  ${APP_URL:-http://localhost}"
+echo "  Vision AI STD is ready:  ${APP_URL:-http://localhost}"
 echo "=============================================================="
 echo ""

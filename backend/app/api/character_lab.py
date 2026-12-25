@@ -79,6 +79,7 @@ from app.services import (
 )
 from app.services.character_looks import CharacterLookError
 from app.services.character_takes import CharacterTakeError
+from app.services.posters import poster_url
 from app.services.storage import media_url
 from app.services.video_lab import AudioRef, FirstFrameRef
 from app.services.video_models import LabVideoModel
@@ -1438,6 +1439,8 @@ class RerunIn(BaseModel):
 class TakeMediaOut(BaseModel):
     run_id: int
     url: str | None
+    # The clip's poster frame (UX-008); None for a speech or a picture.
+    poster_url: str | None
     job: JobSummary | None
     # The length of the stored file as measured (a clip or a speech), None for a picture or
     # while the file is not made.
@@ -1590,6 +1593,7 @@ async def _takes_out(session: AsyncSession, rows: list[character_takes.TakeRow])
             TakeMediaOut(
                 run_id=take.voice_run_id,
                 url=media_url(row.voice.run.path) if row.voice and row.voice.run.path else None,
+                poster_url=None,
                 job=_job_summary(row.voice.job) if row.voice else None,
                 duration_s=row.voice.run.duration_s if row.voice else None,
             )
@@ -1600,6 +1604,7 @@ async def _takes_out(session: AsyncSession, rows: list[character_takes.TakeRow])
             TakeMediaOut(
                 run_id=take.video_run_id,
                 url=media_url(row.video.run.path) if row.video and row.video.run.path else None,
+                poster_url=poster_url(row.video.run.path) if row.video else None,
                 job=_job_summary(row.video.job) if row.video else None,
                 duration_s=row.video.run.duration_s if row.video else None,
             )

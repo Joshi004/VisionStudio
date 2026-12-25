@@ -11,6 +11,7 @@ export type VoiceLabRun = components["schemas"]["LabVoiceRunOut"];
 export type VoiceLabRunCreate = components["schemas"]["LabVoiceRunCreate"];
 export type Voice = components["schemas"]["VoiceOut"];
 export type VoiceUpdate = components["schemas"]["VoiceUpdate"];
+export type VoiceDeletionPreview = components["schemas"]["VoiceDeletionPreviewOut"];
 
 /** The backend's own limit. The server stays the judge; this only avoids a pointless upload. */
 export const VOICE_UPLOAD_MAX_MB = 50;
@@ -72,18 +73,25 @@ async function fetchRun(runId: number) {
  * or running.
  */
 export function useVoiceLabRun(runId: number | null) {
-  return useQuery({
+  return useQuery(voiceLabRunQuery(runId));
+}
+
+/** The query behind `useVoiceLabRun`, so several runs can be followed with `useQueries`. */
+export function voiceLabRunQuery(runId: number | null) {
+  return {
     queryKey: [...VOICE_LAB_KEY, "run", runId],
     queryFn: () => fetchRun(runId as number),
     enabled: runId !== null,
-    refetchInterval: (query) => (isJobActive(query.state.data?.job) ? ACTIVE_POLL_MS : false),
-  });
+    refetchInterval: (query: { state: { data?: VoiceLabRun } }) =>
+      isJobActive(query.state.data?.job) ? ACTIVE_POLL_MS : false,
+  };
 }
 
 /** Starts one run and returns at once. A run is a paid remote server job of one to three minutes. */
 export function useCreateVoiceLabRun() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The run was not started" },
     mutationFn: async (body: VoiceLabRunCreate) => {
       const { data, error, response } = await api.POST("/api/lab/voices/runs", { body });
       if (!data) {
@@ -123,6 +131,7 @@ export function useVoices() {
 export function useUploadVoice() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not upload the voice" },
     mutationFn: async (input: { file: File; name: string; transcript: string }) => {
       if (input.file.size > VOICE_UPLOAD_MAX_MB * 1024 * 1024) {
         throw new ApiError(`The recording is larger than ${VOICE_UPLOAD_MAX_MB} MB.`, 413);
@@ -146,6 +155,7 @@ export function useUploadVoice() {
 export function useSaveRunAsVoice() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The voice was not saved" },
     mutationFn: async (input: { runId: number; name: string; transcript: string }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/voices/runs/{run_id}/save-voice",
@@ -170,6 +180,7 @@ export function useSaveRunAsVoice() {
 export function useUpdateVoice() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The voice was not saved" },
     mutationFn: async (input: { voiceId: number; body: VoiceUpdate }) => {
       const { data, error, response } = await api.PATCH("/api/voices/{voice_id}", {
         params: { path: { voice_id: input.voiceId } },
@@ -185,4 +196,58 @@ export function useUpdateVoice() {
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: VOICES_KEY }),
   });
+}
+
+/** Changes a voice's name and/or transcript, with no cache handling (bulk Undo, rename). */
+export async function requestUpdateVoice(voiceId: number, body: VoiceUpdate): Promise<Voice> {
+  const { data, error, response } = await api.PATCH("/api/voices/{voice_id}", {
+    params: { path: { voice_id: voiceId } },
+    body,
+  });
+  if (!data) {
+    throw new ApiError(detailMessage(error, `The voice was not saved (HTTP ${response.status}).`), response.status);
+  }
+  return data;
+}
+
+/**
+ * Where a saved voice is still used and why it cannot be deleted now (UX-030, B-8). Read when
+ * the delete dialog opens and never kept: who speaks with a voice can change at any time.
+ */
+export function voiceDeletionPreviewQuery(voiceId: number | null) {
+  return {
+    queryKey: [...VOICES_KEY, "deletion-preview", voiceId],
+    queryFn: async (): Promise<VoiceDeletionPreview> => {
+      const { data, error, response } = await api.GET("/api/voices/{voice_id}/deletion-preview", {
+        params: { path: { voice_id: voiceId as number } },
+      });
+      if (!data) {
+        throw new ApiError(
+          detailMessage(error, `Could not read where the voice is used (HTTP ${response.status}).`),
+          response.status,
+        );
+      }
+      return data;
+    },
+    enabled: voiceId !== null,
+    gcTime: 0,
+  };
+}
+
+/** Where a saved voice is used: the drawer's "Used by" line. */
+export function useVoiceDeletionPreview(voiceId: number | null) {
+  return useQuery({ ...voiceDeletionPreviewQuery(voiceId), gcTime: 30_000 });
+}
+
+/**
+ * Deletes a saved voice for good, with no cache handling (the `DeleteDialog` runs it item by
+ * item). Refused (409) while a character or a project's narrator speaks with it.
+ */
+export async function requestDeleteVoice(voiceId: number): Promise<void> {
+  const { error, response } = await api.DELETE("/api/voices/{voice_id}", {
+    params: { path: { voice_id: voiceId } },
+  });
+  if (!response.ok) {
+    throw new ApiError(detailMessage(error, `The voice was not deleted (HTTP ${response.status}).`), response.status);
+  }
 }

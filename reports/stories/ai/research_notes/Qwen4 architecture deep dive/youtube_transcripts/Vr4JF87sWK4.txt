@@ -1,0 +1,521 @@
+[00:01.00] Over the past month, we've had at least two
+[00:04.00] credible rumors for when Qwen 4 was going to drop.
+[00:07.00] And then there was also a credible rumor on X that
+[00:10.00] they weren't going to give us the 35B-A3B variant.
+[00:14.00] In what I believe is a targeted attack, Alibaba
+[00:17.00] waited for me to be on a plane with no internet and released
+[00:20.00] Qwen 4 35B-A3B last night
+[00:23.00] Let's take a look at it.
+[00:25.00] We ran QFN through a visual
+[00:28.00] task from Bijan, the excellent Bijan Bowen’s
+[00:31.00] YouTube channel, Corvette, C4
+[00:34.00] Visual Task.
+[00:36.00] And boy, did QFN butcher that model.
+[00:39.00] I expect it to be worse.
+[00:41.00] Let's see.
+[00:43.00] Oh, yeah, let's look at the wheels.
+[00:45.00] Look at the wheels, boys.
+[00:48.00] Guys.
+[00:50.00] Qwen 4 is here.
+[00:53.00] This looks like a sports car.
+[00:58.00] Damn.
+[00:59.00] This caught my eye when I quickly peeked at the comments
+[01:02.00] earlier, or at least the Hacker News threads.
+[01:08.00] But the fact that the
+[01:11.00] Artificial Analysis score is so high.
+[01:14.00] I mean, parked right in there between Flash Next and 27B.
+[01:18.00] Let me just make sure..
+[01:19.00] All right, so in the live stream, we kicked off the benchmark and finished
+[01:22.00] running overnight.
+[01:24.00] After seeing the Artificial Analysis chart
+[01:26.00] I expected this to come in somewhere between 27B
+[01:30.00] and Qwen Flash Next, but on low reasoning,
+[01:33.00] both 27B and QFN beat
+[01:36.00] Qwen 4 easily.
+[01:38.00] So but Qwen 4 is pretty fast
+[01:41.00] and it ran at a pretty decent clip, even
+[01:44.00] with the day-zero llama.cpp support.
+[01:47.00] And so it finished in three hours and 34 minutes,
+[01:50.00] getting an 89%.
+[01:52.00] You can compare that to a Qwen 3.6 run that
+[01:56.00] got a 91% in five hours and
+[02:00.00] 27 minutes.
+[02:01.00] And then the strongest QFN 4090 run
+[02:04.00] that I have got a 93
+[02:06.00] in about four hours and 40 minutes.
+[02:09.00] So when you discard Inkling
+[02:11.00] 2 Mini, the Qwen Pareto
+[02:15.00] curve does contain this new Qwen 4 model,
+[02:19.00] but we have to keep in mind the fact that it is dominated,
+[02:22.00] at least on my benchmark set, by Inkling 2
+[02:25.00] Mini on the reasoning level of 0.2 or 0.3.
+[02:28.00] I forget the exact config there, but at a very low
+[02:33.00] reasoning configuration, Inkling 2 Mini
+[02:36.00] performs stronger on a 24 gig card than
+[02:39.00] any of the other options that we're talking about.
+[02:43.00] It's Apache 2, open weights.
+[02:45.00] We didn't think we were going to get a Qwen 4, guys.
+[02:47.00] I'm sorry.
+[02:48.00] We didn't think we were going to get a 35B-A3B. The rumor
+[02:51.00] was that it wasn't doing well and that they were using it internally and
+[02:54.00] they didn't want to release it.
+[02:55.00] Now, I'm surprised that it's got the engram table.
+[02:58.00] So it's a native multimodal MoE, same
+[03:01.00] 35B, 3B activated, with a one-
+[03:05.00] million token native context.
+[03:07.00] That's new, right?
+[03:08.00] It was 256 before?
+[03:10.00] Outperforms dense—outperforms dense Qwen.
+[03:17.00] Matches Qwen 3.8 Flash Next?
+[03:20.00] No.
+[03:22.00] You guys didn't.
+[03:25.00] This is crazy.
+[03:26.00] Are you guys reading this?
+[03:27.00] They're saying it's as good as 3.8 Flash Next.
+[03:33.00] That's wild, because how many active parameters is Qwen
+[03:36.00] 3.8 Flash Next is a lot more.
+[03:40.00] Holy shit.
+[03:42.00] That's a bonkers claim, guys.
+[03:45.00] Wow.
+[03:46.00] Dude, if it's actually as good as Flash Next, in
+[03:49.00] the size of a package, there's no way.
+[03:52.00] There's no way.
+[03:54.00] I am so curious.
+[03:56.00] What is going on with them, that they're releasing piecemeal shit
+[03:59.00] that we didn't think we were going to get anyways?
+[04:01.00] How many active parameters is Flash Next? I forget.
+[04:05.00] It's like nine, isn't it?
+[04:07.00] Oh, it's only six.
+[04:07.50] Or 12?
+[04:08.00] It's only six activated.
+[04:12.00] It's conceivable, they could match it with
+[04:16.00] a 35B, but.
+[04:20.00] That is a bold claim, guys.
+[04:22.00] Matching 3.8 Flash Next.
+[04:24.00] Holy shit.
+[04:27.00] Runs on a single GPU when quantized.
+[04:32.00] Sick.
+[04:33.00] Oh, let me see, Prawn.
+[04:35.00] This is a very good question.
+[04:37.00] This is measuring
+[04:40.00] the total score on my
+[04:43.00] benchmark set.
+[04:45.00] And we looked at one of the questions earlier in
+[04:48.00] some detail.
+[04:50.00] Here's an example question.
+[04:54.00] The agent is dumped into
+[04:57.00] a repo
+[05:00.00] of the C project memcached that
+[05:03.00] has a bug that was introduced at some point.
+[05:05.00] So I edited history and added a bug.
+[05:09.00] and then it has to use git bisect to find the issue.
+[05:15.00] It's not a very not a very hard task.
+[05:19.00] And so it's part of a skill
+[05:22.00] ladder of memcached bisect
+[05:26.00] questions that get more difficult over time.
+[05:29.00] This is the easiest one.
+[05:31.00] And so if you look at the BBW
+[05:34.00] website website here,
+[05:39.00] you can browse by 24 gig arms.
+[05:43.00] I'm just selecting some filters at the bottom.
+[05:46.00] And so each of these red dots is
+[05:49.00] a model that ran those 86 tasks on a 4090.
+[05:53.00] And there are strict timeouts, okay?
+[05:56.00] So if you take a long time
+[05:58.00] you fail the task.
+[06:00.00] And if you take a long time and you get it right, you
+[06:03.00] get points deducted.
+[06:05.00] And I'm not saying that I would design the benchmark
+[06:09.00] the same way in the future, but
+[06:12.00] what we have here on the BBW is
+[06:16.00] a pretty decently sized set
+[06:19.00] of benchmarks that are pretty well
+[06:22.00] matched in that they all ran on a 4090.
+[06:25.00] In some cases, they ran on like a 3090 Ti.
+[06:28.00] Those are the only two GPUs.
+[06:31.00] And it's the same task definitions,
+[06:35.00] same harness.
+[06:36.00] Try to keep as much the same as I can for these.
+[06:39.00] Naturally, you change the model, you have to change the KV cache.
+[06:42.00] Sometimes you have to change the serving engine, you have to
+[06:45.00] change a bunch of stuff sometimes.
+[06:48.00] try to keep it to the model card.
+[06:52.00] Or just keep it the same.
+[06:55.00] Here's the biggest slip-up in interactive use from
+[06:58.00] the two and a half hour live stream I did last night when I learned that
+[07:01.00] the model was live.
+[07:02.00] We put a bug in memcached
+[07:05.00] and then this is a benchmark task that I've run on
+[07:08.00] a bunch of different models.
+[07:09.00] And this one was majorly
+[07:12.00] flubbed by Qwen 4.
+[07:14.00] Let's take a look at it.
+[07:16.00] Okay, the model made a mistake on memcached bisect.
+[07:21.00] Oh, it foregrounded a task.
+[07:24.00] Yeah, that'll fuck you.
+[07:26.00] It foregrounded it. It foregrounded memcached.
+[07:31.00] So for 600 seconds, it was just running memcached in the foreground.
+[07:37.00] Holy shit.
+[07:38.00] That's pretty dumb.
+[07:40.00] This is a bad mistake.
+[07:42.00] Let's find where it wrote its
+[07:45.00] little script.
+[07:49.00] So in this task, it
+[07:52.00] literally just has to run git bisect.
+[07:58.00] And it wrote this probe file
+[08:01.00] here.
+[08:02.00] And the error.
+[08:06.00] is, I believe, where
+[08:09.00] it spawned memcached.
+[08:10.00] Well, this doesn't look like a problem.
+[08:12.00] This one looks correct because.
+[08:16.00] this is going to background it, I think.
+[08:19.00] It's going to run memcached and background it
+[08:23.00] and then do some stuff to it.
+[08:25.00] So did it like write it again?
+[08:27.00] No, here's the 600 second invocation.
+[08:30.00] Bisect timed out.
+[08:36.00] So it runs git bisect run with
+[08:40.00] the probe shell script.
+[08:43.00] I'm not sure I see the issue here yet.
+[08:48.00] Because what it's going to do is, it's going to background memcached
+[08:52.00] and then it's going to loop
+[08:55.00] over talking to it.
+[08:58.00] So it's waiting until it actually spawns and
+[09:01.00] then it's going to kill it once it's done
+[09:03.00] doing its set and whatever.
+[09:05.00] So why does Fable, why did this hang for,
+[09:09.00] oh, it didn't background it.
+[09:11.00] It just redirected the output.
+[09:12.00] Of course.
+[09:13.00] Yeah, okay, so this is right.
+[09:17.00] So here, it just hangs.
+[09:20.00] So it wrote a probe script for the bisect
+[09:24.00] that just hangs forever.
+[09:28.00] Ack?
+[09:29.00] Ack.
+[09:32.00] Well, boys, pack it in.
+[09:34.00] We did it.
+[09:35.00] AGI is here.
+[09:40.00] We did it.
+[09:41.00] I declare victory.
+[09:43.00] That's funny.
+[09:44.00] And then apparently.
+[09:46.00] Oh, yeah, so here it's set a longer time timeout.
+[09:48.00] The bisect run timed out.
+[09:51.00] The build probably takes longer than a few seconds
+[09:54.00] Let's run it again.
+[09:55.00] So it didn't detect the problem, guys.
+[09:57.00] I didn't detect the problem
+[09:59.00] either.
+[10:00.00] I saw the redirecting
+[10:05.00] standard error to standard out line, and I assumed it was also backgrounding it.
+[10:10.00] But this is a pretty bad result for Qwen.
+[10:14.00] It looks like it's doing very well on the other task, but we found.
+[10:17.00] It's interesting, at least, right?
+[10:19.00] Like, we found one thing that Qwen 4 seems to be bad at.
+[10:24.00] Yeah, soup Wizard, maybe we just call it here
+[10:27.00] and we just wait for Qwen 5 and we test it again.
+[10:32.00] Okay, for our next little segment here from the live stream,
+[10:36.00] also taking a look at a Torchlight Depths prompt.
+[10:40.00] That's another pretty good task.
+[10:41.00] So let's see how the model did on this one
+[10:44.00] game.
+[10:45.00] It tells that you need like monsters and stuff and
+[10:51.00] It goes into some detail about the mechanics of the game.
+[10:55.00] And then I think it basically lets the model do
+[10:58.00] whatever it wants in terms of how things look.
+[11:01.00] So I've only run this one a couple times.
+[11:03.00] This could just kind of be like a fun thing to get us started with it.
+[11:07.00] Ah, I think it.
+[11:10.00] Okay, off, low, high, and xhigh.
+[11:12.00] Who said that?
+[11:13.00] FMJ, this is a real MVP.
+[11:18.00] Light reasoning, deep reasoning, or extra high reasoning.
+[11:22.00] Okay, well, let's try a high reasoning Torchlight thing.
+[11:26.00] Just see how that goes.
+[11:28.00] Oh, look at that time to first token, guys.
+[11:30.00] That was so snappy.
+[11:33.00] Qwen 35B-A3B is like that.
+[11:36.00] I shouldn't be surprised.
+[11:38.00] That was very fast.
+[11:39.00] 1.1 seconds.
+[11:40.00] We're getting 117 tokens per second output,
+[11:43.00] doing prose, like thinking and stuff like that.
+[11:46.00] So I expected to peak up above 150
+[11:50.00] while we're actually writing the code.
+[11:52.00] It'd be my guess.
+[11:55.00] if it gets there.
+[11:56.00] Let's take a quick look at reading some of the
+[11:59.00] actual thought style, because sometimes models
+[12:02.00] have a unique reasoning style.
+[12:06.00] And we're seeing some of that really grug brain,
+[12:09.00] I think this is an infinitive that's being dropped here,
+[12:12.00] to keep no glossy plastic, high
+[12:15.00] roughness, low endth map.
+[12:17.00] Is is a sentence fragment with a,
+[12:20.00] you know, colon in there, but this isn't a real sentence, you know what I mean?
+[12:24.00] Shorthand.
+[12:26.00] Player character built from boxes, cylinders. Hooded cloak, cone-ish
+[12:30.00] torso armor, head with hood, arms, right arm holds
+[12:33.00] torch, left arm sword.
+[12:36.00] Animations procedural.
+[12:38.00] Again, this whole thing is like sentence fragments.
+[12:42.00] Let's see if it actually discusses full sentences anywhere.
+[12:46.00] We're seeing some weights.
+[12:48.00] Wait, check.
+[12:50.00] Wall W with floor to its east.
+[12:53.00] Camera northeast is W between camera and floor.
+[12:56.00] Camera is at plus x plus E of everything.
+[12:58.00] Floor is east of W.
+[13:01.00] So, yeah, lots of shorthand.
+[13:05.00] Very casual reasoning style.
+[13:08.00] Whoa.
+[13:13.00] Oh, this actually looks kind of... looks kind of nice.
+[13:19.00] I'm not doing anything.
+[13:21.00] It's some kind of autoplay mode.
+[13:25.00] or not.
+[13:27.00] Let me turn off my Vimium.
+[13:29.00] Oh, Vimium's already disabled.
+[13:32.00] Okay, a few things I'm noticing here, guys.
+[13:38.00] It looks nice in the sense that
+[13:42.00] there are lighting effects that,
+[13:46.00] you know, vary based on distance from the
+[13:49.00] lit object, which I guess is
+[13:51.00] a torch in this case.
+[13:53.00] And then the other thing that I'm noticing is that when I'm in front of
+[13:57.00] a wall or behind a wall,
+[14:00.00] it hides the wall so that I can better see
+[14:03.00] where I am.
+[14:04.00] It's not actually that nice of an experience because I am.
+[14:09.00] I'm stuck here.
+[14:11.00] I can't go down.
+[14:12.00] And I wish that the wall was actually rendered
+[14:15.00] with less opacity.
+[14:18.00] I wish it was rendered more. so I could actually see that
+[14:21.00] I'm behind something.
+[14:23.00] I know it looks pretty janky
+[14:26.00] and the shadows are weird, but I do enjoy those
+[14:30.00] two effects
+[14:34.00] on this implementation of it.
+[14:37.00] And another thing to notice here is that it had no issues
+[14:40.00] SSHing the index to me and opening it for me.
+[14:43.00] So good.
+[14:44.00] I think previous 35B-A3B did struggle with that.
+[14:49.00] That's anecdotal, though.
+[14:52.00] There's a very strange block,
+[14:56.00] like big shadow that's being cast by my body
+[15:00.00] that looks pretty freaking jank.
+[15:02.00] Also, there's like no enemies.
+[15:04.00] I'm just running around.
+[15:05.00] There's like nothing happening.
+[15:07.00] Can we get to an enemy or like a chest or or something?
+[15:13.00] Okay, so I can hit space to
+[15:17.00] do some kind of attack.
+[15:19.00] It doesn't look very good.
+[15:20.00] It looks pretty messed up, actually.
+[15:22.00] And I also don't know why my viewport is so small
+[15:26.00] and widescreen.
+[15:29.00] So.
+[15:32.00] It's doing some testing now.
+[15:33.00] We can see it's grabbing screenshots and it's able to read images.
+[15:37.00] Okay, good.
+[15:38.00] So I'm confident that
+[15:41.00] it'll look at this and detect some of the issues.
+[15:47.00] It looks pretty terrible in aggregate,
+[15:50.00] but there are some things here that are, you know,
+[15:53.00] potentially cool and salvageable.
+[15:57.00] We took some damage there.
+[15:59.00] It looks like we blink when we take damage.
+[16:03.00] Can I break the barrel?
+[16:05.00] Nah.
+[16:07.00] Nah, of course not.
+[16:09.00] Now, what is this?
+[16:11.00] There's like a flag inside of a wall.
+[16:17.00] That's it.
+[16:18.00] That's strange.
+[16:20.00] Okay.
+[16:21.00] Yeah, there's some pretty messed up stuff about this.
+[16:23.00] Like, why are these walls popping in and out?
+[16:26.00] as I walk near them?
+[16:29.00] All right, maybe this is pretty terrible.
+[16:32.00] All right, so next up on the live stream, we started filling
+[16:35.00] in the showcase, which is on unbiasedbob.com/showcase.
+[16:39.00] And so
+[16:41.00] this is some footage of us testing
+[16:44.00] out the sand physics from Luke's
+[16:48.00] Dev Lab, the falling sand demo, and it did a good job on this one.
+[16:53.00] But let's take a look.
+[16:58.00] One thing I always watch out for with this one is it's
+[17:01.00] a little bit ambiguous about whether you have to drag.
+[17:04.00] So right now.
+[17:08.00] That's okay.
+[17:09.00] Right now, I am holding down the mouse button and
+[17:12.00] nothing is, you know, there's no sand being generated.
+[17:15.00] But as soon as you move, it actually does generate stuff.
+[17:20.00] And that's fine.
+[17:21.00] How's our water looking?
+[17:26.00] Okay, we've got water. Sand should fall through.
+[17:31.00] All right, let's try dissolving some stuff.
+[17:33.00] This looks like a very clean implementation
+[17:36.00] to me so far.
+[17:46.00] Yeah, I don't know.
+[17:48.00] This looks fine.
+[17:49.00] Sort of a smoke test.
+[17:54.00] We have a little bit of a flair.
+[17:58.00] Several pieces of flair here. falling sand, physics simulation.
+[18:02.00] It's nice colorful text.
+[18:05.00] Anyways, nothing too monumental here from Qwen 4.
+[18:08.00] It solved sand physics.
+[18:12.00] It looks like Nanbeige also did some sort
+[18:15.00] of flair with some extra chrome here.
+[18:19.00] And so if we compare it to Qwen 3.8 on extra high,
+[18:24.00] Qwen 3.8 on extra high implements some
+[18:29.00] stock stuff that happens when you load the demo.
+[18:33.00] Like it drops some acid and some sand.
+[18:36.00] And I guess Qwen 4 did not choose to do that.
+[18:40.00] It's just there's no demo content.
+[18:42.00] It's not specified.
+[18:42.50] That's fine.
+[18:43.00] It doesn't have to.
+[18:45.00] Okay, guys, hopping in with another voiceover as I'm editing.
+[18:48.00] I absolutely love this task.
+[18:49.00] It's really from Bijan.
+[18:50.00] It's the Corvette one that we teased a little bit earlier.
+[18:53.00] And so let's see how Qwen 4 does on the Corvette.
+[18:59.00] It used 1.6.
+[19:04.00] What?
+[19:05.00] How did it use 1.6 million tokens?
+[19:08.00] It used high effort.
+[19:11.00] I'm very excited to see this.
+[19:13.00] We have a Corvette arm for Qwen 4
+[19:16.00] 35B-A3B guys.
+[19:18.00] This is going to be a nightmare.
+[19:20.00] This is going to be a nightmare inducing.
+[19:21.00] Okay.
+[19:22.00] So the task set up is
+[19:26.00] the model is given a very detailed description
+[19:29.00] of what a marketing page should look like.
+[19:32.00] This is from Bijan, by the way, by the way, Bijan on
+[19:34.00] YouTube and Twitter.
+[19:36.00] He's hilarious.
+[19:37.00] You got to watch him if you don't watch him already.
+[19:39.00] And so it tells the model
+[19:41.00] all about the website, all the features it needs to have.
+[19:44.00] It tells the model about the execution of
+[19:49.00] like which libraries to use in
+[19:52.00] terms of Tween and Three.js and which functions to use.
+[19:56.00] It's very descriptive.
+[19:58.00] Take a look at this segment here.
+[20:01.00] 1984 Z51 16-inch "Salad
+[20:04.00] Shooter" directional alloy wheels.
+[20:06.00] Okay, so it's giving it
+[20:08.00] explicit instruction about how to generate the wheels.
+[20:12.00] It's supposed to use no assets and use
+[20:15.00] the THREE.ExtrudeGeometry and Shape and
+[20:19.00] spline and stuff like that.
+[20:26.00] We got hurt pretty bad with the QFN one, okay?
+[20:30.00] We got hurt pretty bad with this one.
+[20:32.00] So I expect the 35B to be worse, guys.
+[20:36.00] I expect it to be worse.
+[20:38.00] Let's see.
+[20:40.00] Oh, yeah, look at the wheels.
+[20:43.00] Look at the wheels, boys.
+[20:46.00] Guys, Qwen 4 is here.
+[20:51.00] This looks like a sports car.
+[20:55.00] This looks like a sports car.
+[20:57.00] Okay, so the thing that always gets me is the animation on
+[21:01.00] the headlights rolling back.
+[21:04.00] I was cracking up like crazy.
+[21:06.00] I couldn't hold it together when we first watched this
+[21:08.00] on the other stream.
+[21:09.00] So let's see.
+[21:10.00] Oh, the headlights are rolling up.
+[21:13.00] That's not, that's not what they look like.
+[21:18.00] And if you haven't seen this car or the C4 Corvette, the headlight.
+[21:23.00] It doesn't do what you would expect.
+[21:25.00] Like, with a Miata, they go like this, right?
+[21:28.00] Like, you request the headlights that come up.
+[21:30.00] It's like, boop.
+[21:31.00] But the Corvette has this whole like revolving
+[21:36.00] It's really crazy.
+[21:37.00] I think Opus nailed it.
+[21:41.00] So if we look at the headlight animation here,
+[21:44.00] they flip backwards.
+[21:46.00] That's actually how they operate.
+[21:47.00] It's very strange.
+[21:49.00] I have no idea why they did it like that when it could have been like the old Miata.
+[21:56.00] Okay.
+[21:57.00] Okay, and then it has the T-top,
+[22:00.00] the targa top.
+[22:03.00] Oh, no, that's not good.
+[22:06.00] because I think the prompt says the targa top.
+[22:12.00] I think it's in two pieces, guys.
+[22:14.00] I think it's in two pieces.
+[22:16.00] Well, let's inspect the cockpit.
+[22:20.00] Strange configuration on this 1984 Corvette.
+[22:24.00] Maybe this one was made for the British audiences.
+[22:33.00] Why is the steering wheel over there?
+[22:35.00] Why is that happening?
+[22:36.00] And then it looks like
+[22:41.00] Yeah, it's not good.
+[22:41.50] Yeah.
+[22:42.00] It's not good.
+[22:43.00] But it's better than QFN’s.
+[22:45.00] Yeah.
+[22:47.00] Okay, the door opens pretty nicely.
+[22:50.00] What the hell is this, guys?
+[22:52.00] What is this giant tube on the side?
+[22:56.00] What the hell is that?
+[23:03.00] I don't think I can open the passenger door.
+[23:11.00] Let's pop the hood.
+[23:14.00] Oh, that's just a
+[23:19.00] Well, I think the best.
+[23:20.00] Oh, look at the engine, guys.
+[23:29.00] Is that exhaust?
+[23:34.00] I don't know that much about cars, but that looks like an engine.
+[23:37.00] And the wheels look good.
+[23:41.00] The wheels are solid.
+[23:44.00] It’s got the "Salad Shooter" thing figured out.
+[23:48.00] I don't know.
+[23:49.00] I've seen worse because we looked at QFN’s.
+[23:53.00] It ran out of effort after the wheels.
+[23:57.00] I'd be so pleased if the rest of the car looked like that.
+[23:59.00] Let's get to the hero shot.
+[24:03.00] Yeah, I want to buy that car.
+[24:05.00] I would buy that car.
+[24:08.00] Hell yeah.
+[24:09.00] Oh.
+[24:12.00] That's fire, dude.
+[24:15.00] You can change the interior.
+[24:19.00] That actually functions somewhat.
+[24:21.00] You can change the car color, the exterior
+[24:30.00] Yeah, that's cool.
+[24:36.00] That's cool.
+[24:37.00] Okay, guys, after spending two and a half hours with
+[24:40.00] Qwen 4 live on YouTube and Twitch with you guys,
+[24:44.00] I think it's a strong coder.
+[24:46.00] I think it's really fast.
+[24:47.00] And on low reasoning, it's very capable, and
+[24:50.00] it's earned a spot on the Pareto curve when you're
+[24:53.00] considering the options from Qwen.
+[24:55.00] And that's a pretty strong statement for a new model.
+[24:57.00] You do have to consider this in light
+[25:00.00] of the Inkling 2 Mini score on my benchmark,
+[25:04.00] just being a lot higher
+[25:05.00] Inkling 2 Mini is an anomaly.
+[25:07.00] I don't know how they cooked that thing up.
+[25:09.00] But when you compare this to the other Qwen options, Qwen
+[25:12.00] 4 35B-A3B looks awesome.
+[25:15.00] We need to do some more benchmarking on the high and
+[25:18.00] xhigh reasoning modes, and there's a potential for trading off more
+[25:21.00] wall clock time to get better performance and earn a
+[25:24.00] different spot on the Pareto curve with that.
+[25:26.00] But that's a story for another day.
+[25:28.00] the full run is on my benchmark board.
+[25:31.00] If you want to watch the full live stream, which I had a lot of fun doing,
+[25:34.00] and we had a ton of people tune in, we had 600 concurrent
+[25:37.00] viewers, which is a lot higher than my usual live stream.
+[25:40.00] So I think people were pretty amped as I was about seeing
+[25:43.00] what Qwen 4 was all about, you know, day zero
+[25:47.00] So thanks for taking a look, and I'll see you guys in the next video.

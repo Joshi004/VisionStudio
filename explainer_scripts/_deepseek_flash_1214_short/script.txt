@@ -1,0 +1,17 @@
+DeepSeek's new model promises "less effort". Then someone timed it.
+
+DeepSeek just upgraded its Flash model to version 1214. Same price. The pitch: it runs several tools at once, so agent jobs finish faster.
+
+So an independent leaderboard ran both versions on the same coding test. The old one: 18 minutes, 220 steps. The new one: 43 minutes, 312 steps.
+
+Less effort? It took more than twice as long.
+
+But here's the twist. It still scored higher. Another tester saw the same on desktop tasks: slower, but 20 passes out of 24, against 17.
+
+One early user put it simply: "It just gets confused less. Period."
+
+So in these tests, it wasn't faster. It was more stubborn. And stubborn costs money. On that leaderboard, it produced more than twice the tokens. Same price per token. Not the same bill.
+
+So don't ask how fast a model is. Ask what a finished task costs.
+
+Would you pay more for a model that gives up less? Subscribe for more.

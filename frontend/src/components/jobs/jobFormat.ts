@@ -1,4 +1,6 @@
 import type { JobSummary } from "../../api/jobs";
+import { formatDuration } from "../../format";
+import { statusLabel, toStatus } from "../../ui/status";
 
 const TYPE_LABELS: Record<JobSummary["type"], string> = {
   lab_video: "Video lab clip",
@@ -44,6 +46,7 @@ const TYPE_LABELS: Record<JobSummary["type"], string> = {
   write_music_cue: "Music cue detail",
   audit_music_cues: "Music prompt audit",
   rewrite_music_prompt: "Music prompt rewrite",
+  write_sound_effect: "Sound effect prompt",
   place_music: "Music placement",
   preview_music_mix: "Music preview",
   time_speech_words: "Time speech words",
@@ -52,30 +55,41 @@ const TYPE_LABELS: Record<JobSummary["type"], string> = {
   render_av_test: "Render audio video test",
   write_lab_graphic_brief: "Graphics lab brief",
   write_lab_graphic_template_spec: "Graphics lab template spec",
-  write_lab_graphic_block_scene: "Graphics lab block scene",
   write_lab_graphic_component: "Graphics lab component",
   render_lab_graphic: "Graphics lab render",
+  trace_lab_graphic: "Graphics lab trace",
+  slice_sound_kit: "Sound kit slicing",
+  preview_graphic_sounds: "Graphic sound preview",
   time_lab_graphic_words: "Graphics lab word timing",
   write_graphic_theme: "Graphics theme",
   write_callout_look: "Callout look",
   write_callout_component: "Callout component",
   render_callout_preview: "Callout preview",
-  write_callout_scene: "Callout block scene",
   time_voice_recording: "Time full recording",
   split_voice_recording: "Split full recording",
   splice_voice_recording: "Splice patches",
   write_shot_graphic_brief: "Graphic brief",
   write_shot_graphic_component: "Graphic component",
-  write_shot_graphic_scene: "Graphic block scene",
   render_shot_graphic: "Graphic render",
+  trace_shot_graphic: "Graphic trace",
   describe_photo: "Photo description",
-  write_thumbnail_concepts: "Thumbnail ideas",
+  write_thumbnail_concepts: "Thumbnail ideas (old)",
+  write_thumbnail_ideas: "Thumbnail ideas",
+  write_thumbnail_prompt: "Thumbnail prompt",
   write_youtube_draft: "YouTube draft",
   publish_youtube: "YouTube upload",
   suggest_evidence_claims: "Evidence claims",
   write_evidence_brief: "Evidence brief",
   import_evidence: "Evidence import",
   render_evidence_clip: "Evidence clip",
+  transcribe_evidence_clip: "Sound bite transcription",
+  suggest_footage_marks: "Footage marks",
+  suggest_graphic_suggestions: "Graphic proposals",
+  write_footage_brief: "Footage brief",
+  import_footage: "Footage import",
+  prepare_footage_file: "Footage file preparation",
+  render_footage_clip: "Footage clip",
+  format_reading_text: "Reading text",
 };
 
 export function jobTypeLabel(type: JobSummary["type"]): string {
@@ -114,38 +128,25 @@ export function labPathFor(type: JobSummary["type"]): string {
       return "/lab/characters";
     case "write_lab_graphic_brief":
     case "write_lab_graphic_template_spec":
-    case "write_lab_graphic_block_scene":
     case "write_lab_graphic_component":
     case "render_lab_graphic":
+    case "trace_lab_graphic":
+    case "preview_graphic_sounds":
     case "time_lab_graphic_words":
       return "/lab/graphics";
     case "write_environment_prompt":
       return "/lab/environments";
+    case "slice_sound_kit":
+      return "/lab/sounds";
     default:
       return "/lab/video";
   }
 }
 
-const STATUS_COLORS: Record<JobSummary["status"], string> = {
-  queued: "gray",
-  running: "blue",
-  succeeded: "green",
-  failed: "red",
-  cancelled: "gray",
-};
-
-export function statusColor(status: JobSummary["status"]): string {
-  return STATUS_COLORS[status];
-}
-
-/** The five statuses a job is stored with, in the order it goes through them, with labels. */
-export const JOB_STATUSES: { value: JobSummary["status"]; label: string }[] = [
-  { value: "queued", label: "Queued" },
-  { value: "running", label: "Running" },
-  { value: "succeeded", label: "Succeeded" },
-  { value: "failed", label: "Failed" },
-  { value: "cancelled", label: "Cancelled" },
-];
+/** The five statuses a job is stored with, in the order it goes through them, with their words (§4.11). */
+export const JOB_STATUSES: { value: JobSummary["status"]; label: string }[] = (
+  ["queued", "running", "succeeded", "failed", "cancelled"] as const
+).map((value) => ({ value, label: statusLabel(toStatus(value, "job")) }));
 
 /** True when `value` is one of the job statuses (a stray value from the address is not). */
 export function isJobStatus(value: string): value is JobSummary["status"] {
@@ -154,69 +155,34 @@ export function isJobStatus(value: string): value is JobSummary["status"] {
 
 export type JobStage = JobSummary["stage"];
 
-const STAGE_LABELS: Record<JobStage, string> = {
-  waiting: "Waiting",
+/** A job's stage in words, finer than its status: shown next to the status badge. */
+const STAGE_WORDS: Record<JobStage, string> = {
+  waiting: "Waiting for a slot",
   paused: "Paused",
   resubmitting: "Submitting again",
   starting: "Starting",
   waiting_to_upload: "Waiting to upload",
   uploading: "Uploading",
-  waiting_for_gpu: "On server, waiting to start",
-  running_on_server: "Running on server",
-  fetching_result: "Fetching result",
+  waiting_for_gpu: "On the server, waiting to start",
+  running_on_server: "Running on the server",
+  fetching_result: "Fetching the result",
   server_unreachable: "Server not answering",
-  not_found: "Not found on server",
+  not_found: "Not found on the server",
   running: "Running",
-  completed: "Completed",
+  completed: "Done",
   failed: "Failed",
   cancelled: "Cancelled",
 };
 
-const STAGE_COLORS: Record<JobStage, string> = {
-  waiting: "gray",
-  paused: "orange",
-  resubmitting: "yellow",
-  starting: "blue",
-  waiting_to_upload: "gray",
-  uploading: "cyan",
-  waiting_for_gpu: "yellow",
-  running_on_server: "blue",
-  fetching_result: "teal",
-  server_unreachable: "orange",
-  not_found: "orange",
-  running: "blue",
-  completed: "green",
-  failed: "red",
-  cancelled: "gray",
-};
-
-export function stageLabel(stage: JobStage): string {
-  return STAGE_LABELS[stage];
-}
-
-export function stageColor(stage: JobStage): string {
-  return STAGE_COLORS[stage];
-}
-
-/** "40 s", "1 min 20 s", "1 h 5 min". */
-export function formatElapsed(totalSeconds: number): string {
-  const seconds = Math.max(0, Math.round(totalSeconds));
-  if (seconds < 60) {
-    return `${seconds} s`;
-  }
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) {
-    const rest = seconds % 60;
-    return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
-  }
-  const hours = Math.floor(minutes / 60);
-  const minutesRest = minutes % 60;
-  return minutesRest === 0 ? `${hours} h` : `${hours} h ${minutesRest} min`;
+/** The stage's own words, or null when the status badge already says it. */
+export function stageWords(stage: JobStage): string | null {
+  const words = STAGE_WORDS[stage];
+  return words === statusLabel(toStatus(stage, "jobStage")) ? null : words;
 }
 
 /** A rough length of time: rounded to the minute from two minutes up, so it does not look exact. */
 function roughElapsed(seconds: number): string {
-  return formatElapsed(seconds < 120 ? seconds : Math.round(seconds / 60) * 60);
+  return formatDuration(seconds < 120 ? seconds : Math.round(seconds / 60) * 60);
 }
 
 /** "typically about 12 min", from the server's usual run time. Empty when it is not known. */
@@ -256,29 +222,29 @@ export function elapsedText(job: Timed, now: number): string {
   const finished = job.finished_at ? Date.parse(job.finished_at) : null;
 
   if (job.status === "queued") {
-    return `waiting ${formatElapsed((now - created) / 1000)}`;
+    return `waiting ${formatDuration((now - created) / 1000)}`;
   }
   if (job.status === "running") {
-    return `running ${formatElapsed((now - started) / 1000)}`;
+    return `running ${formatDuration((now - started) / 1000)}`;
   }
   if (finished === null) {
     return "";
   }
   const verb = job.status === "cancelled" ? "cancelled after" : "took";
-  return `${verb} ${formatElapsed((finished - created) / 1000)}`;
+  return `${verb} ${formatDuration((finished - created) / 1000)}`;
 }
 
-const QUEUE_STATE_LABELS: Record<string, string> = {
+const QUEUE_REASONS: Record<string, string> = {
   scheduling: "being scheduled",
   model_limit: "model at its limit",
-  gpu_limit: "all GPUs busy",
+  gpu_limit: "the remote server is full",
   priority: "behind more urgent work",
   slurm_pending: "waiting for the cluster",
   model_loading: "model loading",
 };
 
 /**
- * The GPU server's priority for a job and why it holds the job back: "Priority 3 · all GPUs
+ * The remote server's priority for a job and why it holds the job back: "Priority 3 · all GPUs
  * busy". Empty when the job has no priority on the server and no reason to show.
  */
 export function priorityText(
@@ -289,7 +255,7 @@ export function priorityText(
     parts.push(`Priority ${job.server_priority}`);
   }
   if (job.queue_state != null) {
-    parts.push(QUEUE_STATE_LABELS[job.queue_state] ?? job.queue_state);
+    parts.push(QUEUE_REASONS[job.queue_state] ?? job.queue_state);
   }
   return parts.join(" · ");
 }
@@ -297,4 +263,21 @@ export function priorityText(
 /** Only a job that has not finished shows its phase: for the others it repeats the status. */
 export function showsPhase(status: JobSummary["status"]): boolean {
   return status === "queued" || status === "running";
+}
+
+const PROVIDER_LABELS: Record<JobSummary["provider"], string> = {
+  gpu: "Remote server",
+  llm: "Language model",
+  image: "Image model",
+  local: "This computer",
+};
+
+/** Where a job's work is done, in words. */
+export function providerLabel(provider: JobSummary["provider"]): string {
+  return PROVIDER_LABELS[provider];
+}
+
+/** Where a job belongs: its project's page, or the Lab tab it was made in. */
+export function jobOwnerPath(job: Pick<JobSummary, "project_id" | "type">): string {
+  return job.project_id === null ? labPathFor(job.type) : `/projects/${job.project_id}`;
 }

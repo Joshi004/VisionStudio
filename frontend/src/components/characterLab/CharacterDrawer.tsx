@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
-import { Alert, Button, Drawer, Group, Loader, Stack, Stepper, Text, Title } from "@mantine/core";
+import { useContext, useState, type ReactNode } from "react";
+import { Alert, Button, Group, Loader, Stack, Stepper, Text, Title } from "@mantine/core";
 
 import { useLibraryCharacter } from "../../api/characterLab";
 import { describeError } from "../../api/errors";
+import { GuardedDrawer, UnsavedScopeContext, confirmDiscardChanges, useRequestClose } from "../../ui/forms";
 import { LookPicker } from "./LookPicker";
 import { ProfileForm } from "./ProfileForm";
 import { VoiceAudition } from "./VoiceAudition";
@@ -23,11 +24,23 @@ type DrawerBodyProps = {
 /**
  * What is inside the drawer. It is shown only while the drawer is open, so it starts afresh
  * every time: on the profile step for a new character, or on the step it was asked to open at.
+ * Nothing is lost by closing it (UX-030): a changed profile or voice description asks first
+ * (the drawer is a `GuardedDrawer`), and the audition samples are kept for the character.
  */
 function DrawerBody({ characterId, initialStep, onCreated, onClose }: DrawerBodyProps) {
+  // **Done** closes through the guard too, so it asks like the X and Escape.
+  const requestClose = useRequestClose() ?? onClose;
   // A new character gets its id when its profile is saved, and the drawer goes on to its look.
   const [id, setId] = useState<number | null>(characterId);
   const [active, setActive] = useState<DrawerStep>(initialStep);
+  // Only the open step is drawn: moving to another one asks first when this one has unsaved
+  // changes (the profile, the voice description).
+  const scope = useContext(UnsavedScopeContext);
+  function goTo(step: DrawerStep) {
+    if (step !== active) {
+      void confirmDiscardChanges(scope).then((go) => go && setActive(step));
+    }
+  }
   // The photo a new character was filled in from, offered again on the look step.
   const [photoId, setPhotoId] = useState<number | null>(null);
   const character = useLibraryCharacter(id);
@@ -58,7 +71,7 @@ function DrawerBody({ characterId, initialStep, onCreated, onClose }: DrawerBody
     <Stack gap="lg">
       <Stepper
         active={active}
-        onStepClick={(step) => setActive(step as DrawerStep)}
+        onStepClick={(step) => goTo(step as DrawerStep)}
         allowNextStepsSelect={id !== null}
         size="sm"
       >
@@ -93,17 +106,17 @@ function DrawerBody({ characterId, initialStep, onCreated, onClose }: DrawerBody
         <Button
           variant="default"
           disabled={active === PROFILE_STEP}
-          onClick={() => setActive((step) => Math.max(PROFILE_STEP, step - 1) as DrawerStep)}
+          onClick={() => goTo(Math.max(PROFILE_STEP, active - 1) as DrawerStep)}
         >
           Back
         </Button>
         {active === VOICE_STEP ? (
-          <Button onClick={onClose}>Done</Button>
+          <Button onClick={requestClose}>Done</Button>
         ) : (
           <Button
             variant="default"
             disabled={id === null}
-            onClick={() => setActive((step) => Math.min(VOICE_STEP, step + 1) as DrawerStep)}
+            onClick={() => goTo(Math.min(VOICE_STEP, active + 1) as DrawerStep)}
           >
             {active === PROFILE_STEP ? "Next: look" : "Next: voice (optional)"}
           </Button>
@@ -137,7 +150,7 @@ export function CharacterDrawer({
   onCreated,
 }: CharacterDrawerProps) {
   return (
-    <Drawer
+    <GuardedDrawer
       opened={opened}
       onClose={onClose}
       position="right"
@@ -154,6 +167,6 @@ export function CharacterDrawer({
         onCreated={onCreated}
         onClose={onClose}
       />
-    </Drawer>
+    </GuardedDrawer>
   );
 }

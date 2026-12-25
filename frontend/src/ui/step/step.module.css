@@ -1,0 +1,242 @@
+/*
+ * Step anatomy (UI/UX revamp §4.9, UX-015): the step header, its notes, the toolbar and the two
+ * shared notices. Colours come from the --app-* tokens and Mantine's colour variables only.
+ */
+
+/* --- StepHeader ------------------------------------------------------------------------------ */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: var(--mantine-spacing-sm);
+  margin-bottom: var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--app-border);
+}
+
+/* When the title and the actions do not fit side by side (a narrow window, the inspector open),
+   the actions move under the title instead of squeezing it to a few letters a line. */
+.lineOne {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px var(--mantine-spacing-md);
+  min-height: 36px;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.icon {
+  flex-shrink: 0;
+  color: var(--app-muted);
+}
+
+.title {
+  overflow-wrap: break-word;
+}
+
+.facts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.factSeparator {
+  color: var(--app-faint);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.actions:empty {
+  display: none;
+}
+
+.lineTwo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.summary {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.45;
+}
+
+.about {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px 1px 4px;
+  margin-left: -4px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    color var(--app-motion-fast) var(--app-ease-out),
+    background-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.about:hover,
+.about[data-expanded] {
+  color: var(--app-text);
+  background-color: var(--app-hover);
+}
+
+/* --- StepNotes ------------------------------------------------------------------------------- */
+
+/* Line 3: the toggles side by side; an opened list takes the whole width below them. */
+.notesRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin-top: 2px;
+}
+
+/* Nothing to fold: the line takes no room. */
+.notesRow:not(:has(button)) {
+  display: none;
+}
+
+/* A panel's notes are drawn into the header's line through this; its children join the line. */
+.notesSlot {
+  display: contents;
+}
+
+.noteToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 1px 6px 1px 2px;
+  margin-left: -2px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  transition:
+    color var(--app-motion-fast) var(--app-ease-out),
+    background-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.noteToggle:hover {
+  color: var(--app-text);
+  background-color: var(--app-hover);
+}
+
+.noteToggle[data-tone="warning"] .noteIcon {
+  color: var(--mantine-color-yellow-filled);
+}
+
+.noteChevron {
+  transition: transform var(--app-motion-expand) var(--app-ease-out);
+}
+
+.noteToggle[aria-expanded="true"] .noteChevron {
+  transform: rotate(90deg);
+}
+
+.noteList {
+  order: 1;
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 2px;
+  padding: 8px 12px;
+  list-style: none;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-raised);
+}
+
+.noteLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.45;
+}
+
+.noteLine > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--app-faint);
+}
+
+.noteLine[data-tone="warning"] > svg {
+  color: var(--mantine-color-yellow-filled);
+}
+
+.noteText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* --- StepToolbar ----------------------------------------------------------------------------- */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+
+.toolbarSearch {
+  flex: 1 1 240px;
+  max-width: 420px;
+  min-width: 200px;
+}
+
+.toolbarEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  margin-left: auto;
+}
+
+.matchCount {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* --- PanelHeader in a section (a step of two panels) ----------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Alert, Button, Group, Modal, Stack, Text, TextInput, Textarea } from "@mantine/core";
+import { Button, Group, Modal, Stack, Text, TextInput, Textarea } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { useSaveRunAsVoice, type VoiceLabRun } from "../../api/voiceLab";
 import { NAME_MAX_CHARS, TRANSCRIPT_MAX_CHARS } from "./voiceLabView";
 
@@ -48,11 +47,6 @@ export function SaveVoiceModal({ run, opened, onClose }: SaveVoiceModalProps) {
           autosize
           minRows={3}
         />
-        {save.isError && (
-          <Alert color="red" title="The voice was not saved">
-            {describeError(save.error)}
-          </Alert>
-        )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Cancel

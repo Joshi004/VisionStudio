@@ -1,7 +1,7 @@
-import { Alert, Button, Group, Loader, Stack, Text } from "@mantine/core";
+import { Button, Group, Loader, Stack, Text } from "@mantine/core";
 
 import { takeStatus, useCharacterTakes } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { useNow } from "../../hooks/useNow";
 import type { CharacterTake } from "../../api/characterLab";
 import { TakeCard } from "./TakeCard";
@@ -28,9 +28,13 @@ export function TakeGallery({ characterId, onReuse }: TakeGalleryProps) {
       <Text fw={600}>Gallery</Text>
       {gallery.isLoading && <Loader size="sm" />}
       {gallery.isError && (
-        <Alert color="red" title="Could not load the gallery">
-          {describeError(gallery.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the gallery"
+          error={gallery.error}
+          onRetry={gallery.refetch}
+          retrying={gallery.isRefetching}
+        />
       )}
       {gallery.data && takes.length === 0 && (
         <Text size="sm" c="dimmed">
@@ -48,7 +52,7 @@ export function TakeGallery({ characterId, onReuse }: TakeGalleryProps) {
             loading={gallery.isFetchingNextPage}
             onClick={() => void gallery.fetchNextPage()}
           >
-            Older
+            Load more
           </Button>
         </Group>
       )}

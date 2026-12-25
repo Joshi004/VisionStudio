@@ -13,6 +13,14 @@
   each scene has a `take` with the same kind of state as a unit's, "Make all" starts one take per
   scene, and `POST .../{scene_id}/take/run` starts the take of one scene. Its units are not
   spoken one by one.
+- A recorded project (REC-002) can also have the speech model speak some of its scenes
+  (REC-007), in the presenter's voice. Each scene says which take it uses (`take_source`) and
+  keeps the other (`other_take`). `POST .../{scene_id}/take/run` makes the generated take and
+  switches the scene to it, "Make all" makes only the scenes with no usable recorded take, and
+  `PUT .../{scene_id}/take/source` switches a scene either way without making anything.
+- `GET .../{scene_id}/words` (UX-021) answers the timed words of one scene's stored speech, for
+  the players' word track: the take in use and the other take, where each unit sits in the take
+  in use, and, for a project that speaks unit by unit, each unit's words. Read-only.
 
 A speech is made by the `synthesize_speech_unit` job (`services/speech_synthesis.py`). For an
 explainer, each unit also says where the timing of its words stands
@@ -34,9 +42,10 @@ from app.api.projects import TakeSource, load_project
 from app.db.models import Job, SpeechUnitAudio
 from app.db.session import SessionDep
 from app.jobs import dispatcher
-from app.services import speech_synthesis, word_timings
+from app.services import speech_synthesis, take_timings, word_timings
 from app.services.speech_synthesis import TakeEntry, UnitEntry
 from app.services.storage import media_url
+from app.services.word_timings import WordTimingError
 
 router = APIRouter()
 
@@ -140,13 +149,20 @@ class SpeechTakeOut(BaseModel):
     # The time of each word of the stored take (FLOW-004). None until the take has stored audio
     # (and for a project that does not time its takes).
     word_timing: WordTimingOut | None
+    # Recorded take only (REC-007): a full recording is about to give the scene its take.
+    awaiting_recording: bool
 
 
 class SpeechSceneAudioOut(BaseModel):
     scene_id: str
     units: list[SpeechUnitAudioOut]
-    # None unless the project is a continuous explainer and the scene has units.
+    # None unless the project is a continuous explainer and the scene has units. In a recorded
+    # project it is the take in use: the recorded one, or the generated one (REC-007).
     take: SpeechTakeOut | None
+    # Where `take` comes from (REC-007): `generated` (the speech model) or `recorded`.
+    take_source: TakeSource
+    # Recorded projects only: the take of the other kind, kept so the scene can be switched.
+    other_take: SpeechTakeOut | None
 
 
 class SpeechAudioStateOut(BaseModel):
@@ -157,8 +173,9 @@ class SpeechAudioStateOut(BaseModel):
     blocked_reason: str | None
     # True for a continuous explainer, whose scenes are spoken as takes.
     continuous: bool
-    # Where the takes come from (REC-002): `recorded` means a person records them, and Make and
-    # Make all are refused. `generated` for every other project.
+    # Where the takes come from by default (REC-002): `recorded` means a person records them,
+    # but a scene can still be switched to a generated take (REC-007). `generated` for every
+    # other project.
     take_source: TakeSource
 
 
@@ -176,6 +193,50 @@ class SpeechAudioRunAllOut(BaseModel):
 
 class SpeechAudioRunOut(BaseModel):
     job_id: int
+
+
+class TimedWordOut(BaseModel):
+    """One script word of a speech and when it is said, in seconds from the start of the file."""
+
+    text: str
+    start: float
+    end: float
+
+
+class SpeechWordsOut(BaseModel):
+    """The timed words of one stored speech (EXPLAINER-007). `estimated` means too few words
+    matched what was heard, so each word got its share of the speech's length.
+    """
+
+    # The stored speech the words belong to, the same URL as the state's `audio.url`.
+    url: str
+    source: Literal["timed", "estimated"]
+    words: list[TimedWordOut]
+
+
+class UnitSpanOut(BaseModel):
+    """Where one speech unit sits inside its scene's take, in seconds from the take's start."""
+
+    unit_id: str
+    start: float
+    end: float
+
+
+class UnitWordsOut(BaseModel):
+    unit_id: str
+    words: SpeechWordsOut
+
+
+class SceneSpeechWordsOut(BaseModel):
+    scene_id: str
+    # The take in use and the other take (recorded projects), when stored and timed.
+    take: SpeechWordsOut | None
+    other_take: SpeechWordsOut | None
+    # Where each unit sits in the take in use. Empty unless the take's words line up with the
+    # current units (FLOW-004).
+    take_spans: list[UnitSpanOut]
+    # A project that speaks unit by unit: the words of each unit's stored, timed speech.
+    units: list[UnitWordsOut]
 
 
 def _word_timing_out(entry: word_timings.TimingEntry | None) -> WordTimingOut | None:
@@ -249,6 +310,32 @@ def _take_out(
             if timings is not None and take.audio is not None
             else None
         ),
+        awaiting_recording=take.awaiting_recording,
+    )
+
+
+def _words_out(
+    audio: SpeechUnitAudio | None, timings: dict[int, word_timings.TimingEntry]
+) -> SpeechWordsOut | None:
+    """The timed words of one stored speech, or None while it has none."""
+    if audio is None or audio.path is None:
+        return None
+    entry = timings.get(audio.id)
+    timing = entry.timing if entry is not None else None
+    if timing is None or not isinstance(timing.words, list):
+        return None
+    return SpeechWordsOut(
+        url=media_url(audio.path),
+        source="estimated" if timing.source == word_timings.SOURCE_ESTIMATED else "timed",
+        words=[
+            TimedWordOut(
+                text=str(word.get("text", "")),
+                start=float(word.get("start", 0.0)),
+                end=float(word.get("end", 0.0)),
+            )
+            for word in timing.words
+            if isinstance(word, dict)
+        ],
     )
 
 
@@ -272,6 +359,9 @@ async def get_speech_audio(project_id: int, session: SessionDep) -> SpeechAudioS
                 scene_id=scene.scene.item["id"],
                 units=[_unit_out(item, timings) for item in scene.units],
                 take=_take_out(scene.take, timings),
+                # The scene's source is `generated` or `recorded`, nothing else.
+                take_source=cast(TakeSource, scene.source),
+                other_take=_take_out(scene.other_take, timings),
             )
             for scene in current.scenes
         ],
@@ -279,6 +369,56 @@ async def get_speech_audio(project_id: int, session: SessionDep) -> SpeechAudioS
         continuous=current.continuous,
         # The database CHECK constraint keeps this to the two allowed values.
         take_source=cast(TakeSource, project.take_source),
+    )
+
+
+@router.get(
+    "/projects/{project_id}/speech-audio/{scene_id}/words",
+    response_model=SceneSpeechWordsOut,
+    responses={404: {"model": ErrorResponse, "description": "No such project or scene."}},
+)
+async def get_scene_words(
+    project_id: int, scene_id: DiscoveryId, session: SessionDep
+) -> SceneSpeechWordsOut:
+    """The timed words of one scene's stored speech, for the players' word track (UX-021). A
+    speech whose words are not timed (yet) is left out. Read-only.
+    """
+    project = await load_project(session, project_id)
+    current = await speech_synthesis.state(session, project)
+    scene = next(
+        (item for item in current.scenes if item.scene.item["id"] == scene_id),
+        None,
+    )
+    if scene is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"There is no scene '{scene_id}'.")
+    timings = await word_timings.state(session, project) if word_timings.wanted(project) else {}
+    take = _words_out(scene.take.audio if scene.take is not None else None, timings)
+    spans: list[UnitSpanOut] = []
+    if take is not None and scene.take is not None and scene.take.status == "ready":
+        try:
+            spans = [
+                UnitSpanOut(unit_id=span.unit_id, start=span.start, end=span.end)
+                for span in take_timings.unit_spans(
+                    [unit.unit for unit in scene.units],
+                    [word.model_dump() for word in take.words],
+                )
+            ]
+        except WordTimingError:
+            spans = []
+    units: list[UnitWordsOut] = []
+    if scene.take is None:
+        for unit in scene.units:
+            words = _words_out(unit.audio, timings)
+            if words is not None:
+                units.append(UnitWordsOut(unit_id=str(unit.unit["id"]), words=words))
+    return SceneSpeechWordsOut(
+        scene_id=scene_id,
+        take=take,
+        other_take=_words_out(
+            scene.other_take.audio if scene.other_take is not None else None, timings
+        ),
+        take_spans=spans,
+        units=units,
     )
 
 
@@ -306,6 +446,31 @@ async def run_all(project_id: int, session: SessionDep) -> SpeechAudioRunAllOut:
             for item in started.skipped
         ],
     )
+
+
+class SceneTakeSourceIn(BaseModel):
+    """Which take of a scene of a recorded project goes into the video (REC-007)."""
+
+    source: TakeSource
+
+
+@router.put(
+    "/projects/{project_id}/speech-audio/{scene_id}/take/source",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={**_NOT_FOUND, **_INVALID},
+)
+async def put_take_source(
+    project_id: int, scene_id: DiscoveryId, body: SceneTakeSourceIn, session: SessionDep
+) -> None:
+    """Switches one scene of a recorded project between its recorded take and its generated
+    take. Nothing is made and nothing is deleted. Refused for a project whose voice is not
+    recorded.
+    """
+    project = await load_project(session, project_id)
+    try:
+        await speech_synthesis.set_take_source(session, project, scene_id, body.source)
+    except speech_synthesis.SpeechSynthesisError as exc:
+        raise _refused(exc) from exc
 
 
 # Declared before the unit's route: "take" would otherwise be read as a unit id.

@@ -76,6 +76,7 @@ export function useStoryBibleVersion(projectId: number, version: number | null) 
 export function useRunStoryBible(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the Story Bible" },
     mutationFn: async (input: { confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/story-bible/run",
@@ -104,6 +105,7 @@ export function useRunStoryBible(projectId: number) {
 export function useSaveStoryBible(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the Story Bible", errorShownInline: true },
     mutationFn: async (content: StoryBibleInput) => {
       const { data, error, response } = await api.PUT("/api/projects/{project_id}/story-bible", {
         params: { path: { project_id: projectId } },

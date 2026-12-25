@@ -1,10 +1,10 @@
 import { Badge, Group, Stack, Text } from "@mantine/core";
 
 import type { GraphicRender } from "../../api/graphicsLab";
+import { formatBytes, formatSeconds } from "../../format";
 import {
   CHECK_LABELS,
   callText,
-  formatBytes,
   readMetrics,
   repeatText,
   TIMING_SOURCE_LABELS,
@@ -48,7 +48,7 @@ export function GraphicsRenderMetrics({
           </Group>
           <Text size="xs" c="dimmed">
             {[
-              metrics.renderSeconds !== null ? `drawn in ${metrics.renderSeconds.toFixed(1)} s` : null,
+              metrics.renderSeconds !== null ? `drawn in ${formatSeconds(metrics.renderSeconds)}` : null,
               metrics.sizeBytes !== null ? formatBytes(metrics.sizeBytes) : null,
               metrics.frames !== null ? `${metrics.frames} frames` : null,
               metrics.voice === null ? null : metrics.voice ? "with the voice" : "no voice",

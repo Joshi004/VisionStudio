@@ -1,120 +1,189 @@
-import { Alert, Anchor, Badge, Button, Grid, Group, Loader, Stack, Text, Title } from "@mantine/core";
-import { Link, useNavigate, useParams } from "react-router";
+import { useState } from "react";
+import { Drawer, Skeleton, Stack, Text } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
+import { useParams } from "react-router";
 
-import { ApiError, describeError } from "../api/errors";
+import { ApiError } from "../api/errors";
 import { usePipelineBoard } from "../api/pipelineBoard";
 import { isValidProjectId, useProject } from "../api/projects";
-import { BoardHeader } from "../components/board/BoardHeader";
 import { BoardStepDetail } from "../components/board/BoardStepDetail";
-import { BoardStepList } from "../components/board/BoardStepList";
-import { WORKSPACE_KEYS, stepPath } from "../components/board/boardSteps";
+import {
+  WORKSPACE_KEYS,
+  workspaceLabel,
+} from "../components/board/boardSteps";
+import { WorkspaceInspector } from "../components/board/Inspector";
+import { Overview } from "../components/board/overview/Overview";
+import { ProjectBar } from "../components/board/ProjectBar";
+import { StepRail } from "../components/board/StepRail";
+import { useRailCollapsed } from "../components/board/useRailState";
+import classes from "../components/board/workspace.module.css";
 import { ProjectNotFound } from "../components/projects/ProjectNotFound";
-import { capitalise } from "../format";
+import { RunDrawerProvider } from "../components/run/RunDrawerProvider";
+import {
+  UnsavedScopeContext,
+  useNewUnsavedScope,
+  useScopeHasUnsavedChanges,
+} from "../ui/forms";
+import { usePageTitle } from "../hooks/usePageTitle";
+import { useProjectLiveUpdates } from "../hooks/useProjectLiveUpdates";
+import { ErrorState } from "../ui/ErrorState";
+import { SkeletonCards, SkeletonRows } from "../ui/Skeletons";
+
+/** The rail is docked from here up, a drawer below (§4.7, D-15). */
+const RAIL_DOCKED = "(min-width: 1200px)";
+/** The inspector is docked from here up, a drawer over the content below. */
+const INSPECTOR_DOCKED = "(min-width: 1440px)";
 
 /**
- * The project's default page: every step of the pipeline at once, from one small request that
- * is made again only when the project's activity changes. The open step is in the address
- * (`/projects/:id/pipeline/:stepKey`); its panel is loaded only then.
+ * The project's page (UI/UX revamp §4.7): the project bar, the step rail, the open step and the
+ * inspector. The open step is in the address (`/projects/:id/pipeline/:stepKey`); with none the
+ * Overview shows. The board comes from one small request that is made again only when the
+ * project's activity changes, and the open step's panel is loaded only when it is opened.
  */
 export function PipelineBoardPage() {
   const params = useParams();
-  const navigate = useNavigate();
   const projectId = Number(params.projectId);
-  const { data: project, isLoading, isError, error } = useProject(projectId);
+  const { data: project, isLoading, isError, error, refetch, isRefetching } = useProject(projectId);
   const board = usePipelineBoard(projectId);
+  useProjectLiveUpdates(projectId);
 
-  if (!isValidProjectId(projectId) || (error instanceof ApiError && error.status === 404)) {
-    return <ProjectNotFound />;
-  }
+  const railDocked = useMediaQuery(RAIL_DOCKED, true, { getInitialValueInEffect: false });
+  const inspectorDocked = useMediaQuery(INSPECTOR_DOCKED, true, { getInitialValueInEffect: false });
+  const [railCollapsed, setRailCollapsed] = useRailCollapsed();
+  const [stepsOpen, setStepsOpen] = useState(false);
+  // The open step's editors register here, so the rail can say "Unsaved changes" on its row.
+  const stepScope = useNewUnsavedScope("step");
+  const unsaved = useScopeHasUnsavedChanges(stepScope);
+
+  const notFound = !isValidProjectId(projectId) || (error instanceof ApiError && error.status === 404);
+  const steps = board.data?.steps;
+  const stepLabel = params.stepKey === undefined ? "Overview" : workspaceLabel(params.stepKey, steps);
+  usePageTitle(...(notFound ? ["Project not found"] : [stepLabel, project?.name]));
 
   // A key that is neither a step nor a project item opens nothing. Until the board is loaded
   // every key is trusted, so a link to a step does not wait for the board.
   const requestedKey = params.stepKey ?? null;
-  const steps = board.data?.steps;
   const knownKey =
     requestedKey !== null &&
-    (WORKSPACE_KEYS.has(requestedKey) ||
-      steps === undefined ||
-      steps.some((step) => step.key === requestedKey));
+    (WORKSPACE_KEYS.has(requestedKey) || steps === undefined || steps.some((step) => step.key === requestedKey));
   const selectedKey = knownKey ? requestedKey : null;
   const selectedStep = steps?.find((step) => step.key === selectedKey);
 
-  function openStep(key: string) {
-    void navigate(stepPath(projectId, key));
+  if (notFound) {
+    return <ProjectNotFound />;
   }
 
-  return (
-    <Stack gap="md">
-      <Anchor component={Link} to="/projects" size="sm">
-        ← All projects
-      </Anchor>
+  if (isLoading || (project === undefined && !isError)) {
+    return <WorkspaceSkeleton railDocked={railDocked} />;
+  }
 
-      {isLoading && <Loader size="sm" />}
+  if (project === undefined) {
+    return (
+      <div className={classes.content}>
+        <ErrorState title="Could not load the project" error={error} onRetry={refetch} retrying={isRefetching} />
+      </div>
+    );
+  }
 
-      {isError && (
-        <Alert color="red" title="Could not load the project">
-          {describeError(error)} Press Refresh to try again.
-        </Alert>
-      )}
-
-      {project && (
-        <>
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={4}>
-              <Group gap="sm">
-                <Title order={2}>{project.name}</Title>
-                <Badge variant="light">{capitalise(project.orientation)}</Badge>
-              </Group>
-              <Text size="sm" c="dimmed">
-                Generation size {project.gen_width} x {project.gen_height}. The final video is{" "}
-                {project.out_width} x {project.out_height} at {project.fps} fps.
-              </Text>
-            </Stack>
-            <Group gap="xs">
-              <Button variant="default" component={Link} to={`/projects/${project.id}/classic`}>
-                Classic view
-              </Button>
-              <Button variant="default" component={Link} to={`/projects/${project.id}/settings`}>
-                Project settings
-              </Button>
-            </Group>
-          </Group>
-
-          {board.isError && (
-            <Alert color="red" title="Could not load the pipeline board">
-              {describeError(board.error)} Press Refresh to try again, or use the classic view.
-            </Alert>
-          )}
-          {board.isLoading && <Loader size="sm" />}
-
-          {board.data && (
-            <>
-              <BoardHeader projectId={project.id} board={board.data} onOpenStep={openStep} />
-              <Grid gap="md">
-                <Grid.Col span={{ base: 12, lg: 5, xl: 4 }}>
-                  <div
-                    style={{
-                      position: "sticky",
-                      top: 76,
-                      maxHeight: "calc(100vh - 92px)",
-                      overflowY: "auto",
-                    }}
-                  >
-                    <BoardStepList
-                      projectId={project.id}
-                      board={board.data}
-                      selectedKey={selectedKey}
-                    />
-                  </div>
-                </Grid.Col>
-                <Grid.Col span={{ base: 12, lg: 7, xl: 8 }}>
-                  <BoardStepDetail project={project} stepKey={selectedKey} step={selectedStep} />
-                </Grid.Col>
-              </Grid>
-            </>
-          )}
-        </>
-      )}
+  const rail = board.data ? (
+    <StepRail
+      project={project}
+      board={board.data}
+      selectedKey={selectedKey}
+      unsaved={unsaved}
+      collapsed={railDocked && railCollapsed}
+      onToggleCollapsed={railDocked ? () => setRailCollapsed((value) => !value) : undefined}
+      onNavigate={railDocked ? undefined : () => setStepsOpen(false)}
+    />
+  ) : board.isLoading ? (
+    <Stack gap="xs" p="sm">
+      <Skeleton height={32} radius="md" />
+      <SkeletonRows count={10} withLeading />
     </Stack>
+  ) : (
+    <Text size="sm" c="dimmed" p="md">
+      The steps could not be loaded.
+    </Text>
+  );
+
+  return (
+    <RunDrawerProvider projectId={project.id}>
+      <div className={classes.workspace}>
+        <ProjectBar
+          project={project}
+          board={board.data}
+          onOpenSteps={railDocked ? undefined : () => setStepsOpen(true)}
+        />
+        <div className={classes.body}>
+          {railDocked && (
+            <div className={classes.railDock} data-collapsed={railCollapsed || undefined}>
+              {rail}
+            </div>
+          )}
+          <div className={classes.content}>
+            {board.isError && (
+              <Stack mb="md">
+                <ErrorState
+                  size="sm"
+                  title="Could not load the steps"
+                  error={board.error}
+                  onRetry={board.refetch}
+                  retrying={board.isRefetching}
+                />
+              </Stack>
+            )}
+            <UnsavedScopeContext.Provider value={stepScope}>
+              {selectedKey !== null ? (
+                <BoardStepDetail project={project} stepKey={selectedKey} step={selectedStep} />
+              ) : board.data ? (
+                <Overview project={project} board={board.data} />
+              ) : board.isLoading ? (
+                <SkeletonCards count={6} cols={3} lines={2} />
+              ) : null}
+            </UnsavedScopeContext.Provider>
+          </div>
+          <WorkspaceInspector docked={inspectorDocked} />
+        </div>
+        {!railDocked && (
+          <Drawer
+            opened={stepsOpen}
+            onClose={() => setStepsOpen(false)}
+            position="left"
+            size={300}
+            withCloseButton={false}
+            aria-label="Steps"
+            classNames={{ body: classes.drawerBody, content: classes.drawerContent }}
+          >
+            {rail}
+          </Drawer>
+        )}
+      </div>
+    </RunDrawerProvider>
+  );
+}
+
+/** The first load: the bar, the rail and a step. */
+function WorkspaceSkeleton({ railDocked }: { railDocked: boolean }) {
+  return (
+    <div className={classes.workspace}>
+      <div className={classes.projectBar}>
+        <Skeleton height={22} width={220} radius="sm" />
+        <Skeleton height={20} width={120} radius="sm" ml="auto" />
+        <Skeleton height={32} width={90} radius="md" />
+      </div>
+      <div className={classes.body}>
+        {railDocked && (
+          <div className={classes.railDock}>
+            <Stack gap="xs" p="sm">
+              <Skeleton height={32} radius="md" />
+              <SkeletonRows count={10} withLeading />
+            </Stack>
+          </div>
+        )}
+        <div className={classes.content}>
+          <SkeletonCards count={2} cols={1} lines={4} />
+        </div>
+      </div>
+    </div>
   );
 }

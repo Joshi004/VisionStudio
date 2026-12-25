@@ -107,6 +107,7 @@ function startError(error: unknown, status: number): ApiError {
 export function useDefineAllShots(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the shot definitions" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-definitions/run",
@@ -125,6 +126,7 @@ export function useDefineAllShots(projectId: number) {
 export function useDefineSceneShots(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the shot definitions" },
     mutationFn: async (sceneId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-definitions/{scene_id}/run",
@@ -147,6 +149,7 @@ export function useDefineSceneShots(projectId: number) {
 export function useDefineOneShot(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the shot definition" },
     mutationFn: async (target: {
       sceneId: string;
       shotId: string;
@@ -182,6 +185,7 @@ export function useDefineOneShot(projectId: number) {
 export function useSaveShotDefinition(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the shot definition", errorShownInline: true },
     mutationFn: async (input: {
       sceneId: string;
       shotId: string;

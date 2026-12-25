@@ -1,12 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import {
   Alert,
   Badge,
   Button,
   Group,
   List,
-  Loader,
   Paper,
   Select,
   Stack,
@@ -14,7 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useMusicPlan,
   useMusicPlanVersion,
@@ -37,9 +35,15 @@ import {
   START_STYLE_LABELS,
   cueTimes,
   describeAnchor,
-  formatSeconds,
   refLabel,
 } from "./musicPlanView";
+import { formatClock, formatClockRange, formatSeconds } from "../../format";
+import { Disclosure } from "../../ui/Disclosure";
+import { StatusBadge } from "../../ui/status";
+import { PaidButton } from "../../ui/PaidButton";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OffNotice, OutOfDateNotice, PanelHeader } from "../../ui/step";
+import { stepHelp } from "../../help";
 
 type MusicPlanPanelProps = {
   projectId: number;
@@ -50,6 +54,10 @@ const LENS_LABELS: Record<string, string> = {
   variety_restraint: "Variety and restraint",
   theme_use: "Use of the themes",
   joins: "Joins",
+  // The lenses of a continuous explainer's critics ("joins" is shared).
+  section_fit: "Fit to the sections",
+  restraint: "Restraint",
+  palette: "Palette",
   cue_detail: "Objections of the cues",
 };
 
@@ -59,7 +67,8 @@ const LENS_LABELS: Record<string, string> = {
  * the model; Edit saves one written by you. When music is switched off, the panel only says so.
  */
 export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
-  const { data, isLoading, isError, error } = useMusicPlan(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useMusicPlan(projectId);
   const run = useRunMusicPlan(projectId);
   const save = useSaveMusicPlan(projectId);
   const [editing, setEditing] = useState(false);
@@ -84,114 +93,100 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
     run.mutate({ confirmReplaceManual });
   };
 
+  const runButton = (
+    <PaidButton
+      cost={{ paidJobs: 1 }}
+      confirm={{
+        title: latest ? "Regenerate the music plan?" : "Generate the music plan?",
+        body: "The model writes the plan, then critics review it in rounds and a reviser improves it: several calls. Earlier versions stay.",
+        confirmLabel: latest ? "Regenerate" : "Generate",
+      }}
+      askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+      onConfirm={() => startRun(false)}
+      loading={run.isPending || active}
+      disabled={isLoading || isError || editing || musicOff || blocked !== null}
+    >
+      {latest ? "Regenerate" : "Generate"}
+    </PaidButton>
+  );
+  const editButton = (
+    <Button
+      variant="default"
+      onClick={() => {
+        save.reset();
+        setPicked(null);
+        setEditing(true);
+      }}
+      disabled={
+        musicOff || editing || latest === null || data?.timeline == null || active || blocked !== null
+      }
+    >
+      Edit
+    </Button>
+  );
+
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Music plan</Title>
-              <Text size="sm" c="dimmed">
-                Where the score, the ambience, the hits and the silence go across the whole story,
-                written once and reviewed by four critics before any music is made.
-              </Text>
-            </Stack>
-            <Group gap="sm" align="flex-end">
-              {data && data.versions.length > 1 && (
-                <Select
-                  aria-label="Version"
-                  w={190}
-                  allowDeselect={false}
-                  data={data.versions.map((version, index) => ({
-                    value: String(version.version),
-                    label: `Version ${version.version}${index === 0 ? " (newest)" : ""}`,
-                  }))}
-                  value={shownVersion === null ? null : String(shownVersion)}
-                  onChange={(value) => value !== null && setPicked(Number(value))}
-                />
-              )}
-              <Button
-                variant="default"
-                onClick={() => {
-                  save.reset();
-                  setPicked(null);
-                  setEditing(true);
-                }}
-                disabled={
-                  musicOff ||
-                  editing ||
-                  latest === null ||
-                  data?.timeline == null ||
-                  active ||
-                  blocked !== null
-                }
-              >
-                Edit
-              </Button>
-              <Button
-                onClick={() => (data?.needs_confirmation ? setConfirming(true) : startRun(false))}
-                loading={run.isPending || active}
-                disabled={isLoading || isError || editing || musicOff || blocked !== null}
-              >
-                {latest ? "Re-run" : "Run"}
-              </Button>
-            </Group>
-          </Group>
-
-          {!musicOff && blocked !== null && (
-            <Text size="sm" c="dimmed">
-              {blocked}
-            </Text>
-          )}
-          {musicOff && (
-            <Alert color="gray" title="Music is switched off">
-              This project is made without music, so this step is skipped. Turn music on in the{" "}
-              <Link to={`/projects/${projectId}/settings`}>project settings</Link> to plan it.
-            </Alert>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <Alert color="red" title="Could not load the music plan">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the music plan">
-              {describeError(run.error)}
-            </Alert>
+      <PanelHeader
+        title="Music plan"
+        help={stepHelp("music_plan")}
+        updatedAt={dataUpdatedAt}
+        blocked={musicOff ? null : blocked}
+        primary={musicOff ? undefined : runButton}
+        secondary={musicOff ? undefined : editButton}
+      />
+      {musicOff && (
+        <OffNotice what="Music" settingsTo={`/projects/${projectId}/settings`} purpose="to plan it" />
+      )}
+      {isLoading && <SkeletonRows count={4} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the music plan"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {!musicOff && ((data && data.versions.length > 1) || (job && job.status !== "succeeded")) && (
+        <Group gap="sm">
+          {data && data.versions.length > 1 && (
+            <Select
+              aria-label="Version"
+              size="xs"
+              w={190}
+              allowDeselect={false}
+              data={data.versions.map((version, index) => ({
+                value: String(version.version),
+                label: `Version ${version.version}${index === 0 ? " (newest)" : ""}`,
+              }))}
+              value={shownVersion === null ? null : String(shownVersion)}
+              onChange={(value) => value !== null && setPicked(Number(value))}
+            />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-          {job?.status === "failed" && (
-            <Alert color="red" title="The last run failed">
-              {job.error ?? "The job failed."}
-            </Alert>
-          )}
-          {data?.out_of_date && !viewingOlder && !musicOff && (
-            <Alert color="yellow" title="Out of date">
-              <Stack gap={4}>
-                <Text size="sm">
-                  Something this plan was written from has changed. Press Re-run to write a new
-                  one.
-                </Text>
-                {data.reasons.length > 0 && (
-                  <List size="sm">
-                    {data.reasons.map((reason) => (
-                      <List.Item key={reason}>{reason}</List.Item>
-                    ))}
-                  </List>
-                )}
-              </Stack>
-            </Alert>
-          )}
-        </Stack>
-      </Paper>
+        </Group>
+      )}
+      {job?.status === "failed" && (
+        <Alert color="red" title="The last run failed">
+          {job.error ?? "The job failed."}
+        </Alert>
+      )}
+      {data?.out_of_date && !viewingOlder && !musicOff && (
+        <OutOfDateNotice
+          message="Something this plan was written from has changed."
+          hint="Regenerate it to write a new one."
+          reasons={data.reasons}
+        />
+      )}
 
       {editing && latest && data?.timeline && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <MusicPlanEditor
             initial={latest.content}
             timeline={data.timeline}
             themes={data.themes}
+            explainer={data.explainer}
             saving={save.isPending}
             error={save.error}
             onSave={(content) => save.mutate(content, { onSuccess: () => setEditing(false) })}
@@ -199,17 +194,22 @@ export function MusicPlanPanel({ projectId }: MusicPlanPanelProps) {
           />
         </Paper>
       )}
-      {shown && !editing && <MusicPlanView plan={shown} />}
+      {shown && !editing && <MusicPlanView projectId={projectId} plan={shown} />}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
       <ReplaceManualModal
         opened={confirming}
-        title="Run the music plan again?"
+        title="Regenerate the music plan?"
         what="The newest music plan"
-        confirmLabel="Re-run"
+        confirmLabel="Regenerate"
+        cost={{ paidJobs: 1 }}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);
@@ -224,28 +224,28 @@ function sourceLabel(source: string) {
   return source === "manual" ? "written by you" : "written by the model";
 }
 
-/** The plan as text over the time strip, then its numbers and what the critics said. */
-function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
+/** The plan's timeline over the plan as text, then its numbers and what the critics said (folded). */
+function MusicPlanView({ projectId, plan }: { projectId: number; plan: MusicPlanOut }) {
   const { content, facts, timeline } = plan;
   const joinFrom = new Map(content.boundaries.map((item) => [item.from_cue, item]));
   const soundRequests = content.sound_requests;
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Group gap="sm">
             <Title order={5}>The plan</Title>
             <Text size="xs" c="dimmed">
-              Version {plan.version}, {sourceLabel(plan.source)}, {formatSeconds(timeline.total_s)}{" "}
+              Version {plan.version}, {sourceLabel(plan.source)}, {formatClock(timeline.total_s)}{" "}
               of story
             </Text>
           </Group>
-          <MusicPlanStrip timeline={timeline} cues={content.cues} />
+          <MusicPlanStrip projectId={projectId} version={plan.version} timeline={timeline} cues={content.cues} />
         </Stack>
       </Paper>
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           {content.cues.length === 0 && (
             <Text size="sm" c="dimmed">
@@ -280,9 +280,9 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
       </Paper>
 
       {soundRequests.length > 0 && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <Stack gap={4}>
-            <Title order={5}>Sound requests for H3</Title>
+            <Title order={5}>Sounds made with the clips</Title>
             <List size="sm">
               {soundRequests.map((request) => (
                 <List.Item key={request.cue_id}>
@@ -295,16 +295,17 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
         </Paper>
       )}
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap={4}>
           <Title order={5}>The numbers</Title>
           <Text size="sm">
             Score covers {facts.score_coverage_pct.toFixed(0)}% of the story, ambience beds{" "}
             {facts.bed_coverage_pct.toFixed(0)}%.
             {facts.longest_without_score
-              ? ` The longest stretch without score is ${formatSeconds(
+              ? ` The longest stretch without score is ${formatClock(
                   facts.longest_without_score.length_s,
-                )} (${formatSeconds(facts.longest_without_score.start_s)} to ${formatSeconds(
+                )} (${formatClockRange(
+                  facts.longest_without_score.start_s,
                   facts.longest_without_score.end_s,
                 )}).`
               : ""}
@@ -315,81 +316,72 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
               .join(", ") || "No cues"}
             {facts.silences.length > 0
               ? `. Silences: ${facts.silences
-                  .map((item) => `${formatSeconds(item.start_s)} to ${formatSeconds(item.end_s)}`)
+                  .map((item) => formatClockRange(item.start_s, item.end_s))
                   .join(", ")}`
               : ""}
             .
           </Text>
           {facts.rerouted.length > 0 && (
             <Text size="sm" c="orange">
-              Made by Stable Audio 3 instead of H3: {facts.rerouted.join(", ")}.
+              Made as separate sounds instead of with the clips: {facts.rerouted.join(", ")}.
             </Text>
           )}
         </Stack>
       </Paper>
 
       {plan.rounds.length > 0 && (
-        <Paper withBorder p="md" radius="md">
-          <Stack gap="sm">
-            <Title order={5}>What the critics said</Title>
-            {plan.rounds.map((round) => (
-              <Stack key={round.round} gap={4}>
-                <Group gap="xs">
-                  <Text size="sm" fw={600}>
-                    {round.critiques.length === 1 && round.critiques[0].lens === "cue_detail"
-                      ? "Revision from the cues"
-                      : `Round ${round.round}`}
-                  </Text>
-                  <Badge size="sm" variant="light" color={round.revised ? "blue" : "gray"}>
-                    {round.revised ? "Revised" : "Not revised"}
-                  </Badge>
-                </Group>
-                {round.failure && (
-                  <Text size="xs" c="orange">
-                    The reviser failed, the earlier plan was kept: {round.failure}
-                  </Text>
-                )}
-                {round.critiques.map((critique) => (
-                  <Stack key={critique.lens} gap={2}>
-                    <Group gap="xs">
-                      <Text size="sm">{LENS_LABELS[critique.lens] ?? critique.lens}</Text>
-                      <Badge
-                        size="sm"
-                        variant="light"
-                        color={
-                          critique.verdict === "ok"
-                            ? "green"
-                            : critique.verdict === "change"
-                              ? "yellow"
-                              : "red"
-                        }
-                      >
-                        {critique.verdict === "ok"
-                          ? "Fine"
-                          : critique.verdict === "change"
-                            ? "Changes asked"
-                            : "Failed"}
-                      </Badge>
-                    </Group>
-                    {critique.failure && (
-                      <Text size="xs" c="orange">
-                        {critique.failure}
-                      </Text>
-                    )}
-                    {critique.notes.length > 0 && (
-                      <List size="xs">
-                        {critique.notes.map((note, index) => (
-                          <List.Item key={index}>
-                            <b>{note.target}:</b> {note.problem} {note.suggestion}
-                          </List.Item>
-                        ))}
-                      </List>
-                    )}
-                  </Stack>
-                ))}
-              </Stack>
-            ))}
-          </Stack>
+        <Paper withBorder p="md">
+          <Disclosure label="What the critics said" count={plan.rounds.length}>
+            <Stack gap="sm" pt="xs">
+              {plan.rounds.map((round) => (
+                <Stack key={round.round} gap={4}>
+                  <Group gap="xs">
+                    <Text size="sm" fw={600}>
+                      {round.critiques.length === 1 && round.critiques[0].lens === "cue_detail"
+                        ? "Revision from the cues"
+                        : `Round ${round.round}`}
+                    </Text>
+                    <Badge size="sm" variant="light" color={round.revised ? "blue" : "gray"}>
+                      {round.revised ? "Revised" : "Not revised"}
+                    </Badge>
+                  </Group>
+                  {round.failure && (
+                    <Text size="xs" c="orange">
+                      The reviser failed, the earlier plan was kept: {round.failure}
+                    </Text>
+                  )}
+                  {round.critiques.map((critique) => (
+                    <Stack key={critique.lens} gap={2}>
+                      <Group gap="xs">
+                        <Text size="sm">{LENS_LABELS[critique.lens] ?? critique.lens}</Text>
+                        {critique.verdict === "ok" ? (
+                          <StatusBadge status="done" label="Fine" />
+                        ) : critique.verdict === "change" ? (
+                          <StatusBadge status="warning" label="Changes asked" />
+                        ) : (
+                          <StatusBadge status="failed" />
+                        )}
+                      </Group>
+                      {critique.failure && (
+                        <Text size="xs" c="orange">
+                          {critique.failure}
+                        </Text>
+                      )}
+                      {critique.notes.length > 0 && (
+                        <List size="xs">
+                          {critique.notes.map((note, index) => (
+                            <List.Item key={index}>
+                              <b>{note.target}:</b> {note.problem} {note.suggestion}
+                            </List.Item>
+                          ))}
+                        </List>
+                      )}
+                    </Stack>
+                  ))}
+                </Stack>
+              ))}
+            </Stack>
+          </Disclosure>
         </Paper>
       )}
     </Stack>
@@ -400,7 +392,7 @@ function MusicPlanView({ plan }: { plan: MusicPlanOut }) {
 function CueLine({ cue }: { cue: MusicPlanCue }) {
   return (
     <Group gap="xs" wrap="nowrap" align="flex-start">
-      <Badge size="sm" variant="light" color={KIND_COLORS[cue.kind] ?? "gray"}>
+      <Badge size="sm" variant="light" color={KIND_COLORS[cue.kind] ?? "gray"} style={{ flexShrink: 0 }}>
         {KIND_LABELS[cue.kind] ?? cue.kind}
       </Badge>
       <Text size="sm">
@@ -422,5 +414,10 @@ function anchorLines(cue: MusicPlanCue, timeline: MusicPlanOut["timeline"]): str
   if (cue.start_style)
     parts.push(`Start: ${START_STYLE_LABELS[cue.start_style] ?? cue.start_style}.`);
   if (cue.end_style) parts.push(`End: ${END_STYLE_LABELS[cue.end_style] ?? cue.end_style}.`);
+  for (const post of cue.posts ?? []) {
+    parts.push(
+      `Rises in the pause after ${refLabel(timeline, post.after)} (${formatSeconds(post.length_s)}).`,
+    );
+  }
   return parts.join(" ");
 }

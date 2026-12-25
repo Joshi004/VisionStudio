@@ -11,7 +11,8 @@ One job type makes every engine's video, and the test card of the Graphics tab:
 3. When the run has a voice, it adds it with FFmpeg, copying the video stream and cutting the
    speech to the video's length. Every engine gets the same audio. Without a voice there is no
    audio track.
-4. It stores the video as lab media and records the metrics.
+4. It stores the video as lab media and records the metrics. A `generated_component` render's
+   motion trace (`trace_lab_graphic`, SND-002) is queued in the same transaction.
 
 The input is `{requested: "lab_graphic_render", render_id}` for a render of a run, or
 `{requested: "lab_graphic_test_card", orientation, frames}` for the test card, which belongs to no
@@ -40,7 +41,14 @@ from app.jobs import motion_draw, phase_writer, phases, store
 from app.jobs.handlers import JobHandler
 from app.jobs.render_story import RenderFailed, run_ffmpeg
 from app.providers import motion_renderer
-from app.services import av_lab_render, ffmpeg, graphics_lab, graphics_python, graphics_render
+from app.services import (
+    av_lab_render,
+    ffmpeg,
+    graphic_traces,
+    graphics_lab,
+    graphics_python,
+    graphics_render,
+)
 from app.services.ffmpeg import VideoProbe
 from app.services.storage import Storage, StorageError, get_storage
 
@@ -171,12 +179,8 @@ class RenderLabGraphicHandler(JobHandler):
             "encoding": dict(graphics_render.ENCODING),
             "versions": versions,
         }
-        # The layout problems found before the render come first: they explain what the video
+        # A generated component's warnings (GFX-010) come first: they explain what the video
         # shows, the probe's warnings explain what the file is.
-        problems = graphics_render.input_warnings(plan.input)
-        metrics["layout_problems"] = len(problems)
-        # A generated component's warnings (GFX-010) are about numbers, not layout: they are
-        # counted on their own.
         untraced = graphics_render.component_warnings(plan.input)
         if plan.engine == "generated_component":
             metrics["untraced_numbers"] = len(untraced)
@@ -187,7 +191,7 @@ class RenderLabGraphicHandler(JobHandler):
             plan,
             stored.relative_path,
             metrics,
-            problems + untraced + warnings + repeat_warnings,
+            untraced + warnings + repeat_warnings,
         )
 
     async def _compare_with_original(
@@ -374,6 +378,7 @@ async def _save(
             render.metrics = metrics
             render.warnings = warnings
             render.last_error = None
+            await graphic_traces.queue_lab_trace(session, render)
             output["render_id"] = plan.render_id
         else:
             output.update(

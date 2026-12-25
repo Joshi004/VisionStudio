@@ -108,6 +108,7 @@ export function useGraphicsRun(runId: number | null) {
 export function useCreateGraphicsRun() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The run was not made" },
     mutationFn: async (body: GraphicRunCreate) => {
       const { data, error, response } = await api.POST("/api/lab/graphics/runs", { body });
       if (!data) {
@@ -126,6 +127,7 @@ export function useCreateGraphicsRun() {
 export function useUpdateGraphicsRender() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The verdict was not saved", errorShownInline: true },
     mutationFn: async (input: {
       renderId: number;
       body: { verdict?: GraphicVerdict | null; note?: string | null };
@@ -167,9 +169,13 @@ function unwrapClick(result: ClickResult, failed: string): GraphicRun {
  * The paid clicks of the director call (GFX-003). Each starts a model call and nothing else
  * runs it, so a button calls one of these only from a click. The runs are read again afterwards.
  */
-function useBriefClick<Argument = number>(send: (argument: Argument) => Promise<GraphicRun>) {
+function useBriefClick<Argument = number>(
+  send: (argument: Argument) => Promise<GraphicRun>,
+  errorTitle: string,
+) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle },
     mutationFn: send,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: GRAPHICS_LAB_KEY }),
   });
@@ -184,6 +190,7 @@ export function useStartGraphicsBrief() {
       }),
       "The brief was not started",
     ),
+    "The brief was not started",
   );
 }
 
@@ -196,6 +203,7 @@ export function useMakeAllGraphics() {
       }),
       "Make all was not started",
     ),
+    "Make all was not started",
   );
 }
 
@@ -208,6 +216,7 @@ export function useAskGraphicsAgain() {
       }),
       "The new run was not made",
     ),
+    "The new run was not made",
   );
 }
 
@@ -225,6 +234,7 @@ export function useAskEngineAgain() {
       }),
       "The engine was not asked again",
     ),
+    "The engine was not asked again",
   );
 }
 
@@ -240,6 +250,7 @@ export function useRenderGraphicAgain() {
       }),
       "The render was not started again",
     ),
+    "The render was not started again",
   );
 }
 
@@ -273,6 +284,7 @@ export function useNewestGraphicsTestCard() {
 export function useRenderGraphicsTestCard() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The test card was not started" },
     mutationFn: async (body: { orientation: GraphicOrientation; frames: number }) => {
       const { data, error, response } = await api.POST("/api/lab/graphics/test-cards", { body });
       if (!data) {
@@ -352,6 +364,7 @@ export function useGraphicsTrial(setNo: number | null) {
 export function useStartGraphicsTrial() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The trial was not started" },
     mutationFn: async (body: GraphicTrialCreate) => {
       const { data, error, response } = await api.POST("/api/lab/graphics/trials", { body });
       if (!data) {

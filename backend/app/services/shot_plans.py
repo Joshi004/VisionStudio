@@ -54,6 +54,9 @@ from app.services import (
     evidence_review,
     evidence_rounds,
     evidence_source_lines,
+    footage_decisions,
+    footage_placement,
+    graphic_overlays,
     graphic_suggestions,
     h3_lengths,
     provenance,
@@ -64,12 +67,15 @@ from app.services import (
     shot_planning_writer,
     shot_staging,
     speech_synthesis,
+    split_stretches,
     story_bible,
     take_timings,
     user_feedback,
+    visuals_pass,
     word_timings,
 )
 from app.services.projects import prompt_mode
+from app.services.take_map import NO_REPLACED, ReplacedSpan, TakeMap, TakeMapError, unit_words
 
 _logger = logging.getLogger(__name__)
 
@@ -93,6 +99,9 @@ CUT_PLAN_NO_EDIT: Final = (
 )
 # How many of a project's newest planning jobs are read to find each scene's newest one.
 _JOB_LOOKBACK: Final = 500
+# The shot types that footage or a graphic overlay can hide completely (FTG-016): the presenter,
+# B-roll and the planner's own graphic shots. Evidence and sound bite shots never are.
+HIDEABLE_SHOT_TYPES: Final = (*cut_planning_writer.CUT_TYPES, cut_planning_writer.GRAPHIC)
 
 STORY_BIBLE_KIND: Final = "story_bible"
 SCENE_DISCOVERY_KIND: Final = "scene_discovery"
@@ -161,6 +170,40 @@ class SceneEntry:
     # The evidence shots of this scene drawn split with a callout (EVD-016): the callout ids that
     # land in each shot, by shot id.
     splits: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # The graphic overlays of this scene (OVL-003): the words the owner suggested a graphic for,
+    # placed on the scene's timeline over the shots under them, and the suggestions that got none.
+    # Worked out on read from the suggestions, the take and the timeline; empty unless the plan is
+    # current and the scene has suggestions.
+    overlays: tuple[graphic_overlays.Overlay, ...] = ()
+    unplaced_overlays: tuple[graphic_overlays.Unplaced, ...] = ()
+    # The overlays of the scenes before whose words run on into this one (VIS-004), each with its
+    # part here, and the suggestions whose words run on across one of this scene's cuts but are
+    # drawn as two graphics, with why. A joined overlay is in `overlays` of the scene where its
+    # words start, and runs on past that scene's end.
+    carried_overlays: tuple[graphic_overlays.Carried, ...] = ()
+    overlay_notes: tuple[graphic_overlays.CutNote, ...] = ()
+    # Where an overlay and evidence share the screen (OVL-007, TRN-003): the split stretches of
+    # this scene and the overlays that meet evidence but are drawn full screen over it. The cards
+    # a stretch shows only in its split are no longer in `cards` (a card also shown alone stays),
+    # and its evidence shots are not in `splits`.
+    stretches: tuple[split_stretches.Stretch, ...] = ()
+    refused_stretches: tuple[split_stretches.Refused, ...] = ()
+    # The footage over this scene's shots (FTG-004): each piece the owner chose to show on a
+    # footage mark, placed on the scene's timeline; the marks that got none; and the pieces left
+    # out or cut short. Worked out on read from the marks, the pieces shown, the take and the
+    # timeline; empty unless the plan is current and the scene has footage to show.
+    footage: tuple[footage_placement.PlacedPiece, ...] = ()
+    unplaced_footage: tuple[footage_placement.Unplaced, ...] = ()
+    footage_notes: tuple[footage_placement.PieceNote, ...] = ()
+    # The pieces placed in a scene before that are on screen in this one (VIS-005): a mark's run
+    # across a scene cut is placed as one in the scene where its words start, and its pieces go on
+    # past that scene's end.
+    carried_footage: tuple[footage_placement.CarriedPiece, ...] = ()
+    # The presenter, B-roll and graphic shots that footage, graphic overlays and split stretches
+    # cover from their first frame to their last (FTG-016). Worked out on read; empty unless the
+    # plan is current. Whether such a shot is left out of the H3 chain also depends on its having
+    # no take yet (`shot_definitions.SceneEntry.hidden`).
+    hidden_shot_ids: frozenset[str] = frozenset()
 
     @property
     def content(self) -> dict[str, Any] | None:
@@ -227,7 +270,8 @@ class _Loaded:
     continuous: bool
     clocks: dict[str, take_timings.TakeClock]
     # The words of the story the owner suggests a graphic for (`project.graphic_suggestions`).
-    # Empty unless the project has graphics on.
+    # Empty unless the project has graphics on. A plan never depends on them (OVL-002): they are
+    # placed as overlays on read (`graphic_suggestions.scene_suggestions`, OVL-003).
     suggestions: list[dict[str, Any]]
     # The claims the owner chose to show evidence for (EVD-009), in story order. Empty unless the
     # project has evidence on and its newest round is reviewed.
@@ -238,10 +282,23 @@ class _Loaded:
     # evidence shots that are drawn split. Empty unless the project has evidence and callouts on,
     # and a callout plan that is current and not being written.
     callouts: tuple[dict[str, Any], ...] = ()
+    # The sound bite clips the owner accepted and chose to show (SB-008), in story order. Empty
+    # unless the project has evidence on and its newest round is reviewed.
+    soundbites: list[evidence_review.ShownSoundbite] = field(default_factory=list)
+    # The footage marks that have pieces to show (FTG-004), in story order. Empty unless the
+    # project has footage on. A plan never depends on them: they are placed on read.
+    footage: list[footage_decisions.ShownFootageMark] = field(default_factory=list)
+    # The project's frame rate: footage is placed down to one frame a piece (VIS-002).
+    fps: int = 24
 
 
 EVIDENCE_FIRST_MESSAGE: Final = (
     "Gather the evidence first: the shots are planned with the evidence the owner chose to show."
+)
+# A plan goes out of date for evidence only when what one of its evidence shots shows is no
+# longer shown (OVL-006). New evidence is a card.
+EVIDENCE_SHOT_CHANGED_MESSAGE: Final = (
+    "The evidence that a shot of this scene shows is no longer shown, or has moved."
 )
 
 
@@ -268,13 +325,20 @@ async def _load(session: AsyncSession, project: Project) -> _Loaded:
         policy_problem = str(exc)
 
     evidence: list[evidence_review.ShownClaim] = []
+    soundbites: list[evidence_review.ShownSoundbite] = []
     evidence_problem: str | None = None
     if evidence_claims.wanted(project):
-        # Shots wait for the evidence step (EV-9): its newest round has to be reviewed.
-        if evidence_rounds.is_done(await evidence_rounds.state(session, project)):
-            evidence = await evidence_review.shown_claims(session, project)
-        else:
+        # The claims a reviewed round covers are shown whether or not others wait (OVL-006). A
+        # scene is only held back from being planned (EV-9) while a claim waits for research; a
+        # scene whose plan exists is not, because its plan never depended on that claim.
+        evidence = await evidence_review.shown_claims(session, project)
+        soundbites = await evidence_review.shown_soundbites(session, project)
+        if not evidence_rounds.is_done(await evidence_rounds.state(session, project)):
             evidence_problem = EVIDENCE_FIRST_MESSAGE
+    # VIS-009: with AI suggestions off, no scene is planned while a visuals layer waits for the
+    # visuals pass, so no clip is made that the evidence, footage or graphics would change.
+    if visuals_pass.waiting_layers(project):
+        evidence_problem = visuals_pass.VISUALS_FIRST_MESSAGE
 
     callouts: tuple[dict[str, Any], ...] = ()
     if evidence_claims.wanted(project) and callout_plan.wanted(project):
@@ -303,6 +367,9 @@ async def _load(session: AsyncSession, project: Project) -> _Loaded:
         evidence=evidence,
         evidence_problem=evidence_problem,
         callouts=callouts,
+        soundbites=soundbites,
+        footage=await footage_decisions.shown_marks(session, project),
+        fps=project.fps,
     )
 
 
@@ -348,32 +415,80 @@ def _scene_evidence(
         found["id"]: found["words"]
         for found in graphic_suggestions.take_suggestions(item["text"], start, words, entries)
     }
-    return [
-        {
+    quoted = _soundbite_words(loaded, item, words)
+    found_claims: list[dict[str, Any]] = []
+    for claim in mine:
+        positions = covered.get(claim.id, [])
+        entry: dict[str, Any] = {
             "id": claim.id,
             "text": claim.text,
-            "words": covered.get(claim.id, []),
+            "words": positions,
             "pieces": [piece.item_key for piece in claim.pieces],
         }
-        for claim in mine
-    ]
+        if quoted.intersection(positions):
+            # Its words overlap a sound bite: it gets no evidence shot (SB-008). The key is only
+            # there when it is true, so every other scene's record is as it was.
+            entry["on_soundbite"] = True
+        found_claims.append(entry)
+    return found_claims
 
 
-def _scene_suggestions(
+def _scene_soundbites(
     loaded: _Loaded, item: dict[str, Any], words: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """The graphic suggestions that cover words of this scene's take: `[{id, text, words}]`,
-    the positions (from 0) counted in `words`. Empty when there are none. They are placed with
-    the scene's position in the story, so they are left out when the story is no longer the one
-    the scenes were found in (the plan is out of date then, and says so).
+    """The sound bites of this scene (SB-008): `[{id, text, words, item_key}]`, in story order. A
+    sound bite belongs to the scene that holds its first word. `words` are the positions (from 0)
+    of its quote in the take, and are empty when the quote is not one unbroken run of words in
+    this take (it reaches into another scene, a word is missing, or an earlier sound bite already
+    has one of its words): the narrator then reads it. Empty when there are none, or when the
+    story is no longer the one the scenes were found in.
     """
     story = loaded.story
-    if not loaded.suggestions or story is None:
+    if not loaded.soundbites or story is None:
         return []
     start, end = item["start"], item["end"]
     if story[start:end] != item["text"]:
         return []
-    return graphic_suggestions.take_suggestions(item["text"], start, words, loaded.suggestions)
+    mine = [bite for bite in loaded.soundbites if start <= bite.start < end]
+    if not mine:
+        return []
+    entries = [
+        {"id": bite.id, "start": bite.start, "end": bite.end, "text": bite.text} for bite in mine
+    ]
+    covered = {
+        found["id"]: found["words"]
+        for found in graphic_suggestions.take_suggestions(item["text"], start, words, entries)
+    }
+    taken: set[int] = set()
+    quotes: list[dict[str, Any]] = []
+    for bite in mine:
+        positions = covered.get(bite.id, [])
+        unbroken = (
+            bool(positions)
+            and bite.end <= end
+            and positions == list(range(positions[0], positions[0] + len(positions)))
+            and not taken.intersection(positions)
+        )
+        if unbroken:
+            taken.update(positions)
+        quotes.append(
+            {
+                "id": bite.id,
+                "text": bite.text,
+                "words": positions if unbroken else [],
+                "item_key": bite.item_key,
+            }
+        )
+    return quotes
+
+
+def _soundbite_words(
+    loaded: _Loaded, item: dict[str, Any], words: list[dict[str, Any]]
+) -> set[int]:
+    """The positions in the take of every word that a sound bite of this scene replaces."""
+    return {
+        position for quote in _scene_soundbites(loaded, item, words) for position in quote["words"]
+    }
 
 
 def _unit_problems(scene: speech_synthesis.SceneAudio) -> list[str]:
@@ -425,7 +540,8 @@ def _scene_refusal(
 ) -> str | None:
     """Why this scene's shots cannot be planned now, or None. A continuous explainer is not
     judged by its units' audio, which it never makes, but by its scene's take (`clock`). With
-    `evidence_problem` (evidence is on and not reviewed yet, EVD-009) it cannot be planned yet.
+    `evidence_problem` (evidence is on and not reviewed yet, EVD-009, or the visuals are not
+    decided yet, VIS-009) it cannot be planned yet.
     """
     if definition is None or definition.row is None:
         return "Define this scene first: its shots are planned from its definition."
@@ -609,14 +725,14 @@ def _prepare(project: Project, loaded: _Loaded, scene: speech_synthesis.SceneAud
         assert clock.timing is not None and clock.audio.duration_s is not None
         units, infos = _take_units(scene, clock)
         take = _take_input(clock)
-        marked = _scene_suggestions(loaded, item, take["words"])
-        if marked:
-            # Only a scene with marked words has the key, so every other job is as it was.
-            take["suggestions"] = marked
         proved = _scene_evidence(loaded, item, take["words"])
         if proved:
             # Likewise only a scene with evidence to show has this key (EVD-009).
             take["evidence"] = proved
+        quoted = _scene_soundbites(loaded, item, take["words"])
+        if quoted:
+            # And only a scene with a sound bite to place has this one (SB-008).
+            take["soundbites"] = quoted
         audio_artifacts.append(
             {
                 "kind": SPEECH_TAKE_KIND,
@@ -652,11 +768,11 @@ def _prepare(project: Project, loaded: _Loaded, scene: speech_synthesis.SceneAud
                 }
             )
 
-    suggestions_hash = graphic_suggestions.fingerprint(
-        take["suggestions"] if take is not None and "suggestions" in take else []
-    )
     evidence_hash = graphic_suggestions.fingerprint(
         take["evidence"] if take is not None and "evidence" in take else []
+    )
+    soundbites_hash = graphic_suggestions.fingerprint(
+        take["soundbites"] if take is not None and "soundbites" in take else []
     )
     inputs = {
         "project_id": project.id,
@@ -665,9 +781,9 @@ def _prepare(project: Project, loaded: _Loaded, scene: speech_synthesis.SceneAud
         "scene_text_sha256": event_extraction_writer.scene_text_sha256(item["text"]),
         # Only a scene with evidence to show has this key (EVD-009); see `_evidence_reasons`.
         **({"evidence_sha256": evidence_hash} if evidence_hash else {}),
-        # Only a scene with marked words has this key. A plan without it is current when the
-        # scene has none (see `_suggestion_reasons`).
-        **({"graphic_suggestions_sha256": suggestions_hash} if suggestions_hash else {}),
+        # Only a scene with a sound bite to place has this one (SB-008); see `_soundbite_reasons`.
+        # The clip's length is not in it: a new cut changes the timeline, never the plan.
+        **({"soundbites_sha256": soundbites_hash} if soundbites_hash else {}),
         "artifacts": [
             {"kind": STORY_BIBLE_KIND, "id": bible.id, "version": bible.version},
             {
@@ -1039,58 +1155,110 @@ def _take_reasons(row: ShotPlan, clock: take_timings.TakeClock | None) -> list[s
     return []
 
 
-def _suggestion_reasons(
-    row: ShotPlan, loaded: _Loaded, item: dict[str, Any], clock: take_timings.TakeClock | None
-) -> list[str]:
-    """Why a cut plan no longer fits the graphic suggestions of its scene. A plan made before
-    suggestions existed records none, which is the same as a scene with none. A take that is not
-    ready has no words to place them on, so it gives no reason here.
-    """
-    if not isinstance(row.inputs, dict) or clock is None or not clock.words:
-        return []
-    now = graphic_suggestions.fingerprint(_scene_suggestions(loaded, item, clock.words))
-    if row.inputs.get("graphic_suggestions_sha256") == now:
-        return []
-    return ["The graphic suggestions for this scene changed since these shots were planned."]
-
-
 def _evidence_reasons(
     row: ShotPlan, loaded: _Loaded, item: dict[str, Any], clock: take_timings.TakeClock | None
 ) -> list[str]:
-    """Why a cut plan no longer fits the evidence the owner chose to show in its scene (EVD-009):
-    a decision or an import changed which pieces are shown, or where. A plan made before evidence
-    existed records none, which is the same as a scene with none. A take that is not ready has
-    no words to place the claims on, so it gives no reason here.
+    """Why a cut plan no longer fits the evidence its own evidence shots show (EVD-009, OVL-006):
+    a piece one of them shows is no longer shown, its claim is gone, changed or is now a sound
+    bite's, or the claim's words are no longer where the shot is. Evidence that was added (a
+    claim, or a piece after the ones shown) is no reason: it gets a card (`evidence_cards`). A
+    plan with no evidence shot never has a reason here. A take that is not ready has no words to
+    place the claims on, so it gives none either.
+    """
+    if not isinstance(row.inputs, dict) or not isinstance(row.content, dict):
+        return []
+    if clock is None or not clock.words:
+        return []
+    evidence_shots = [
+        shot
+        for shot in row.content.get("shots") or []
+        if isinstance(shot, dict)
+        and shot.get("type") == scene_timeline.EVIDENCE_SHOT_TYPE
+        and isinstance(shot.get("evidence"), dict)
+    ]
+    if not evidence_shots:
+        return []
+    now = {claim["id"]: claim for claim in _scene_evidence(loaded, item, clock.words)}
+    planned_text = {
+        entry["claim_id"]: entry.get("text")
+        for entry in row.content.get(cut_planning_writer.EVIDENCE_KEY) or []
+        if isinstance(entry, dict) and "claim_id" in entry
+    }
+    changed = [EVIDENCE_SHOT_CHANGED_MESSAGE]
+    checked: set[str] = set()
+    for shot in evidence_shots:
+        about = shot["evidence"]
+        claim_id = about.get("claim_id")
+        claim = now.get(claim_id)
+        if (
+            claim is None
+            or claim.get("on_soundbite")
+            or not claim["words"]
+            or about.get("item_key") not in claim["pieces"]
+        ):
+            return changed
+        planned = planned_text.get(claim_id)
+        if planned is not None and planned != claim["text"]:
+            return changed
+        if claim_id in checked:
+            continue
+        checked.add(claim_id)
+        # The claim's first shot still touches the claim's words (words are numbered from 1).
+        first_word, last_word = min(claim["words"]) + 1, max(claim["words"]) + 1
+        starts, ends = shot.get("start_word"), shot.get("last_word")
+        if (
+            isinstance(starts, int)
+            and isinstance(ends, int)
+            and (starts > last_word or ends < first_word - cut_planning_writer.EVIDENCE_LEAD_WORDS)
+        ):
+            return changed
+    return []
+
+
+def _soundbite_reasons(
+    row: ShotPlan, loaded: _Loaded, item: dict[str, Any], clock: take_timings.TakeClock | None
+) -> list[str]:
+    """Why a cut plan no longer fits the sound bites of its scene (SB-008): a clip was accepted,
+    rejected or is no longer shown, or its quote moved. A new cut of a clip is not one: only the
+    timeline changes. A plan made before sound bites existed records none, which is the same as a
+    scene with none. A take that is not ready has no words to place the quotes on.
     """
     if not isinstance(row.inputs, dict) or clock is None or not clock.words:
         return []
-    now = graphic_suggestions.fingerprint(_scene_evidence(loaded, item, clock.words))
-    if row.inputs.get("evidence_sha256") == now:
+    now = graphic_suggestions.fingerprint(_scene_soundbites(loaded, item, clock.words))
+    if row.inputs.get("soundbites_sha256") == now:
         return []
-    return ["The evidence to show in this scene changed since these shots were planned."]
+    return ["The sound bites of this scene changed since these shots were planned."]
 
 
 def _claim_times(
-    loaded: _Loaded, item: dict[str, Any], clock: take_timings.TakeClock, lead_in_s: float
+    loaded: _Loaded,
+    item: dict[str, Any],
+    clock: take_timings.TakeClock,
+    take_map: TakeMap,
 ) -> list[evidence_cards.ClaimTime]:
     """The claims with evidence to show whose words are in this scene's take, placed on the
-    scene's timeline (`lead_in_s` after the start of the scene, like the shots)."""
+    scene's timeline by `take_map`, like the shots."""
     found: list[evidence_cards.ClaimTime] = []
     for claim in _scene_evidence(loaded, item, clock.words):
         positions = [position for position in claim["words"] if 0 <= position < len(clock.words)]
-        if not positions or not claim["pieces"]:
+        if not positions or not claim["pieces"] or claim.get("on_soundbite"):
             continue
         first = clock.words[min(positions)].get("start")
         last = clock.words[max(positions)].get("end")
         if not isinstance(first, int | float) or not isinstance(last, int | float):
             continue
+        try:
+            first_s, last_s = take_map.to_scene(float(first)), take_map.to_scene(float(last))
+        except TakeMapError:
+            continue  # a word of the claim is in a sound bite's clip: no card for it (SB-008)
         found.append(
             evidence_cards.ClaimTime(
                 claim_id=str(claim["id"]),
                 text=str(claim["text"]),
                 pieces=tuple(claim["pieces"]),
-                first_s=round(lead_in_s + float(first), 3),
-                last_s=round(lead_in_s + float(last), 3),
+                first_s=first_s,
+                last_s=last_s,
             )
         )
     return found
@@ -1114,8 +1282,9 @@ def _evidence_overlays(
         return nothing
     if not cut_planning_writer.is_cut_plan(row.content):
         return nothing
-    lead_in = float(row.content[cut_planning_writer.CUT_PLAN_KEY]["lead_in_s"])
-    claims = _claim_times(loaded, item, clock, lead_in)
+    if timeline.take_map is None:
+        return nothing
+    claims = _claim_times(loaded, item, clock, timeline.take_map)
     if not claims:
         return nothing
     spans = {span.shot_id: span for span in timeline.shots}
@@ -1144,6 +1313,291 @@ def _evidence_overlays(
     return placement.cards, placement.unplaced, lines
 
 
+def _pauses(words: list[dict[str, Any]], take_map: TakeMap) -> list[float]:
+    """The scene times of the gaps between the words of a take, where a cut can go. A gap in a
+    sound bite's clip, or next to a word without a time, is left out."""
+    pauses: list[float] = []
+    for number in range(2, len(words) + 1):
+        try:
+            pauses.append(take_map.to_scene(cut_planning_writer.cut_time(words, number)))
+        except (TakeMapError, KeyError, TypeError, ValueError):
+            continue
+    return pauses
+
+
+def _split_stretches(
+    scene_id: str,
+    row: ShotPlan | None,
+    timeline: scene_timeline.SceneTimeline | None,
+    clock: take_timings.TakeClock | None,
+    overlays: tuple[graphic_overlays.Overlay, ...],
+    cards: tuple[evidence_cards.Card, ...],
+) -> split_stretches.Found:
+    """The places where an overlay and evidence share the screen (OVL-007): an overlay that meets
+    a full-screen evidence shot or a card. Nothing without overlays or without evidence. The
+    changes of layout inside a stretch go on gaps between the take's words (TRN-003)."""
+    nothing = split_stretches.Found(stretches=(), refused=())
+    if not overlays or row is None or timeline is None:
+        return nothing
+    spans = {span.shot_id: span for span in timeline.shots}
+    evidence: list[evidence_cards.Slot] = []
+    bites: list[evidence_cards.Slot] = []
+    for shot in row.content["shots"]:
+        span = spans.get(str(shot["id"]))
+        if span is None:
+            continue
+        kind = shot.get("type")
+        about = shot.get("evidence")
+        if kind == scene_timeline.EVIDENCE_SHOT_TYPE and isinstance(about, dict):
+            if isinstance(about.get("item_key"), str):
+                evidence.append(
+                    evidence_cards.Slot(
+                        shot_id=str(shot["id"]),
+                        type=evidence_cards.EVIDENCE,
+                        start_s=span.start_s,
+                        end_s=span.end_s,
+                        claim_id=about.get("claim_id"),
+                        item_key=about["item_key"],
+                    )
+                )
+        elif kind == scene_timeline.SOUNDBITE_SHOT_TYPE:
+            bites.append(
+                evidence_cards.Slot(
+                    shot_id=str(shot["id"]),
+                    type=evidence_cards.SOUNDBITE,
+                    start_s=span.start_s,
+                    end_s=span.end_s,
+                )
+            )
+    if not evidence and not cards:
+        return nothing
+    pauses = (
+        _pauses(clock.words, timeline.take_map)
+        if clock is not None and clock.words and timeline.take_map is not None
+        else []
+    )
+    return split_stretches.find(scene_id, overlays, evidence, cards, bites, pauses)
+
+
+def _graphic_overlays(
+    loaded: _Loaded,
+    item: dict[str, Any],
+    row: ShotPlan | None,
+    timeline: scene_timeline.SceneTimeline | None,
+    clock: take_timings.TakeClock | None,
+) -> tuple[tuple[graphic_overlays.Overlay, ...], tuple[graphic_overlays.Unplaced, ...]]:
+    """The graphic overlays of a scene with a current cut plan, and the suggestions that got none
+    (OVL-003). Each run of words of a suggestion that no sound bite replaces is placed on the
+    scene's timeline by `graphic_overlays.place_overlays`, from the cut times of its words, the
+    way the shots are. Nothing for any other scene, and nothing without suggestions.
+    """
+    if not loaded.suggestions or row is None or timeline is None or clock is None:
+        return (), ()
+    words = clock.words
+    take_map = timeline.take_map
+    if not words or take_map is None or not cut_planning_writer.is_cut_plan(row.content):
+        return (), ()
+    bites = _soundbite_words(loaded, item, words)
+    found = graphic_suggestions.scene_suggestions(
+        loaded.story, item, words, loaded.suggestions, bites
+    )
+    scene_id = str(item["id"])
+    # The owner's note of each suggestion (REV-009), by id: every run of it carries the note.
+    notes = {
+        str(entry["id"]): entry["note"]
+        for entry in loaded.suggestions
+        if isinstance(entry.get("note"), str) and entry["note"]
+    }
+    wanted: list[graphic_overlays.Wanted] = []
+    unplaced: list[graphic_overlays.Unplaced] = []
+    for suggestion in found:
+        suggestion_id, text = str(suggestion["id"]), str(suggestion["text"])
+        if suggestion.get("reason"):
+            unplaced.append(
+                graphic_overlays.Unplaced(
+                    scene_id, suggestion_id, text, None, graphic_overlays.SOUNDBITE
+                )
+            )
+            continue
+        positions = [position for position in suggestion["words"] if 0 <= position < len(words)]
+        for first, last in graphic_overlays.runs(positions, bites):
+            run = (first + 1, last + 1)
+            run_text = " ".join(str(words[position]["text"]) for position in range(first, last + 1))
+            if first == last and suggestion.get("trimmed"):
+                unplaced.append(
+                    graphic_overlays.Unplaced(
+                        scene_id,
+                        suggestion_id,
+                        run_text,
+                        f"{scene_id}/{run[0]}-{run[1]}",
+                        graphic_overlays.ONE_WORD,
+                    )
+                )
+                continue
+            try:
+                # The first shot owns the lead-in; the last one runs on to the end of the scene.
+                start_s = (
+                    0.0
+                    if first == 0
+                    else take_map.to_scene(cut_planning_writer.cut_time(words, first + 1))
+                )
+                end_s = (
+                    timeline.total_s
+                    if last == len(words) - 1
+                    else take_map.to_scene(cut_planning_writer.cut_time(words, last + 2))
+                )
+            except (TakeMapError, KeyError, TypeError, ValueError):
+                continue  # a cut time is in a sound bite's clip or a word has no time
+            wanted.append(
+                graphic_overlays.Wanted(
+                    scene_id=scene_id,
+                    suggestion_id=suggestion_id,
+                    text=run_text,
+                    first_word=run[0],
+                    last_word=run[1],
+                    start_s=start_s,
+                    end_s=end_s,
+                    note=notes.get(suggestion_id),
+                )
+            )
+    types = {str(shot["id"]): str(shot.get("type")) for shot in row.content["shots"]}
+    slots = [
+        evidence_cards.Slot(
+            shot_id=span.shot_id,
+            type=types.get(span.shot_id, ""),
+            start_s=span.start_s,
+            end_s=span.end_s,
+        )
+        for span in timeline.shots
+    ]
+    placement = graphic_overlays.place_overlays(wanted, slots, timeline.total_s)
+    return placement.overlays, tuple(unplaced) + placement.unplaced
+
+
+def _footage_runs(
+    loaded: _Loaded,
+    item: dict[str, Any],
+    row: ShotPlan | None,
+    timeline: scene_timeline.SceneTimeline | None,
+    clock: take_timings.TakeClock | None,
+    overlays: tuple[graphic_overlays.Overlay, ...],
+    stretches: tuple[split_stretches.Stretch, ...],
+    carried: tuple[graphic_overlays.Carried, ...] = (),
+) -> tuple[footage_placement.SceneRuns, list[footage_placement.Unplaced]]:
+    """What the footage of a scene with a current cut plan (FTG-004) is placed from, and the marks
+    whose words are all a sound bite's. Each run of words of a mark that no sound bite replaces is
+    one `footage_placement.Wanted`, from the cut times of its words, the way the shots are. The
+    runs are placed for all scenes together (`footage_placement.place_story`), so a mark's runs
+    across a scene cut are one (VIS-005). A scene without footage to show is not current here.
+    """
+    nothing = footage_placement.SceneRuns(
+        scene_id=str(item["id"]),
+        current=False,
+        total_s=timeline.total_s if timeline is not None else 0.0,
+        word_count=len(clock.words) if clock is not None else 0,
+        story_start=int(item.get("start", 0)),
+        story_end=int(item.get("end", 0)),
+        wanted=(),
+    )
+    if not loaded.footage or row is None or timeline is None or clock is None:
+        return nothing, []
+    words = clock.words
+    take_map = timeline.take_map
+    if not words or take_map is None or not cut_planning_writer.is_cut_plan(row.content):
+        return nothing, []
+    bites = _soundbite_words(loaded, item, words)
+    marks = {mark.id: mark for mark in loaded.footage}
+    entries = [
+        {"id": mark.id, "start": mark.start, "end": mark.end, "text": mark.text}
+        for mark in loaded.footage
+    ]
+    found = graphic_suggestions.scene_suggestions(loaded.story, item, words, entries, bites)
+    scene_id = str(item["id"])
+    wanted: list[footage_placement.Wanted] = []
+    unplaced: list[footage_placement.Unplaced] = []
+    for suggestion in found:
+        mark = marks[str(suggestion["id"])]
+        if suggestion.get("reason"):
+            unplaced.append(
+                footage_placement.Unplaced(
+                    scene_id, mark.id, mark.text, None, footage_placement.SOUNDBITE
+                )
+            )
+            continue
+        pieces = tuple(
+            footage_placement.Piece(piece.item_key, piece.kind, piece.length_s)
+            for piece in mark.pieces
+        )
+        positions = [position for position in suggestion["words"] if 0 <= position < len(words)]
+        for first, last in graphic_overlays.runs(positions, bites):
+            try:
+                # The first shot owns the lead-in; the last one runs on to the end of the scene.
+                start_s = (
+                    0.0
+                    if first == 0
+                    else take_map.to_scene(cut_planning_writer.cut_time(words, first + 1))
+                )
+                end_s = (
+                    timeline.total_s
+                    if last == len(words) - 1
+                    else take_map.to_scene(cut_planning_writer.cut_time(words, last + 2))
+                )
+                run_words = tuple(
+                    footage_placement.WordAt(
+                        position + 1,
+                        take_map.to_scene(float(words[position]["start"])),
+                        take_map.to_scene(float(words[position]["end"])),
+                    )
+                    for position in range(first, last + 1)
+                )
+            except (TakeMapError, KeyError, TypeError, ValueError):
+                continue  # a time is in a sound bite's clip or a word has no time
+            wanted.append(
+                footage_placement.Wanted(
+                    scene_id=scene_id,
+                    mark_id=mark.id,
+                    text=mark.text,
+                    pieces=pieces,
+                    words=run_words,
+                    start_s=start_s,
+                    end_s=end_s,
+                    trimmed=bool(suggestion.get("trimmed")),
+                )
+            )
+    types = {str(shot["id"]): str(shot.get("type")) for shot in row.content["shots"]}
+    slots = [
+        evidence_cards.Slot(
+            shot_id=span.shot_id,
+            type=types.get(span.shot_id, ""),
+            start_s=span.start_s,
+            end_s=span.end_s,
+        )
+        for span in timeline.shots
+    ]
+    # Footage never covers a graphic overlay or a split stretch (FT-12), nor the part of an
+    # overlay from the scene before (VIS-004).
+    blocked = (
+        [(overlay.start_s, overlay.end_s) for overlay in overlays]
+        + [(stretch.start_s, stretch.end_s) for stretch in stretches]
+        + [(entry.part.start_s, entry.part.end_s) for entry in carried]
+    )
+    return (
+        footage_placement.SceneRuns(
+            scene_id=scene_id,
+            current=True,
+            total_s=timeline.total_s,
+            word_count=len(words),
+            story_start=int(item.get("start", 0)),
+            story_end=int(item.get("end", 0)),
+            wanted=tuple(wanted),
+            slots=tuple(slots),
+            blocked=tuple(blocked),
+            pauses=tuple(_pauses(words, take_map)),
+        ),
+        unplaced,
+    )
+
+
 def _split_shots(
     loaded: _Loaded,
     item: dict[str, Any],
@@ -1165,6 +1619,11 @@ def _split_shots(
         for shot in row.content["shots"]
         if shot.get("type") == scene_timeline.EVIDENCE_SHOT_TYPE
     }
+    bite_ids = {
+        str(shot["id"])
+        for shot in row.content["shots"]
+        if shot.get("type") == scene_timeline.SOUNDBITE_SHOT_TYPE
+    }
     shots = [
         evidence_layout.ShotAt(span.shot_id, round(span.start_s * 1000), round(span.end_s * 1000))
         for span in timeline.shots
@@ -1172,6 +1631,7 @@ def _split_shots(
     ]
     if not mine or not shots:
         return {}
+    take_map = timeline.take_map or NO_REPLACED
     spans = {span.unit_id: span for span in clock.spans}
     units: dict[str, callout_render.CalloutUnit] = {}
     for placed in timeline.units:
@@ -1183,22 +1643,24 @@ def _split_shots(
             unit_id=placed.unit_id,
             start_ms=round(placed.start_s * 1000),
             end_ms=round(placed.end_s * 1000),
-            words=tuple(
-                (
-                    str(word["text"]),
-                    float(word["start"]) - span.start,
-                    float(word["end"]) - span.start,
-                )
-                for word in clock.words[span.first_word : span.last_word + 1]
-            ),
+            words=unit_words(clock.words, span.first_word, span.last_word, span.start, take_map),
         )
     total_ms = round(timeline.total_s * 1000)
+    # A callout that starts in a sound bite's window is left out of the render (SB-008), so it
+    # splits no shot here either.
+    bites_ms = [
+        (round(span.start_s * 1000), round(span.end_s * 1000))
+        for span in timeline.shots
+        if span.shot_id in bite_ids
+    ]
     times: list[evidence_layout.CalloutAt] = []
     for callout in mine:
         unit = units.get(str(callout.get("unit_id")))
         if unit is None:
             continue
         start_ms, end_ms = callout_render.timing_of(callout, unit, total_ms)
+        if any(first <= start_ms < last for first, last in bites_ms):
+            continue
         times.append(
             evidence_layout.CalloutAt(
                 callout_id=str(callout["id"]),
@@ -1266,8 +1728,8 @@ def _out_of_date_reasons(
         # The shots start on the words of the take, so a take made or timed again is a change.
         clock = loaded.clocks.get(scene.scene.item["id"])
         reasons.extend(_take_reasons(row, clock))
-        reasons.extend(_suggestion_reasons(row, loaded, scene.scene.item, clock))
         reasons.extend(_evidence_reasons(row, loaded, scene.scene.item, clock))
+        reasons.extend(_soundbite_reasons(row, loaded, scene.scene.item, clock))
     else:
         now = {item.unit["id"]: item for item in scene.units}
         reasons.extend(_audio_reasons(row, loaded.policy, now))
@@ -1417,14 +1879,48 @@ def _cut_units(
     ]
 
 
+def _bite_seconds(
+    soundbites: list[evidence_review.ShownSoundbite],
+) -> dict[tuple[str, str], float]:
+    """The length of each shown sound bite's cut, by `(claim id, item key)`: what the clip plays
+    for. Its cut in seconds moved to whole frames, so the shot ends on a frame (SB-008). The
+    render (SB-009) fades inside this length and never changes it."""
+    return {
+        (bite.id, bite.item_key): cut_planning_writer.frame_time(bite.seconds)
+        for bite in soundbites
+    }
+
+
+def _take_map_of(content: dict[str, Any], bites: dict[tuple[str, str], float]) -> TakeMap:
+    """The take map of a cut plan: its lead-in and a replaced span for each of its sound bite
+    shots, as long as the clip the owner accepted now plays. A shot whose clip is not shown any
+    more (or is another one) keeps the take's own length, so nothing moves: the plan says it is
+    out of date."""
+    spans: list[ReplacedSpan] = []
+    for shot in content["shots"]:
+        about = shot.get("soundbite")
+        if shot.get("type") != scene_timeline.SOUNDBITE_SHOT_TYPE or not isinstance(about, dict):
+            continue
+        start, end = float(shot["start_s"]), float(shot["end_s"])
+        seconds = bites.get((str(about.get("claim_id")), str(about.get("item_key"))))
+        length = max(0.0, seconds) if seconds is not None else end - start
+        spans.append(ReplacedSpan(start, end, length))
+    return TakeMap(
+        lead_in_s=float(content[cut_planning_writer.CUT_PLAN_KEY]["lead_in_s"]),
+        replaced=tuple(spans),
+    )
+
+
 def _timeline_of(
     row: ShotPlan | None,
     policy: duration_policy.DurationPolicy | None,
     kinds_by_plan: dict[int, dict[str, str]],
     clock: take_timings.TakeClock | None = None,
+    bites: dict[tuple[str, str], float] | None = None,
 ) -> scene_timeline.SceneTimeline | None:
     """The timeline of a scene's newest plan, or None when it cannot be worked out. `clock` is
-    the scene's take clock, used only by a cut plan for the places of its speech units.
+    the scene's take clock, used only by a cut plan for the places of its speech units. `bites`
+    are the lengths of the shown sound bite clips (`_bite_seconds`), used only by a cut plan.
     """
     if row is None or policy is None or not isinstance(row.inputs, dict):
         return None
@@ -1433,7 +1929,7 @@ def _timeline_of(
         return scene_timeline.build_cut_timeline(
             row.content["shots"],
             _cut_units(row, kinds_by_plan, clock),
-            float(row.content[cut_planning_writer.CUT_PLAN_KEY]["lead_in_s"]),
+            _take_map_of(row.content, bites or {}),
             policy,
         )
     infos = _unit_infos(row, kinds_by_plan)
@@ -1479,18 +1975,125 @@ def _generation_refusal(
     return None
 
 
+def _frames(seconds: float) -> int:
+    return round(seconds * graphic_overlays.FPS)
+
+
+def hidden_shot_ids(
+    timeline: scene_timeline.SceneTimeline | None,
+    shots: list[dict[str, Any]],
+    covers: list[tuple[float, float]],
+) -> frozenset[str]:
+    """The ids of the presenter, B-roll and graphic shots that the covers hide completely
+    (FTG-016). `covers` are the `(start_s, end_s)` of every full-screen piece of footage, graphic
+    overlay and split stretch of the scene. A shot is hidden when the covers together leave no
+    frame of it showing, counted on the 24 fps frame grid. Only the types in
+    `HIDEABLE_SHOT_TYPES` can be hidden: an evidence or sound bite shot never is.
+    """
+    if timeline is None or not covers:
+        return frozenset()
+    types = {str(shot.get("id")): shot.get("type") for shot in shots}
+    # The covers as frame ranges, joined where they touch or overlap.
+    joined: list[list[int]] = []
+    for start, end in sorted((_frames(start), _frames(end)) for start, end in covers):
+        if end <= start:
+            continue
+        if joined and start <= joined[-1][1]:
+            joined[-1][1] = max(joined[-1][1], end)
+        else:
+            joined.append([start, end])
+    hidden: set[str] = set()
+    for span in timeline.shots:
+        if types.get(span.shot_id) not in HIDEABLE_SHOT_TYPES:
+            continue
+        first, last = _frames(span.start_s), _frames(span.end_s)
+        if last <= first:
+            continue
+        if any(start <= first and last <= end for start, end in joined):
+            hidden.add(span.shot_id)
+    return frozenset(hidden)
+
+
+@dataclass(frozen=True)
+class _FirstPass:
+    """What `_build` works out for a scene before the overlays are joined across scene cuts."""
+
+    scene: speech_synthesis.SceneAudio
+    story_start: float | None
+    row: ShotPlan | None
+    job: Job | None
+    active: bool
+    status: Status
+    reasons: list[str]
+    blocked_reason: str | None
+    timeline: scene_timeline.SceneTimeline | None
+    cards: tuple[evidence_cards.Card, ...]
+    unplaced_cards: tuple[evidence_cards.Unplaced, ...]
+    source_lines: tuple[evidence_source_lines.SourceLine, ...]
+    splits: dict[str, tuple[str, ...]]
+    overlays: tuple[graphic_overlays.Overlay, ...]
+    unplaced_overlays: tuple[graphic_overlays.Unplaced, ...]
+    found: split_stretches.Found
+
+
+def _join_overlays(loaded: _Loaded, firsts: list[_FirstPass]) -> list[graphic_overlays.Joined]:
+    """Each scene's overlays with those whose words run on across a scene cut joined (VIS-004,
+    `graphic_overlays.join_at_cuts`). A scene counts as current when its plan is current and its
+    overlays could be placed: a cut plan, a timeline and the take's words."""
+    spans = {
+        str(entry["id"]): (int(entry["start"]), int(entry["end"]))
+        for entry in loaded.suggestions
+        if isinstance(entry.get("start"), int) and isinstance(entry.get("end"), int)
+    }
+    cuts: list[graphic_overlays.SceneCut] = []
+    for first in firsts:
+        item = first.scene.scene.item
+        clock = loaded.clocks.get(item["id"])
+        current = (
+            first.status == "planned"
+            and first.row is not None
+            and cut_planning_writer.is_cut_plan(first.row.content)
+            and first.timeline is not None
+            and clock is not None
+            and bool(clock.words)
+        )
+        scene_id = str(item["id"])
+        locked = frozenset(
+            f"{scene_id}/{segment.source_id}"
+            for stretch in first.found.stretches
+            for segment in stretch.graphics
+        ) | frozenset(refused.overlay_key for refused in first.found.refused)
+        cuts.append(
+            graphic_overlays.SceneCut(
+                scene_id=scene_id,
+                current=current,
+                total_s=first.timeline.total_s if first.timeline is not None else 0.0,
+                word_count=len(clock.words) if clock is not None else 0,
+                story_start=int(item.get("start", 0)),
+                story_end=int(item.get("end", 0)),
+                overlays=first.overlays,
+                locked=locked,
+            )
+        )
+    if not spans:
+        return [graphic_overlays.Joined(cut.overlays, (), (), ()) for cut in cuts]
+    return graphic_overlays.join_at_cuts(cuts, spans)
+
+
 async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> ShotPlansState:
     jobs = await _newest_jobs(session, project.id)
     rows = await _newest_rows(session, project.id)
     kinds_by_plan = await _unit_kinds(session, rows)
 
     # Each scene's timeline first, so that a scene's start in the story can be given.
+    bites = _bite_seconds(loaded.soundbites)
     timelines = {
         scene.scene.item["id"]: _timeline_of(
             rows.get(scene.scene.item["id"]),
             loaded.policy,
             kinds_by_plan,
             loaded.clocks.get(scene.scene.item["id"]),
+            bites,
         )
         for scene in loaded.audio.scenes
     }
@@ -1498,7 +2101,9 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
         [timeline.total_s if timeline is not None else None for timeline in timelines.values()]
     )
 
-    entries: list[SceneEntry] = []
+    # Each scene's evidence and overlays first, so that the overlays whose words run on across a
+    # scene cut can be joined (VIS-004) before the footage and the hidden shots are worked out.
+    firsts: list[_FirstPass] = []
     for scene, story_start in zip(loaded.audio.scenes, starts, strict=True):
         item = scene.scene.item
         row = rows.get(item["id"])
@@ -1521,7 +2126,6 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
         if blocked_reason is None and active:
             blocked_reason = "The shots are already being planned."
         timeline = timelines[item["id"]]
-        generation_blocked = _generation_refusal(status, active, timeline)
         cards, unplaced_cards, source_lines = (
             _evidence_overlays(loaded, item, row, timeline, loaded.clocks.get(item["id"]))
             if status == "planned"
@@ -1532,24 +2136,130 @@ async def _build(session: AsyncSession, project: Project, loaded: _Loaded) -> Sh
             if status == "planned"
             else {}
         )
-        entries.append(
-            SceneEntry(
-                item=item,
-                status=status,
-                reasons=reasons,
+        overlays, unplaced_overlays = (
+            _graphic_overlays(loaded, item, row, timeline, loaded.clocks.get(item["id"]))
+            if status == "planned"
+            else ((), ())
+        )
+        # Where an overlay meets evidence they share the screen (OVL-007, TRN-003): a card only
+        # shown in the split is drawn in it, and an evidence shot in it has no callout beside it.
+        found = _split_stretches(
+            str(item["id"]), row, timeline, loaded.clocks.get(item["id"]), overlays, cards
+        )
+        if found.stretches:
+            absorbed = {
+                card_id for stretch in found.stretches for card_id in stretch.absorbed_card_ids
+            }
+            stretched = {shot_id for stretch in found.stretches for shot_id in stretch.shot_ids}
+            cards = tuple(card for card in cards if card.card_id not in absorbed)
+            splits = {key: value for key, value in splits.items() if key not in stretched}
+        firsts.append(
+            _FirstPass(
+                scene=scene,
+                story_start=story_start,
                 row=row,
                 job=job,
-                can_run=blocked_reason is None,
+                active=active,
+                status=status,
+                reasons=reasons,
                 blocked_reason=blocked_reason,
                 timeline=timeline,
-                story_start_s=story_start,
-                replan_attempt=_replan_attempt(row, job, active),
-                generation_ready=generation_blocked is None,
-                generation_blocked_reason=generation_blocked,
                 cards=cards,
                 unplaced_cards=unplaced_cards,
                 source_lines=source_lines,
                 splits=splits,
+                overlays=overlays,
+                unplaced_overlays=unplaced_overlays,
+                found=found,
+            )
+        )
+    joined = _join_overlays(loaded, firsts)
+
+    # The footage of every scene, placed together so that a mark's runs across a scene cut are one
+    # (VIS-005).
+    runs = [
+        _footage_runs(
+            loaded,
+            first.scene.scene.item,
+            first.row,
+            first.timeline,
+            loaded.clocks.get(first.scene.scene.item["id"]),
+            after_join.overlays,
+            first.found.stretches,
+            after_join.carried,
+        )
+        if first.status == "planned"
+        else _footage_runs(loaded, first.scene.scene.item, None, None, None, (), ())
+        for first, after_join in zip(firsts, joined, strict=True)
+    ]
+    placed = footage_placement.place_story(
+        [scene_runs for scene_runs, _ in runs],
+        {mark.id: (mark.start, mark.end) for mark in loaded.footage},
+        loaded.fps,
+    )
+
+    entries: list[SceneEntry] = []
+    for first, after_join, (_, sound_bites), story_footage in zip(
+        firsts, joined, runs, placed, strict=True
+    ):
+        item = first.scene.scene.item
+        row, timeline, status = first.row, first.timeline, first.status
+        overlays = after_join.overlays
+        carried = after_join.carried
+        found = first.found
+        footage = footage_placement.Placement(
+            pieces=story_footage.placement.pieces,
+            unplaced=tuple(sound_bites) + story_footage.placement.unplaced,
+            notes=story_footage.placement.notes,
+        )
+        carried_footage = story_footage.carried
+        hidden = (
+            hidden_shot_ids(
+                timeline,
+                row.content["shots"],
+                [
+                    *((piece.start_s, piece.end_s) for piece in footage.pieces),
+                    *((entry.carry.start_s, entry.carry.end_s) for entry in carried_footage),
+                    *((overlay.start_s, overlay.end_s) for overlay in overlays),
+                    *((entry.part.start_s, entry.part.end_s) for entry in carried),
+                    *((stretch.start_s, stretch.end_s) for stretch in found.stretches),
+                ],
+            )
+            if status == "planned"
+            and row is not None
+            and cut_planning_writer.is_cut_plan(row.content)
+            else frozenset()
+        )
+        generation_blocked = _generation_refusal(status, first.active, timeline)
+        entries.append(
+            SceneEntry(
+                item=item,
+                status=status,
+                reasons=first.reasons,
+                row=row,
+                job=first.job,
+                can_run=first.blocked_reason is None,
+                blocked_reason=first.blocked_reason,
+                timeline=timeline,
+                story_start_s=first.story_start,
+                replan_attempt=_replan_attempt(row, first.job, first.active),
+                generation_ready=generation_blocked is None,
+                generation_blocked_reason=generation_blocked,
+                cards=first.cards,
+                unplaced_cards=first.unplaced_cards,
+                source_lines=first.source_lines,
+                splits=first.splits,
+                overlays=overlays,
+                unplaced_overlays=first.unplaced_overlays + after_join.waiting,
+                stretches=found.stretches,
+                refused_stretches=found.refused,
+                footage=footage.pieces,
+                unplaced_footage=footage.unplaced,
+                footage_notes=footage.notes,
+                hidden_shot_ids=hidden,
+                carried_overlays=carried,
+                overlay_notes=after_join.notes,
+                carried_footage=carried_footage,
             )
         )
     policy = loaded.policy
@@ -1584,7 +2294,12 @@ async def timeline_of(session: AsyncSession, row: ShotPlan) -> scene_timeline.Sc
     except duration_policy.DurationPolicyError:
         return None
     kinds = await _unit_kinds(session, {row.scene_id: row})
-    return _timeline_of(row, policy, kinds)
+    # A sound bite shot's length is its clip's, so the plan job's timeline needs the clips (SB-008).
+    project = await session.get(Project, row.project_id)
+    soundbites: list[evidence_review.ShownSoundbite] = []
+    if project is not None and evidence_claims.wanted(project):
+        soundbites = await evidence_review.shown_soundbites(session, project)
+    return _timeline_of(row, policy, kinds, None, _bite_seconds(soundbites))
 
 
 async def queue_replan(

@@ -1,19 +1,7 @@
-import { useState } from "react";
-import {
-  Alert,
-  Badge,
-  Button,
-  Collapse,
-  Group,
-  Loader,
-  Paper,
-  Select,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { useMemo, useRef, useState } from "react";
+import { Alert, Button, Group, Menu, Paper, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { isJobActive } from "../../api/polling";
 import {
   useRunScenes,
@@ -27,6 +15,26 @@ import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { ReplaceManualModal } from "./ReplaceManualModal";
 import { ScenesEditor } from "./ScenesEditor";
+import { PaidButton } from "../../ui/PaidButton";
+import { useUrlParam } from "../../ui/useUrlState";
+import type { Cost } from "../../ui/cost";
+import { stepHelp } from "../../help";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { EmptyState } from "../../ui/EmptyState";
+import { EntityList, EntityRow } from "../../ui/EntityRow";
+import { Icons, ICON_SIZE } from "../../ui/icons";
+import { BulkActionBar, SelectAllHeader } from "../../ui/selection";
+import { OutOfDateNotice, PanelHeader, StepToolbar } from "../../ui/step";
+import { useOptionalRunDrawer } from "../run/runDrawer";
+import { byId, useEntityList } from "../entities/useEntityList";
+import { matchScene, SCENE_PARAM, usePointedRow } from "../scenes/sceneList";
+import { useSceneOpener } from "../scenes/sceneOpener";
+import { SceneStageLine } from "../scenes/SceneStageLine";
+import { useSceneStages } from "../scenes/sceneStages";
+import { VersionSelect } from "./VersionSelect";
+
+/** Finding the scenes is one paid model job. */
+const RUN_COST: Cost = { paidJobs: 1 };
 
 type ScenesPanelProps = {
   projectId: number;
@@ -34,50 +42,114 @@ type ScenesPanelProps = {
   hasStory: boolean;
 };
 
-/** One scene: its title, id and description, and the exact slice of the story it owns. */
-function SceneRow({ scene }: { scene: SceneItem }) {
-  const [open, setOpen] = useState(false);
+/** The scene's exact slice of the story. */
+function SceneText({ scene }: { scene: SceneItem }) {
   return (
-    <Stack gap={4}>
-      <Group align="flex-start" wrap="nowrap" gap="sm">
-        <Badge variant="light" color="gray" style={{ flexShrink: 0 }}>
-          {scene.index}
-        </Badge>
-        <Stack gap={0} style={{ flexGrow: 1 }}>
-          <Group gap="xs">
-            <Text size="sm" fw={500}>
-              {scene.title}
-            </Text>
-            <Badge variant="outline" color="gray" style={{ textTransform: "none" }}>
-              {scene.id}
-            </Badge>
-          </Group>
-          <Text size="sm" c="dimmed">
-            {scene.description}
-          </Text>
-        </Stack>
-        <Button
-          size="compact-xs"
-          variant="default"
-          style={{ flexShrink: 0 }}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? "Hide the text" : "Show the text"}
-        </Button>
-      </Group>
-      <Collapse expanded={open}>
-        <Paper withBorder p="sm" radius="sm" ml={34}>
-          <Stack gap={6}>
-            <Text size="xs" c="dimmed">
-              Opens with: {scene.starts_with}
-            </Text>
-            <Text size="sm" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-              {scene.text.trim()}
-            </Text>
-          </Stack>
-        </Paper>
-      </Collapse>
-    </Stack>
+    <Paper withBorder p="sm" radius="sm">
+      <Stack gap={6}>
+        <Text size="xs" c="dimmed">
+          Opens with: {scene.starts_with}
+        </Text>
+        <Text size="sm" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+          {scene.text.trim()}
+        </Text>
+      </Stack>
+    </Paper>
+  );
+}
+
+type SceneListProps = {
+  projectId: number;
+  scenes: readonly SceneItem[];
+  /** An older version is shown: its rows unfold their text instead of opening the workspace. */
+  older: boolean;
+};
+
+/**
+ * The scene list (UX-026): one row per scene with where it stands stage by stage (B-4); a row
+ * opens the scene workspace in the inspector, a stage opens it at that tab. Selected scenes can
+ * be run again from the start-a-run drawer. `?scene=` scrolls to and marks a scene.
+ */
+function SceneList({ projectId, scenes, older }: SceneListProps) {
+  const opener = useSceneOpener();
+  const stages = useSceneStages(projectId);
+  const runDrawer = useOptionalRunDrawer();
+  const [pointed] = useUrlParam("scene", SCENE_PARAM);
+  const [search, setSearch] = useState("");
+  const [textOpen, setTextOpen] = useState<string | null>(null);
+  const shown = useMemo(() => scenes.filter((scene) => matchScene(scene, search)), [scenes, search]);
+  const listRef = useRef<HTMLDivElement>(null);
+  const open = (id: string) => (older ? setTextOpen((current) => (current === id ? null : id)) : opener.open(id, "definition"));
+  const list = useEntityList(listRef, shown, byId, open);
+  const pointedRef = usePointedRow(pointed, shown.length > 0);
+
+  return (
+    <>
+      <StepToolbar
+        search={{ value: search, onChange: setSearch, placeholder: "Search the scenes", matched: shown.length, total: scenes.length }}
+        select={!older && shown.length > 1 ? <SelectAllHeader selection={list.selection} noun="scenes" /> : undefined}
+      />
+      {shown.length === 0 && <EmptyState size="sm" title="No scene matches" description="Clear the search to see every scene." />}
+      {shown.length > 0 && (
+        <EntityList ref={listRef} aria-label="Scenes">
+          {shown.map((scene) => (
+            <EntityRow
+              key={scene.id}
+              ref={scene.id === pointed ? pointedRef : undefined}
+              noPicture
+              title={scene.title}
+              subtitle={`Scene ${scene.index}`}
+              description={scene.description}
+              more={
+                <>
+                  {!older && (
+                    <Menu.Item leftSection={<Icons.open size={ICON_SIZE.button} />} onClick={() => opener.open(scene.id, "definition")}>
+                      Open the scene
+                    </Menu.Item>
+                  )}
+                  <Menu.Item
+                    leftSection={<Icons.preview size={ICON_SIZE.button} />}
+                    onClick={() => setTextOpen((current) => (current === scene.id ? null : scene.id))}
+                  >
+                    {textOpen === scene.id ? "Hide the text" : "Show the text"}
+                  </Menu.Item>
+                  {!older && runDrawer !== null && (
+                    <Menu.Item
+                      leftSection={<Icons.run size={ICON_SIZE.button} />}
+                      onClick={() => runDrawer.open("scenes", { scenes: [scene.id] })}
+                    >
+                      Run this scene…
+                    </Menu.Item>
+                  )}
+                </>
+              }
+              selection={older ? undefined : { selection: list.selection, itemKey: scene.id, label: `Scene ${scene.index}: ${scene.title}` }}
+              onOpen={() => open(scene.id)}
+              active={opener.isActive(scene.id) || scene.id === pointed}
+              focused={list.keyboard.focusedKey === scene.id}
+            >
+              {!older && <SceneStageLine stages={stages.stagesOf(scene.id)} onPick={(tab) => opener.open(scene.id, tab)} />}
+              {textOpen === scene.id && <SceneText scene={scene} />}
+            </EntityRow>
+          ))}
+        </EntityList>
+      )}
+      {!older && (
+        <BulkActionBar
+          selection={list.selection}
+          actions={[
+            {
+              id: "run",
+              label: "Run these scenes…",
+              icon: Icons.run,
+              applies: list.selected.length,
+              noneReason: runDrawer === null ? "Runs start from the project's page." : "Select scenes first.",
+              onRun: () => runDrawer?.open("scenes", { scenes: list.selected.map((scene) => scene.id) }),
+            },
+          ]}
+        />
+      )}
+    </>
   );
 }
 
@@ -88,7 +160,8 @@ function SceneRow({ scene }: { scene: SceneItem }) {
  * the slices of all the scenes, joined in order, are the whole story.
  */
 export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
-  const { data, isLoading, isError, error } = useScenes(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } =
+    useScenes(projectId);
   const bible = useStoryBible(projectId);
   const run = useRunScenes(projectId);
   const save = useSaveScenes(projectId);
@@ -109,11 +182,11 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
   // Why the button cannot be used yet. The server refuses the same cases.
   let blocker: string | null = null;
   if (!hasStory) {
-    blocker = "Save the story above first: the scenes are found in the saved text.";
+    blocker = "Save the story text first: the scenes are found in the saved text.";
   } else if (bible.data && bible.data.latest === null) {
-    blocker = "Run the Story Bible first: the scenes are found with its help.";
+    blocker = "Generate the Story Bible first: the scenes are found with its help.";
   } else if (bible.data?.out_of_date) {
-    blocker = "The Story Bible is out of date. Re-run it first.";
+    blocker = "The Story Bible is out of date. Regenerate it first.";
   }
 
   const startRun = (confirmReplaceManual: boolean) => {
@@ -124,91 +197,77 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Scenes</Title>
-              <Text size="sm" c="dimmed">
-                The story divided into its scenes. Each scene owns one slice of the original text,
-                and together the slices are the whole story.
-              </Text>
-            </Stack>
-            <Group gap="sm" align="flex-end">
-              {data && data.versions.length > 1 && (
-                <Select
-                  aria-label="Version"
-                  w={190}
-                  allowDeselect={false}
-                  data={data.versions.map((version, index) => ({
-                    value: String(version.version),
-                    label: `Version ${version.version}${index === 0 ? " (newest)" : ""}`,
-                  }))}
-                  value={shownVersion === null ? null : String(shownVersion)}
-                  onChange={(value) => value !== null && setPicked(Number(value))}
-                />
-              )}
-              <Button
-                variant="default"
-                onClick={() => {
-                  save.reset();
-                  setPicked(null);
-                  setEditing(true);
-                }}
-                disabled={!hasStory || editing || latest === null || active}
-              >
-                Edit
-              </Button>
-              <Button
-                onClick={() => (data?.needs_confirmation ? setConfirming(true) : startRun(false))}
-                loading={run.isPending || active}
-                disabled={
-                  blocker !== null ||
-                  isLoading ||
-                  isError ||
-                  bible.isLoading ||
-                  bible.isError ||
-                  editing
-                }
-              >
-                {latest ? "Re-run" : "Run"}
-              </Button>
-            </Group>
-          </Group>
-
-          {blocker !== null && (
-            <Text size="sm" c="dimmed">
-              {blocker}
-            </Text>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <Alert color="red" title="Could not load the scenes">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the scene search">
-              {describeError(run.error)}
-            </Alert>
+      <PanelHeader
+        title="Scenes"
+        help={stepHelp("scene_discovery")}
+        updatedAt={dataUpdatedAt}
+        blocked={blocker}
+        primary={
+          <PaidButton
+            cost={RUN_COST}
+            confirm={{
+              title: latest ? "Regenerate the scenes?" : "Generate the scenes?",
+              body: latest
+                ? "The model divides the saved story into scenes again, as a new version. Earlier versions stay."
+                : "The model divides the saved story into its scenes.",
+              confirmLabel: latest ? "Regenerate" : "Generate",
+            }}
+            askInstead={data?.needs_confirmation ? () => setConfirming(true) : undefined}
+            onConfirm={() => startRun(false)}
+            loading={run.isPending || active}
+            disabled={
+              blocker !== null || isLoading || isError || bible.isLoading || bible.isError || editing
+            }
+          >
+            {latest ? "Regenerate" : "Generate"}
+          </PaidButton>
+        }
+        secondary={
+          <Button
+            variant="default"
+            onClick={() => {
+              save.reset();
+              setPicked(null);
+              setEditing(true);
+            }}
+            disabled={!hasStory || editing || latest === null || active}
+          >
+            Edit
+          </Button>
+        }
+      />
+      {isLoading && <SkeletonRows count={6} />}
+      {isError && (
+        <ErrorState
+          size="sm"
+          title="Could not load the scenes"
+          error={error}
+          onRetry={refetch}
+          retrying={isRefetching}
+        />
+      )}
+      {((data && data.versions.length > 1) || (job && job.status !== "succeeded")) && (
+        <Group gap="sm">
+          {data && data.versions.length > 1 && (
+            <VersionSelect versions={data.versions} value={shownVersion} onChange={setPicked} />
           )}
           {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-          {job?.status === "failed" && (
-            <Alert color="red" title="The last run failed">
-              {job.error ?? "The job failed."}
-            </Alert>
-          )}
-          {data?.out_of_date && !viewingOlder && (
-            <Alert color="yellow" title="Out of date">
-              The story or the Story Bible has changed since these scenes were made. Press Re-run
-              to make new ones.
-            </Alert>
-          )}
-        </Stack>
-      </Paper>
+        </Group>
+      )}
+      {job?.status === "failed" && (
+        <Alert color="red" title="The last run failed">
+          {job.error ?? "The job failed."}
+        </Alert>
+      )}
+      {data?.out_of_date && !viewingOlder && (
+        <OutOfDateNotice
+          message="The story or the Story Bible has changed since these scenes were made."
+          hint="Regenerate them to make new ones."
+        />
+      )}
 
       {editing && latest && (
-        <Paper withBorder p="md" radius="md">
+        <Paper withBorder p="md">
           <ScenesEditor
             initial={latest.scenes}
             saving={save.isPending}
@@ -226,23 +285,24 @@ export function ScenesPanel({ projectId, hasStory }: ScenesPanelProps) {
           jobId={shown.job_id}
           createdAt={shown.created_at}
         >
-          <Stack gap="sm">
-            {shown.scenes.map((scene) => (
-              <SceneRow key={scene.id} scene={scene} />
-            ))}
-          </Stack>
+          <SceneList projectId={projectId} scenes={shown.scenes} older={viewingOlder} />
         </ArtifactViewer>
       )}
       {viewingOlder && olderVersion.isError && (
-        <Alert color="red" title="Could not load the version">
-          {describeError(olderVersion.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the version"
+          error={olderVersion.error}
+          onRetry={() => void olderVersion.refetch()}
+          retrying={olderVersion.isRefetching}
+        />
       )}
       <ReplaceManualModal
         opened={confirming}
-        title="Find the scenes again?"
+        title="Regenerate the scenes?"
         what="The newest list of scenes"
-        confirmLabel="Re-run"
+        confirmLabel="Regenerate"
+        cost={RUN_COST}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false);

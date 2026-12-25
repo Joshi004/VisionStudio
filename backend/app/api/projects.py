@@ -22,9 +22,11 @@ from app.api.errors import ErrorResponse
 from app.db.models import CharacterNamedLook, Project
 from app.db.session import SessionDep
 from app.services import graphic_suggestions as graphic_suggestions_service
+from app.services import project_summaries
 from app.services import projects as projects_service
 from app.services import review_points as review_points_service
 from app.services import story_length as story_length_service
+from app.services import story_preview as story_preview_service
 from app.services.review_points import ReviewPointKey
 
 router = APIRouter()
@@ -75,6 +77,15 @@ class ProjectCreate(BaseModel):
     # The evidence layer (EVD-001). Left out, a continuous explainer gets it on and every other
     # project off. Asking for it on any other project is refused.
     evidence: StrictBool | None = None
+    # The project's sound effects (EXM-006). Left out, a continuous explainer gets them on and
+    # every other project off. Asking for them on any other project is refused.
+    sound_effects: StrictBool | None = None
+    # The footage layer (FTG-001). Left out, a continuous explainer gets it on and every other
+    # project off. Asking for it on any other project is refused.
+    footage: StrictBool | None = None
+    # Whether GLM is asked for evidence claims, footage marks and graphic proposals (VIS-001).
+    # Off unless sent on; asking for it on any project but a continuous explainer is refused.
+    ai_suggestions: StrictBool = False
     # How an explainer's presenter is placed and moves on camera. Only for an explainer.
     presenter_staging: StrictStr | None = None
     # What an explainer's presenter wears. Only for an explainer.
@@ -118,6 +129,20 @@ class ProjectUpdate(BaseModel):
     # Whether a continuous explainer has the evidence layer (EVD-001). Can be changed at any time;
     # switching it off deletes nothing.
     evidence: StrictBool | None = None
+    # Whether a continuous explainer has its two sound effects (EXM-006). Can be changed at any
+    # time; switching it off deletes nothing.
+    sound_effects: StrictBool | None = None
+    # Whether a continuous explainer has footage (FTG-001). Can be changed at any time; switching
+    # it off deletes nothing.
+    footage: StrictBool | None = None
+    # Whether GLM is asked for evidence claims, footage marks and graphic proposals (VIS-001).
+    # Can be changed at any time on a continuous explainer; switching it off deletes nothing.
+    ai_suggestions: StrictBool | None = None
+    # VIS-009: whether each visuals layer is decided, so the run stops waiting for the visuals
+    # pass. Set by the visuals agent's apply and by the owner (Done, None for this video, Reopen).
+    evidence_decided: StrictBool | None = None
+    footage_decided: StrictBool | None = None
+    graphics_decided: StrictBool | None = None
     # How an explainer's presenter is placed and moves on camera. Null or blank clears it.
     presenter_staging: StrictStr | None = None
     # What an explainer's presenter wears. Null or blank clears it.
@@ -126,17 +151,54 @@ class ProjectUpdate(BaseModel):
     presenter_named_look_id: StrictInt | None = None
 
 
+class ProjectStepsOut(BaseModel):
+    """The project's pipeline steps, counted from its board. `total` leaves out the steps that
+    are off for the project.
+    """
+
+    done: int
+    total: int
+    # Steps that wait for the owner's own work, plus one while a run waits at a review point or
+    # is paused for the owner to continue it.
+    needs_you: int
+    # Steps with failures or that cannot go on.
+    problems: int
+    out_of_date: int
+    running: int
+
+
 class ProjectSummary(BaseModel):
     id: int
     name: str
     orientation: Orientation
+    kind: ProjectKind
     created_at: datetime
     has_script: bool
+    # The newest of: when the project was made, when its jobs started and finished, and its last
+    # saved change since the backend started.
+    last_activity_at: datetime
+    # The project's picture: its chosen thumbnail, else the poster of its newest render, else
+    # its presenter's picture. None when it has none of them.
+    picture_url: str | None
+    picture_source: Literal["thumbnail", "render", "presenter"] | None
+    # The newest render's length in seconds. None without a render.
+    render_seconds: float | None
+    # The project's jobs now: waiting to start (paused ones included), running, and whether a
+    # run of the whole pipeline is going on.
+    queued: int
+    running: int
+    pipeline_active: bool
+    # Only when the list is asked for with `steps=true`: the step counts the backend holds, or
+    # None when they have not been made yet. `steps_current` is false while newer counts are
+    # being made in the background: ask again in a few seconds.
+    steps: ProjectStepsOut | None
+    steps_current: bool
 
 
 class GraphicSuggestionIn(BaseModel):
     """Words of the story the owner suggests a graphic for: `start` and `end` are character
-    positions in the story (`end` not included) and `text` is the story between them.
+    positions in the story (`end` not included) and `text` is the story between them. `note`
+    is what the owner wants the graphic to show (REV-009), given to its brief writer.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -144,6 +206,9 @@ class GraphicSuggestionIn(BaseModel):
     start: StrictInt
     end: StrictInt
     text: StrictStr
+    note: StrictStr | None = Field(
+        default=None, max_length=graphic_suggestions_service.MAX_NOTE_CHARS
+    )
 
 
 class GraphicSuggestionsSet(BaseModel):
@@ -161,6 +226,8 @@ class GraphicSuggestionOut(BaseModel):
     start: int
     end: int
     text: str
+    # The owner's note on what the graphic should show (REV-009), None when there is none.
+    note: str | None = None
 
 
 class StoryLengthOut(BaseModel):
@@ -220,6 +287,17 @@ class ProjectDetail(BaseModel):
     graphics: bool
     # Whether a continuous explainer has the evidence layer (EVD-001). Off for every other project.
     evidence: bool
+    # Whether a continuous explainer has its two sound effects (EXM-006). Off for every other
+    # project.
+    sound_effects: bool
+    # Whether a continuous explainer has footage (FTG-001). Off for every other project.
+    footage: bool
+    # Whether GLM is asked for evidence claims, footage marks and graphic proposals (VIS-001).
+    ai_suggestions: bool
+    # VIS-009: whether each visuals layer is decided (read while AI suggestions are off).
+    evidence_decided: bool
+    footage_decided: bool
+    graphics_decided: bool
     # The words of the story the owner suggests a graphic for, in story order. Empty when none.
     graphic_suggestions: list[GraphicSuggestionOut]
     story_length: StoryLengthOut
@@ -308,6 +386,12 @@ async def _detail(session: AsyncSession, project: Project) -> ProjectDetail:
         presenter_named_look_deleted=picked is not None and picked.deleted_at is not None,
         graphics=project.graphics,
         evidence=project.evidence,
+        sound_effects=project.sound_effects,
+        footage=project.footage,
+        ai_suggestions=project.ai_suggestions,
+        evidence_decided=project.evidence_decided,
+        footage_decided=project.footage_decided,
+        graphics_decided=project.graphics_decided,
         graphic_suggestions=_graphic_suggestions(project),
         story_length=StoryLengthOut(
             word_count=length.word_count,
@@ -335,22 +419,56 @@ async def list_projects(
     response: Response,
     limit: Annotated[int | None, Query(ge=1, le=200)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
+    steps: bool = False,
 ) -> list[ProjectSummary]:
     """Projects, newest first: all of them, or one page (`limit`, `offset`). The header
     `X-Total-Count` is how many projects there are in all.
+
+    With `steps=true` each project also carries its step counts (UI/UX revamp B-1), from a cache
+    that is filled in the background (`services/project_summaries.py`).
     """
     response.headers["X-Total-Count"] = str(await projects_service.count_projects(session))
     projects = await projects_service.list_projects(session, limit=limit, offset=offset)
-    return [
-        ProjectSummary(
-            id=project.id,
-            name=project.name,
-            orientation=_orientation(project),
-            created_at=project.created_at,
-            has_script=project.script_text is not None,
+    facts = await project_summaries.facts(session, projects)
+    if steps and limit is None and offset == 0:
+        project_summaries.forget_others([project.id for project in projects])
+    summaries: list[ProjectSummary] = []
+    for project in projects:
+        fact = facts[project.id]
+        tally, current = (
+            project_summaries.steps(project.id, fact.activity.revision) if steps else (None, False)
         )
-        for project in projects
-    ]
+        summaries.append(
+            ProjectSummary(
+                id=project.id,
+                name=project.name,
+                orientation=_orientation(project),
+                kind=_kind(project),
+                created_at=project.created_at,
+                has_script=project.script_text is not None,
+                last_activity_at=fact.last_activity_at,
+                picture_url=fact.picture.url if fact.picture is not None else None,
+                picture_source=fact.picture.source if fact.picture is not None else None,
+                render_seconds=fact.render_seconds,
+                queued=fact.activity.queued + fact.activity.paused,
+                running=fact.activity.running,
+                pipeline_active=fact.activity.pipeline_active,
+                steps=(
+                    ProjectStepsOut(
+                        done=tally.done,
+                        total=tally.total,
+                        needs_you=tally.needs_you,
+                        problems=tally.problems,
+                        out_of_date=tally.out_of_date,
+                        running=tally.running,
+                    )
+                    if tally is not None
+                    else None
+                ),
+                steps_current=current,
+            )
+        )
+    return summaries
 
 
 @router.post(
@@ -380,6 +498,9 @@ async def create_project(body: ProjectCreate, session: SessionDep) -> ProjectDet
             callout_style=body.callout_style,
             take_source=body.take_source,
             evidence=body.evidence,
+            sound_effects=body.sound_effects,
+            footage=body.footage,
+            ai_suggestions=body.ai_suggestions,
         )
     except projects_service.ProjectValidationError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
@@ -431,6 +552,74 @@ async def set_graphic_suggestions(
     except projects_service.ProjectValidationError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     return await _detail(session, project)
+
+
+class StoryPreviewIn(BaseModel):
+    """The story as it would be saved: the editor's draft."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    script_text: StrictStr | None = Field(max_length=projects_service.SCRIPT_MAX_CHARS)
+
+
+class LostMarkOut(BaseModel):
+    id: str
+    text: str
+    # "owner" for the owner's own mark, "glm" for a suggestion of the model.
+    origin: Literal["owner", "glm"]
+    # None while a suggestion is undecided.
+    kept: bool | None
+
+
+class StoryPreviewOut(BaseModel):
+    """What saving the story would do to the words marked on it (B-7). Nothing is saved."""
+
+    # The draft differs from the saved story.
+    changed: bool
+    # The owner's graphics whose words are gone: saving removes them.
+    graphics_dropped: list[GraphicSuggestionOut]
+    # The owner's graphics that follow their words.
+    graphics_kept: int
+    # Marks that would keep their place in the lists but lose their words ("Words changed").
+    claims_lost: list[LostMarkOut]
+    footage_lost: list[LostMarkOut]
+    proposals_lost: list[LostMarkOut]
+
+
+def _lost_marks(marks: list[story_preview_service.LostMark]) -> list[LostMarkOut]:
+    return [
+        LostMarkOut(
+            id=mark.id,
+            text=mark.text,
+            origin="owner" if mark.origin == "owner" else "glm",
+            kept=mark.kept,
+        )
+        for mark in marks
+    ]
+
+
+@router.post(
+    "/projects/{project_id}/story-preview",
+    response_model=StoryPreviewOut,
+    responses={**_NOT_FOUND, **_INVALID},
+)
+async def preview_story(
+    project_id: int, body: StoryPreviewIn, session: SessionDep
+) -> StoryPreviewOut:
+    """What saving this story would do, before it is saved (UI/UX revamp B-7): the graphics it
+    drops and the claims, footage and graphic suggestions that would lose their words. Reads
+    only; a POST because the draft can be long.
+    """
+    project = await load_project(session, project_id)
+    preview = await story_preview_service.preview(session, project, body.script_text)
+    return StoryPreviewOut(
+        changed=preview.changed,
+        graphics_dropped=[GraphicSuggestionOut(**entry) for entry in preview.graphics_dropped],
+        graphics_kept=preview.graphics_kept,
+        claims_lost=_lost_marks(preview.claims_lost),
+        footage_lost=_lost_marks(preview.footage_lost),
+        proposals_lost=_lost_marks(preview.proposals_lost),
+    )
 
 
 def content_length(request: Request) -> int | None:

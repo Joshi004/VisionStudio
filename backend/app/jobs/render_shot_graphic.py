@@ -6,18 +6,18 @@ the story render needs an exact clip, so a wrong frame count, size or frame rate
 render; no voice is added, because the story render plays the take over the clip; and the video is
 a project file (`media/<project_id>/`).
 
-The input is `{shot_graphic_id}`. The attempt holds what is drawn (`input`: the component code or
-the block scene) and the resolved brief it is drawn from (`inputs.resolved`).
+The input is `{shot_graphic_id}`. The attempt holds what is drawn (`input`: the component code)
+and the resolved brief it is drawn from (`inputs.resolved`).
 
 1. An attempt made by a new theme (`inputs.rerender_of`) has an input that was written for the
-   old look. It is checked again first, which costs no model call: a component in the browser, a
-   block scene by measuring its layout (§3.3). A component that no longer compiles or draws has
-   failed outright (§3.7); a block scene keeps its new layout problems as warnings.
+   old look. It is checked again first in the browser, which costs no model call (§3.3). A
+   component that no longer compiles or draws has failed outright (§3.7). A full-screen drawing
+   copied from its panel's input is checked again the same way (TRN-005).
 2. The motion service draws the video, and it is downloaded.
 3. `ffprobe` checks it: the exact frame count, the size, 24 frames a second, H.264 and `yuv420p`.
    Any difference fails the job. The video is not kept.
 4. The video is stored, and the attempt gets its path, its frame count, its metrics and its
-   warnings.
+   warnings. Its motion trace (`trace_shot_graphic`, SND-002) is queued in the same transaction.
 
 A render the motion service says it could not draw, or does not finish in time, is repaired for a
 component (EXG-006, §3.7): the job fails, and in the same transaction a new attempt of the
@@ -26,7 +26,8 @@ chain's repairs (`graphics_component_repairs`) last. The same holds for a compon
 free check of step 1. With the repairs used up the component has failed outright. A service that
 cannot be reached is neither repaired nor a failure outright (`MotionServiceError`): it says
 nothing about the graphic, and the render is started again later. A frame count, size or frame
-rate that is wrong is not either.
+rate that is wrong is not either. The full-screen drawing of an overlay (TRN-005) is never
+repaired: one that cannot be drawn has failed for good, and the overlay is drawn at panel size.
 
 A local job: nothing is paid for and no model is asked. A restart makes the video again from the
 start. Logs hold the job id, never the words.
@@ -49,7 +50,7 @@ from app.jobs import motion_draw, phase_writer, phases, shot_graphic_common, sto
 from app.jobs.handlers import JobHandler
 from app.jobs.render_story import RenderFailed
 from app.providers import motion_renderer
-from app.services import ffmpeg, graphics_render, shot_graphics
+from app.services import ffmpeg, graphic_traces, graphics_render, shot_graphics
 from app.services.storage import Storage, StorageError, get_storage
 
 _logger = logging.getLogger(__name__)
@@ -93,6 +94,8 @@ class _Plan:
     rerender: bool
     brief: dict[str, Any]
     context: str
+    # The full-screen drawing of an overlay (TRN-005).
+    full: bool = False
 
 
 class RenderShotGraphicHandler(JobHandler):
@@ -191,18 +194,13 @@ class RenderShotGraphicHandler(JobHandler):
         if mismatches:
             raise VideoMismatch(" ".join(mismatches), metrics)
 
-        problems = graphics_render.input_warnings(plan.input)
         untraced = graphics_render.component_warnings(plan.input)
-        metrics["layout_problems"] = len(problems)
-        if plan.engine == shot_graphics.COMPONENT:
-            metrics["untraced_numbers"] = len(untraced)
+        metrics["untraced_numbers"] = len(untraced)
 
         await phase_writer.note(job_id, phases.SAVING_GRAPHIC)
         temp = await storage.describe_temp(video)
         stored = await storage.save(temp, plan.project_id, "mp4")
-        await _save(
-            job_id, plan, stored.relative_path, probe.frame_count, metrics, problems + untraced
-        )
+        await _save(job_id, plan, stored.relative_path, probe.frame_count, metrics, untraced)
 
     async def _check_again(self, job_id: int, plan: _Plan) -> None:
         """Checks the input of an attempt made by a new theme once more, free of any model call
@@ -210,37 +208,34 @@ class RenderShotGraphicHandler(JobHandler):
         for a component that no longer works.
         """
         assert isinstance(plan.input, dict)
-        if plan.engine == shot_graphics.COMPONENT:
-            code = graphics_render.code_of(plan.input)
-            if code is None:
-                raise RenderFailed("The component has no code to draw.")
-            checked = await shot_graphic_common.check_component(job_id, plan.resolved, code)
-            if checked.failed:
-                assert checked.answer is not None
-                errors = shot_graphic_common.errors_of(checked.answer)
-                raise ComponentFailed(
-                    "The component does not work with the new look: " + " ".join(errors), errors
-                )
-            async with SessionLocal() as session:
-                limit = await shot_graphics.repair_limit(session)
-            plan.input = {
-                "code": code,
-                "checks": shot_graphic_common.checks_record(checked, 0, limit),
-                "warnings": shot_graphic_common.component_warnings(
-                    code, checked, plan.brief, plan.context, plan.resolved
-                ),
-            }
-            return
-        scene = {key: value for key, value in plan.input.items() if key != "layout"}
-        measured = await shot_graphic_common.measure_layout(job_id, plan.resolved, scene)
-        layout: dict[str, Any] = {
-            "checked": measured.problems is not None,
-            "asked_again": False,
-            "problems": measured.problems or [],
+        code = graphics_render.code_of(plan.input)
+        if code is None:
+            raise RenderFailed("The component has no code to draw.")
+        stage = plan.input.get("stage")
+        checked = await shot_graphic_common.check_component(
+            job_id,
+            plan.resolved,
+            code,
+            stage=stage if isinstance(stage, int) and not isinstance(stage, bool) else None,
+        )
+        if checked.failed:
+            assert checked.answer is not None
+            errors = shot_graphic_common.errors_of(checked.answer)
+            where = "full screen" if plan.full else "with the new look"
+            raise ComponentFailed(
+                f"The component does not work {where}: " + " ".join(errors), errors
+            )
+        async with SessionLocal() as session:
+            limit = await shot_graphics.repair_limit(session)
+        # Spread first, so the stage the component was written for stays (GRX-002).
+        plan.input = {
+            **plan.input,
+            "code": code,
+            "checks": shot_graphic_common.checks_record(checked, 0, limit),
+            "warnings": shot_graphic_common.component_warnings(
+                code, checked, plan.brief, plan.context, plan.resolved
+            ),
         }
-        if measured.problems is None:
-            layout["reason"] = measured.reason
-        plan.input = {**scene, "layout": layout}
 
 
 async def _plan(row_id: int) -> _Plan:
@@ -272,6 +267,7 @@ async def _plan(row_id: int) -> _Plan:
             rerender=inputs.get("rerender_of") is not None,
             brief=brief.content,
             context=str(context.get("text") or "") if isinstance(context, dict) else "",
+            full=shot_graphics.variant_of(row) == shot_graphics.VARIANT_FULL,
         )
         await session.commit()
     return plan
@@ -299,6 +295,8 @@ async def _save(
         row.warnings = warnings
         row.last_error = None
         row.failed_outright = False
+        # A new video of the attempt is drawn from the same input, so a trace it has stays good.
+        await graphic_traces.queue_shot_trace(session, row)
         output = {
             "path": path,
             "size_bytes": metrics["size_bytes"],
@@ -330,6 +328,17 @@ async def _fail_drawing(job_id: int, row_id: int | None, message: str, errors: l
         job = await store.get_job(session, job_id)
         row = await session.get(ShotGraphic, row_id)
         project = await session.get(Project, row.project_id) if row is not None else None
+        if (
+            job is not None
+            and job.status == "running"
+            and row is not None
+            and shot_graphics.variant_of(row) == shot_graphics.VARIANT_FULL
+        ):
+            # The full-screen drawing of an overlay (TRN-005) is not repaired: its code is the
+            # panel's, so the overlay is drawn at panel size only.
+            await session.rollback()
+            await shot_graphic_common.fail_attempt(job_id, row_id, message, outright=True)
+            return
         if (
             job is None
             or job.status != "running"
@@ -370,17 +379,13 @@ async def _fail(
     outright: bool = False,
     metrics: dict[str, Any] | None = None,
 ) -> None:
-    """Fails the job and puts the message on the attempt. `outright` marks it only for a
-    component (§3.7): the blocks have no such state.
+    """Fails the job and puts the message on the attempt; `outright` marks it failed outright
+    (§3.7).
     """
     if row_id is None:
         async with SessionLocal() as session:
             await store.fail_job(session, job_id, message)
         return
-    is_component = False
-    async with SessionLocal() as session:
-        row = await session.get(ShotGraphic, row_id)
-        is_component = row is not None and row.engine == shot_graphics.COMPONENT
     await shot_graphic_common.fail_attempt(
-        job_id, row_id, message, metrics=metrics, outright=outright and is_component
+        job_id, row_id, message, metrics=metrics, outright=outright
     )

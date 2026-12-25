@@ -45,7 +45,7 @@ function CharacterSlotEditor({
 }: CharacterSlotEditorProps) {
   const isEmpty = slot.picture === null && slot.voice === null && slot.name === "";
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
         <Group justify="space-between" align="center">
           <Text fw={600}>{title}</Text>
@@ -165,7 +165,7 @@ export function ReferenceComposer({ state, onChange }: ReferenceComposerProps) {
         />
       ))}
 
-      <Paper withBorder p="md" radius="md">
+      <Paper withBorder p="md">
         <Stack gap="sm">
           <Text fw={600}>Scene (optional)</Text>
           <FirstFramePicker

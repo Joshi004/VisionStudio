@@ -1,8 +1,10 @@
 import { lazy, type ComponentType, type ReactNode } from "react";
-import { Anchor, Stack, Text } from "@mantine/core";
-import { Link } from "react-router";
+import { Button, Stack } from "@mantine/core";
 
 import type { ProjectDetail } from "../../api/projects";
+import { EmptyState } from "../../ui/EmptyState";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { StepSection } from "../../ui/step";
 
 /** A named export of a module, loaded only when it is first rendered. */
 function lazyNamed<K extends string, P extends object>(
@@ -26,13 +28,14 @@ const StalenessPanel = lazyNamed(() => import("../story/StalenessPanel"), "Stale
 const StoryBiblePanel = lazyNamed(() => import("../story/StoryBiblePanel"), "StoryBiblePanel");
 const DiscoveryPanel = lazyNamed(() => import("../story/DiscoveryPanel"), "DiscoveryPanel");
 const ScenesPanel = lazyNamed(() => import("../story/ScenesPanel"), "ScenesPanel");
-const CharacterLinksPanel = lazyNamed(
-  () => import("../story/CharacterLinksPanel"),
-  "CharacterLinksPanel",
+const LinksPanel = lazyNamed(() => import("../story/LinksPanel"), "LinksPanel");
+const CharactersWorkspace = lazyNamed(
+  () => import("../entities/CharactersWorkspace"),
+  "CharactersWorkspace",
 );
-const EnvironmentLinksPanel = lazyNamed(
-  () => import("../story/EnvironmentLinksPanel"),
-  "EnvironmentLinksPanel",
+const EnvironmentsWorkspace = lazyNamed(
+  () => import("../entities/EnvironmentsWorkspace"),
+  "EnvironmentsWorkspace",
 );
 const CharacterRelationsPanel = lazyNamed(
   () => import("../story/CharacterRelationsPanel"),
@@ -109,8 +112,9 @@ const GraphicThemePanel = lazyNamed(
   () => import("../story/GraphicThemePanel"),
   "GraphicThemePanel",
 );
-const EvidenceClaims = lazyNamed(() => import("../story/EvidenceClaims"), "EvidenceClaims");
+const StoryMarkup = lazyNamed(() => import("../story/StoryMarkup"), "StoryMarkup");
 const EvidencePanel = lazyNamed(() => import("../story/EvidencePanel"), "EvidencePanel");
+const FootagePanel = lazyNamed(() => import("../story/FootagePanel"), "FootagePanel");
 const GraphicBriefsPanel = lazyNamed(
   () => import("../story/GraphicBriefsPanel"),
   "GraphicBriefsPanel",
@@ -123,6 +127,10 @@ const CalloutGraphicsCard = lazyNamed(
 const GraphicsPanel = lazyNamed(() => import("../story/GraphicsPanel"), "GraphicsPanel");
 const MusicCuesPanel = lazyNamed(() => import("../music/MusicCuesPanel"), "MusicCuesPanel");
 const MusicTakesPanel = lazyNamed(() => import("../music/MusicTakesPanel"), "MusicTakesPanel");
+const SoundEffectsPanel = lazyNamed(
+  () => import("../music/SoundEffectsPanel"),
+  "SoundEffectsPanel",
+);
 const MusicPlacementPanel = lazyNamed(
   () => import("../music/MusicPlacementPanel"),
   "MusicPlacementPanel",
@@ -135,9 +143,8 @@ type StepPanelProps = {
 };
 
 /**
- * The existing stage panel for a step, the same one the classic page shows. Each panel is its
- * own chunk and makes its requests only once it is rendered here. It must be inside a
- * `Suspense`.
+ * The panel of a step or project item. Each panel is its own chunk and makes its requests only
+ * once it is rendered here. It must be inside a `Suspense`.
  */
 export function StepPanel({ stepKey, project }: StepPanelProps) {
   const projectId = project.id;
@@ -153,6 +160,10 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
         ) : (
           <CastPanel projectId={projectId} />
         );
+      case "characters":
+        return <CharactersWorkspace project={project} />;
+      case "environments":
+        return <EnvironmentsWorkspace project={project} />;
       case "run":
         return <StoryPipelinePanel projectId={projectId} />;
       case "thumbnail":
@@ -171,9 +182,13 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
         return <ScenesPanel projectId={projectId} hasStory={hasStory} />;
       case "links":
         return (
-          <Stack gap="md">
-            <CharacterLinksPanel projectId={projectId} />
-            <EnvironmentLinksPanel projectId={projectId} />
+          <Stack gap="xl">
+            <StepSection>
+              <LinksPanel kind="characters" projectId={projectId} />
+            </StepSection>
+            <StepSection>
+              <LinksPanel kind="environments" projectId={projectId} />
+            </StepSection>
           </Stack>
         );
       case "relations":
@@ -186,12 +201,30 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
         const dialogue = project.speech_mode !== "no_dialogue";
         const narrator = project.speech_mode !== "no_narration" && project.kind === "story";
         if (!dialogue && !narrator) {
-          return <Text c="dimmed">This project's speech mode has no character or narrator voices.</Text>;
+          return (
+            <EmptyState
+              icon={Icons.off}
+              title="No voices to choose"
+              description="This project has neither spoken lines for its characters nor a narrator, so this step has nothing to do."
+            />
+          );
+        }
+        if (dialogue !== narrator) {
+          // One kind of voice: its panel is the step's.
+          return dialogue ? (
+            <CharacterVoicesPanel projectId={projectId} />
+          ) : (
+            <NarratorVoicePanel projectId={projectId} />
+          );
         }
         return (
-          <Stack gap="md">
-            {dialogue && <CharacterVoicesPanel projectId={projectId} />}
-            {narrator && <NarratorVoicePanel projectId={projectId} />}
+          <Stack gap="xl">
+            <StepSection>
+              <CharacterVoicesPanel projectId={projectId} />
+            </StepSection>
+            <StepSection>
+              <NarratorVoicePanel projectId={projectId} />
+            </StepSection>
           </Stack>
         );
       }
@@ -210,23 +243,36 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
       case "look_state_images":
         return <LookStateImagesPanel projectId={projectId} />;
       case "speech_units":
+        return <SpeechUnitsPanel projectId={projectId} part="units" />;
       case "speech_synthesis":
+        return <SpeechUnitsPanel projectId={projectId} part="synthesis" />;
       case "word_timings":
-        return <SpeechUnitsPanel projectId={projectId} />;
+        return <SpeechUnitsPanel projectId={projectId} part="timings" />;
       case "callout_plan":
         return <CalloutPlanPanel projectId={projectId} />;
       case "graphic_theme":
         return <GraphicThemePanel projectId={projectId} />;
+      // The mark-up opens on the step's own layer. The story box is on the Story text page, so no
+      // unsaved change is held here.
       case "evidence_claims":
-        // The story box is on the Story text page, so no unsaved change is held here.
-        return <EvidenceClaims project={project} hasUnsavedStory={false} />;
+        return <StoryMarkup project={project} hasUnsavedStory={false} layer="evidence" />;
+      case "graphic_suggestions":
+        return <StoryMarkup project={project} hasUnsavedStory={false} layer="graphic" />;
+      case "footage_marks":
+        return <StoryMarkup project={project} hasUnsavedStory={false} layer="footage" />;
       case "evidence":
         return <EvidencePanel project={project} />;
+      case "footage":
+        return <FootagePanel project={project} />;
       case "callout_graphics":
         return (
-          <Stack gap="md">
-            <CalloutLookCard projectId={projectId} />
-            <CalloutGraphicsCard projectId={projectId} />
+          <Stack gap="xl">
+            <StepSection>
+              <CalloutLookCard projectId={projectId} />
+            </StepSection>
+            <StepSection>
+              <CalloutGraphicsCard projectId={projectId} whenOff="notice" />
+            </StepSection>
           </Stack>
         );
       case "graphic_briefs":
@@ -243,15 +289,22 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
         return <MusicCuesPanel projectId={projectId} />;
       case "music_generation":
         return <MusicTakesPanel projectId={projectId} />;
+      case "sound_effects":
+        return <SoundEffectsPanel projectId={projectId} />;
       case "music_placement":
         return <MusicPlacementPanel projectId={projectId} />;
+      // The evidence shots and the footage pieces are placed in the shot plan, which also lists
+      // what it left out: those steps open the plan on the scenes that hold them.
       case "shot_plans":
+        return <ShotPlansPanel projectId={projectId} part="plans" />;
       case "evidence_clips":
-        // The evidence shots are chosen in the shot plan, which also lists the evidence it left out.
-        return <ShotPlansPanel projectId={projectId} />;
+        return <ShotPlansPanel projectId={projectId} part="evidence" />;
+      case "footage_clips":
+        return <ShotPlansPanel projectId={projectId} part="footage" />;
       case "shot_definitions":
+        return <ShotDefinitionsPanel projectId={projectId} part="definitions" />;
       case "shot_continuity":
-        return <ShotDefinitionsPanel projectId={projectId} />;
+        return <ShotDefinitionsPanel projectId={projectId} part="continuity" />;
       case "references":
         return <ShotReferencesPanel projectId={projectId} />;
       case "generation_requests":
@@ -266,16 +319,23 @@ export function StepPanel({ stepKey, project }: StepPanelProps) {
           <StoryRenderPanel
             projectId={projectId}
             isExplainer={project.kind === "explainer"}
+            part={stepKey === "render" ? "video" : "scenes"}
           />
         );
+      // Every step the board lists has a case above. A step the backend added after this page
+      // was loaded lands here until the page is reloaded.
       default:
         return (
-          <Stack gap="xs" align="flex-start">
-            <Text c="dimmed">No view for this step yet.</Text>
-            <Anchor component={Link} to={`/projects/${projectId}/classic`} size="sm">
-              Open the classic page
-            </Anchor>
-          </Stack>
+          <EmptyState
+            icon={Icons.notFound}
+            title="This page does not know this step yet"
+            description="The app was probably updated since this page was opened. Reload the page to see the step."
+            action={
+              <Button variant="default" leftSection={<Icons.reload size={ICON_SIZE.button} />} onClick={() => window.location.reload()}>
+                Reload
+              </Button>
+            }
+          />
         );
     }
   }

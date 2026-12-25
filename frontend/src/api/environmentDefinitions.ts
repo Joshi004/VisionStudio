@@ -10,6 +10,7 @@ import { invalidateAfterJobAction } from "./jobs";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
+import type { MutationFeedbackMeta } from "../queryClient";
 
 export type EnvironmentDefinitions = components["schemas"]["EnvironmentDefinitionsOut"];
 export type EnvironmentDefinitionEntry = components["schemas"]["EnvironmentDefinitionEntryOut"];
@@ -90,6 +91,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function useDefineAllEnvironments(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the definitions" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-definitions/run",
@@ -111,9 +113,10 @@ export function useDefineAllEnvironments(projectId: number) {
  * Starts the job that defines one environment. `confirmOverwrite` is true only after the user
  * agreed to overwrite an environment they chose from the library.
  */
-export function useDefineOneEnvironment(projectId: number) {
+export function useDefineOneEnvironment(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the definition", ...feedback },
     mutationFn: async (input: { discoveryId: string; confirmOverwrite: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-definitions/{discovery_id}/run",
@@ -141,6 +144,7 @@ export function useDefineOneEnvironment(projectId: number) {
 export function useReplaceEnvironmentPicture(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not replace the picture" },
     mutationFn: async (discoveryId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-definitions/{discovery_id}/replace-picture",
@@ -164,9 +168,10 @@ export function useReplaceEnvironmentPicture(projectId: number) {
 }
 
 /** Makes the picture of the pinned version again, after a picture failed. */
-export function useRetryEnvironmentPicture(projectId: number) {
+export function useRetryEnvironmentPicture(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the picture", ...feedback },
     mutationFn: async (discoveryId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/environment-definitions/{discovery_id}/picture",

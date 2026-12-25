@@ -26,6 +26,10 @@ import {
 import { describeError } from "../../api/errors";
 import { FillFromPhoto } from "./FillFromPhoto";
 import { ReferenceStrip } from "./LookPicker";
+import { ErrorState } from "../../ui/ErrorState";
+import type { Cost } from "../../ui/cost";
+import { PaidButton } from "../../ui/PaidButton";
+import { StatusBadge, toStatus } from "../../ui/status";
 
 export const OUTFIT_NAME_MAX_CHARS = 60;
 export const OUTFIT_NOTE_MAX_CHARS = 120;
@@ -57,6 +61,9 @@ function ProjectLinks({ label, projects }: { label: string; projects: Outfit["us
 }
 
 /** The name, the note and the description of an outfit, to create it or to change it. */
+/** An outfit's pictures: an edit of the front picture, then the four other angles. */
+const OUTFIT_PICTURES_COST: Cost = { remoteJobs: 5, remoteUnit: "picture" };
+
 function OutfitFormModal({
   title,
   initial,
@@ -163,15 +170,12 @@ function OutfitCard({
           </Badge>
         )}
         {!outfit.is_default && (
-          <Badge variant="light" color={hasPictures ? "green" : "gray"} size="sm">
-            {busy ? "making pictures" : hasPictures ? "pictures ready" : "no pictures yet"}
-          </Badge>
+          <StatusBadge
+            status={outfit.pictures_out_of_date ? "out_of_date" : toStatus(outfit.pictures_status)}
+            detail={busy ? "Making the pictures" : hasPictures ? "Pictures of every angle" : "No pictures of this outfit"}
+          />
         )}
-        {outfit.pictures_out_of_date && (
-          <Badge variant="light" color="yellow" size="sm">
-            out of date
-          </Badge>
-        )}
+        {outfit.is_default && outfit.pictures_out_of_date && <StatusBadge status="out_of_date" />}
       </Group>
       {outfit.note !== null && outfit.note !== "" && <Text size="xs">{outfit.note}</Text>}
       <Text size="xs" c="dimmed">
@@ -195,21 +199,28 @@ function OutfitCard({
           {outfit.blocked_reason}
         </Text>
       )}
-      {makePictures.isError && <Alert color="red" p="xs">{describeError(makePictures.error)}</Alert>}
       {!outfit.is_default && outfit.id !== null && (
         <Group gap="xs">
           <Button size="compact-xs" variant="default" onClick={() => onEdit(outfit)}>
             Edit
           </Button>
-          <Button
+          <PaidButton
             size="compact-xs"
             variant="light"
+            cost={OUTFIT_PICTURES_COST}
+            confirm={{
+              title: hasPictures
+                ? `Regenerate the pictures of ${outfit.name}?`
+                : `Generate the pictures of ${outfit.name}?`,
+              body: "The remote server edits the character's front picture into this outfit, then makes the other four angles. Earlier pictures are kept.",
+              confirmLabel: hasPictures ? "Regenerate" : "Generate",
+            }}
+            onConfirm={() => makePictures.mutate(outfit.id as number)}
             loading={makePictures.isPending}
             disabled={busy || (outfit.blocked_reason !== null && !hasPictures)}
-            onClick={() => makePictures.mutate(outfit.id as number)}
           >
-            {hasPictures ? "Remake pictures" : "Make pictures"}
-          </Button>
+            {hasPictures ? "Regenerate pictures" : "Generate pictures"}
+          </PaidButton>
           <Button
             size="compact-xs"
             variant="default"
@@ -271,9 +282,13 @@ export function Outfits({ characterId }: { characterId: number }) {
       </Group>
       {outfits.isLoading && <Loader size="xs" />}
       {outfits.isError && (
-        <Alert color="red" p="xs" title="Could not load the outfits">
-          {describeError(outfits.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the outfits"
+          error={outfits.error}
+          onRetry={() => void outfits.refetch()}
+          retrying={outfits.isRefetching}
+        />
       )}
       {outfits.data?.map((outfit) => (
         <OutfitCard
@@ -357,7 +372,6 @@ export function Outfits({ characterId }: { characterId: number }) {
             new projects use it; existing projects keep the version they pinned. The current
             default is kept as a saved outfit.
           </Text>
-          {makeDefault.isError && <Alert color="red">{describeError(makeDefault.error)}</Alert>}
           <Group justify="flex-end">
             <Button
               variant="default"
@@ -390,7 +404,6 @@ export function Outfits({ characterId }: { characterId: number }) {
           <Text size="sm">
             Existing projects keep this outfit; it won&apos;t be offered for new ones.
           </Text>
-          {remove.isError && <Alert color="red">{describeError(remove.error)}</Alert>}
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setDeleting(null)} disabled={remove.isPending}>
               Cancel
@@ -402,7 +415,7 @@ export function Outfits({ characterId }: { characterId: number }) {
                 remove.mutate(deleting?.id as number, { onSuccess: () => setDeleting(null) })
               }
             >
-              Delete
+              Delete outfit
             </Button>
           </Group>
         </Stack>

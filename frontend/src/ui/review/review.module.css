@@ -1,0 +1,553 @@
+/*
+ * The review screen (UI/UX revamp §4.14). Tokens only. It fills the space under the top bar and
+ * the project bar; the queue, the focus and the details each scroll on their own.
+ */
+
+.workspace {
+  --review-header-height: 52px;
+  --queue-width: 320px;
+  --details-width: 360px;
+
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--app-shell-header-offset, 0px) - var(--project-bar-height, 56px));
+  min-height: 520px;
+}
+
+@media (max-width: 1279px) {
+  .workspace {
+    --queue-width: 280px;
+  }
+}
+
+/* --- Header --------------------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-lg);
+  flex-shrink: 0;
+  height: var(--review-header-height);
+  padding-inline: var(--mantine-spacing-lg) var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--app-border);
+  background-color: var(--app-surface);
+}
+
+.title {
+  margin: 0;
+  flex-shrink: 0;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-lg);
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.titleDot {
+  color: var(--app-faint);
+  font-weight: 400;
+}
+
+.headerActions {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* Under 1280 px the switch keeps its tooltip and loses its words, so the progress stays one line. */
+@media (max-width: 1279px) {
+  .autoLabel {
+    display: none;
+  }
+}
+
+.position {
+  padding-right: var(--mantine-spacing-xs);
+  border-right: 1px solid var(--app-border);
+}
+
+/* --- Progress ------------------------------------------------------------------------------- */
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.progressText {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.progress[data-size="xs"] .progressText {
+  font-size: var(--mantine-font-size-xs);
+  line-height: 16px;
+}
+
+.progressText > span:first-child {
+  color: var(--app-text);
+  font-weight: 500;
+}
+
+.progressText [data-tone="changed"] {
+  color: var(--mantine-color-orange-text);
+}
+
+.progressText [data-tone="failed"] {
+  color: var(--mantine-color-red-text);
+}
+
+.progressDot {
+  color: var(--app-faint);
+}
+
+.progressBar {
+  width: 100%;
+  max-width: 260px;
+}
+
+/* --- Body ----------------------------------------------------------------------------------- */
+
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* --- Queue ---------------------------------------------------------------------------------- */
+
+.queue {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: var(--queue-width);
+  min-height: 0;
+  border-right: 1px solid var(--app-border);
+  background-color: var(--app-surface);
+}
+
+.queueHead {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 12px 12px 8px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.queueTools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+  min-height: 24px;
+  padding-left: 2px;
+}
+
+.slashHint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-xs);
+  color: var(--app-faint);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.queueScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 96px;
+}
+
+.queueSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.queueEmpty {
+  padding: 24px 8px;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  text-align: center;
+}
+
+/* Group labels: the Label role of §4.1, sticky while its rows scroll by. */
+.queueGroup {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -8px;
+  padding: 12px 16px 6px;
+  background-color: var(--app-surface);
+  color: var(--app-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queueRow {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 18px;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 52px;
+  padding: 6px 8px;
+  border-radius: var(--mantine-radius-md);
+  cursor: pointer;
+}
+
+.queueRow:hover {
+  background-color: var(--app-hover);
+}
+
+.queueRow[data-current] {
+  background-color: var(--mantine-color-iris-light);
+  box-shadow: inset 3px 0 0 var(--mantine-primary-color-filled);
+}
+
+.queueRow[data-decided]:not([data-current]) .queueWords,
+.queueRow[data-decided]:not([data-current]) .queueLabel {
+  color: var(--app-muted);
+}
+
+/* A kind with no stills (music): the checkbox takes the still's place. */
+.queueRow[data-no-thumb] {
+  grid-template-columns: 20px minmax(0, 1fr) 18px;
+}
+
+.queueCheck {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.queueThumb {
+  position: relative;
+  width: 64px;
+  max-height: 48px;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--app-stage);
+  justify-self: center;
+}
+
+.queueThumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.queueText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.queueLabel {
+  overflow: hidden;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queueDetail {
+  color: var(--app-faint);
+  font-weight: 400;
+}
+
+.queueWords {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 18px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  word-break: break-word;
+}
+
+.queueState {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.queueError {
+  display: inline-flex;
+  color: var(--mantine-color-red-text);
+}
+
+/* --- Focus ---------------------------------------------------------------------------------- */
+
+.focus {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  background-color: var(--app-canvas);
+}
+
+.focusInner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg) var(--mantine-spacing-sm);
+}
+
+/* The decision bar stays at the bottom of the focus while it scrolls. */
+.decisionDock {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  width: 100%;
+  max-width: 1160px;
+  margin: auto auto 0;
+  padding: 0 var(--mantine-spacing-lg) var(--mantine-spacing-md);
+  background: linear-gradient(to bottom, transparent, var(--app-canvas) 12px);
+}
+
+.decisionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-raised);
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+.decisionButtons {
+  min-width: 0;
+}
+
+.decisionNav {
+  flex-shrink: 0;
+}
+
+.buttonTail {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 2px;
+}
+
+.keys {
+  display: inline-flex;
+  gap: 2px;
+  opacity: 0.75;
+}
+
+.tipWrap {
+  display: inline-flex;
+}
+
+.itemStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 6px 12px;
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-raised);
+  color: var(--app-muted);
+}
+
+.itemStatus[data-tone="error"] {
+  background-color: var(--mantine-color-red-light);
+  color: var(--mantine-color-red-text);
+}
+
+.itemStatusText {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.detailsStacked {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-lg) var(--mantine-spacing-xl);
+  border-top: 1px solid var(--app-border);
+}
+
+/* --- Details -------------------------------------------------------------------------------- */
+
+.details {
+  flex-shrink: 0;
+  width: var(--details-width);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--mantine-spacing-md);
+  border-left: 1px solid var(--app-border);
+  background-color: var(--app-surface);
+}
+
+/* --- End summary ---------------------------------------------------------------------------- */
+
+.endSummary {
+  display: flex;
+  justify-content: center;
+  padding: 72px var(--mantine-spacing-lg);
+}
+
+.endIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background-color: var(--mantine-color-iris-light);
+  color: var(--mantine-color-iris-light-color);
+}
+
+.endIcon[data-done] {
+  background-color: var(--mantine-color-teal-light);
+  color: var(--mantine-color-teal-light-color);
+}
+
+.endTitle {
+  margin: 0;
+  font-size: var(--mantine-font-size-xl);
+  text-align: center;
+}
+
+/* --- Folded row ----------------------------------------------------------------------------- */
+
+.foldedRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-surface);
+}
+
+.foldedRow:hover {
+  background-color: var(--app-hover);
+}
+
+.foldedRow[data-highlighted] {
+  border-color: var(--mantine-primary-color-filled);
+  background-color: var(--mantine-color-iris-light);
+}
+
+.foldedRow[data-error] {
+  border-color: var(--mantine-color-red-outline);
+}
+
+.foldedMain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.foldedMain:disabled {
+  cursor: default;
+}
+
+.foldedMain:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.foldedStatus {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 16px;
+  justify-content: center;
+}
+
+.foldedLabel {
+  flex-shrink: 0;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.foldedText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-text);
+  font-size: var(--mantine-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foldedDetail {
+  flex-shrink: 0;
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  white-space: nowrap;
+}
+
+.foldedError {
+  display: inline-flex;
+  color: var(--mantine-color-red-text);
+}
+
+.foldedActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.foldedThumb {
+  display: block;
+  flex-shrink: 0;
+  width: 48px;
+  height: 27px;
+  border-radius: var(--mantine-radius-xs);
+  background-color: var(--app-stage);
+  object-fit: contain;
+}

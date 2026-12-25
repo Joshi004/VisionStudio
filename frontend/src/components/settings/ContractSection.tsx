@@ -5,13 +5,11 @@ import {
   Button,
   Code,
   Group,
-  Loader,
   Paper,
   Stack,
   Text,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   useApproveContract,
   useContract,
@@ -22,6 +20,12 @@ import { formatDateTime, shortFingerprint } from "../../format";
 import { ApiOperations } from "./ApiOperations";
 import { ContractDiff } from "./ContractDiff";
 import { ContractSourcesEditor } from "./ContractSourcesEditor";
+import { Disclosure } from "../../ui/Disclosure";
+import { ErrorState } from "../../ui/ErrorState";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { StatusBadge } from "../../ui/status";
+import { TimeAgo } from "../../ui/TimeAgo";
+import { SectionHeader } from "../../ui/PageHeader";
 
 const BASE_LABELS = { gpu: "Remote server", transcription: "Transcription" } as const;
 
@@ -36,19 +40,19 @@ const OUTCOME_LABELS: Record<ApproveResponse["sources"][number]["outcome"], stri
 
 function SourceStatusBadge({ source }: { source: ContractSourceOverview }) {
   if (!source.approved) {
-    return <Badge color="blue">Not approved</Badge>;
+    return <StatusBadge status="needs_you" label="Not approved" />;
   }
   switch (source.last_check?.status) {
     case "ok":
-      return <Badge color="green">Unchanged</Badge>;
+      return <StatusBadge status="done" label="Unchanged" />;
     case "changed":
-      return <Badge color="yellow">Changed</Badge>;
+      return <StatusBadge status="changed" label="Changed" detail="Changed since you approved it." />;
     case "unreadable":
-      return <Badge color="red">Cannot be read</Badge>;
+      return <StatusBadge status="failed" label="Cannot be read" />;
     case "unreachable":
-      return <Badge color="red">Unreachable</Badge>;
+      return <StatusBadge status="failed" label="Unreachable" />;
     default:
-      return <Badge color="gray">Approved</Badge>;
+      return <StatusBadge status="done" label="Approved" />;
   }
 }
 
@@ -57,7 +61,7 @@ function SourceCard({ source }: { source: ContractSourceOverview }) {
   const showCheckMessage = check && check.status !== "ok" && check.message && !pending;
 
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group gap="xs">
           <Text fw={600}>{source.name}</Text>
@@ -75,7 +79,7 @@ function SourceCard({ source }: { source: ContractSourceOverview }) {
             Version {approved.api_version ?? "unknown"} · fingerprint{" "}
             <Code title={approved.fingerprint}>{shortFingerprint(approved.fingerprint)}</Code> ·
             approved{" "}
-            {approved.approved_at ? formatDateTime(approved.approved_at) : "at an unknown time"}
+            <TimeAgo time={approved.approved_at} size="sm" c="inherit" fallback="at an unknown time" />
             {approved.operation_count !== null ? ` · ${approved.operation_count} operations` : ""}
           </Text>
         ) : (
@@ -111,7 +115,14 @@ function SourceCard({ source }: { source: ContractSourceOverview }) {
           </Alert>
         )}
 
-        {approved && approved.tags.length > 0 && <ApiOperations tags={approved.tags} />}
+        {approved && approved.tags.length > 0 && (
+          <Disclosure
+            label="Operations"
+            count={approved.operation_count ?? approved.tags.reduce((sum, tag) => sum + tag.operations.length, 0)}
+          >
+            <ApiOperations tags={approved.tags} />
+          </Disclosure>
+        )}
       </Stack>
     </Paper>
   );
@@ -144,19 +155,39 @@ function ApproveOutcome({ result }: { result: ApproveResponse }) {
   );
 }
 
-/** The approved remote server API, any change waiting for review, and the editor for its sources. */
+const CONTRACT_HELP =
+  "The app records your remote server's API (its guide and its OpenAPI spec). Once you approve it, " +
+  "any difference blocks new remote server jobs until you review and approve the change.";
+
+/** The last API check's outcome, in words. */
+const CHECK_WORDS: Record<string, string> = {
+  ok: "unchanged",
+  changed: "changed",
+  not_approved: "not approved yet",
+  unreachable: "could not be fetched",
+  unreadable: "could not be read",
+};
+
+/**
+ * The approved remote server API, any change waiting for review, and the editor for its sources.
+ * On System (UX-027).
+ */
 export function ContractSection() {
-  const { data, isLoading, isError, error } = useContract();
+  const { data, isLoading, isError, error, refetch, isRefetching } = useContract();
   const approve = useApproveContract();
 
   let body;
   if (isLoading) {
-    body = <Loader size="sm" />;
+    body = <SkeletonRows count={4} />;
   } else if (isError || !data) {
     body = (
-      <Alert color="red" title="Could not load the recorded remote server API">
-        {describeError(error)} Press Refresh to try again.
-      </Alert>
+      <ErrorState
+        size="sm"
+        title="Could not load the recorded remote server API"
+        error={error}
+        onRetry={refetch}
+        retrying={isRefetching}
+      />
     );
   } else {
     const anyNotApproved = data.sources.some((item) => item.approved === null);
@@ -195,11 +226,6 @@ export function ContractSection() {
           </Group>
         )}
 
-        {approve.isError && (
-          <Alert color="red" title="Could not approve">
-            {describeError(approve.error)}
-          </Alert>
-        )}
         {approve.data && <ApproveOutcome result={approve.data} />}
 
         <Accordion variant="contained" radius="md">
@@ -220,30 +246,26 @@ export function ContractSection() {
     );
   }
 
+  const lastCheck = data?.last_check ? (
+    <>
+      Last checked{" "}
+      <TimeAgo time={data.last_check.checked_at} size="sm" c="inherit" />:{" "}
+      {CHECK_WORDS[data.last_check.status] ?? data.last_check.status.replace("_", " ")}.
+    </>
+  ) : data ? (
+    "Not checked yet for these addresses."
+  ) : null;
+
   return (
-    <Paper withBorder p="md" radius="md">
-      <Stack gap="sm">
-        <Stack gap={2}>
-          <Text fw={600}>Remote server API</Text>
-          <Text size="sm" c="dimmed">
-            The app records your remote server&apos;s API (its guide and its OpenAPI spec). Once you
-            approve it, any difference blocks new remote server jobs until you review and approve the change.
-          </Text>
-          {data?.last_check ? (
-            <Text size="xs" c="dimmed">
-              Last API check: {data.last_check.status.replace("_", " ")} at{" "}
-              {formatDateTime(data.last_check.checked_at)}
-            </Text>
-          ) : (
-            data && (
-              <Text size="xs" c="dimmed">
-                The API has not been checked yet for these addresses.
-              </Text>
-            )
-          )}
-        </Stack>
+    <Stack gap="sm">
+      <SectionHeader
+        title="Remote server API"
+        description={lastCheck}
+        info={CONTRACT_HELP}
+      />
+      <Paper withBorder p="md">
         {body}
-      </Stack>
-    </Paper>
+      </Paper>
+    </Stack>
   );
 }

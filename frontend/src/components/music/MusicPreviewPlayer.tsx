@@ -1,6 +1,5 @@
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import {
   isPreviewOf,
   useMusicPreview,
@@ -8,7 +7,8 @@ import {
   type MusicPreviewTarget,
 } from "../../api/musicPreview";
 import { isJobActive } from "../../api/polling";
-import { formatSeconds } from "./musicPlanView";
+import { formatClockRange } from "../../format";
+import { AudioPlayer } from "../../ui/media";
 
 type MusicPreviewPlayerProps = {
   projectId: number;
@@ -52,11 +52,6 @@ export function MusicPreviewPlayer({
           </Text>
         )}
       </Group>
-      {start.isError && (
-        <Alert color="red" title="Could not start the preview">
-          {describeError(start.error)}
-        </Alert>
-      )}
       {mine?.status === "failed" && !start.isPending && (
         <Alert color="red" title="The preview failed">
           {mine.error ?? "The job failed."}
@@ -64,10 +59,10 @@ export function MusicPreviewPlayer({
       )}
       {mine?.status === "succeeded" && mine.url !== null && (
         <Stack gap={2}>
-          <audio controls preload="metadata" src={mine.url} style={{ width: "100%" }} />
+          <AudioPlayer src={mine.url} label="Music preview" duration={mine.duration_s} preload="metadata" />
           {mine.window_start_s !== null && mine.window_end_s !== null && (
             <Text size="xs" c="dimmed">
-              {formatSeconds(mine.window_start_s)} to {formatSeconds(mine.window_end_s)} of the
+              {formatClockRange(mine.window_start_s, mine.window_end_s)} of the
               story. Press again after a change to hear the new mix.
             </Text>
           )}

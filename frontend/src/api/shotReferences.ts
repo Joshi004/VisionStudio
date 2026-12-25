@@ -121,6 +121,7 @@ function startError(error: unknown, status: number): ApiError {
 export function useSelectAllReferences(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not choose the references" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-references/run",
@@ -139,6 +140,7 @@ export function useSelectAllReferences(projectId: number) {
 export function useSelectSceneReferences(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not choose the references" },
     mutationFn: async (sceneId: string) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/shot-references/{scene_id}/run",
@@ -160,6 +162,7 @@ export function useSelectSceneReferences(projectId: number) {
 export function useSelectOneShotReferences(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not choose the references" },
     mutationFn: async (target: {
       sceneId: string;
       shotId: string;
@@ -191,6 +194,7 @@ export function useSelectOneShotReferences(projectId: number) {
 export function useSaveShotReferences(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the references", errorShownInline: true },
     mutationFn: async (input: {
       sceneId: string;
       shotId: string;

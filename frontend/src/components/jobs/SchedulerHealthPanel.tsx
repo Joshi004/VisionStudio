@@ -1,10 +1,12 @@
-import { Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Group, Paper, SimpleGrid, Skeleton, Stack, Text } from "@mantine/core";
 
 import { useJobDiagnostics } from "../../api/jobs";
 import type { SeriesStats } from "../../api/jobs";
+import { formatSeconds } from "../../format";
+import { ErrorState } from "../../ui/ErrorState";
 
 function seconds(value: number): string {
-  return `${value.toFixed(value < 10 ? 1 : 0)} s`;
+  return formatSeconds(value, value < 10 ? 1 : 0);
 }
 
 /** "median 2.1 s, slowest 10% 5.0 s, worst 9 s", or nothing when there are no samples. */
@@ -45,9 +47,20 @@ const POOL_LABELS: Record<string, string> = { gpu: "Remote server", paid_api: "P
  * database connections. Numbers are from the last few minutes and start again after a restart.
  */
 export function SchedulerHealthPanel() {
-  const { data } = useJobDiagnostics();
-  if (!data) {
-    return null;
+  const { data, isLoading, isError, error, refetch, isRefetching } = useJobDiagnostics();
+  if (isError) {
+    return (
+      <ErrorState
+        size="sm"
+        title="Could not load the scheduler health"
+        error={error}
+        onRetry={refetch}
+        retrying={isRefetching}
+      />
+    );
+  }
+  if (isLoading || !data) {
+    return <Skeleton h={220} radius="lg" />;
   }
   const series = data.series;
   const waitPools = Object.keys(series)
@@ -56,14 +69,11 @@ export function SchedulerHealthPanel() {
   const timeouts = data.counters.pool_timeouts ?? 0;
 
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="md">
       <Stack gap="sm">
-        <Group justify="space-between" align="baseline">
-          <Text fw={600}>Scheduler health</Text>
-          <Text size="xs" c="dimmed">
-            last {Math.round(data.window_s / 60)} minutes
-          </Text>
-        </Group>
+        <Text size="xs" c="dimmed">
+          Over the last {Math.round(data.window_s / 60)} minutes. The numbers start again when the backend restarts.
+        </Text>
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
           <Stack gap={4}>
             <Text size="xs" fw={700} c="dimmed" tt="uppercase">

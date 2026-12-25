@@ -1,0 +1,49 @@
+/* SortableList (§4.15, UX-018). Tokens only. */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-height: 32px;
+  padding: 2px 4px 2px 8px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.row:hover {
+  background-color: var(--app-hover);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
+}
+
+.place {
+  flex: 0 0 auto;
+  min-width: 16px;
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}

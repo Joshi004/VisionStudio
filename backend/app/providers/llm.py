@@ -32,9 +32,9 @@ from app.core.urls import docker_mapped, join_url
 CHAT_PATH: Final = "/chat/completions"
 MESSAGE_MAX_CHARS: Final = 500
 # A streamed answer carries the model's reasoning too, and every piece is wrapped in about
-# 250 bytes of JSON for roughly one token (measured on Bitdeer). The largest request asks for
-# 32,000 tokens, which is about 8 MB, so this leaves room to spare.
-ANSWER_MAX_BYTES: Final = 24 * 1024 * 1024
+# 250 bytes of JSON for roughly one token (measured on Bitdeer). The largest request (a graphics
+# component) asks for 120,000 tokens, which is about 30 MB, so this leaves room to spare.
+ANSWER_MAX_BYTES: Final = 48 * 1024 * 1024
 
 LlmErrorKind = Literal["unreachable", "rate_limited", "server_error", "refused", "bad_answer"]
 

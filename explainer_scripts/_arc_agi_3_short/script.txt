@@ -1,0 +1,28 @@
+OpenAI's newest model just got the first perfect score on ARC-AGI-3, a test where 8 months ago the best AI scored 0.51%. On the same leaderboard, it's in second place.
+
+Both are true. I'm Naresh, I help companies choose AI models, and this is why I read the small print.
+
+ARC-AGI-3 is a set of games with no instructions. The model must explore, work out the rules, and win in as few moves as a human.
+
+GPT-6.2 Astra's 100% is real. But the leaderboard lists a second score for it. 70.3%.
+
+The model didn't change. The harness did, the software that connects a model to the test.
+
+ARC's Standard harness gives every lab the same interface, and the model's hidden reasoning is thrown away after each move.
+
+The Provider Adapter plugs into OpenAI's own machinery instead. It keeps that reasoning, and compresses long sessions so earlier work can be reused. 100%, for $4,100 instead of $24,200.
+
+And on the Standard harness, the one built for apples-to-apples comparison, Anthropic's Claude Fable 5.2 leads at 81.2%. Astra is second.
+
+So a benchmark score never describes a model. It describes a model inside a harness.
+
+Next time you see "AI scores 100%", ask one question. Whose harness?
+
+
+Open AI released GPT-6.2 Astra and it scored a 100% on ARC-AGI-3, and yet ended up being at second position.
+Strange right? Well this gets even more confusing IfI tell the same model on teh same test ended up with 70.1% when tetsted again properly.
+let me break this for you 
+ARC-AGI-3 is a set of games with no instructions. The model must explore, work out the rules, and win in as few moves as a human.
+In the two tests model was same but harness was changed, the software that connects a model to the test.
+The Standard harness of the test  gives every lab the same interface, and the model's hidden reasoning is thrown away after each move.
+

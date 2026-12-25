@@ -63,6 +63,7 @@ ShotType = Literal[
     "presenter",
     "graphic",
     "evidence",
+    "soundbite",
 ]
 
 
@@ -72,6 +73,11 @@ ShotType = Literal[
 class ShotEvidenceOut(BaseModel):
     claim_id: str
     piece: int
+
+
+class ShotSoundbiteOut(BaseModel):
+    claim_id: str
+    item_key: str
 
 
 class ShotOut(BaseModel):
@@ -106,6 +112,9 @@ class ShotOut(BaseModel):
     # EVD-009: only an evidence shot has this: the claim it proves and which of the claim's
     # chosen pieces (counted from 1) it shows.
     evidence: ShotEvidenceOut | None = None
+    # SB-008: only a sound bite shot has this: the claim whose quote it plays and the item (the
+    # video) its clip is cut from.
+    soundbite: ShotSoundbiteOut | None = None
 
 
 class EvidenceResultOut(BaseModel):
@@ -121,25 +130,24 @@ class EvidenceResultOut(BaseModel):
     reason: str | None = None
 
 
-class GraphicSuggestionResultOut(BaseModel):
-    """What became of one graphic the owner suggested: it was followed when a graphic shot covers
-    some of its words, and `reason` is the planner's reason when it was not (None when it gave
-    none).
-    """
+class SoundbiteResultOut(BaseModel):
+    """What became of one sound bite of a scene (SB-008): it got its shot (`planned`), or it did
+    not, and `left_out` is a code and `reason` a sentence."""
 
-    id: str
+    claim_id: str
     text: str
-    followed: bool
+    planned: bool
+    left_out: str | None = None
     reason: str | None = None
 
 
 class ShotPlanContentOut(BaseModel):
     scene_id: str
     shots: list[ShotOut]
-    # Only a plan made for a scene with suggested graphics has them. Empty for every other plan.
-    graphic_suggestions: list[GraphicSuggestionResultOut] = []
     # Only a plan made for a scene with evidence to show has them (EVD-009).
     evidence: list[EvidenceResultOut] = []
+    # Only a plan made for a scene with sound bites has them (SB-008).
+    soundbites: list[SoundbiteResultOut] = []
 
 
 # --- The stage's state ----------------------------------------------------------------------
@@ -240,6 +248,30 @@ def _timeline_out(timeline: scene_timeline.SceneTimeline) -> SceneTimelineOut:
     )
 
 
+class GraphicOverlayOut(BaseModel):
+    """Words the owner suggested a graphic for, placed over the shots under them (OVL-003). The
+    key is `{scene_id}/{first_word}-{last_word}`, the words counted from 1 in the scene's take."""
+
+    key: str
+    suggestion_id: str
+    text: str
+    first_word: int
+    last_word: int
+    start_seconds: float
+    end_seconds: float
+    # The shots the overlay is laid over, in order.
+    shot_ids: list[str]
+
+
+class UnplacedOverlayOut(BaseModel):
+    """A suggestion (or the part of one) that got no graphic, and why."""
+
+    suggestion_id: str
+    text: str
+    code: str
+    message: str
+
+
 class ShotPlanEntryOut(BaseModel):
     """One scene of the newest list of scenes."""
 
@@ -271,6 +303,13 @@ class ShotPlanEntryOut(BaseModel):
     # True when the newest plan was written by the user: planning it again by model has to be
     # confirmed (PHASE-038).
     needs_confirmation: bool
+    # The graphic overlays of the scene and the suggestions that got none (OVL-003). Empty unless
+    # the plan is current and the scene has suggestions.
+    overlays: list[GraphicOverlayOut]
+    unplaced_overlays: list[UnplacedOverlayOut]
+    # The ids of the presenter, B-roll and graphic shots that footage and graphic overlays cover
+    # completely, which are not made (FTG-016). Empty unless the plan is current.
+    hidden_shot_ids: list[str]
 
 
 class ShotPlansOut(BaseModel):
@@ -380,6 +419,29 @@ def _entry_out(entry: SceneEntry) -> ShotPlanEntryOut:
         generation_ready=entry.generation_ready,
         generation_blocked_reason=entry.generation_blocked_reason,
         needs_confirmation=entry.needs_confirmation,
+        overlays=[
+            GraphicOverlayOut(
+                key=overlay.key,
+                suggestion_id=overlay.suggestion_id,
+                text=overlay.text,
+                first_word=overlay.first_word,
+                last_word=overlay.last_word,
+                start_seconds=overlay.start_s,
+                end_seconds=overlay.end_s,
+                shot_ids=list(overlay.shot_ids),
+            )
+            for overlay in entry.overlays
+        ],
+        unplaced_overlays=[
+            UnplacedOverlayOut(
+                suggestion_id=missing.suggestion_id,
+                text=missing.text,
+                code=missing.code,
+                message=missing.message,
+            )
+            for missing in entry.unplaced_overlays
+        ],
+        hidden_shot_ids=sorted(entry.hidden_shot_ids),
     )
 
 

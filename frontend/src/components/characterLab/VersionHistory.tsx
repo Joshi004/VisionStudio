@@ -1,8 +1,7 @@
-import { Accordion, Alert, Badge, Group, Loader, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Accordion, Badge, Group, Loader, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { useCharacterVersions, type CharacterVersion } from "../../api/characterLab";
-import { describeError } from "../../api/errors";
-import { formatDateTime } from "../../format";
+import { TimeAgo } from "../../ui/TimeAgo";
 import {
   ANGLE_LABELS,
   eraText,
@@ -10,12 +9,14 @@ import {
   VERSION_CHANGE_LABELS,
 } from "./characterLabView";
 import { CharacterDefinitionView } from "./CharacterDefinitionView";
+import { tokens } from "../../ui/theme";
+import { ErrorState } from "../../ui/ErrorState";
 
 const PICTURE_STYLE = {
   width: "100%",
   aspectRatio: "2 / 3",
   objectFit: "contain",
-  background: "var(--mantine-color-gray-1)",
+  background: tokens.stage,
   borderRadius: 4,
   display: "block",
 } as const;
@@ -144,9 +145,13 @@ export function VersionHistory({ characterId }: { characterId: number }) {
       </Text>
       {versions.isLoading && <Loader size="xs" />}
       {versions.isError && (
-        <Alert color="red" p="xs" title="Could not load the versions">
-          {describeError(versions.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the versions"
+          error={versions.error}
+          onRetry={() => void versions.refetch()}
+          retrying={versions.isRefetching}
+        />
       )}
       {versions.data?.length === 0 && (
         <Text size="xs" c="dimmed">
@@ -168,7 +173,7 @@ export function VersionHistory({ characterId }: { characterId: number }) {
                     </Badge>
                   ))}
                   <Text size="xs" c="dimmed">
-                    {formatDateTime(version.created_at)}
+                    <TimeAgo time={version.created_at} size="xs" c="inherit" />
                   </Text>
                 </Group>
               </Accordion.Control>

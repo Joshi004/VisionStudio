@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
-import { ACTIVE_POLL_MS, STATUS_POLL_MS } from "./polling";
+import { ACTIVE_POLL_MS, BACKGROUND_POLL_MS } from "./polling";
 import type { components } from "./schema";
 
 export type DbSnapshotsStatus = components["schemas"]["SnapshotsStatusOut"];
@@ -25,13 +25,14 @@ export function useDbSnapshots() {
   return useQuery({
     queryKey: DB_SNAPSHOTS_KEY,
     queryFn: fetchDbSnapshots,
-    refetchInterval: (query) => (query.state.data?.running ? ACTIVE_POLL_MS : STATUS_POLL_MS),
+    refetchInterval: (query) => (query.state.data?.running ? ACTIVE_POLL_MS : BACKGROUND_POLL_MS),
   });
 }
 
 export function useMakeDbSnapshot() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the snapshot", errorShownInline: true },
     mutationFn: async () => {
       const { data, error, response } = await api.POST("/api/db-snapshots");
       if (!data) {

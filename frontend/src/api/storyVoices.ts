@@ -13,6 +13,7 @@ import { ACTIVE_POLL_MS } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
 import { VOICE_LAB_KEY, VOICES_KEY } from "./voiceLab";
+import type { MutationFeedbackMeta } from "../queryClient";
 
 export type CharacterVoices = components["schemas"]["StoryVoicesOut"];
 export type VoiceEntry = components["schemas"]["StoryVoiceEntryOut"];
@@ -134,6 +135,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function useMakeAllVoices(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the voices" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/character-voices/run",
@@ -156,9 +158,10 @@ export function useMakeAllVoices(projectId: number) {
  * true only after the user agreed to replace the voice of a character they chose from the
  * library.
  */
-export function useMakeOneVoice(projectId: number) {
+export function useMakeOneVoice(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the voice", ...feedback },
     mutationFn: async (input: { discoveryId: string; confirmOverwrite: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/character-voices/{discovery_id}/run",
@@ -186,6 +189,7 @@ export function useMakeOneVoice(projectId: number) {
 export function useDeriveNarratorVoice(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the narrator voice" },
     mutationFn: async (input: { confirmReplaceManual: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/narrator-voice/run",
@@ -210,6 +214,7 @@ export function useDeriveNarratorVoice(projectId: number) {
 export function useChooseNarratorVoice(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not set the narrator voice" },
     mutationFn: async (voiceId: number) => {
       const { data, error, response } = await api.PUT(
         "/api/projects/{project_id}/narrator-voice",

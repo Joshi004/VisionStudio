@@ -1,9 +1,8 @@
-import { useEffect, useRef } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
-import { ACTIVE_POLL_MS, STATUS_POLL_MS } from "./polling";
+import { ACTIVE_POLL_MS, BACKGROUND_POLL_MS } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
 
@@ -62,44 +61,20 @@ export function useProjectActivity(projectId: number) {
       const busy =
         data !== undefined &&
         (data.queued > 0 || data.running > 0 || data.paused > 0 || data.pipeline_active);
-      return busy ? ACTIVE_POLL_MS : STATUS_POLL_MS;
+      return busy ? ACTIVE_POLL_MS : BACKGROUND_POLL_MS;
     },
   });
 }
 
 /**
- * Where every step of the pipeline stands. The board has no timer of its own: it is loaded
- * again only when the activity revision is not the one the board was made at. A board request
- * that is already being computed is not started over.
+ * Where every step of the pipeline stands. The board has no timer of its own: like every other
+ * project query it is loaded again when the project's activity revision changes
+ * (`useProjectLiveUpdates`, mounted by the project page).
  */
 export function usePipelineBoard(projectId: number) {
-  const queryClient = useQueryClient();
-  const activity = useProjectActivity(projectId);
-  const query = useQuery({
+  return useQuery({
     queryKey: pipelineBoardKey(projectId),
     queryFn: () => fetchPipelineBoard(projectId),
     enabled: isValidProjectId(projectId),
   });
-
-  const activityRevision = activity.data?.revision;
-  const boardRevision = query.data?.revision;
-  // The newest activity revision the board was already asked to catch up with, so a board that
-  // stays behind (for example after a failed request) does not make a request loop.
-  const requested = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (activityRevision === undefined || boardRevision === undefined) {
-      return;
-    }
-    if (activityRevision === boardRevision || requested.current === activityRevision) {
-      return;
-    }
-    requested.current = activityRevision;
-    void queryClient.invalidateQueries(
-      { queryKey: pipelineBoardKey(projectId) },
-      { cancelRefetch: false },
-    );
-  }, [activityRevision, boardRevision, projectId, queryClient]);
-
-  return { ...query, activity: activity.data };
 }

@@ -1,0 +1,154 @@
+{
+ "evidence": [
+  {
+   "id": "e_update",
+   "text": "DeepSeek just upgraded its Flash model to version 1214. Same price.",
+   "kind_hint": "statement",
+   "want": "evidence",
+   "hint": "2 pieces in this order: DeepSeek news post title 'DeepSeek-V4.1-Flash-1214: More Autonomy, Less Effort' (api-docs.deepseek.com/news/news261214/, 2026/12/14); then changelog /updates/, the 2026-12-14 entry only: 'The API calling method and pricing remain unchanged.'"
+  },
+  {
+   "id": "e_pitch",
+   "text": "The pitch: it runs several tools at once,",
+   "kind_hint": "statement",
+   "want": "evidence",
+   "hint": "DeepSeek's own words that it now makes parallel tool calls: EN news261214 if it says so; else zh-cn/news/news261214, the 并行工具调用 line; else the HF card's exact words. No press paraphrase. Splits with a graphic; the next mark shows DeepSeek's speed chart."
+  },
+  {
+   "id": "e_race_old",
+   "text": "The old one: 18 minutes, 220 steps.",
+   "kind_hint": "number",
+   "want": "evidence",
+   "hint": "breakingvibe.dev leaderboard (updated 2026-12-14), row DeepSeek V4.1 Flash 1017 high: Duration 18m42s, Agent Steps 220, Total 123.5. Highlight the 3 cells and the name; crop so they read on a phone. High row only. Values changed? Report; fallback: HN 50890044 table."
+  },
+  {
+   "id": "e_race_new",
+   "text": "The new one: 43 minutes, 312 steps.",
+   "kind_hint": "number",
+   "want": "evidence",
+   "hint": "Same page as the claim before, capture from the same URL: row DeepSeek V4.1 Flash 1214 high: Duration 43m16s, Agent Steps 312, Total 127.5. Highlight the 3 cells and the name, same crop. High row only. If a chart shows it, hand it over as a lead."
+  },
+  {
+   "id": "e_kingy1",
+   "text": "Another tester saw the same on desktop tasks: slower,",
+   "kind_hint": "statement",
+   "want": "evidence",
+   "hint": "Kingy AI, kingy.ai/blog/deepseek-v4-1-flash-1214-benchmarks/ (2026-12-14), desktop test: highlight the desktop median times, 61.3 s (1214) vs 12.2 s (1017), plus 'passed more desktop tests but took longer' only if the page says it word for word. Kingy AI and date in view."
+  },
+  {
+   "id": "e_kingy2",
+   "text": "but 20 passes out of 24, against 17.",
+   "kind_hint": "number",
+   "want": "evidence",
+   "hint": "Same Kingy AI page as the claim before, same URL, desktop test: 1214 passed 20 of 24, 1017 passed 17. Highlight both. Not the parallel-tool line (1214 21/24, 1017 also 17/24) or serial (23/24 vs 21/24): same digit 17, wrong test. Chart of it: hand over as a lead."
+  },
+  {
+   "id": "e_quote",
+   "text": "One early user put it simply: \"It just gets confused less. Period.\"",
+   "kind_hint": "quote",
+   "want": "evidence",
+   "hint": "Hacker News 'DeepSeek v4.1 Flash 1214 after an hour of use' (item?id=50890044): submitter adamisnotroman's comment. Highlight exactly 'It just gets confused less. Period.'; username and thread title in frame, tight crop. Not thread 50889013; not qlte's 'tenacity' (1017)."
+  },
+  {
+   "id": "e_tokens",
+   "text": "On that leaderboard, it produced more than twice the tokens.",
+   "kind_hint": "number",
+   "want": "evidence",
+   "hint": "breakingvibe.dev 'Output Tokens' (not input or total). If the leaderboard table has it, the 1017 and 1214 high rows there; else 2 model pages in order: /model/deepseek-v4.1-flash-1017-high/ 219,351, then .../1214-high/ 490,352. Report input tokens or cost if shown."
+  }
+ ],
+ "footage": [
+  {
+   "id": "f_chart",
+   "text": "so agent jobs finish faster.",
+   "kind_hint": "page",
+   "note": "Chart zoom: DeepSeek news post news261214, its wall-clock chart (Terminal-Bench 4.1 time, 1017 1.46 h vs 1214 0.97 h; or DeepSWE v1.1 quality vs runtime). Page in a browser, then frame the chart, outline the 1017 and 1214 points. Else 2 s of DeepSeek's launch demo."
+  },
+  {
+   "id": "f_board",
+   "text": "So an independent leaderboard ran both versions on the same coding test.",
+   "kind_hint": "page",
+   "note": "breakingvibe.dev home page: the site name, then a slow scroll to the leaderboard table with both DeepSeek V4.1 Flash rows (1017 and 1214, high) in view. Page capture, not a photo. The next claim highlights the same rows."
+  },
+  {
+   "id": "lead-c2-l1",
+   "text": "The pitch: it runs several tools at once,",
+   "start": 137,
+   "end": 178,
+   "note": "Chart from evidence c2: https://api-docs.deepseek.com/news/news261214, zoom on 'As shown, the performance–wall-clock time Pareto frontier improves significantly on coding (DeepSWE v1.1) and long-horizon (Terminal-Bench 4.1) tasks.'. DeepSeek's speed chart, two panels (DeepSWE v1.1, Terminal-Bench 4…",
+   "kind_hint": "page"
+  },
+  {
+   "id": "lead-c3-l1",
+   "text": "The old one: 18 minutes, 220 steps.",
+   "start": 282,
+   "end": 317,
+   "note": "Chart from evidence c3: https://breakingvibe.dev, zoom on 'Rank Model Total (/135) ↓ Security Audit (/66) Hardening (/36) Backend (/15) E2E (/18) Duration Agent Steps'. Leaderboard table; row #8 DeepSeek V4.1 Flash (1017) high shows Total 123.5, Duration 18m 42s, Agent Steps 220, directly under row…",
+   "kind_hint": "page"
+  },
+  {
+   "id": "lead-c4-l1",
+   "text": "The new one: 43 minutes, 312 steps.",
+   "start": 318,
+   "end": 353,
+   "note": "Chart from evidence c4: https://breakingvibe.dev/, zoom on 'Model Rankings'. Leaderboard table (updated 2026-12-14); row #7 DeepSeek V4.1 Flash (1214) high: Total 127.5, Duration 43m 16s, Agent Steps 312, with row #8 (1017) high at 18m 42s and 220 steps right below. The Duration and Agent Steps col…",
+   "kind_hint": "page"
+  },
+  {
+   "id": "lead-c5-l1",
+   "text": "Another tester saw the same on desktop tasks: slower,",
+   "start": 448,
+   "end": 501,
+   "note": "Chart from evidence c5: https://kingy.ai/blog/deepseek-v4-1-flash-1214-benchmarks/, zoom on 'Three more passes, longer waits'. HTML bar chart (Kingy Labs / Desktop tests) under 'What the extra desktop passes cost'; its second panel 'Median time when both passed' shows Flash 1214 at 61.3 s against F…",
+   "kind_hint": "page"
+  },
+  {
+   "id": "lead-c6-l1",
+   "text": "but 20 passes out of 24, against 17.",
+   "start": 502,
+   "end": 538,
+   "note": "Chart from evidence c6: https://kingy.ai/blog/deepseek-v4-1-flash-1214-benchmarks/, zoom on 'Three more passes, longer waits'. Kingy Labs desktop-test bar graphic: correctly completed jobs, Flash 1214 20 / 24 vs Flash 1017 17 / 24, with median times 61.3 s vs 12.2 s below (the slower part).",
+   "kind_hint": "page"
+  },
+  {
+   "id": "lead-c8-l1",
+   "text": "On that leaderboard, it produced more than twice the tokens.",
+   "start": 694,
+   "end": 754,
+   "note": "Chart from evidence c8: https://breakingvibe.dev/compare/deepseek-v4.1-flash-1017-high-vs-deepseek-v4.1-flash-1214-high/, zoom on 'Head-to-Head Metrics'. Comparison table with columns DeepSeek V4.1 Flash (1017) (high) and DeepSeek V4.1 Flash (1214) (high); the 'Output Tokens (lower is leaner)' row…",
+   "kind_hint": "page"
+  }
+ ],
+ "graphics": [
+  {
+   "id": "g_tools",
+   "text": "The pitch: it runs several tools at once,",
+   "note": "DeepSeek's claim, explained: top lane, 3 tool icons (search, terminal, file) called one after another; bottom lane, the same 3 fire at once. Label 'DeepSeek's claim'. Splits with DeepSeek's sentence. Keep it simple, in the race card's style."
+  },
+  {
+   "id": "g_twice",
+   "text": "Less effort? It took more than twice as long.",
+   "note": "Motif, race card 1017 vs 1214, a timer race. Header: a cut-out of DeepSeek's real title 'More Autonomy, Less Effort'; 'Less Effort' gets a '?'. 2 clocks start; 1017 stops at 18:42, 1214 runs on to 43:16; stamp '2.3x longer' and a strike. Small: 'breakingvibe.dev, high, launch-day run'."
+  },
+  {
+   "id": "g_score",
+   "text": "It still scored higher.",
+   "note": "Race card, 2nd state, one change only: a Score column slides in, 1214 127.5 large with a tick, 1017 123.5, 'out of 135' small. The dimmed '2.3x longer' is already in place. Source: breakingvibe.dev."
+  },
+  {
+   "id": "g_stubborn",
+   "text": "It was more stubborn. And stubborn costs money.",
+   "note": "Race card header, the payoff: the struck 'Less Effort' is replaced by a stamp 'More stubborn.' On 'costs money' a small $ meter starts ticking beside the 1214 row. Leads into the cost part."
+  },
+  {
+   "id": "g_bill",
+   "text": "Same price per token. Not the same bill.",
+   "note": "Race card, cost state: a cut-out of DeepSeek's changelog line 'pricing remain unchanged' with 'Price per token: ='; then 'Bill: ≠', the 1214 bar grows to 2.24x the 1017 bar, labelled 'output tokens × same price'. No dollar totals. Our math: 490,352 / 219,351."
+  },
+  {
+   "id": "g_final",
+   "text": "Ask what a finished task costs.",
+   "note": "Race card, last state: the header changes one last time to 'Cost per finished task'; time and step columns fade, the cost column stays lit. A rule to screenshot. The presenter returns for the question."
+  }
+ ]
+}

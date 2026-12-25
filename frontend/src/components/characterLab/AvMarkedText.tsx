@@ -5,10 +5,10 @@ import { partIndexOfWord, wordsOf, type AvPart } from "./avLabView";
 
 /** One colour for each part, in turn, so two parts side by side can be told apart. */
 const PART_COLORS = [
-  "var(--mantine-color-blue-2)",
-  "var(--mantine-color-teal-2)",
-  "var(--mantine-color-grape-2)",
-  "var(--mantine-color-orange-2)",
+  "var(--mantine-color-blue-light-hover)",
+  "var(--mantine-color-teal-light-hover)",
+  "var(--mantine-color-grape-light-hover)",
+  "var(--mantine-color-orange-light-hover)",
 ];
 
 type AvMarkedTextProps = {

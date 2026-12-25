@@ -1,0 +1,633 @@
+{
+ "evidence": [
+  {
+   "id": "c1",
+   "text": "That one trick is behind pretty much every AI model you've heard of.",
+   "start": 3110,
+   "end": 3178,
+   "hint": "ACM 2018 Turing Award release (acm.org, 27 Mar 2019), Hinton's backprop paragraph: highlight 'The backpropagation algorithm is standard in most neural networks today.' Else LeCun, Bengio & Hinton 2015, Nature 521 abstract, its backpropagation line.",
+   "kind_hint": "statement"
+  },
+  {
+   "id": "c2",
+   "text": "And mathematicians have proved that with enough of them, you can match any smooth curve as closely as you like.",
+   "start": 4740,
+   "end": 4851,
+   "hint": "Leshno, Lin, Pinkus & Schocken 1993, Neural Networks 6(6), abstract: highlight 'can approximate any continuous function to any degree of accuracy'. Not the title. The abstract never says 'ReLU'. Else another Leshno sentence with 'continuous function'.",
+   "kind_hint": "statement"
+  },
+  {
+   "id": "c3",
+   "text": "It's a free model from Alibaba that anyone can download,",
+   "start": 6206,
+   "end": 6262,
+   "hint": "qwenlm.github.io/blog/qwen3 (29 Apr 2025): highlight 'six dense models are also open-weighted … Qwen3-8B … under Apache 2.0 license'. 1 piece only, on screen for 3 s: a second page would flash by. Alibaba may be named in the source line.",
+   "kind_hint": "statement"
+  },
+  {
+   "id": "c4",
+   "text": "Qwen3 has a fixed list of about 152,000 of them.",
+   "start": 6408,
+   "end": 6456,
+   "hint": "Qwen3-8B's config.json on Hugging Face (huggingface.co/Qwen/Qwen3-8B/blob/main/config.json): highlight '\"vocab_size\": 151936'. Qwen/Qwen3-8B only, not the -Base, -FP8, -AWQ or GGUF repos.",
+   "kind_hint": "number"
+  },
+  {
+   "id": "c9",
+   "text": "In Qwen3, that's 4,096 numbers for every token.",
+   "start": 6510,
+   "end": 6557,
+   "hint": "Same file as c4, capture from the same URL (huggingface.co/Qwen/Qwen3-8B/blob/main/config.json): highlight '\"hidden_size\": 4096' only, not intermediate_size 12288 or head_dim 128 next to it.",
+   "kind_hint": "number"
+  },
+  {
+   "id": "c6",
+   "text": "Qwen3 learned from about 36 trillion tokens.",
+   "start": 7902,
+   "end": 7946,
+   "hint": "Qwen3 blog (qwenlm.github.io/blog/qwen3, 29 Apr 2025), Pre-training: highlight 'approximately 36 trillion tokens covering 119 languages and dialects'. Not Qwen2.5's 18 trillion in the same sentence. Same page as c3.",
+   "kind_hint": "number"
+  },
+  {
+   "id": "c7",
+   "text": "The chatbot you actually talk to then gets some extra training on top, with examples of good answers, and feedback on its replies.",
+   "start": 8381,
+   "end": 8511,
+   "hint": "OpenAI 'Introducing ChatGPT' (30 Nov 2022), Methods: highlight the RLHF line and the line on trainers writing conversations. If openai.com blocks capture, a Dec 2022 archive.org copy. Else the InstructGPT abstract (arXiv 2203.02155).",
+   "kind_hint": "statement"
+  },
+  {
+   "id": "c8",
+   "text": "Qwen3-8B has 8.2 billion of those numbers.",
+   "start": 10293,
+   "end": 10335,
+   "hint": "Qwen/Qwen3-8B model card on Hugging Face, Model Overview list: highlight 'Number of Parameters: 8.2B', with 'Number of Layers: 36' in frame. Not the Non-Embedding line (6.95B), not -Base or other repos.",
+   "kind_hint": "number"
+  }
+ ],
+ "footage": [
+  {
+   "id": "f1",
+   "text": "What's actually inside ChatGPT? Or Claude, or Gemini?",
+   "start": 0,
+   "end": 53,
+   "note": "3 pieces in this order, one per name: ChatGPT, Claude, Gemini, each its own chat screen with the logo and an empty prompt box. Owner upload first: screen recordings of each app. Else each product's chat home page.",
+   "kind_hint": "any"
+  },
+  {
+   "id": "f2",
+   "text": "Numbers. Billions of them.",
+   "start": 102,
+   "end": 128,
+   "note": "Owner upload: a terminal printing a real tensor of Qwen3-8B (e.g. model.embed_tokens.weight), a wall of real numbers scrolling. The same print returns in f22. Else the Hugging Face safetensors viewer of a Qwen3-8B shard.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f3",
+   "text": "the simplest equation you learned at school,",
+   "start": 342,
+   "end": 386,
+   "note": "A real school maths page: a straight-line graph drawn on squared paper (y = mx + c, or y = 2x + 1) in a textbook or exercise book. Photo or scan of real paper, not a stock vector. Owner upload first if there is one.",
+   "kind_hint": "photo"
+  },
+  {
+   "id": "f4",
+   "text": "Draw it, and you get a straight line going up at an angle.",
+   "start": 576,
+   "end": 634,
+   "note": "Owner upload: a hand with a pen drawing y = x on real squared paper, axes already there, the line going up at 45°, shot from above. Else a real photo of y = x drawn on squared paper.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f5",
+   "text": "When you hear that an AI model has 8 billion parameters, this is what they mean.",
+   "start": 1319,
+   "end": 1399,
+   "note": "3 pieces in this order, each a real page naming an 8-billion-parameter model: Meta's Llama 3 announcement (8B), Qwen3-8B on Hugging Face, a news headline with '8 billion parameters'. The '8B' readable at a glance.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f6",
+   "text": "After a few hundred of these little nudges, it lands right on all 3 of them. y equals 2x plus 1.",
+   "start": 2489,
+   "end": 2585,
+   "note": "Owner upload: our own run (notes.md, 17 Dec), one step size: the 2 numbers ticking from 0.5 and 0 to 2.00 and 1.00, the error falling, the real step count visible. Else a real recorded demo of gradient descent fitting a line.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f7",
+   "text": "But there's a beautiful bit of maths called backpropagation.",
+   "start": 2959,
+   "end": 3019,
+   "note": "Rumelhart, Hinton & Williams, 'Learning representations by back-propagating errors', Nature 323, 533–536 (9 Oct 1986): the title and authors on nature.com, or the scanned first page. No caption calling it the invention.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f8",
+   "text": "It even has a funny name: ReLU.",
+   "start": 4148,
+   "end": 4179,
+   "note": "PyTorch docs page for torch.nn.ReLU (docs.pytorch.org): the title 'ReLU' and its formula ReLU(x) = max(0, x). Zoom on the formula. A real docs page; g14 draws the plot next.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f9",
+   "text": "That's why bigger models can do more.",
+   "start": 4852,
+   "end": 4889,
+   "note": "Chart: Kaplan et al. 2020, 'Scaling Laws for Neural Language Models' (arXiv 2001.08361), Figure 1, the right panel 'Parameters': test loss falls in a straight line as model size grows. Zoom on that panel.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f10",
+   "text": "Add more neurons, and you can shape it into hills and valleys.",
+   "start": 5183,
+   "end": 5245,
+   "note": "Owner upload first: TensorFlow Playground (playground.tensorflow.org), 2 inputs, ReLU, 1 hidden layer: each neuron tile shows 1 crease, add neurons and the output gets hills and valleys. Else a page capture of it set that way.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f11",
+   "text": "And because every layer bends what the layer before it already bent, the shapes get complicated very fast.",
+   "start": 5587,
+   "end": 5693,
+   "note": "Owner upload first: TensorFlow Playground again (same setup as f10), now adding a 2nd and 3rd hidden layer: the output's shape folds again and gets complex fast. Else a page capture with several layers.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f12",
+   "text": "From here on, let's use a real model, so you can see real numbers. Qwen3-8B.",
+   "start": 6091,
+   "end": 6167,
+   "note": "Qwen3-8B's Hugging Face page (huggingface.co/Qwen/Qwen3-8B): the header with the Qwen logo, 'Qwen3-8B', the apache-2.0 license tag and the download count. Not -Base, -FP8 or GGUF repos.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f13",
+   "text": "so we know exactly what's inside it.",
+   "start": 6263,
+   "end": 6299,
+   "note": "Qwen3-8B's config.json on Hugging Face (huggingface.co/Qwen/Qwen3-8B/blob/main/config.json): a quick pan that lands on hidden_size, num_hidden_layers and vocab_size. Same browser window as c4 and c5.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f15",
+   "text": "And over time, words that get used in similar ways end up with similar lists.",
+   "start": 6695,
+   "end": 6772,
+   "note": "Owner upload first: projector.tensorflow.org (Word2Vec 10K), search 'tokyo' (check it is in the list) or 'japan', nearest neighbours lit in the 3D cloud. Caption it Word2Vec, not Qwen. Else a page capture of it.",
+   "kind_hint": "any"
+  },
+  {
+   "id": "f16",
+   "text": "That's why you can ask the same question twice and get 2 different answers.",
+   "start": 7157,
+   "end": 7232,
+   "note": "Owner upload: the same question asked twice (ChatGPT, or Qwen3-8B locally), the 2 different answers one after the other or side by side. Else a public video moment of a chatbot's regenerate giving a different answer.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f17",
+   "text": "Every word in every book, article and web page it learns from is another example.",
+   "start": 7820,
+   "end": 7901,
+   "note": "3 pieces in this order, one per word said: a real printed book page (a Project Gutenberg or archive.org scan), a news article page, a Wikipedia article. Quick cuts. Caption 'text like this': Qwen hasn't published its sources.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f18",
+   "text": "That's what makes it answer you, instead of just carrying on your sentence.",
+   "start": 8512,
+   "end": 8587,
+   "note": "Owner upload first: Qwen3-8B-Base and Qwen3-8B given the same question; Base carries on with more questions, the chat model answers. Else OpenAI's 'Aligning language models to follow instructions' (2022): the GPT-3 vs InstructGPT example.",
+   "kind_hint": "any"
+  },
+  {
+   "id": "f19",
+   "text": "That's called attention. And how does the model know where to look?",
+   "start": 9222,
+   "end": 9289,
+   "note": "arXiv 1706.03762, 'Attention Is All You Need' (Vaswani et al., 2017): the first page of the PDF, zoom on the title. No caption calling it the invention of attention.",
+   "kind_hint": "page"
+  },
+  {
+   "id": "f20",
+   "text": "When you type a question into ChatGPT, here's what's actually happening.",
+   "start": 9438,
+   "end": 9510,
+   "note": "Owner upload first: screen recording of a question typed into ChatGPT and sent, up to the moment the answer starts. Else ChatGPT's page with a question in the box.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f21",
+   "text": "So when you watch a chatbot type out its answer bit by bit, that's not just a typing effect.",
+   "start": 9968,
+   "end": 10060,
+   "note": "Owner upload first: screen recording of Qwen3-8B running locally (LM Studio or Ollama) typing out an answer, slowed so each token lands. Else a chatbot streaming an answer. Real streaming, not a typed-on effect.",
+   "kind_hint": "video"
+  },
+  {
+   "id": "f22",
+   "text": "Download it, and that's what you get. About 16GB of numbers. No grammar book. No list of facts. Just numbers.",
+   "start": 10336,
+   "end": 10445,
+   "note": "2 pieces. 1) Owner upload: the downloaded bf16 Qwen/Qwen3-8B folder in Finder, safetensors files, total about 16GB (not a 4-bit Ollama copy). Else its HF Files page, sizes summed on screen. 2) f2' real number print again.",
+   "kind_hint": "any"
+  },
+  {
+   "id": "f23",
+   "text": "So next time you hear that a model has 70 billion parameters, you'll know exactly what that means.",
+   "start": 10447,
+   "end": 10545,
+   "note": "3 pieces in this order, each a real page naming a 70-billion-parameter model: Meta's Llama 3 announcement (70B), Llama-3.3-70B-Instruct on Hugging Face, a news headline with '70 billion parameters'. Same style as f5.",
+   "kind_hint": "page"
+  }
+ ],
+ "graphics": [
+  {
+   "id": "g1",
+   "text": "Numbers. Billions of them. No rules, no dictionary, no database of facts. Just numbers.",
+   "start": 102,
+   "end": 189,
+   "note": "Tiny digits, too small to read as values (texture, not data; no model name), spread out from the centre until they fill the frame like a wall. 'rules', 'dictionary', 'facts' land on it, large, and are struck out one by one as said. End on the wall of digits alone."
+  },
+  {
+   "id": "g2",
+   "text": "Here it is. y equals x.\n\nYou put a number in, and you get the same number back. Put in 3, you get 3. Put in 10, you get 10.\n\nDraw it, and you get a straight line going up at an angle. That drawing tells you everything the equation does. Pick any x along the bottom, go up until you hit the line, and there's your y.",
+   "start": 451,
+   "end": 766,
+   "note": "Squared paper, 'y = x' large. 3 in, 3 out; 10 in, 10 out: kept as 2 pairs. On 'Draw it' axes appear, each pair becomes a dot (3 along, 3 up) and a line draws through them. Then a point slides along the bottom, goes up to the line and across to y. Labels: 'x: goes in', 'y: comes out'."
+  },
+  {
+   "id": "g3",
+   "text": "So a number goes in, something happens to it, and a number comes out.",
+   "start": 768,
+   "end": 837,
+   "note": "A chunky closed box, 'in' on the left, 'out' on the right. On 'goes in' a tile marked 'number' slides in; on 'something happens' the box shivers; on 'comes out' a tile marked 'number' slides out. Once only, in step with the words. The box stays closed. Nothing else in frame."
+  },
+  {
+   "id": "g4",
+   "text": "Your words go in, its words come out. There's just a lot more going on in the middle.",
+   "start": 877,
+   "end": 962,
+   "note": "A chunky closed box, 'in' on the left, 'out' on the right. 'What's the capital of Japan?' slides in; 'Tokyo is the capital of Japan.' slides out. On 'a lot more going on' the box grows until it fills the frame, still closed, with a big '?' on it."
+  },
+  {
+   "id": "g5",
+   "text": "y equals 2x.\n\nPut in 3, and now you get 6. Look at this line here. It's steeper. Swap the 2 for 0.5, and it gets flatter. Make it minus 1, and it tips over and heads downwards.",
+   "start": 994,
+   "end": 1170,
+   "note": "Squared-paper graph that also shows below zero. 'y = 2x', the 2 in the accent colour on a slider; y = x stays as a faint line. 3 in, 6 out. The line turns about the origin as the slider moves: 2 steep, 0.5 flatter but still rising, −1 falling to the right. Number and line move together."
+  },
+  {
+   "id": "g6",
+   "text": "So that little number in front of x decides how the whole line behaves.And in AI, this number is called a parameter. Some people call it a weight.",
+   "start": 1172,
+   "end": 1318,
+   "note": "The formula 'y = ▢x', large. The box in front of x is the hero: accent colour, ringed, no number written in it, on a small slider. The slider moves, and the line on the squared paper behind tilts with it. Two tags drop on the box exactly as said: 'parameter', then under it 'also called: weight'."
+  },
+  {
+   "id": "g7",
+   "text": "8 billion numbers, each one doing a little job, like this 2.",
+   "start": 1400,
+   "end": 1460,
+   "note": "The 2 on its small slider. Zoom out: it is one of many small sliders, every knob in a different place, more and more until they fill the screen like a texture; counter to 8 billion. On 'like this 2' zoom back in to the one slider with the 2. Never a wall of identical 2s."
+  },
+  {
+   "id": "g8",
+   "text": "y equals 2x plus 1. The plus 1 lifts the whole line up a bit. And with just these 2 numbers, you can make pretty much any straight line you like. The first one tilts it, and the second one slides it up and down.",
+   "start": 1485,
+   "end": 1696,
+   "note": "Squared-paper graph. 'y = 2x + 1', both numbers in the accent colour, each on a slider. The plus 1 lifts the whole line. The line then takes many positions. Then the lesson: only the first slider moves and the line tilts (label 'tilt'); only the second, and it moves straight up and down ('slide')."
+  },
+  {
+   "id": "g9",
+   "text": "1 goes to 3. 2 goes to 5. 3 goes to 7.\n\nGot it? It's y equals 2x plus 1.",
+   "start": 1801,
+   "end": 1873,
+   "note": "A card with columns 'in' and 'out': 1 → 3, 2 → 5, 3 → 7, each row as said, then 'rule: ?'. Hold completely still on 'Got it?' so the viewer can think. Then the rule becomes y = 2x + 1 and one label sits on all three arrows: 'times 2, plus 1'. A tick on each row."
+  },
+  {
+   "id": "g10",
+   "text": "It starts with a guess. Any guess. Say it guesses y equals 0.5x. Then it checks. Put in 2, and the guess says 1. But the answer should have been 5. So it's off by 4.",
+   "start": 2011,
+   "end": 2176,
+   "note": "Squared paper, three dots in a steep straight row, no numbers on them. 'y = 0.5x' on a slider; its line swings in, far below the dots. On 'Put in 2' a mark goes 2 along the bottom: the line there says 1, then the middle dot, right above, says 5. A red bar fills the gap: 'off by 4'."
+  },
+  {
+   "id": "g11",
+   "text": "Now, what if we make that 0.5 a little bigger? Say, 0.6. Now 2 gives you 1.2. Off by 3.8. A bit closer, you see?.",
+   "start": 2178,
+   "end": 2291,
+   "note": "Squared-paper graph, three dots, the line y = 0.5x too low, a red gap at 2 along the bottom. The slider goes from 0.5 to 0.6 and the line tilts up a hair; the old line stays faint. The change is tiny, so a magnifier opens on the gap: 'off by 4' becomes 'off by 3.8'. A green arrow: 'closer'."
+  },
+  {
+   "id": "g12",
+   "text": "Do the same with the other number. Check all 3 pairs again, nudge again, and again. Every nudge moves the line a tiny bit closer to the dots. After a few hundred of these little nudges, it lands right on all 3 of them. y equals 2x plus 1.",
+   "start": 2347,
+   "end": 2585,
+   "note": "Squared-paper graph, 3 dots, the line too low, two sliders: 'tilt' and 'slide'. On 'the other number' only 'slide' moves: the line lifts. On 'all 3 pairs' a red gap shows at each dot. Then both sliders tick in tiny steps and the gaps shrink away. It lands on all 3 dots: y = 2x + 1, green."
+  },
+  {
+   "id": "g13",
+   "text": "Guess, see how wrong you are, nudge, go again.",
+   "start": 2680,
+   "end": 2726,
+   "note": "A ring with 3 stops, clockwise: 'Guess', 'Check', 'Nudge'. Each lights exactly as it is said; on 'how wrong you are' the 'Check' stop shows a small red gap. On 'go again' the arrow runs round once more. Nothing else on screen."
+  },
+  {
+   "id": "g14",
+   "text": "with 2 numbers, you can fiddle with them one at a time. If you know basic algebra, you would know with 8 billion it's next to impossible.",
+   "start": 2821,
+   "end": 2958,
+   "note": "2 sliders: one moves, then the other, easily. Then sliders multiply and the view pulls back to a full wall of tiny sliders, every knob in a different place. One lights up, then the next, one at a time, hopelessly slow. Counter: '2 of 8 billion'. No hand, no person."
+  },
+  {
+   "id": "g15",
+   "text": "In one go, it tells you, for every single number, which way to nudge it, and by how much.",
+   "start": 3020,
+   "end": 3109,
+   "note": "A wall of small sliders fills the frame. A red mark, 'how wrong', flashes at the right edge and one fast sweep of light crosses the wall; every slider gets its own small arrow: left or right = which way, long or short = how much. Caption: 'every number, in one go'."
+  },
+  {
+   "id": "g16",
+   "text": "For your curiosity, I can say backpropagation is nothing but basic differential equations from high school maths",
+   "start": 3287,
+   "end": 3399,
+   "note": "A ball on a smooth valley-shaped curve; its height is labelled 'how wrong'. A short straight line rests on the curve at the ball and shows the slope. The ball steps downhill, the slope is taken again, another step, to the bottom. Caption: 'the slope says which way to nudge'. No formulas."
+  },
+  {
+   "id": "g17",
+   "text": "1 goes to 1. 2 goes to 4. 3 goes to 9. That's y equals x squared. And when you draw it, it isn't a line anymore. It's a curve.",
+   "start": 3535,
+   "end": 3661,
+   "note": "A card, 'in → out': 1 → 1, 2 → 4, 3 → 9, each as said, then y = x². The pairs become three dots on squared paper, x along the bottom, y up the side. A curve draws through them, clearly not straight, then carries on to the left to complete its U shape."
+  },
+  {
+   "id": "g18",
+   "text": "But if you look here, our formula is stuck. Whatever numbers you pick, it only ever makes a straight line. It can tilt, it can slide, but it can't bend.",
+   "start": 3663,
+   "end": 3815,
+   "note": "Squared-paper graph: three dots on a faint curve, and 'y = ?x + ?' with two sliders. The straight line tilts, then slides; it can touch two dots but always misses the third, with a red gap there. On 'it can't bend' it strains like a stiff ruler and stays straight."
+  },
+  {
+   "id": "g19",
+   "text": "You might think, fine, just add a few lines together. But that doesn't work. 2x plus 3x is just 5x. Another straight line. Add 1,000 of them, and you still get a straight line.",
+   "start": 3817,
+   "end": 3993,
+   "note": "Squared paper, two straight lines. At one spot the height of one is lifted on top of the other: 'add = stack the heights'. Done all along, it makes a new line, still straight: 2x + 3x = 5x. Then many lines pour in, counter to 1,000, and stack into one single straight line."
+  },
+  {
+   "id": "g20",
+   "text": "After you multiply and add, look at the answer. If it's below 0, make it 0. That's all.",
+   "start": 4060,
+   "end": 4147,
+   "note": "A level line marked 0. After a small 'multiply, add' step, bars arrive one at a time at a gate: 'below 0? make it 0'. A bar standing above the line passes unchanged. A bar hanging below the line is pushed up to exactly 0. Once more, quicker: above passes, below becomes 0."
+  },
+  {
+   "id": "g21",
+   "text": "Draw that, and you get a line that lies flat, then suddenly bends and heads up. A line with a kink in it.",
+   "start": 4181,
+   "end": 4286,
+   "note": "Squared paper with a bold level line across it, no label. A straight line climbs from below it to above it. The part below is pushed up until it lies flat on the level line; the part above stays. A pen retraces it left to right: flat, corner, up. The corner is ringed: 'the kink'. Name tag: 'ReLU'."
+  },
+  {
+   "id": "g22",
+   "text": "Now take a few of these kinked lines, give each one its own numbers so the kinks land in different places, and add them together. 2 of them give you a V. 10 of them can follow our curve really closely, with 11 short straight pieces. Use 100, and you'd never see the joins.",
+   "start": 4288,
+   "end": 4560,
+   "note": "Squared paper, faint U curve. A few kinked lines appear, each kink at its own spot. '2': one falls then lies flat, one lies flat then rises, kinks meeting at the U's bottom, heights stacked: a V. '10': kinks spread out along the U, no two at one spot: 11 pieces, joins dotted. '100': smooth."
+  },
+  {
+   "id": "g23",
+   "text": "that little combination, multiply, add, then bend, is what people call a neuron.",
+   "start": 4589,
+   "end": 4669,
+   "note": "Three steps in a row, each lit as said: a × for 'multiply', a + for 'add', and a small kinked line for 'bend'. A circle closes round all three and shrinks into one solid dot that keeps the small kinked line inside it. Label: 'neuron'."
+  },
+  {
+   "id": "g24",
+   "text": "with enough of them, you can match any smooth curve as closely as you like. That's why bigger models can do more. Every neuron you add is 1 more place where the shape can bend.",
+   "start": 4776,
+   "end": 4952,
+   "note": "Must read at half width first. Squared paper with a faint wavy curve; beside it neuron dots drop in one at a time, each with a small kink inside. Each new dot gives the solid line one more bend, and it hugs the wave closer, until they are one. Label: '1 more neuron = 1 more bend'."
+  },
+  {
+   "id": "g25",
+   "text": "Now, so far, only 1 number goes in. Let's give it 2. Each one gets its own weight,",
+   "start": 4954,
+   "end": 5036,
+   "note": "One neuron: a circle with ×, + and a small kinked line inside, one arrow going in, one answer coming out. On 'give it 2' a second arrow arrives. On 'its own weight' each arrow gets its own small slider, knobs at different places. Labels: 'first input', 'second input'."
+  },
+  {
+   "id": "g26",
+   "text": "and what happens if you stack lines together in a plane? You get a flat sheet, tilted in space. Add the bend, and the sheet folds along a crease. Add more neurons, and you can shape it into hills and valleys.",
+   "start": 5037,
+   "end": 5245,
+   "note": "3D, camera still. Floor edges: 'first input', 'second input'; upright edge: 'the answer'. Straight lines side by side become one flat, tilted sheet; its low part dips below the floor. On 'folds' that part is pushed up flat onto the floor: one straight crease. More creases: hills and valleys."
+  },
+  {
+   "id": "g27",
+   "text": "It's exactly the same. Multiply each input by its weight, add it all up, and bend.",
+   "start": 5356,
+   "end": 5438,
+   "note": "One neuron, but now a whole fan of arrows comes in, each with its own small slider ('weight'). As said: every arrow is multiplied (×), they all pour into one +, the total goes through a small kinked line ('bend'), and one answer comes out. Same three steps, just more arrows."
+  },
+  {
+   "id": "g28",
+   "text": "And then you stack them. A row of neurons takes the inputs, and whatever comes out becomes the input for the next row. Each row is called a layer.",
+   "start": 5440,
+   "end": 5586,
+   "note": "Solid dots, the neurons, line up in a horizontal row. Inputs feed them from below; each dot lights and sends its answer up to every dot of the next row, which lights and feeds the next. Rows stack upwards. A bracket round one row: 'layer'."
+  },
+  {
+   "id": "g29",
+   "text": "And because every layer bends what the layer before it already bent, the shapes get complicated very fast.",
+   "start": 5587,
+   "end": 5693,
+   "note": "Left: rows of dots, the layers, light up from the bottom. Right: the shape after each row. A straight line goes in; after the first layer it has a few bends; after the next, every piece is bent again: many more; after the next, a rich, jagged wave. Each row lights in step with its shape."
+  },
+  {
+   "id": "g30",
+   "text": "If a layer takes 1,000 inputs and has 1,000 neurons, every input connects to every neuron, each with its own weight. 1,000 times 1,000. That's a million parameters, in a single layer.",
+   "start": 5801,
+   "end": 5984,
+   "note": "A row of inputs below, a row of neurons above. The first input draws a line to every neuron, then the second does, then all 1,000 at once until the lines are a solid mesh in the accent colour. '1,000 × 1,000' becomes '1 million parameters', then 'in a single layer'."
+  },
+  {
+   "id": "g31",
+   "text": "First, your text is chopped into little pieces called tokens. Usually a whole word, sometimes part of one.",
+   "start": 6301,
+   "end": 6407,
+   "note": "One line of text, 'What's the capital of Japan?', is cut into pieces and each becomes a tile: What | 's | the | capital | of | Japan | ?. Label: 'tokens'. On 'sometimes part of one' the tiles What and 's lift together: 'parts of one word'."
+  },
+  {
+   "id": "g32",
+   "text": "Qwen3 has a fixed list of about 152,000 of them.",
+   "start": 6408,
+   "end": 6456,
+   "note": "Must read at half width. A long list of tokens rolls past like a phone book, one short word or word piece per row: the, Japan, ing, capital, Tokyo, 's… Beside it a scroll bar with a tiny handle: the list is huge. Label: 'the token list', 152,000. No id numbers on the rows."
+  },
+  {
+   "id": "g33",
+   "text": "Then each token gets swapped for a list of numbers. In Qwen3, that's 4,096 numbers for every token.",
+   "start": 6458,
+   "end": 6557,
+   "note": "Must read at half width. The word tile 'Japan' flips into one tall column of small shaded cells, its list of numbers, running off the screen; counter to 4,096. Only on 'every token' do the other tiles, What 's the capital of ?, each get a column too."
+  },
+  {
+   "id": "g34",
+   "text": "Nobody decides those numbers either. They start out random, and get nudged during training, just like our 2.",
+   "start": 6586,
+   "end": 6694,
+   "note": "A tall column of small sliders, knobs at random places. Beside it a ring with 3 stops, 'Guess', 'Check', 'Nudge', turns; with each turn the knobs shift a little, then settle. On 'just like our 2' one slider comes forward next to the slider of the 2 in y = 2x: the same thing."
+  },
+  {
+   "id": "g35",
+   "text": "And over time, words that get used in similar ways end up with similar lists.",
+   "start": 6695,
+   "end": 6772,
+   "note": "Word dots scattered at random: tea, coffee, Tokyo, Paris, dog, cat. They drift until words used alike sit close together: tea by coffee, Tokyo by Paris, dog by cat. Label: 'similar lists = close together'. A simplified picture: no model name, no axes, no figures."
+  },
+  {
+   "id": "g36",
+   "text": "So now your sentence is a stack of these lists, and they go up through the layers, just like before.",
+   "start": 6812,
+   "end": 6912,
+   "note": "The tiles What 's the capital of Japan ? stand in a row, each with a tall column of small shaded cells above it. All the columns rise together through stacked rows of dots, the layers, and the shades change a little at each row. The camera rises with them. Label: 'layers'."
+  },
+  {
+   "id": "g37",
+   "text": "It gives a score to every token on its list, all 152,000 of them. Those scores get turned into probabilities, and 1 token gets picked. Usually one of the likely ones, but with a bit of randomness. That's why you can ask the same question twice and get 2 different answers.",
+   "start": 6960,
+   "end": 7232,
+   "note": "'Name a fruit.' and an empty slot: 'what comes next?'. One score bar per token: Apple tall, Mango and Banana shorter, a long flat tail, 152,000. The bars become a wheel: tall bar, big slice. It spins: 'Apple'. On 'ask twice' the same wheel spins again: 'Mango'. Both answers stay on screen."
+  },
+  {
+   "id": "g38",
+   "text": "Remember, 1 goes to 3, 2 goes to 5? For a language model, an example looks like this. \"My sister lives in Tokyo, so she speaks fluent\". And the answer is whatever came next. \"Japanese\".",
+   "start": 7307,
+   "end": 7492,
+   "note": "A card with columns 'in' and 'answer': 1 → 3, 2 → 5. Then a new row in the very same layout: 'My sister lives in Tokyo, so she speaks fluent' → '?'. On the last word 'Japanese' drops into the answer side. Same arrows, same card: words now do what numbers did."
+  },
+  {
+   "id": "g39",
+   "text": "\"Japanese\" gets the same tiny chance as every other token. About 1 in 150,000. So every number in the model gets nudged, just a little, in whichever direction makes \"Japanese\" a bit more likely next time.",
+   "start": 7558,
+   "end": 7762,
+   "note": "Score bars, all the same tiny height: banana, Tuesday, Japanese, the, blue: 'about 1 in 150,000'. Then a wall of small sliders behind them ticks, some left, some right, and only the 'Japanese' bar grows a little, in green, while the others sink by a hair."
+  },
+  {
+   "id": "g40",
+   "text": "Then it does the same with the next word. And the next.",
+   "start": 7764,
+   "end": 7819,
+   "note": "Running text, '…so she speaks fluent Japanese', then one covered word; nothing is shown to its right. On 'the next word' the cover lifts: 'and', a tick. A new cover comes after it; on 'And the next' it lifts: 'works', a tick. Then faster, off to the right. The text only grows at its end."
+  },
+  {
+   "id": "g41",
+   "text": "That's 36 trillion words it guesses, and every one of them helps nudge the numbers.",
+   "start": 7947,
+   "end": 8030,
+   "note": "One big counter climbs to 36 trillion, label 'tokens to guess'. Behind it lines of text stream past, and a faint wall of small sliders ticks with every word that passes. The counter is the hero; nothing else to read."
+  },
+  {
+   "id": "g42",
+   "text": "But to get really good at that, across all that text, it has to pick up grammar. And facts. And how code works, and how an argument goes. Because all of that helps you guess what comes next.",
+   "start": 8189,
+   "end": 8379,
+   "note": "Four cards are there from the start, each ending in a blank that fills when its name is said. Grammar: 'She is, they ___' → are. Facts: 'Tokyo is in ___' → Japan. Code: '(hello' → ')'. Argument: 'It's raining, so take an ___' → umbrella. Then all four glow: 'guess the next word'."
+  },
+  {
+   "id": "g43",
+   "text": "with examples of good answers, and feedback on its replies.",
+   "start": 8452,
+   "end": 8511,
+   "note": "Must read at half width. Two quick cards. 'Good answers': a question with a well-written reply, ticked in green. 'Feedback': one question, two replies, thumbs up on one, thumbs down on the other. Replies are grey text lines, not real sentences. Very little to read."
+  },
+  {
+   "id": "g44",
+   "text": "That's what makes it answer you, instead of just carrying on your sentence.",
+   "start": 8512,
+   "end": 8587,
+   "note": "'What's the capital of Japan?' goes to two cards. Right, 'with extra training', lights first and answers: 'Tokyo.' On 'carrying on' the left card, 'without', does not answer, it just writes on: 'What's the capital of France?' Nothing else to read."
+  },
+  {
+   "id": "g45",
+   "text": "But it's the same trick. Guess, check, nudge.",
+   "start": 8588,
+   "end": 8633,
+   "note": "A ring with 3 stops, clockwise: 'Guess', 'Check', 'Nudge'. Each lights exactly as it is said, and the arrow moves on to the next. The ring is large and alone on the screen."
+  },
+  {
+   "id": "g46",
+   "text": "Look at that Tokyo sentence again. To guess \"Japanese\", the word \"fluent\" on its own isn't enough. The model needs \"Tokyo\", from further back.",
+   "start": 8674,
+   "end": 8816,
+   "note": "Word tiles in a row: My sister lives in Tokyo , so she speaks fluent ___. Everything but 'fluent' goes dark; above the blank float 'French?', 'Spanish?', 'Japanese?'. Then 'Tokyo' lights up far back, a line joins it to 'fluent', and only 'Japanese' is left."
+  },
+  {
+   "id": "g47",
+   "text": "So in every layer, before the neurons do their thing, each token gets to look back at all the tokens before it. For each earlier token, the model works out a score: how useful is that one, right now?",
+   "start": 8818,
+   "end": 9017,
+   "note": "Word tiles in a row: My sister lives in Tokyo , so she speaks fluent. First, a few tiles in turn throw arcs back to the tiles before them, never forward. Then only 'fluent' does: a small meter fills over each earlier tile, 'how useful right now?': Tokyo almost full, speaks half, the rest low."
+  },
+  {
+   "id": "g48",
+   "text": "The higher the score, the more of that token's numbers get mixed in. So by the time the model reaches \"fluent\", a bit of \"Tokyo\" has flowed into it.\n\nThat's called attention.",
+   "start": 9072,
+   "end": 9246,
+   "note": "Word tiles in a row: My sister lives in Tokyo , so she speaks fluent, each with a small column of cells. Arcs from the earlier tiles to 'fluent': thick = useful, Tokyo's thickest, the rest thin. Tokyo's colour flows along its arc into part of fluent's column. Then the arcs get a name: 'attention'."
+  },
+  {
+   "id": "g49",
+   "text": "And that's every piece. Let's put them together.",
+   "start": 9388,
+   "end": 9436,
+   "note": "Six small picture cards in one row, all there at once: a line with a slider; a ring arrow, 'nudge'; a kinked line, 'bend'; rows of dots, 'layers'; word tiles, 'tokens'; an arc, 'attention'. On 'put them together' they slide into one chunky closed box with a big '?' on it."
+  },
+  {
+   "id": "g50",
+   "text": "When you type a question into ChatGPT, here's what's actually happening.",
+   "start": 9438,
+   "end": 9510,
+   "note": "A big chunky closed box with a '?' on it. 'What's the capital of Japan?' is already typed in a plain chat bar and is sent into the box; on 'actually happening' the front swings open on a tall, bright tower of rows of dots. Two moves only: send, open. No logo, no copied ChatGPT screen."
+  },
+  {
+   "id": "g51",
+   "text": "Your words are chopped into tokens. Each token becomes a list of numbers. Those lists travel up through the layers. A model like Qwen3-8B has 36 of them. In every layer, each token looks back at the ones before it, and then goes through the neurons. Multiply, add, bend. At the top, a score comes out for every possible next token, and one of them gets picked.",
+   "start": 9512,
+   "end": 9872,
+   "note": "A tower; the camera only moves up. Foot: 'What's the capital of Japan?' in tiles; each grows a column of cells. They rise through stacked rows: '36 layers'. One layer is drawn larger, opened up: arcs reach back, then ×, +, bend; the same in every layer. Top: score bars, 'Tokyo' is picked."
+  },
+  {
+   "id": "g52",
+   "text": "And then the whole thing runs again, with that new token added on the end. 1 token at a time.",
+   "start": 9874,
+   "end": 9967,
+   "note": "A tall tower of rows of dots; at its foot the tiles What 's the capital of Japan ?. At once 'Tokyo' drops from the top onto the end of the row. On 'runs again' the tower lights from the bottom; on 'new token' 'Tokyo' glows. Out drops 'is'; again, faster: 'the'. Label: '1 run = 1 token'."
+  },
+  {
+   "id": "g53",
+   "text": "And every number it used along the way was found exactly how we found the 2 in our equation  y equals 2x. A guess. A miss. A nudge.",
+   "start": 10121,
+   "end": 10252,
+   "note": "A wall of small sliders; the camera flies into one and beside it stands the slider of the 2 in y = 2x: the same thing. Then a ring with 3 stops, 'Guess', 'Check', 'Nudge', lights on 'a guess', 'a miss', 'a nudge', and the knob settles into place."
+  },
+  {
+   "id": "g54",
+   "text": "No grammar book. No list of facts. Just numbers.",
+   "start": 10397,
+   "end": 10445,
+   "note": "A wall of tiny digits fills the frame (texture, not data; no model name). 'grammar book' and 'list of facts' land on it, large, and are struck out one by one as said. On 'Just numbers' only the wall is left. Hold."
+  },
+  {
+   "id": "g55",
+   "text": "And that's how a straight line learned to talk.",
+   "start": 10683,
+   "end": 10730,
+   "note": "Opens on squared paper with the plain straight line 'y = x' already drawn. On 'learned' a speech bubble pops out of the line's top end, complete at once: 'Hello!'. Then everything holds still to the end. No other text. This is the last picture of the video."
+  }
+ ]
+}

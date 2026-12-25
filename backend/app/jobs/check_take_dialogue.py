@@ -33,7 +33,7 @@ from typing import Any, Final
 
 from app.core import settings as settings_service
 from app.core.urls import docker_mapped
-from app.db.models import Job, ShotTake
+from app.db.models import Job, Project, ShotTake
 from app.db.session import SessionLocal
 from app.db.types import utcnow
 from app.jobs import dispatcher, phase_writer, phases, store
@@ -48,7 +48,7 @@ from app.jobs.gpu_job import (
 from app.jobs.handlers import MODEL_TRANSCRIPTION, JobHandler, PollContext
 from app.providers import gpu_server, transcriber
 from app.providers.gpu_server import GpuCallError
-from app.services import dialogue_check, gpu_priority, shot_takes, take_validation
+from app.services import dialogue_check, gpu_priority, shot_takes, take_validation, take_warnings
 from app.services.storage import StorageError, get_storage
 
 _logger = logging.getLogger(__name__)
@@ -269,15 +269,21 @@ class CheckTakeDialogueHandler(JobHandler):
             if report_only:
                 stored["report_only"] = True
                 stored["kind"] = None
+            # REV-001: on an explainer, words heard that do not match only warn: the take is
+            # used as if it passed, and nothing is retried by itself.
+            elif take_warnings.warns_only(await session.get(Project, take.project_id)):
+                stored = take_warnings.soften_dialogue(stored)
+            warn_only = stored.get("warn_only") is True
             take.dialogue_check = stored
             output: dict[str, Any] = {
                 "take_id": take.id,
                 "take_number": take.take_number,
                 "processing_time": _processing_time(body),
                 "check": {
-                    "passed": result.passed,
+                    "passed": stored["passed"] is True,
                     "mode": result.mode,
                     "report_only": report_only,
+                    "warn_only": warn_only,
                     "outcome": result.outcome,
                     "rule": result.rule,
                     "similarity": result.similarity,
@@ -287,7 +293,7 @@ class CheckTakeDialogueHandler(JobHandler):
             }
             if report_only:
                 pass  # a report never changes the selection and never starts a retry
-            elif result.passed:
+            elif stored["passed"] is True:
                 # Only a clip that passed its technical check is ever sent here, but the
                 # selection rule is kept in one place and never trusts that. A take that
                 # already has a `selected_at` (made before this phase, or chosen by the user)
@@ -318,8 +324,8 @@ class CheckTakeDialogueHandler(JobHandler):
             job.id,
             take_id,
             result.mode,
-            ", report only" if report_only else "",
-            result.passed,
+            ", report only" if report_only else ", warning only" if warn_only else "",
+            stored["passed"] is True,
             result.outcome,
             result.similarity,
             threshold,

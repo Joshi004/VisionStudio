@@ -60,6 +60,7 @@ export function useLookStateResolution(projectId: number) {
 export function useResolveLooksAndStates(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the resolution" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/looks-and-states/run",

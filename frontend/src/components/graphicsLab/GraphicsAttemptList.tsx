@@ -2,6 +2,7 @@ import { Badge, Button, Group, Stack, Text } from "@mantine/core";
 
 import type { GraphicRender } from "../../api/graphicsLab";
 import { renderState } from "./graphicsLabView";
+import { StatusBadge } from "../../ui/status";
 
 type GraphicsAttemptListProps = {
   /** Every render of the engine, newest first. */
@@ -14,7 +15,7 @@ type GraphicsAttemptListProps = {
 const VERDICT_COLORS = { good: "green", usable: "yellow", bad: "red" } as const;
 
 /**
- * The attempts of one engine, newest first. Ask again and Render again add one and never replace
+ * The attempts of one engine, newest first. Regenerate and Repeat render add one and never replace
  * one. **Show** puts an attempt in the card: its video joins the synced player, and the verdict
  * and the note under the video are that attempt's.
  */
@@ -37,9 +38,7 @@ export function GraphicsAttemptList({ renders, shownId, onShow }: GraphicsAttemp
             <Text size="xs" fw={500} w={64}>
               Attempt {render.attempt}
             </Text>
-            <Badge size="xs" variant="light" color={state.color}>
-              {state.busy ? "Working" : state.label}
-            </Badge>
+            <StatusBadge status={state.status} label={state.label} detail={state.detail} size="xs" />
             {render.repeat_of !== null && (
               <Text size="xs" c="dimmed">
                 {repeated !== undefined ? `repeat of ${repeated}` : "a repeat"}

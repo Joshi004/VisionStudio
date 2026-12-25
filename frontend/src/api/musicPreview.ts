@@ -69,6 +69,7 @@ export function isPreviewOf(
 export function useStartMusicPreview(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the preview" },
     mutationFn: async (target: MusicPreviewTarget) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/music-preview",

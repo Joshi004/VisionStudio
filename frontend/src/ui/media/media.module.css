@@ -1,0 +1,752 @@
+/*
+ * The media kit (UI/UX revamp §4.13, UX-008). Pictures, videos and sounds sit on the dark stage
+ * in both themes (D-4). Colours come from the --app-* tokens and Mantine's variables only.
+ */
+
+/* --- MediaStage ---------------------------------------------------------------------------- */
+
+.stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--app-stage);
+  color: var(--app-on-stage);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.stage[data-neutral] {
+  background-color: var(--app-stage-neutral);
+}
+
+.stage[data-fullscreen] {
+  border-radius: 0;
+  max-width: none !important;
+  max-height: none !important;
+  height: 100%;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+}
+
+.content {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.frame {
+  position: absolute;
+  pointer-events: none;
+}
+
+.empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px;
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.stage[data-dashed] {
+  background-color: transparent;
+  border: 1px dashed var(--app-border-strong);
+}
+
+/* --- Overlays ------------------------------------------------------------------------------ */
+
+.safeArea {
+  position: absolute;
+  border: 1px dashed color-mix(in srgb, var(--mantine-color-blue-4) 95%, transparent);
+  pointer-events: none;
+}
+
+.captionArea {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  background: color-mix(in srgb, var(--mantine-color-yellow-6) 25%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--mantine-color-yellow-6) 90%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-yellow-6) 90%, transparent);
+  pointer-events: none;
+}
+
+.highlight {
+  position: absolute;
+  box-sizing: border-box;
+  background-color: color-mix(in srgb, var(--mantine-color-yellow-4) 35%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--mantine-color-yellow-5) 80%, transparent);
+  pointer-events: none;
+}
+
+/* --- Poster and the big play button --------------------------------------------------------- */
+
+.poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.bigPlay {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--app-on-stage);
+  background: color-mix(in srgb, var(--app-stage) 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--app-on-stage) 25%, transparent);
+  transition: background-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.bigPlay:hover {
+  background: color-mix(in srgb, var(--app-stage) 80%, transparent);
+}
+
+.clickLayer {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+
+/* --- Player and transport ------------------------------------------------------------------ */
+
+.player {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  outline: none;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.player:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.player[data-fullscreen] {
+  background: var(--app-stage);
+  color: var(--app-on-stage);
+  padding: 12px;
+  justify-content: center;
+}
+
+.player[data-fullscreen] .stage {
+  flex: 1;
+  aspect-ratio: auto !important;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.timecode {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--app-muted);
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+.player[data-fullscreen] .timecode {
+  color: var(--app-on-stage);
+}
+
+.speed {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  min-width: 28px;
+}
+
+/* --- Seek track ---------------------------------------------------------------------------- */
+
+.track {
+  position: relative;
+  flex: 1;
+  min-width: 48px;
+  height: 20px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.trackLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--app-border);
+  overflow: hidden;
+}
+
+.trackPlayed {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--mantine-primary-color-filled);
+}
+
+.trackSpan {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  opacity: 0.9;
+}
+
+.trackMarker {
+  position: absolute;
+  top: 3px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--app-muted);
+  pointer-events: none;
+}
+
+.trackHead {
+  position: absolute;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: var(--mantine-primary-color-filled);
+  box-shadow: 0 0 0 2px var(--app-surface);
+  pointer-events: none;
+}
+
+.track[data-disabled] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* --- AudioPlayer --------------------------------------------------------------------------- */
+
+.audio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--app-surface);
+  outline: none;
+}
+
+.audio:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.audio[data-compact] {
+  padding: 2px 6px 2px 2px;
+}
+
+.wave {
+  position: relative;
+  flex: 1;
+  min-width: 60px;
+  height: 36px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.audio[data-compact] .wave {
+  height: 24px;
+}
+
+.waveCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.waveIdle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: var(--app-border);
+}
+
+.waveHead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--mantine-primary-color-filled);
+  pointer-events: none;
+}
+
+.words {
+  position: relative;
+  height: 16px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--app-faint);
+}
+
+.word {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  border-left: 1px solid var(--app-border);
+  padding-left: 2px;
+  cursor: pointer;
+}
+
+.word[data-current] {
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+/* --- ImageThumb ---------------------------------------------------------------------------- */
+
+.thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.thumb[data-static] {
+  cursor: default;
+}
+
+.thumbZoom {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--mantine-radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--app-on-stage);
+  background: color-mix(in srgb, var(--app-stage) 70%, transparent);
+  opacity: 0;
+  transition: opacity var(--app-motion-fast) var(--app-ease-out);
+  pointer-events: none;
+}
+
+.thumb:hover .thumbZoom,
+.thumb:focus-visible .thumbZoom {
+  opacity: 1;
+}
+
+.thumb:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+/* --- Lightbox ------------------------------------------------------------------------------ */
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  flex-direction: column;
+  background: var(--app-stage);
+  color: var(--app-on-stage);
+  outline: none;
+}
+
+.lightboxBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  min-height: 48px;
+}
+
+.lightboxTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--mantine-font-size-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lightboxCount {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--mantine-font-size-xs);
+  opacity: 0.75;
+}
+
+.lightboxView {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.lightboxView[data-dragging] {
+  cursor: grabbing;
+}
+
+.lightboxPicture {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center center;
+}
+
+.lightboxPicture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  -webkit-user-drag: none;
+}
+
+.lightboxNav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+}
+
+.lightboxCaption {
+  padding: 8px 16px 12px;
+  font-size: var(--mantine-font-size-sm);
+  text-align: center;
+  max-height: 25vh;
+  overflow: auto;
+}
+
+.lightboxButton {
+  color: var(--app-on-stage) !important;
+}
+
+.lightboxButton:hover {
+  background: color-mix(in srgb, var(--app-on-stage) 12%, transparent) !important;
+}
+
+.lightboxButton:where([data-disabled], :disabled) {
+  background: transparent !important;
+  opacity: 0.35;
+}
+
+/* --- RangeTrimmer -------------------------------------------------------------------------- */
+
+.trimmer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  outline: none;
+}
+
+.trimTrack {
+  position: relative;
+  height: 56px;
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+  background: var(--app-stage);
+  touch-action: none;
+  cursor: pointer;
+}
+
+.trimStrip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.trimStrip img {
+  height: 100%;
+  flex: 1;
+  min-width: 0;
+  object-fit: cover;
+}
+
+.trimShade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--app-stage) 65%, transparent);
+  pointer-events: none;
+}
+
+.trimSelection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-top: 2px solid var(--mantine-primary-color-filled);
+  border-bottom: 2px solid var(--mantine-primary-color-filled);
+  pointer-events: none;
+}
+
+.trimHandle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  margin-left: -6px;
+  cursor: ew-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  outline: none;
+}
+
+.trimHandle::before {
+  content: "";
+  width: 6px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--mantine-primary-color-filled);
+}
+
+.trimHandle:focus-visible::before,
+.trimHandle[data-active]::before {
+  box-shadow: 0 0 0 2px var(--app-on-stage);
+}
+
+.trimHead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--app-on-stage);
+  pointer-events: none;
+}
+
+/* --- Filmstrip ----------------------------------------------------------------------------- */
+
+.filmstrip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  outline: none;
+}
+
+.film {
+  flex: 0 0 auto;
+  width: 128px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--app-surface);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  transition: border-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.film:hover {
+  border-color: var(--app-border-strong);
+}
+
+.film[data-active] {
+  border-color: var(--mantine-primary-color-filled);
+  box-shadow: 0 0 0 1px var(--mantine-primary-color-filled);
+}
+
+.film:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.film[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.filmKey {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--app-faint);
+}
+
+/* --- Recorder ------------------------------------------------------------------------------- */
+
+.recorder {
+  min-width: 0;
+}
+
+.recorderLive {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--app-surface);
+}
+
+.recorder[data-phase="recording"] .recorderLive {
+  border-color: var(--mantine-color-red-outline);
+}
+
+.recorderDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mantine-color-red-filled);
+  animation: recorderPulse 1.2s ease-in-out infinite;
+}
+
+.recorderDot[data-paused] {
+  background: var(--app-faint);
+  animation: none;
+}
+
+@keyframes recorderPulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recorderDot {
+    animation: none;
+  }
+}
+
+.recorderCount {
+  display: inline-block;
+  min-width: 1ch;
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+  color: var(--mantine-primary-color-filled);
+}
+
+.meter {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--app-hover);
+  overflow: hidden;
+}
+
+.meterFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+  background: var(--mantine-color-teal-filled);
+  transition: width 60ms linear;
+}
+
+.meterFill[data-hot] {
+  background: var(--mantine-color-red-filled);
+}
+
+.meterPeak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--app-muted);
+}
+
+/* --- RecordingWindow ------------------------------------------------------------------------ */
+
+.recordingWindow {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.recordingWindowBar {
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background: var(--app-hover);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.recordingWindowBody {
+  padding: var(--mantine-spacing-md);
+  overflow-y: auto;
+}
+
+.recordingScript {
+  max-height: 55vh;
+  overflow-y: auto;
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--app-surface);
+}
+
+/* A dense word track (a long take): one tick per word, and the word being said. */
+.wordTick {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 1px;
+  background: var(--app-border-strong);
+  cursor: pointer;
+}
+
+.wordTick[data-current] {
+  width: 2px;
+  background: var(--mantine-primary-color-filled);
+}
+
+.wordNow {
+  position: absolute;
+  top: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--app-text);
+  background: var(--app-surface);
+  pointer-events: none;
+}

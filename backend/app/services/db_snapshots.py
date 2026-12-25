@@ -103,7 +103,7 @@ def _problem() -> str | None:
     """A plain sentence saying why snapshots are off, or None when they can be made."""
     if not get_config().files_dir_is_separate:
         return (
-            "Snapshots are off: the files folder is not set. Set VISIO_FILES_DIR in .env, "
+            "Snapshots are off: the files folder is not set. Set VISION_FILES_DIR in .env, "
             "because a snapshot inside the Docker volume would not survive losing the volume."
         )
     return get_storage().files_folder_problem()
@@ -174,7 +174,9 @@ def _check_copy(copy: Path) -> str:
             raise SnapshotError(f"The copy failed SQLite's integrity check: {first}")
         revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()
         if revision is None:
-            raise SnapshotError("The copy has no Alembic revision, so it is not a Visio database.")
+            raise SnapshotError(
+                "The copy has no Alembic revision, so it is not a Vision AI STD database."
+            )
         return str(revision[0])
     finally:
         connection.close()

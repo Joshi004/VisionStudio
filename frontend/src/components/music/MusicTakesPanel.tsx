@@ -1,617 +1,182 @@
 import { useState } from "react";
-import { Link } from "react-router";
-import {
-  Alert,
-  Badge,
-  Button,
-  Group,
-  List,
-  Loader,
-  Modal,
-  Paper,
-  SimpleGrid,
-  Stack,
-  Text,
-  Textarea,
-  Title,
-} from "@mantine/core";
+import { Button, Group, Modal, Stack, Text, Tooltip } from "@mantine/core";
+import { Link, useNavigate } from "react-router";
 
-import { describeError } from "../../api/errors";
-import type { LabMusicRun } from "../../api/musicLab";
-import {
-  useLockMusicTake,
-  useMusicTakes,
-  useRejectMusicTake,
-  useRunMusicTakes,
-  useSelectMusicTake,
-  type MusicTake,
-  type MusicTakeItem,
-} from "../../api/musicTakes";
-import { isJobActive } from "../../api/polling";
-import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { Measurements } from "../musicLab/MusicRunRating";
-import { MusicPreviewPlayer } from "./MusicPreviewPlayer";
-
-// The longest note the server accepts (`NOTE_MAX_CHARS`).
-const NOTE_MAX_CHARS = 1000;
+import { ErrorState } from "../../ui/ErrorState";
+import { useRunMusicTakes } from "../../api/musicTakes";
+import { confirmThen } from "../../ui/confirmAction";
+import { CostIcon, CostLine } from "../../ui/CostLine";
+import type { Cost } from "../../ui/cost";
+import { ICON_SIZE, Icons } from "../../ui/icons";
+import { isOpen, reviewPath } from "../../ui/review";
+import { SkeletonRows } from "../../ui/Skeletons";
+import { OffNotice, PanelHeader, type StepNote } from "../../ui/step";
+import { stepHelp } from "../../help";
+import { listenBulk } from "../review/music/listenAdapter";
+import { listenState, type ListenItem } from "../review/music/listenItems";
+import { ListenList } from "../review/music/ListenList";
+import { MUSIC_API, useMusicItems } from "../review/music/musicAdapter";
 
 type MusicTakesPanelProps = {
   projectId: number;
 };
 
+const BULK = listenBulk({ api: MUSIC_API });
+
+/** "Generate", "Retry" or "Regenerate", for one item's row. */
+function makeLabel(item: ListenItem): string {
+  if (item.action === "retry") return "Retry";
+  if (item.action === "regenerate") return "Regenerate";
+  return "Generate";
+}
+
 /**
- * The recordings (takes) of every cue and hit of the music plan: one take for each wording, a
- * check of each, and the first that passes selected. You can select another take, reject one
- * with a note (the model then rewrites its prompt) or lock the selected one. Generating starts
- * only from the buttons here or from a pipeline run. When music is switched off the panel only
- * says so.
+ * The Music takes step (UX-022): every cue and hit of the music plan as one line (its state,
+ * what it should sound like, the take in use with Play), with the "Needs a choice" filter,
+ * selection and the bulk bar. **Open review** opens the listening review, where the takes of each
+ * cue play on one transport and are chosen with the keys; a row opens it at that cue. Takes are
+ * made only from the buttons here or from a pipeline run. When music is off the step says so.
  */
 export function MusicTakesPanel({ projectId }: MusicTakesPanelProps) {
-  const { data, isLoading, isError, error } = useMusicTakes(projectId);
+  const navigate = useNavigate();
+  const { items, takes } = useMusicItems(projectId);
+  const { data, isLoading, isError, error, refetch, isRefetching, dataUpdatedAt } = takes;
   const run = useRunMusicTakes(projectId);
-  // What the confirmation is for: every item (no id) or one item id. None when closed.
-  const [confirming, setConfirming] = useState<{ itemId?: string } | null>(
-    null,
-  );
+  // What the "replace your pick" question is for: every item (no id) or one item. None when closed.
+  const [confirming, setConfirming] = useState<{ itemId?: string } | null>(null);
 
   const musicOff = data !== undefined && !data.music_enabled;
   const blocked = data?.blocked_reason ?? null;
-  const items = data?.items ?? [];
   const anyActive = items.some((item) => item.active);
-  const anyWork = items.some((item) => item.action !== null && !item.active);
+  const toMake = items.filter((item) => item.action !== null && !item.active).length;
+  const open = items.filter((item) => isOpen(listenState(item)));
+  const first = open[0] ?? items.find((item) => item.takes.length > 0);
+  const anyTakes = items.some((item) => item.takes.length > 0);
 
-  const start = (itemId: string | undefined, confirmReplaceOwner: boolean) => {
-    run.mutate({ itemId, confirmReplaceOwner });
-  };
+  const start = (itemId: string | undefined, confirmReplaceOwner: boolean) => run.mutate({ itemId, confirmReplaceOwner });
+  const costOf = (itemId: string | undefined): Cost => ({
+    remoteJobs: items.filter((item) => (itemId === undefined || item.id === itemId) && item.action !== null && !item.active).length,
+    remoteUnit: "set of takes",
+    remoteUnitPlural: "sets of takes",
+  });
   const ask = (itemId: string | undefined) => {
-    const targets = items.filter(
-      (item) => itemId === undefined || item.id === itemId,
-    );
-    if (targets.some((item) => item.needs_confirmation)) {
+    const targets = items.filter((item) => itemId === undefined || item.id === itemId);
+    if (targets.some((item) => item.needsConfirmation)) {
       setConfirming({ itemId });
-    } else {
-      start(itemId, false);
+      return;
     }
+    confirmThen(
+      {
+        title: itemId === undefined ? "Generate the music?" : "Generate takes for this cue?",
+        body: "Each cue and hit is recorded once for every prompt wording, and every take is checked. A take that fails its check is regenerated, up to the limit in the settings.",
+        cost: costOf(itemId),
+        confirmLabel: "Generate",
+      },
+      () => start(itemId, false),
+    );
   };
+
+  const notes: StepNote[] =
+    data && !musicOff && blocked === null
+      ? [
+          {
+            text: `${data.wordings} ${data.wordings === 1 ? "wording" : "wordings"} for each cue, and up to ${data.max_retries} ${data.max_retries === 1 ? "retry" : "retries"} of a take that fails its check. Both can be changed in the settings.`,
+            action: { label: "Settings", to: "/settings" },
+          },
+        ]
+      : [];
+
+  const generateButton = (
+    <Button
+      variant={anyTakes ? "default" : "filled"}
+      onClick={() => ask(undefined)}
+      rightSection={<CostIcon cost={{ remoteJobs: 1 }} />}
+      loading={run.isPending || anyActive}
+      disabled={isLoading || isError || blocked !== null || toMake === 0}
+    >
+      {anyTakes ? `Generate missing (${toMake})` : "Generate all"}
+    </Button>
+  );
+  const reviewButton =
+    anyTakes && first !== undefined ? (
+      <Tooltip label="Listen to each cue's takes on one transport and choose with the keys" openDelay={400}>
+        <Button
+          component={Link}
+          to={reviewPath(projectId, "music", first.key)}
+          variant={open.length > 0 ? "filled" : "default"}
+          leftSection={<Icons.openReview size={ICON_SIZE.button} />}
+        >
+          {open.length > 0 ? `Open review · ${open.length}` : "Open review"}
+        </Button>
+      </Tooltip>
+    ) : undefined;
 
   return (
     <Stack gap="sm">
-      <Paper withBorder p="md" radius="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Music takes</Title>
-              <Text size="sm" c="dimmed">
-                Each cue and hit is recorded once for every prompt wording.
-                Every take is checked, and the first that passes is selected. A
-                take that fails its check is made again with a new seed, up to
-                the limit in the settings.
-              </Text>
-            </Stack>
-            <Button
-              onClick={() => ask(undefined)}
-              loading={run.isPending || anyActive}
-              disabled={
-                isLoading || isError || musicOff || blocked !== null || !anyWork
-              }
-            >
-              Make the music
-            </Button>
-          </Group>
-
-          {musicOff && (
-            <Alert color="gray" title="Music is switched off">
-              This project is made without music, so this step is skipped. Turn
-              music on in the{" "}
-              <Link to={`/projects/${projectId}/settings`}>
-                project settings
-              </Link>{" "}
-              to make it.
-            </Alert>
-          )}
-          {!musicOff && blocked !== null && (
-            <Text size="sm" c="dimmed">
-              {blocked}
-            </Text>
-          )}
-          {data && !musicOff && blocked === null && (
-            <Text size="xs" c="dimmed">
-              {data.wordings} {data.wordings === 1 ? "wording" : "wordings"} for
-              each cue, and up to {data.max_retries}{" "}
-              {data.max_retries === 1 ? "retry" : "retries"} of a take that
-              fails its check. Both can be changed in the settings.
-            </Text>
-          )}
-          {isLoading && <Loader size="sm" />}
-          {isError && (
-            <Alert color="red" title="Could not load the music takes">
-              {describeError(error)}
-            </Alert>
-          )}
-          {run.isError && (
-            <Alert color="red" title="Could not start the takes">
-              {describeError(run.error)}
-            </Alert>
-          )}
-        </Stack>
-      </Paper>
-
-      {items.map((item) => (
-        <ItemCard
-          key={item.id}
+      <PanelHeader
+        title="Music takes"
+        help={stepHelp("music_generation")}
+        updatedAt={dataUpdatedAt}
+        blocked={musicOff ? null : blocked}
+        notes={notes}
+        primary={musicOff ? undefined : (reviewButton ?? generateButton)}
+        secondary={musicOff || reviewButton === undefined || toMake === 0 ? undefined : generateButton}
+      />
+      {musicOff && <OffNotice what="Music" settingsTo={`/projects/${projectId}/settings`} purpose="to make it" />}
+      {isLoading && <SkeletonRows count={8} />}
+      {isError && (
+        <ErrorState size="sm" title="Could not load the music takes" error={error} onRetry={refetch} retrying={isRefetching} />
+      )}
+      {!musicOff && items.length > 0 && (
+        <ListenList
           projectId={projectId}
-          item={item}
-          onMake={() => ask(item.id)}
-          making={run.isPending}
+          items={items}
+          noun={["cue", "cues"]}
+          label="Filter the cues"
+          bulk={BULK}
+          onOpen={(item) => void navigate(reviewPath(projectId, "music", item.key))}
+          actions={(item) =>
+            item.action !== null && !item.active ? (
+              <Button
+                variant="subtle"
+                color="gray"
+                size="compact-xs"
+                onClick={() => ask(item.id)}
+                rightSection={<CostIcon cost={{ remoteJobs: 1 }} size={12} />}
+                loading={run.isPending && run.variables?.itemId === item.id}
+                disabled={blocked !== null}
+              >
+                {makeLabel(item)}
+              </Button>
+            ) : null
+          }
         />
-      ))}
+      )}
 
-      <Modal
-        opened={confirming !== null}
-        onClose={() => setConfirming(null)}
-        title="Make the music again?"
-        centered
-      >
+      <Modal opened={confirming !== null} onClose={() => setConfirming(null)} title="Regenerate the music?" centered>
         <Stack gap="md">
           <Text size="sm">
-            You chose a take of a cue that has changed since. Making it again
-            records new takes, and a new take that passes its checks replaces
-            your choice. The earlier takes stay in the Music lab.
+            You picked a take of a cue that has changed since. Regenerating it records new takes, and a new take that
+            passes its checks replaces your choice. The earlier takes stay in the Music lab.
           </Text>
+          <CostLine cost={costOf(confirming?.itemId)} />
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setConfirming(null)}>
               Cancel
             </Button>
             <Button
-              color="red"
+              data-autofocus
               onClick={() => {
                 const itemId = confirming?.itemId;
                 setConfirming(null);
                 start(itemId, true);
               }}
             >
-              Make again
+              Regenerate
             </Button>
           </Group>
         </Stack>
       </Modal>
     </Stack>
-  );
-}
-
-function statusBadge(item: MusicTakeItem) {
-  if (item.active) {
-    return <Badge color="blue">Working</Badge>;
-  }
-  if (item.locked) {
-    return <Badge color="teal">Locked</Badge>;
-  }
-  if (item.done) {
-    return <Badge color="green">Done</Badge>;
-  }
-  if (item.out_of_date) {
-    return <Badge color="yellow">Out of date</Badge>;
-  }
-  if (item.takes.length === 0) {
-    return <Badge color="gray">Not made</Badge>;
-  }
-  return <Badge color="orange">Needs a choice</Badge>;
-}
-
-function makeLabel(item: MusicTakeItem) {
-  if (item.action === "retry") {
-    return "Make again";
-  }
-  if (item.action === "regenerate") {
-    return "Make for the new detail";
-  }
-  return "Make";
-}
-
-type ItemCardProps = {
-  projectId: number;
-  item: MusicTakeItem;
-  onMake: () => void;
-  making: boolean;
-};
-
-function ItemCard({ projectId, item, onMake, making }: ItemCardProps) {
-  const select = useSelectMusicTake(projectId);
-  const lock = useLockMusicTake(projectId);
-  // The take the owner is writing a note for. None when closed.
-  const [rejecting, setRejecting] = useState<MusicTake | null>(null);
-  const job = item.rewrite_job;
-  const busy = item.active || select.isPending || lock.isPending;
-
-  return (
-    <Paper withBorder p="md" radius="md">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
-          <Stack gap={2}>
-            <Group gap="xs">
-              <Title order={5}>{item.summary}</Title>
-              {item.role === "hit" && <Badge size="sm">Hit</Badge>}
-              {statusBadge(item)}
-            </Group>
-            <Text size="xs" c="dimmed">
-              {item.kind}, {item.model}
-              {item.requested_s !== null
-                ? `, ${item.requested_s} s asked for`
-                : ""}
-              {item.retries_used > 0
-                ? `. Retries used: ${item.retries_used}`
-                : ""}
-            </Text>
-          </Stack>
-          <Button
-            variant="default"
-            size="xs"
-            onClick={onMake}
-            loading={making}
-            disabled={item.active || item.action === null}
-          >
-            {makeLabel(item)}
-          </Button>
-        </Group>
-
-        {job && job.status !== "succeeded" && <JobStatusBadge job={job} />}
-        {job?.status === "failed" && (
-          <Alert color="red" title="The prompt could not be rewritten">
-            {job.error ?? "The job failed."}
-          </Alert>
-        )}
-        {item.out_of_date && (
-          <Alert color="yellow" title="Out of date">
-            <List size="sm">
-              {item.reasons.map((reason) => (
-                <List.Item key={reason}>{reason}</List.Item>
-              ))}
-            </List>
-          </Alert>
-        )}
-        {!item.out_of_date && item.last_error !== null && (
-          <Alert color="orange" title="No take is selected">
-            {item.last_error}
-          </Alert>
-        )}
-        {item.blocked_reason !== null && !item.done && (
-          <Text size="sm" c="dimmed">
-            {item.blocked_reason}
-          </Text>
-        )}
-
-        {item.takes.length > 0 && (
-          <SimpleGrid cols={{ base: 1, md: 2 }}>
-            {item.takes.map((take) => (
-              <TakeCard
-                key={take.id}
-                projectId={projectId}
-                cueId={item.cue_id}
-                take={take}
-                itemLocked={item.locked}
-                busy={busy}
-                onSelect={() => select.mutate(take.id)}
-                onReject={() => setRejecting(take)}
-                onLock={(locked) => lock.mutate({ takeId: take.id, locked })}
-              />
-            ))}
-          </SimpleGrid>
-        )}
-        {select.isError && (
-          <Alert color="red" title="Could not select the take">
-            {describeError(select.error)}
-          </Alert>
-        )}
-        {lock.isError && (
-          <Alert color="red" title="Could not change the lock">
-            {describeError(lock.error)}
-          </Alert>
-        )}
-
-        <RejectModal
-          projectId={projectId}
-          take={rejecting}
-          onClose={() => setRejecting(null)}
-        />
-      </Stack>
-    </Paper>
-  );
-}
-
-/** The player, or why there is none yet. */
-function Recording({ run }: { run: LabMusicRun | null }) {
-  if (run === null) {
-    return null;
-  }
-  if (run.url !== null) {
-    return (
-      <audio controls preload="none" src={run.url} style={{ width: "100%" }} />
-    );
-  }
-  if (isJobActive(run.job)) {
-    return (
-      <Text size="xs" c="dimmed">
-        Waiting for the sound. This page updates by itself.
-      </Text>
-    );
-  }
-  return null;
-}
-
-function takeBadge(take: MusicTake) {
-  if (take.rejected) {
-    return (
-      <Badge color="red" variant="light">
-        Rejected
-      </Badge>
-    );
-  }
-  if (take.selected) {
-    return (
-      <Badge variant="light">
-        {take.locked
-          ? "Locked"
-          : take.selected_by === "owner"
-            ? "Chosen by you"
-            : "Selected"}
-      </Badge>
-    );
-  }
-  switch (take.status) {
-    case "generating":
-      return (
-        <Badge color="blue" variant="light">
-          Recording
-        </Badge>
-      );
-    case "checking":
-      return (
-        <Badge color="blue" variant="light">
-          Checking
-        </Badge>
-      );
-    case "failed":
-      return (
-        <Badge color="red" variant="light">
-          Failed
-        </Badge>
-      );
-    case "check_failed":
-      return (
-        <Badge color="orange" variant="light">
-          Did not pass
-        </Badge>
-      );
-    default:
-      return (
-        <Badge color="green" variant="light">
-          Passed
-        </Badge>
-      );
-  }
-}
-
-type TakeCardProps = {
-  projectId: number;
-  cueId: string;
-  take: MusicTake;
-  itemLocked: boolean;
-  busy: boolean;
-  onSelect: () => void;
-  onReject: () => void;
-  onLock: (locked: boolean) => void;
-};
-
-function TakeCard({
-  projectId,
-  cueId,
-  take,
-  itemLocked,
-  busy,
-  onSelect,
-  onReject,
-  onLock,
-}: TakeCardProps) {
-  const { run } = take;
-  const hasSound = run?.url != null;
-  const canSelect =
-    hasSound && take.current && !take.rejected && !take.selected && !itemLocked;
-  const canReject = hasSound && take.current && !take.inherited && !itemLocked;
-  const canLock = take.selected && !take.locked && !take.inherited && hasSound;
-
-  return (
-    <Paper
-      withBorder
-      p="sm"
-      radius="md"
-      style={
-        take.selected
-          ? { borderColor: "var(--mantine-color-blue-6)" }
-          : undefined
-      }
-    >
-      <Stack gap="xs">
-        <Group justify="space-between">
-          <Text size="sm" fw={600}>
-            {take.wording !== null
-              ? `Wording ${take.wording}`
-              : "Rewritten prompt"}
-            , round {take.round}
-          </Text>
-          {takeBadge(take)}
-        </Group>
-        {take.inherited && (
-          <Text size="xs" c="dimmed">
-            Locked in an earlier version of the plan and carried over.
-          </Text>
-        )}
-        {!take.current && !take.inherited && (
-          <Text size="xs" c="yellow.8">
-            Made for an earlier version of the cue.
-          </Text>
-        )}
-        <Recording run={run} />
-        {hasSound && take.current && !take.rejected && (
-          <MusicPreviewPlayer
-            projectId={projectId}
-            target={{ cueId, takeId: take.id }}
-            label="Hear it in the story"
-          />
-        )}
-        {run !== null && <Measurements run={run} />}
-        {take.check !== null && take.check.passed && (
-          <Text size="xs" c="green">
-            Passed the checks.
-          </Text>
-        )}
-        {take.problems.length > 0 && (
-          <Text size="xs" c="orange">
-            {take.problems.join(" ")}
-          </Text>
-        )}
-        {take.rejected && take.reject_note !== null && (
-          <Text
-            size="xs"
-            c="dimmed"
-            style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
-          >
-            Your note: {take.reject_note}
-          </Text>
-        )}
-        <details>
-          <summary
-            style={{
-              cursor: "pointer",
-              fontSize: "var(--mantine-font-size-xs)",
-            }}
-          >
-            What was sent (seed {take.seed})
-          </summary>
-          <Text
-            size="xs"
-            mt={4}
-            ff="monospace"
-            style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
-          >
-            {JSON.stringify(take.fields, null, 2)}
-          </Text>
-        </details>
-        <Group gap="xs">
-          {canSelect && (
-            <Button
-              variant="default"
-              size="xs"
-              disabled={busy}
-              onClick={onSelect}
-            >
-              Select
-            </Button>
-          )}
-          {canReject && (
-            <Button
-              variant="default"
-              size="xs"
-              color="red"
-              disabled={busy}
-              onClick={onReject}
-            >
-              Reject
-            </Button>
-          )}
-          {canLock && (
-            <Button
-              variant="default"
-              size="xs"
-              disabled={busy}
-              onClick={() => onLock(true)}
-            >
-              Lock
-            </Button>
-          )}
-          {take.locked && (
-            <Button
-              variant="default"
-              size="xs"
-              disabled={busy}
-              onClick={() => onLock(false)}
-            >
-              Unlock
-            </Button>
-          )}
-        </Group>
-      </Stack>
-    </Paper>
-  );
-}
-
-function RejectModal({
-  projectId,
-  take,
-  onClose,
-}: {
-  projectId: number;
-  take: MusicTake | null;
-  onClose: () => void;
-}) {
-  const reject = useRejectMusicTake(projectId);
-  const [note, setNote] = useState("");
-  const trimmed = note.trim();
-
-  const close = () => {
-    setNote("");
-    reject.reset();
-    onClose();
-  };
-
-  return (
-    <Modal
-      opened={take !== null}
-      onClose={close}
-      title="Reject this take"
-      centered
-    >
-      <Stack gap="md">
-        <Text size="sm">
-          Say what is wrong with the sound. The model reads your note, the
-          prompt and what was measured, writes a new prompt, and a new take is
-          made from it.
-        </Text>
-        <Textarea
-          label="What is wrong"
-          value={note}
-          onChange={(event) => setNote(event.currentTarget.value)}
-          maxLength={NOTE_MAX_CHARS}
-          autosize
-          minRows={3}
-          data-autofocus
-        />
-        {reject.isError && (
-          <Alert color="red" title="Could not reject the take">
-            {describeError(reject.error)}
-          </Alert>
-        )}
-        <Group justify="flex-end">
-          <Button variant="default" onClick={close}>
-            Cancel
-          </Button>
-          <Button
-            color="red"
-            loading={reject.isPending}
-            disabled={trimmed === "" || take === null}
-            onClick={() => {
-              if (take === null) {
-                return;
-              }
-              reject.mutate(
-                { takeId: take.id, note: trimmed },
-                { onSuccess: close },
-              );
-            }}
-          >
-            Reject and rewrite
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
   );
 }

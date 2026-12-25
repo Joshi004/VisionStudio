@@ -1,0 +1,431 @@
+/*
+ * The end of the pipeline (UI/UX revamp UX-023): the render stage and its history, the scene
+ * strip, the thumbnail gallery with YouTube's sizes, and the publish flow. Token-only colours.
+ */
+
+/* --- Render: the stage's facts and the earlier renders ---------------------------------------- */
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.factsTitle {
+  font-weight: 600;
+  font-size: var(--mantine-font-size-md);
+}
+
+.factsText {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  overflow: hidden;
+}
+
+.historyRow {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  padding: 8px var(--mantine-spacing-sm);
+  background-color: var(--app-surface);
+  border-top: 1px solid var(--app-border);
+}
+
+.historyRow:first-child {
+  border-top: 0;
+}
+
+.historyRow[data-shown] {
+  background-color: var(--app-hover);
+}
+
+.posterButton {
+  display: block;
+  width: 96px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+}
+
+.posterButton:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+.poster {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background-color: var(--app-stage);
+}
+
+.poster[data-portrait] {
+  aspect-ratio: 9 / 16;
+}
+
+.posterEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  color: var(--app-faint);
+  background-color: var(--app-stage);
+}
+
+.rowText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+/* --- Render the scenes: the strip of scene tiles --------------------------------------------- */
+
+.sceneStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+.sceneTile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+  overflow: hidden;
+  color: var(--app-text);
+  text-decoration: none;
+  transition:
+    border-color var(--app-motion-fast) var(--app-ease-out),
+    box-shadow var(--app-motion-fast) var(--app-ease-out);
+}
+
+.sceneTile:hover {
+  border-color: var(--app-border-strong);
+  box-shadow: var(--mantine-shadow-xs);
+}
+
+.sceneTile[data-focused] {
+  border-color: var(--mantine-primary-color-filled);
+  box-shadow: 0 0 0 1px var(--mantine-primary-color-filled);
+}
+
+.sceneTile:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+.sceneTileBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  min-width: 0;
+}
+
+.sceneTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+}
+
+.sceneTitleText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sceneIndex {
+  flex: none;
+  color: var(--app-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.sceneMeta {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.sceneFrame {
+  position: relative;
+}
+
+.sceneLength {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+}
+
+/* A time stamp over a picture, as YouTube draws one. */
+.timeStamp {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background-color: color-mix(in srgb, var(--app-stage) 80%, transparent);
+  color: var(--app-on-stage);
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Thumbnails: the gallery ------------------------------------------------------------------ */
+
+.thumbGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--mantine-spacing-sm);
+  align-items: start;
+}
+
+.thumbTile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--app-surface);
+}
+
+.thumbTile[data-chosen] {
+  border-color: var(--mantine-color-teal-filled);
+  box-shadow: 0 0 0 1px var(--mantine-color-teal-filled);
+}
+
+.thumbFrame {
+  overflow: hidden;
+  border-radius: calc(var(--mantine-radius-lg) - 1px) calc(var(--mantine-radius-lg) - 1px) 0 0;
+}
+
+.thumbPending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+  background-color: var(--app-stage);
+}
+
+.thumbPending[data-portrait] {
+  aspect-ratio: 9 / 16;
+}
+
+.thumbBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px 10px;
+}
+
+.thumbLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ownTile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ownDrop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 100%;
+  aspect-ratio: 16 / 11;
+  padding: var(--mantine-spacing-sm);
+  border: 2px dashed var(--app-border-strong);
+  border-radius: var(--mantine-radius-lg);
+  color: var(--app-muted);
+  transition:
+    border-color var(--app-motion-fast) var(--app-ease-out),
+    background-color var(--app-motion-fast) var(--app-ease-out);
+}
+
+.ownDrop:hover,
+.ownDrop[data-dragging] {
+  border-color: var(--mantine-primary-color-filled);
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 6%, transparent);
+}
+
+.ownDrop[data-portrait] {
+  aspect-ratio: 9 / 14;
+}
+
+.ownDrop:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
+}
+
+/* --- Thumbnails: compare ------------------------------------------------------------------------ */
+
+.compareRow {
+  display: grid;
+  grid-template-columns: repeat(var(--compare-cols, 2), minmax(0, 1fr));
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+}
+
+.compareItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-xs);
+  margin: 0;
+  min-width: 0;
+}
+
+.comparePicture {
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--app-stage);
+}
+
+.compareCaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+  width: 100%;
+}
+
+/* --- Thumbnails: YouTube's sizes ----------------------------------------------------------------- */
+
+.ytSizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-lg);
+}
+
+.ytSmaller {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  min-width: 0;
+}
+
+.ytSize {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+}
+
+.ytLabel {
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.ytFrame {
+  position: relative;
+  display: block;
+  flex: none;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background-color: var(--app-stage);
+}
+
+.ytFrame[data-portrait] {
+  aspect-ratio: 9 / 16;
+}
+
+.ytPicture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ytStamp {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+}
+
+.ytCardBelow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ytCardBeside {
+  display: flex;
+  gap: 8px;
+  width: 340px;
+  max-width: 100%;
+}
+
+.ytText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ytTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--app-text);
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+}
+
+.ytTitle[data-size="next"] {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.ytTitle[data-empty] {
+  color: var(--app-faint);
+  font-weight: 400;
+  font-style: italic;
+}
+
+.ytChannel {
+  color: var(--app-muted);
+  font-size: var(--mantine-font-size-xs);
+}

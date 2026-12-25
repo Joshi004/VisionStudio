@@ -25,11 +25,19 @@ from app.db import activity, state_memo  # noqa: F401  (activity: registers its 
 
 # SQLite allows one writer at a time, but most sessions only hold a connection for a few
 # milliseconds. 64 paid calls, the GPU jobs, the pipeline pass and the API share the pool.
+# A request holds its connection until it answers, so under a burst of slow reads (many pages
+# opened at once) the requests wait for the event loop, not for SQLite. A SQLite connection is
+# only a file handle and a thread, so the pool may grow far (UX-031: 40 connections gave HTTP 500
+# under 150 parallel reads); a request that still finds none waits up to POOL_TIMEOUT_S.
 POOL_SIZE: Final = 20
-POOL_MAX_OVERFLOW: Final = 20
+POOL_MAX_OVERFLOW: Final = 100
+POOL_TIMEOUT_S: Final = 60
 
 engine = create_async_engine(
-    get_config().async_database_url, pool_size=POOL_SIZE, max_overflow=POOL_MAX_OVERFLOW
+    get_config().async_database_url,
+    pool_size=POOL_SIZE,
+    max_overflow=POOL_MAX_OVERFLOW,
+    pool_timeout=POOL_TIMEOUT_S,
 )
 
 

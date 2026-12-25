@@ -61,6 +61,7 @@ export function useYouTubeChannels() {
 /** Asks for Google's sign-in address, then sends the browser there. It comes back to Settings. */
 export function useStartYouTubeSignIn() {
   return useMutation({
+    meta: { errorTitle: "Could not start the sign-in", errorShownInline: true },
     mutationFn: async () => {
       const { data, error, response } = await api.GET(
         "/api/youtube/oauth/start",
@@ -86,6 +87,7 @@ export function useStartYouTubeSignIn() {
 export function useCheckYouTubeChannel() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not check the channel", errorShownInline: true },
     mutationFn: async (channelRowId: number) => {
       const { data, error, response } = await api.POST(
         "/api/youtube/channels/{channel_row_id}/check",
@@ -109,6 +111,7 @@ export function useCheckYouTubeChannel() {
 export function useDisconnectYouTubeChannel() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not disconnect the channel" },
     mutationFn: async (channelRowId: number) => {
       const { data, error, response } = await api.DELETE(
         "/api/youtube/channels/{channel_row_id}",
@@ -207,6 +210,7 @@ export function useYouTubePanel(
 export function useDraftForYouTube(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the draft" },
     mutationFn: async (input: {
       /** A finished render, or null for the render being made now. */
       renderNumber: number | null;
@@ -258,6 +262,7 @@ export type YouTubeUploadRequest = {
 export function useUploadToYouTube(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the upload" },
     mutationFn: async (input: YouTubeUploadRequest) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/youtube/uploads",
@@ -308,6 +313,7 @@ export type YouTubeRetryRequest = {
 export function useRetryYouTubeUpload(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not retry the upload", errorShownInline: true },
     mutationFn: async ({ uploadId, step }: YouTubeRetryRequest) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/youtube/uploads/{upload_id}/retry",
@@ -348,6 +354,7 @@ export type YouTubeSendRequest = {
 export function useSendYouTubeStep(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not send it to YouTube", errorShownInline: true },
     mutationFn: async ({ uploadId, step }: YouTubeSendRequest) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/youtube/uploads/{upload_id}/send",
@@ -379,6 +386,7 @@ export function useSendYouTubeStep(projectId: number) {
 export function useSaveYouTubeDraft(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not save the draft", errorShownInline: true },
     mutationFn: async (input: {
       /** A finished render, or null for the render being made now. */
       renderNumber: number | null;

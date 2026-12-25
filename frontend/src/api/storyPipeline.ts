@@ -9,7 +9,7 @@ import {
 import { api } from "./client";
 import { ApiError, detailMessage } from "./errors";
 import { invalidateAfterJobAction } from "./jobs";
-import { ACTIVE_POLL_MS, STATUS_POLL_MS, isJobActive } from "./polling";
+import { ACTIVE_POLL_MS, BACKGROUND_POLL_MS, isJobActive } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
 
@@ -118,7 +118,7 @@ function storyPipelineOptions(
       if (isJobActive(data?.run ?? null)) {
         return ACTIVE_POLL_MS;
       }
-      return data !== undefined && !data.can_start ? STATUS_POLL_MS : false;
+      return data !== undefined && !data.can_start ? BACKGROUND_POLL_MS : false;
     },
   });
 }
@@ -130,6 +130,22 @@ function storyPipelineOptions(
  */
 export function useStoryPipelineState(projectId: number) {
   return useQuery(storyPipelineOptions(projectId, WHOLE_STORY));
+}
+
+/**
+ * What a run with this choice of scenes would do, for the project bar's Run menu (UX-013): whether
+ * it can start, and what it would replace. Loaded only while `enabled` (the question is open), and
+ * without refreshing the other queries of the project.
+ */
+export function useStoryPipelinePreview(
+  projectId: number,
+  selection: PipelineSelection,
+  enabled: boolean,
+) {
+  return useQuery({
+    ...storyPipelineOptions(projectId, selection),
+    enabled: enabled && isValidProjectId(projectId),
+  });
 }
 
 /**
@@ -216,6 +232,7 @@ async function postRun(projectId: number, options: StartOptions) {
 export function useStartStoryPipeline(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the pipeline" },
     mutationFn: (options: StartOptions) => postRun(projectId, options),
     // A refusal can mean something changed, so the state and the jobs are loaded again.
     onSettled: () =>
@@ -241,6 +258,7 @@ type RunSceneOptions = {
 export function useRunScene(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not run the scene", errorShownInline: true },
     mutationFn: (options: RunSceneOptions) =>
       postRun(projectId, {
         pauseAfter: [],
@@ -264,6 +282,7 @@ export function useRunScene(projectId: number) {
 export function useContinueStoryPipeline(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not continue the pipeline" },
     mutationFn: async (rejected: RejectedTarget[] = []) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/story-pipeline/continue",
@@ -299,6 +318,7 @@ export function useContinueStoryPipeline(projectId: number) {
 export function useAnswerSceneReview(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not answer the review", errorShownInline: true },
     mutationFn: async (answer: {
       sceneId: string;
       rejected: RejectedTarget[];

@@ -1,0 +1,94 @@
+/* The projects home (§4.6, UX-011). Tokens only. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  cursor: pointer;
+  transition:
+    border-color var(--app-motion-fast) var(--app-ease-out),
+    box-shadow var(--app-motion-fast) var(--app-ease-out);
+}
+
+.card:hover {
+  border-color: var(--app-border-strong);
+  box-shadow: var(--mantine-shadow-xs);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  padding: 10px 4px 2px;
+  min-width: 0;
+}
+
+.title {
+  color: inherit;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title:hover {
+  text-decoration: underline;
+}
+
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, var(--app-on-stage) 35%, transparent);
+}
+
+/* The newest render's length, over the picture's bottom-right corner. */
+.length {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  color: var(--app-on-stage);
+  background: color-mix(in srgb, var(--app-stage) 78%, transparent);
+  pointer-events: none;
+}
+
+.signals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  min-height: 20px;
+}
+
+.signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--mantine-font-size-xs);
+  white-space: nowrap;
+}
+
+.progressText {
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--app-muted);
+  white-space: nowrap;
+}
+
+.tableThumb {
+  width: 72px;
+}
+
+.tableRow {
+  cursor: pointer;
+}

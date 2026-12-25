@@ -63,8 +63,9 @@ from app.api.scene_filter import (
 )
 from app.db.models import Asset, Job
 from app.db.session import SessionDep
-from app.jobs import dispatcher
-from app.services import gpu_priority, shot_takes, shot_voice_sources, storage
+from app.jobs import dispatcher, store
+from app.services import gpu_priority, shot_takes, shot_voice_sources, storage, take_warnings
+from app.services.posters import poster_url
 from app.services.shot_takes import SceneEntry, ShotEntry, TakeEntry
 
 _logger = logging.getLogger(__name__)
@@ -96,6 +97,7 @@ ShotType = Literal[
     "presenter",
     "graphic",
     "evidence",
+    "soundbite",
 ]
 ProblemKind = Literal["clip", "plan"]
 DialogueOutcome = Literal[
@@ -140,6 +142,10 @@ class TakeValidationOut(BaseModel):
     checked_at: datetime | None
     # True when the check failed and the user selected the take anyway.
     accepted: bool
+    # REV-001: on an explainer, the frame problems of a clip that passed anyway (it is used, and
+    # its last frame is held when it is short), and the frames that were asked for.
+    warnings: list[TakeProblemOut] = []
+    expected_frames: int | None = None
 
 
 class DialogueLineOut(BaseModel):
@@ -178,6 +184,9 @@ class TakeDialogueOut(BaseModel):
     mode: DialogueMode = "dialogue"
     extra_text: str = ""
     report_only: bool = False
+    # REV-001: on an explainer, a check whose words heard are off passes with its problems as
+    # warnings: the take is used, and nothing is retried by itself.
+    warn_only: bool = False
 
 
 AnchorUse = Literal["first_frame", "reference"]
@@ -207,6 +216,8 @@ class ShotTakeOut(BaseModel):
     seed: int
     # The clip's address; None until the take is ready.
     url: str | None
+    # The video's poster frame (UX-008, `GET /api/media/poster/...`), or None.
+    poster_url: str | None
     # What the clip measured at ffprobe, None until the take is ready.
     duration_s: float | None
     frame_count: int | None
@@ -408,7 +419,18 @@ def _validation_out(validation: dict[str, Any] | None) -> TakeValidationOut | No
         ],
         checked_at=datetime.fromisoformat(checked_at) if isinstance(checked_at, str) else None,
         accepted=validation.get("accepted_at") is not None,
+        warnings=[
+            TakeProblemOut(code=problem["code"], message=problem["message"])
+            for problem in take_warnings.validation_warnings(validation)
+        ],
+        expected_frames=_expected_frames(validation),
     )
+
+
+def _expected_frames(validation: dict[str, Any]) -> int | None:
+    expected = validation.get("expected")
+    frames = expected.get("num_frames") if isinstance(expected, dict) else None
+    return frames if isinstance(frames, int) and not isinstance(frames, bool) else None
 
 
 def _dialogue_outcome(result: dict[str, Any], problems: list[Any]) -> DialogueOutcome:
@@ -448,6 +470,7 @@ def _dialogue_check_out(result: dict[str, Any] | None) -> TakeDialogueOut | None
         mode="silent" if result.get("mode") == "silent" else "dialogue",
         extra_text=str(result.get("extra_text", "")),
         report_only=result.get("report_only") is True,
+        warn_only=bool(take_warnings.dialogue_warnings(result)),
     )
 
 
@@ -477,6 +500,7 @@ def _take_out(entry: TakeEntry, frame_urls: dict[int, str]) -> ShotTakeOut:
         selected=entry.selected,
         seed=row.seed,
         url=storage.media_url(row.path) if row.path is not None else None,
+        poster_url=poster_url(row.path),
         duration_s=row.duration_s,
         frame_count=row.frame_count,
         width=row.width,
@@ -531,9 +555,23 @@ def _shot_out(entry: ShotEntry, frame_urls: dict[int, str]) -> ShotTakesEntryOut
     )
 
 
+def _jobs_of(shot: ShotEntry) -> list[Job | None]:
+    """The shot's generation job and the speech-check job of each of its takes."""
+    return [shot.job, *(take.dialogue_job for take in shot.takes)]
+
+
 def _is_working(shot: ShotEntry) -> bool:
-    """True when the shot's newest take is being made, or a take's speech is being checked."""
-    return is_active(shot.job) or any(is_active(take.dialogue_job) for take in shot.takes)
+    """True when the shot's newest take is being made, or a take's speech is being checked, by a
+    job the remote server still knows.
+    """
+    return any(
+        job is not None and is_active(job) and not store.is_not_found(job) for job in _jobs_of(shot)
+    )
+
+
+def _is_lost(shot: ShotEntry) -> bool:
+    """True when a job of the shot is one the remote server no longer knows."""
+    return any(job is not None and store.is_not_found(job) for job in _jobs_of(shot))
 
 
 def _scene_out(
@@ -551,6 +589,7 @@ def _scene_out(
             active=_is_working,
             # What "Generate scene" starts: no good clip, and not waiting for a check.
             todo=lambda shot: shot.can_run and shot.status not in ("generated", "unchecked"),
+            lost=_is_lost,
         ),
     )
 

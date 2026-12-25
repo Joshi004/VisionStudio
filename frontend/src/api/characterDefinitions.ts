@@ -10,6 +10,7 @@ import { invalidateAfterJobAction } from "./jobs";
 import { ACTIVE_POLL_MS, isJobActive } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
+import type { MutationFeedbackMeta } from "../queryClient";
 
 export type CharacterDefinitions = components["schemas"]["CharacterDefinitionsOut"];
 export type DefinitionEntry = components["schemas"]["DefinitionEntryOut"];
@@ -82,6 +83,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function useDefineAll(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the definitions" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/character-definitions/run",
@@ -103,9 +105,10 @@ export function useDefineAll(projectId: number) {
  * Starts the job that defines one character. `confirmOverwrite` is true only after the user
  * agreed to overwrite a character they chose from the library.
  */
-export function useDefineOne(projectId: number) {
+export function useDefineOne(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the definition", ...feedback },
     mutationFn: async (input: { discoveryId: string; confirmOverwrite: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/character-definitions/{discovery_id}/run",

@@ -17,8 +17,13 @@ one click (PHASE-030).
   that scene to the front of the GPU server's queue (SCN-002). `GET` takes the same two choices
   as query parameters, so that `confirmations` are the ones that run would need.
 - `POST .../continue` lets a paused run go on. A run waiting at a review point (PHASE-041) takes
-  the optional body `rejected` (`{step, target}` pairs): those targets are made again and the
-  run waits at the same review point once more.
+  the optional body `rejected` (`{step, target, note}`): those targets are made again and the
+  run waits at the same review point once more. A `note` (UI/UX revamp B-3) is what the user
+  wants different: a stage that takes feedback notes (the shot plans, PHASE-038) makes the target
+  again with it; it is kept with the run and shown with the target at the next review.
+- While a run waits at a review point, each target carries its scene, a preview when it has one
+  (a picture, or a video with its poster frame: `services/review_previews.py`, B-3) and the note
+  it was last rejected with in this run.
 
 - In a run of several scenes (SCN-010) each scene goes through the per-scene steps on its own, and
   `run.lanes` says where each one stands. The review points of per-scene steps (`scenes`,
@@ -52,9 +57,11 @@ from app.jobs import dispatcher, store
 from app.services import (
     gpu_priority,
     review_points,
+    review_previews,
     staleness,
     story_pipeline,
     story_pipeline_targets,
+    user_feedback,
 )
 from app.services.story_pipeline import StepStatus
 
@@ -200,6 +207,16 @@ class ReviewTargetOut(BaseModel):
 
     key: str
     label: str
+    # The scene it belongs to (the first, for a place set in several), or None for a target of
+    # the whole story. The review screen opens the step at that scene.
+    scene_id: str | None = None
+    # B-3: what it looks like, when it has a picture (a character, an environment, a place's
+    # view) or a video (a shot's chosen clip, with its poster frame). None for text.
+    picture_url: str | None = None
+    video_url: str | None = None
+    poster_url: str | None = None
+    # B-3: the note the user wrote the last time they rejected it in this run, or None.
+    note: str | None = None
 
 
 class ReviewStepOut(BaseModel):
@@ -277,6 +294,8 @@ class PipelineRunStartedOut(BaseModel):
 class RejectedTarget(BaseModel):
     step: Annotated[str, Field(max_length=64)]
     target: Annotated[str, Field(max_length=200)]
+    # B-3: what the user wants different, for the target made again. Blank: no note.
+    note: Annotated[str, Field(max_length=user_feedback.MAX_CHARS)] | None = None
 
 
 class PipelineContinueBody(BaseModel):
@@ -331,13 +350,18 @@ async def _review_out(
     project: Project,
     review_at: str | None,
     options: story_pipeline.RunOptions,
+    notes: dict[str, dict[str, str]],
 ) -> ReviewOut | None:
     """What the user can approve or reject at the review point the run waits at."""
     point = review_points.POINTS_BY_KEY.get(review_at) if review_at is not None else None
     if point is None:
         return None
     steps = await story_pipeline_targets.review_targets(session, project, point.key, options)
-    return ReviewOut(key=point.key, label=point.label, steps=_review_step_outs(steps))
+    return ReviewOut(
+        key=point.key,
+        label=point.label,
+        steps=await _review_step_outs(session, project, steps, notes),
+    )
 
 
 def _run_out(job: Job, scenes: list[dict[str, Any]]) -> PipelineRunOut:
@@ -413,18 +437,38 @@ def _lanes_out(rows: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> list
     return lanes
 
 
-def _review_step_outs(steps: list[story_pipeline_targets.ReviewStep]) -> list[ReviewStepOut]:
-    return [
-        ReviewStepOut(
-            key=item.step_key,
-            label=item.step_label,
-            targets=[
-                ReviewTargetOut(key=target.key, label=target.label or item.step_label)
-                for target in item.targets
-            ],
+async def _review_step_outs(
+    session: AsyncSession,
+    project: Project,
+    steps: list[story_pipeline_targets.ReviewStep],
+    notes: dict[str, dict[str, str]],
+) -> list[ReviewStepOut]:
+    """The targets of each step with their scene, preview (B-3) and last note."""
+    found: list[ReviewStepOut] = []
+    for item in steps:
+        shown = (
+            await review_previews.previews(session, project, item.step_key)
+            if item.targets and review_previews.has_previews(item.step_key)
+            else {}
         )
-        for item in steps
-    ]
+        given = notes.get(item.step_key, {})
+        targets: list[ReviewTargetOut] = []
+        for target in item.targets:
+            scenes = story_pipeline.target_scenes(target)
+            preview = shown.get(target.key, review_previews.Preview())
+            targets.append(
+                ReviewTargetOut(
+                    key=target.key,
+                    label=target.label or item.step_label,
+                    scene_id=scenes[0] if scenes else None,
+                    picture_url=preview.picture_url,
+                    video_url=preview.video_url,
+                    poster_url=preview.poster_url,
+                    note=given.get(target.key),
+                )
+            )
+        found.append(ReviewStepOut(key=item.step_key, label=item.step_label, targets=targets))
+    return found
 
 
 async def _scene_reviews_out(
@@ -438,7 +482,8 @@ async def _scene_reviews_out(
     """
     if run is None or run.status not in store.ACTIVE_STATUSES:
         return []
-    waiting: dict[str, str] = story_pipeline.read_output(run.output)["scene_review_at"]
+    output = story_pipeline.read_output(run.output)
+    waiting: dict[str, str] = output["scene_review_at"]
     options = story_pipeline.RunOptions.from_input(run.input)
     read: dict[str, list[story_pipeline_targets.ReviewStep]] = {}
     reviews: list[SceneReviewOut] = []
@@ -463,7 +508,7 @@ async def _scene_reviews_out(
                 scene=_scenes_out([item], frozenset({item["id"]}))[0],
                 key=point.key,
                 label=point.label,
-                steps=_review_step_outs(mine),
+                steps=await _review_step_outs(session, project, mine, output["rejected_notes"]),
             )
         )
     return reviews
@@ -527,7 +572,13 @@ async def get_story_pipeline(
     return StoryPipelineOut(
         steps=_steps_out(),
         review_points=_review_points_out(),
-        review=await _review_out(session, project, review_at, run_options),
+        review=await _review_out(
+            session,
+            project,
+            review_at,
+            run_options,
+            story_pipeline.read_output(run.output)["rejected_notes"] if run is not None else {},
+        ),
         scene_reviews=await _scene_reviews_out(session, project, run, scene_items),
         run=_run_out(run, scene_items) if run is not None else None,
         can_start=blocked is None,
@@ -665,9 +716,10 @@ async def continue_story_pipeline(
     the run waits at the same review point once more; the others count as approved.
     """
     project = await load_project(session, project_id)
-    rejected = await _check_rejected(session, project, body.rejected if body is not None else [])
+    answers = body.rejected if body is not None else []
+    rejected = await _check_rejected(session, project, answers)
     try:
-        job = await story_pipeline.continue_run(session, project, rejected)
+        job = await story_pipeline.continue_run(session, project, rejected, _notes(answers))
     except story_pipeline.StoryPipelineError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     dispatcher.nudge()
@@ -700,19 +752,40 @@ async def answer_scene_review(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "This scene is not waiting for a review."
         )
+    answers = body.rejected if body is not None else []
     rejected = await _check_rejected(
         session,
         project,
-        body.rejected if body is not None else [],
+        answers,
         point_key=review_at,
         scene_id=scene_id,
     )
     try:
-        job = await story_pipeline.answer_scene_review(session, project, scene_id, rejected)
+        job = await story_pipeline.answer_scene_review(
+            session, project, scene_id, rejected, _notes(answers)
+        )
     except story_pipeline.StoryPipelineError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     dispatcher.nudge()
     return PipelineRunStartedOut(job_id=job.id)
+
+
+def _notes(rejected: list[RejectedTarget]) -> dict[str, dict[str, str]]:
+    """The notes written for the rejected targets (B-3), by step and target, cleaned the way a
+    feedback note is (`user_feedback.clean`). A blank note is no note. 422 for a note that cannot
+    be sent to a model, naming its target.
+    """
+    found: dict[str, dict[str, str]] = {}
+    for entry in rejected:
+        if entry.note is None or not entry.note.strip():
+            continue
+        try:
+            found.setdefault(entry.step, {})[entry.target] = user_feedback.clean(entry.note)
+        except ValueError as exc:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, f"The note for {entry.target!r}: {exc}"
+            ) from exc
+    return found
 
 
 async def _check_rejected(

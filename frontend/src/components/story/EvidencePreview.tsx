@@ -4,6 +4,8 @@ import { Button, Group, Stack, Switch, Text } from "@mantine/core";
 
 import { isJobActive } from "../../api/polling";
 import type { EvidenceReviewItem } from "../../api/evidence";
+import { CaptionAreaOverlay, VideoPlayer, ratioOf } from "../../ui/media";
+import { StatusBadge } from "../../ui/status";
 
 type EvidencePreviewProps = {
   item: EvidenceReviewItem;
@@ -49,18 +51,10 @@ export function EvidencePreview({ item, disabled, starting, onStart }: EvidenceP
           disabled={disabled}
           onClick={onStart}
         >
-          {preview === null ? "Preview video" : "Preview again"}
+          Preview
         </Button>
-        {preview?.status === "queued" && (
-          <Text size="xs" c="dimmed">
-            Waiting to start
-          </Text>
-        )}
-        {preview?.status === "running" && (
-          <Text size="xs" c="dimmed">
-            Drawing the video
-          </Text>
-        )}
+        {preview?.status === "queued" && <StatusBadge status="queued" />}
+        {preview?.status === "running" && <StatusBadge status="running" detail="Drawing the video" />}
       </Group>
 
       {preview?.status === "failed" && (
@@ -79,38 +73,19 @@ export function EvidencePreview({ item, disabled, starting, onStart }: EvidenceP
           {preview.out_of_date && (
             <Text size="xs" c="orange">
               This preview was drawn with another colour, size or length than a new one would be.
-              Press Preview again to see how it looks now.
+              Preview it again to see how it looks now.
             </Text>
           )}
-          <div style={{ position: "relative", display: "inline-block", lineHeight: 0 }}>
-            <video
-              src={preview.video_url}
-              controls
-              preload="metadata"
-              style={{
-                display: "block",
-                maxWidth: "100%",
-                maxHeight: 360,
-                aspectRatio: `${preview.width} / ${preview.height}`,
-                background: "#000",
-              }}
-            />
-            {showCaptions && (
-              <div
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  right: 0,
-                  top: `${preview.caption_top * 100}%`,
-                  height: `${(preview.caption_bottom - preview.caption_top) * 100}%`,
-                  boxSizing: "border-box",
-                  border: "1px dashed rgba(255, 255, 255, 0.9)",
-                  backgroundColor: "rgba(0, 0, 0, 0.3)",
-                  pointerEvents: "none",
-                }}
-              />
-            )}
-          </div>
+          <VideoPlayer
+            src={preview.video_url}
+            poster={preview.poster_url}
+            ratio={ratioOf(preview.width, preview.height)}
+            maxHeight={360}
+            label="Preview"
+            overlay={
+              showCaptions ? <CaptionAreaOverlay top={preview.caption_top} bottom={preview.caption_bottom} /> : undefined
+            }
+          />
           <Switch
             size="xs"
             label="Show caption area"

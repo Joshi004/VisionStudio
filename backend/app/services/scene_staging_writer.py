@@ -39,6 +39,7 @@ by `services/scene_staging.py`.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Final
 
 from app.services import discovery_writer
@@ -250,6 +251,19 @@ def _choice(value: object, allowed: tuple[str, ...], path: str) -> str:
     return text
 
 
+def _zone_of(value: object, zones: dict[str, dict[str, Any]]) -> str | None:
+    """The id of the zone `value` names, or None. A model sometimes changes the separators or
+    the case of an id ("desk-seat" for "desk_seat"), so the value is also read as a slug, the
+    form every zone id is made in (`environment_definition_writer`).
+    """
+    if not isinstance(value, str):
+        return None
+    if value.strip() in zones:
+        return value.strip()
+    slug = re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
+    return slug if slug in zones else None
+
+
 def _faces_side(
     faces: str,
     own_zone: str,
@@ -295,20 +309,26 @@ def _check_placing(
         raise ValueError(
             f"{character_id} is only heard in this scene, so they get no placement and no move."
         )
-    zone = raw.get("zone")
-    zone = zone.strip() if isinstance(zone, str) else zone
-    if zone not in zones:
-        raise ValueError(f'The "{path}.zone" of the model\'s answer was not a zone of the place.')
+    zone = _zone_of(raw.get("zone"), zones)
+    if zone is None:
+        raise ValueError(
+            f'The "{path}.zone" of the model\'s answer, '
+            f"{json.dumps(raw.get('zone'), ensure_ascii=False)[:80]}, was not a zone of the "
+            f"place: {', '.join(zones)}."
+        )
     faces = raw.get("faces")
     if not isinstance(faces, str) or not faces.strip():
         raise ValueError(f'The "{path}.faces" of the model\'s answer was missing.')
     faces = faces.strip()
     if faces.lower() in SPATIAL_SIDES:
         faces = faces.lower()
-    elif faces not in zones and faces not in character_ids:
-        raise ValueError(
-            f'The "{path}.faces" of the model\'s answer was not a side, a zone or a character.'
-        )
+    elif faces not in character_ids:
+        faced_zone = _zone_of(faces, zones)
+        if faced_zone is None:
+            raise ValueError(
+                f'The "{path}.faces" of the model\'s answer was not a side, a zone or a character.'
+            )
+        faces = faced_zone
     if faces == character_id:
         raise ValueError(f'The "{path}.faces" of the model\'s answer was the character itself.')
     if faces in off_screen:

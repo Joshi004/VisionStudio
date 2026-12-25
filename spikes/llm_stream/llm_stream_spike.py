@@ -4,7 +4,7 @@ Throwaway script. Each test is one paid call (cents). Run one test at a time, in
 backend image, with the key from .env:
 
     docker run --rm --env-file .env -v "$PWD/spikes/llm_stream:/x" \
-        visio-studio-backend:latest python /x/llm_stream_spike.py t1
+        vision-ai-std-backend:latest python /x/llm_stream_spike.py t1
 
 Tests:
     t1  a tiny JSON-mode question with the settings the app uses: stream, include_usage,
@@ -84,7 +84,7 @@ def main(name: str) -> None:
         headers={
             "Content-Type": "application/json",
             "Authorization": f"Bearer {key}",
-            "User-Agent": "visio-studio-spike/1",
+            "User-Agent": "vision-ai-std-spike/1",
         },
     )
 

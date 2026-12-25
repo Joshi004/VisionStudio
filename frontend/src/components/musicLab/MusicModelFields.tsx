@@ -1,14 +1,15 @@
 import { Alert, Button, Checkbox, Group, Paper, Select, Stack, Text, TextInput, Textarea } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import { useJob } from "../../api/jobs";
 import type { MusicFieldSpec, MusicModel, MusicModelInfo } from "../../api/musicLab";
 import { isJobActive } from "../../api/polling";
 import { useNow } from "../../hooks/useNow";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
-import { LicenseBadge, LicenseNotice } from "./MusicLicense";
+import { LicenseBadge } from "./MusicLicense";
 import { hintFor, isShortText, rangeText, type FieldValue, type ModelValues } from "./musicLabView";
+import { tokens } from "../../ui/theme";
 
 type MusicModelFieldsProps = {
   info: MusicModelInfo;
@@ -144,16 +145,16 @@ export function MusicModelFields({
   const alreadyUsed = current !== undefined && usedPromptJobId === current.id;
 
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper withBorder p="sm">
       <Stack gap="sm">
-        <Group justify="space-between" align="flex-start">
+        <Group justify="space-between" align="center" gap="xs">
           <Group gap="xs">
             <Text size="sm" fw={600}>
               {info.label}
             </Text>
             <LicenseBadge model={info} />
           </Group>
-          <Group gap="xs">
+          <Group gap="xs" ml="auto">
             {current && (
               <Group gap="xs">
                 <JobStatusBadge job={current} />
@@ -162,13 +163,24 @@ export function MusicModelFields({
                 </Text>
               </Group>
             )}
-            <Button size="compact-sm" variant="light" onClick={onWrite} disabled={!canWrite || active} loading={starting}>
-              Write with the language model
+            <Button
+              size="compact-xs"
+              variant="light"
+              onClick={onWrite}
+              disabled={!canWrite || active}
+              loading={starting}
+              title={canWrite ? "The language model writes this model's fields from the description (a paid call)." : "Write a description first."}
+            >
+              Write the fields
             </Button>
           </Group>
         </Group>
 
-        <LicenseNotice model={info} />
+        {info.license_level !== "open" && (
+          <Text size="xs" c={info.license_level === "non_commercial" ? "red" : "orange"}>
+            {info.license_note}
+          </Text>
+        )}
 
         {current?.status === "failed" && current.error && (
           <Alert color="red" title="The fields could not be written">
@@ -179,7 +191,7 @@ export function MusicModelFields({
         )}
 
         {result && (
-          <Paper withBorder p="xs" radius="sm" bg="var(--mantine-color-gray-0)">
+          <Paper withBorder p="xs" radius="sm" bg={tokens.canvas}>
             <Stack gap="xs">
               <Text size="xs" fw={600}>
                 Written by the language model
@@ -218,9 +230,13 @@ export function MusicModelFields({
         )}
 
         {job.isError && (
-          <Alert color="red" title="Could not load the written fields">
-            {describeError(job.error)}
-          </Alert>
+          <ErrorState
+            size="sm"
+            title="Could not load the written fields"
+            error={job.error}
+            onRetry={job.refetch}
+            retrying={job.isRefetching}
+          />
         )}
 
         {info.fields.map((spec) => (

@@ -44,6 +44,7 @@ from app.services.graphics_brief_writer import (
     phrase_starts,
 )
 from app.services.music_bible_writer import parse_answer as parse_answer
+from app.services.take_map import TakeMap
 from app.services.text_limits import length_rule
 
 __all__ = [
@@ -135,16 +136,23 @@ def context_of(
 
 
 def timed_words(
-    words: list[dict[str, Any]], start_word: int, last_word: int, start_s: float
+    words: list[dict[str, Any]],
+    start_word: int,
+    last_word: int,
+    start_s: float,
+    take_map: TakeMap,
 ) -> list[dict[str, Any]]:
     """The shot's words, each `{text, start, end}` with the times in seconds from the shot's
-    start (`word time - start_s`, never below 0), from the take's timed words.
+    start (the scene time that passes since `start_s`, never below 0), from the take's timed
+    words. `start_s` is in take seconds; `take_map` counts a clip played in between.
     """
     return [
         {
             "text": str(word["text"]),
-            "start": round(max(0.0, float(word["start"]) - start_s), _TIME_DECIMALS),
-            "end": round(max(0.0, float(word["end"]) - start_s), _TIME_DECIMALS),
+            "start": round(
+                max(0.0, take_map.elapsed_s(start_s, float(word["start"]))), _TIME_DECIMALS
+            ),
+            "end": round(max(0.0, take_map.elapsed_s(start_s, float(word["end"]))), _TIME_DECIMALS),
         }
         for word in words[start_word - 1 : last_word]
     ]
@@ -203,9 +211,15 @@ The beats follow the order of the words: a later beat never starts before an ear
 - "shows" says in words what appears or moves at that moment. "refs" lists the ids of the facts \
 or derived values the beat shows.
 - Use between 1 and 8 beats. Fewer, clearer beats are better.
+- When the SHOT WORDS take less than about 1.5 seconds to say, the graphic is a flash: one beat \
+on the first words, and one thing the viewer reads at a glance (a "kpi" with one number, or a \
+"statement" of a word or a few). Nothing builds up.
 
 DO NOT write any text that appears on screen (titles, labels, captions). Other programs write \
 it. "visual_brief" describes in plain words what the viewer sees and how it moves.
+
+When there is an OWNER'S NOTE ON THIS GRAPHIC, it says what the owner wants the graphic to \
+show: follow it within these rules. It never allows a number the words do not say.
 
 {feedback}
 
@@ -261,10 +275,20 @@ def build_request(
     bible: dict[str, Any],
     model: str,
     feedback: user_feedback.Feedback | None = None,
+    owner_note: str | None = None,
 ) -> dict[str, Any]:
-    """The exact request body of the one call. It is stored on the job."""
+    """The exact request body of the one call. It is stored on the job. `owner_note` is the
+    owner's note on a suggested graphic (REV-009): data in the user message, while the sentence
+    that says how to read it is always in the instructions.
+    """
     parts = [
         f"DESCRIPTION OF THE GRAPHIC (a hint from the planner):\n{description}",
+    ]
+    if owner_note:
+        parts.append(
+            f"OWNER'S NOTE ON THIS GRAPHIC (what the owner wants it to show):\n{owner_note}"
+        )
+    parts += [
         f"WORDS BEFORE THE SHOT (for the numbers only):\n{before or '(none)'}",
         f"SHOT WORDS (the graphic is on screen while these are spoken):\n{shot_words}",
         f"WORDS AFTER THE SHOT (for the numbers only):\n{after or '(none)'}",

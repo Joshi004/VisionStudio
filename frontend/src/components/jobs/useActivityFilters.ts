@@ -1,145 +1,123 @@
-import { useCallback } from "react";
-import { useSearchParams } from "react-router";
+import { useCallback, useMemo } from "react";
 
-import type { JobStatus, JobType, JobsFilter } from "../../api/jobs";
-import { isJobStatus, isJobType } from "./jobFormat";
+import { JOB_COUNT_STATUSES, type JobCountStatus, type JobType, type JobsFilter } from "../../api/jobs";
+import { urlParam, useUrlState, type UrlCodec } from "../../ui/useUrlState";
+import { isJobType } from "./jobFormat";
 
-const PROJECT_PARAM = "project";
-const STATUS_PARAM = "status";
-const TYPE_PARAM = "type";
-const PAGE_PARAM = "page";
+/** Activity's status tabs (§4.17): one status, or every job. */
+export type ActivityTab = JobCountStatus | "all";
+
+export const ACTIVITY_TABS: readonly ActivityTab[] = [...JOB_COUNT_STATUSES, "all"];
 
 /** The value meaning "the jobs of the labs", which belong to no project. */
 const LAB_PROJECT = "lab";
 
 /**
- * A positive whole number, or null when `value` is missing or is something else. A stray value
- * in the address must never reach the server as an id or a page.
+ * The tab, from `?status=`. An older address may repeat it (`?status=running&status=queued`):
+ * the first value that is a tab wins, and a status without a tab (done, cancelled) shows All.
  */
-function positiveIntegerFrom(value: string | null): number | null {
-  if (value === null || !/^[1-9][0-9]{0,15}$/.test(value)) {
-    return null;
-  }
-  const number = Number(value);
-  return Number.isSafeInteger(number) ? number : null;
+const TAB_CODEC: UrlCodec<ActivityTab> = {
+  parse: (values) => values.find(isTabStatus) ?? "all",
+  serialize: (tab) => (tab === "all" ? [] : [tab]),
+  defaultValue: "all",
+};
+
+function isTabStatus(value: string): value is JobCountStatus {
+  return (JOB_COUNT_STATUSES as readonly string[]).includes(value);
 }
 
-function projectFrom(value: string | null): JobsFilter["project"] {
-  return value === LAB_PROJECT ? LAB_PROJECT : positiveIntegerFrom(value);
-}
+/** One project's id, "lab", or null for any. A stray value never reaches the server as an id. */
+const PROJECT_CODEC: UrlCodec<JobsFilter["project"]> = {
+  parse: (values) => {
+    const value = values[0];
+    if (value === LAB_PROJECT) {
+      return LAB_PROJECT;
+    }
+    return value !== undefined && /^[1-9][0-9]{0,15}$/.test(value) && Number.isSafeInteger(Number(value))
+      ? Number(value)
+      : null;
+  },
+  serialize: (project) => (project === null ? [] : [String(project)]),
+  defaultValue: null,
+};
 
-/** The known values of a repeated parameter, each once, in the order they have in the address. */
-function knownValues<T extends string>(
-  values: string[],
-  isKnown: (value: string) => value is T,
-): T[] {
-  return [...new Set(values)].filter(isKnown);
-}
+/** The job types, each once, in the order the address has them; unknown ones are dropped. */
+const TYPES_CODEC: UrlCodec<JobType[]> = {
+  parse: (values) => [...new Set(values)].filter(isJobType),
+  serialize: (types) => types,
+  defaultValue: [],
+};
+
+const ACTIVITY_URL = {
+  status: TAB_CODEC,
+  project: PROJECT_CODEC,
+  type: TYPES_CODEC,
+  group: urlParam.oneOf(["none", "project"] as const, "none"),
+  page: urlParam.page(),
+};
 
 export type ActivityFilters = {
+  tab: ActivityTab;
+  /** What the list asks the server for: the tab's status, the project and the types. */
   filter: JobsFilter;
+  /** The project and type filters alone, for the tab counts. */
+  scope: Omit<JobsFilter, "statuses">;
   /** The page of the list, from 1. */
   page: number;
-  /** True when any filter is on. */
+  /** Rows grouped under their project. */
+  groupByProject: boolean;
+  /** True when the project or type filter is on (the tab is not a filter). */
   hasFilters: boolean;
+  setTab: (tab: ActivityTab) => void;
   setProject: (project: JobsFilter["project"]) => void;
-  setStatuses: (statuses: JobStatus[]) => void;
   setTypes: (types: JobType[]) => void;
+  setGroupByProject: (on: boolean) => void;
   setPage: (page: number) => void;
-  /** Turns every filter off, and goes back to the first page. */
+  /** Turns the project and type filters off, and goes back to the first page. */
   clear: () => void;
 };
 
 /**
- * The Activity page's filters and page, kept in the address
- * (`/activity?project=3&status=failed&status=cancelled&type=generate_shot&page=2`), so a
- * reload, the back button or a link keeps them. Values the address has that are not valid are
- * ignored. Changing a filter goes back to the first page. A change replaces the entry in the
- * browser's history instead of adding one, so the back button leaves the page.
+ * Activity's tab, filters, grouping and page, kept in the address
+ * (`/activity?status=failed&project=3&type=generate_shot&group=project&page=2`), so a reload, the
+ * back button or a link keeps them. Values that are not valid are ignored. Changing the tab or a
+ * filter goes back to the first page. Changes replace the history entry, so Back leaves the page.
  */
 export function useActivityFilters(): ActivityFilters {
-  const [params, setParams] = useSearchParams();
+  const [url, setUrl] = useUrlState(ACTIVITY_URL);
+  const { status: tab, project, type: types, group, page } = url;
 
-  const filter: JobsFilter = {
-    project: projectFrom(params.get(PROJECT_PARAM)),
-    statuses: knownValues(params.getAll(STATUS_PARAM), isJobStatus),
-    types: knownValues(params.getAll(TYPE_PARAM), isJobType),
-  };
-  const page = positiveIntegerFrom(params.get(PAGE_PARAM)) ?? 1;
-  const hasFilters =
-    filter.project !== null || filter.statuses.length > 0 || filter.types.length > 0;
-
-  const change = useCallback(
-    (edit: (next: URLSearchParams) => void) => {
-      setParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          edit(next);
-          return next;
-        },
-        { replace: true },
-      );
-    },
-    [setParams],
+  const scope = useMemo(() => ({ project, types }), [project, types]);
+  const filter = useMemo<JobsFilter>(
+    () => ({ project, types, statuses: tab === "all" ? [] : [tab] }),
+    [project, types, tab],
   );
 
+  const setTab = useCallback((next: ActivityTab) => setUrl({ status: next, page: 1 }), [setUrl]);
   const setProject = useCallback(
-    (project: JobsFilter["project"]) => {
-      change((next) => {
-        next.delete(PROJECT_PARAM);
-        if (project !== null) {
-          next.set(PROJECT_PARAM, String(project));
-        }
-        next.delete(PAGE_PARAM);
-      });
-    },
-    [change],
+    (next: JobsFilter["project"]) => setUrl({ project: next, page: 1 }),
+    [setUrl],
   );
-
-  const setStatuses = useCallback(
-    (statuses: JobStatus[]) => {
-      change((next) => {
-        next.delete(STATUS_PARAM);
-        statuses.forEach((status) => next.append(STATUS_PARAM, status));
-        next.delete(PAGE_PARAM);
-      });
-    },
-    [change],
+  const setTypes = useCallback((next: JobType[]) => setUrl({ type: next, page: 1 }), [setUrl]);
+  const setGroupByProject = useCallback(
+    (on: boolean) => setUrl({ group: on ? "project" : "none" }),
+    [setUrl],
   );
+  const setPage = useCallback((next: number) => setUrl({ page: Math.max(1, next) }), [setUrl]);
+  const clear = useCallback(() => setUrl({ project: null, type: [], page: 1 }), [setUrl]);
 
-  const setTypes = useCallback(
-    (types: JobType[]) => {
-      change((next) => {
-        next.delete(TYPE_PARAM);
-        types.forEach((type) => next.append(TYPE_PARAM, type));
-        next.delete(PAGE_PARAM);
-      });
-    },
-    [change],
-  );
-
-  const setPage = useCallback(
-    (newPage: number) => {
-      change((next) => {
-        // The first page is the default, so it has no parameter.
-        if (newPage <= 1) {
-          next.delete(PAGE_PARAM);
-        } else {
-          next.set(PAGE_PARAM, String(newPage));
-        }
-      });
-    },
-    [change],
-  );
-
-  const clear = useCallback(() => {
-    change((next) => {
-      next.delete(PROJECT_PARAM);
-      next.delete(STATUS_PARAM);
-      next.delete(TYPE_PARAM);
-      next.delete(PAGE_PARAM);
-    });
-  }, [change]);
-
-  return { filter, page, hasFilters, setProject, setStatuses, setTypes, setPage, clear };
+  return {
+    tab,
+    filter,
+    scope,
+    page,
+    groupByProject: group === "project",
+    hasFilters: project !== null || types.length > 0,
+    setTab,
+    setProject,
+    setTypes,
+    setGroupByProject,
+    setPage,
+    clear,
+  };
 }

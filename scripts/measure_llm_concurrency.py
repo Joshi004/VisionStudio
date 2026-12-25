@@ -3,7 +3,7 @@
 Every call logs one line when it ends ("outbound POST ... -> 200 in 7391 ms"), so its start is
 the end time minus the duration. The script rebuilds how many were open at each moment.
 
-    docker logs visio-studio-backend-1 > /tmp/backend.log 2>&1
+    docker logs vision-ai-std-backend-1 > /tmp/backend.log 2>&1
     python3 scripts/measure_llm_concurrency.py /tmp/backend.log
 
 Also prints the pipeline's "made N" lines and the dispatcher's tick lines when the log has them.

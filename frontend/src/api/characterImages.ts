@@ -11,6 +11,7 @@ import { invalidateAfterJobAction } from "./jobs";
 import { ACTIVE_POLL_MS } from "./polling";
 import { PROJECTS_KEY, isValidProjectId } from "./projects";
 import type { components } from "./schema";
+import type { MutationFeedbackMeta } from "../queryClient";
 
 export type CharacterImages = components["schemas"]["CharacterImagesOut"];
 export type ImageEntry = components["schemas"]["ImageEntryOut"];
@@ -80,6 +81,7 @@ function refreshAfterRun(queryClient: QueryClient, projectId: number) {
 export function useMakeAllImages(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the images" },
     mutationFn: async () => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/character-images/run",
@@ -101,9 +103,10 @@ export function useMakeAllImages(projectId: number) {
  * Starts the look of one character (a fresh one, also after a failure). `confirmOverwrite` is
  * true only after the user agreed to change a character they chose from the library.
  */
-export function useMakeOneImages(projectId: number) {
+export function useMakeOneImages(projectId: number, feedback?: MutationFeedbackMeta) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "Could not start the images", ...feedback },
     mutationFn: async (input: { discoveryId: string; confirmOverwrite: boolean }) => {
       const { data, error, response } = await api.POST(
         "/api/projects/{project_id}/character-images/{discovery_id}/run",
@@ -128,6 +131,7 @@ export function useMakeOneImages(projectId: number) {
 export function useRedoImageAngle(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { errorTitle: "The angle was not started" },
     mutationFn: async (input: { lookId: number; angle: Angle }) => {
       const { data, error, response } = await api.POST(
         "/api/lab/characters/looks/{look_id}/angles/{angle}",

@@ -1,0 +1,99 @@
+/* FilterMenu: a filter chip that opens a searchable list. The pill itself is kit's `.chip`. */
+
+.menuChip {
+  align-self: flex-start;
+  padding: 0;
+  gap: 0;
+  max-width: 320px;
+}
+
+.menuChip[data-disabled] {
+  opacity: 0.55;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.menuChip[data-has-value] .trigger {
+  padding-right: 4px;
+}
+
+.trigger:disabled {
+  cursor: default;
+}
+
+.name {
+  white-space: nowrap;
+}
+
+.value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.chevron {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.clear:hover {
+  opacity: 1;
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.optionCheck {
+  flex-shrink: 0;
+  width: 14px;
+  color: var(--mantine-primary-color-filled);
+}
+
+.optionLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.optionAside {
+  flex-shrink: 0;
+  color: var(--app-faint);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}

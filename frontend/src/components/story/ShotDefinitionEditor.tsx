@@ -1,5 +1,4 @@
 import { useState } from "react";
-import type { ReactNode } from "react";
 import {
   Button,
   Checkbox,
@@ -18,7 +17,9 @@ import type {
   ShotInnerPlace,
   ShotStaging,
 } from "../../api/shotDefinitions";
-import { EditorActions, StringListInput } from "./editorParts";
+import { describeError } from "../../api/errors";
+import { FormSection, FormShell, useFormDraft } from "../../ui/forms";
+import { StringListInput } from "./editorParts";
 
 type ShotDefinitionEditorProps = {
   /** The shot's newest specification; the form starts from it. */
@@ -33,8 +34,8 @@ type ShotDefinitionEditorProps = {
   characterNames: Record<string, string>;
   saving: boolean;
   error: unknown;
-  onSave: (definition: ShotDefinitionInput) => void;
-  onCancel: () => void;
+  /** Saves; `saved` is called once the save went through, so the form is clean again. */
+  onSave: (definition: ShotDefinitionInput, saved: () => void) => void;
 };
 
 /** The allowed shot sizes, from the tightest to the widest (`shot_definition_writer.SHOT_SIZES`). */
@@ -182,46 +183,58 @@ function allowedViews(draft: Draft, staging: ShotStaging) {
   return staging.views.filter((view) => view.allowed_for.includes(key));
 }
 
-/** Whether every field the server needs has words. The server checks the rest. */
-function isComplete(
+/**
+ * Why the specification cannot be saved yet, one sentence per thing to fix: every field the
+ * server needs must have words. The server checks the rest.
+ */
+function definitionProblems(
   draft: Draft,
   staging: ShotStaging | null,
   innerPlace: ShotInnerPlace | null,
-): boolean {
-  const required = [
-    draft.visualStory,
-    draft.angle,
-    draft.focus,
-    draft.movement,
-    draft.intensity,
-    draft.startState,
-    draft.primaryAction,
-    draft.endState,
-    draft.ambient,
-    ...draft.characters.flatMap((c) => [c.expression, c.pose, c.gaze]),
+  nameOf: (id: string) => string,
+): string[] {
+  const empty = (text: string) => text.trim() === "";
+  const required: [string, string][] = [
+    ["Visual story", draft.visualStory],
+    ["Angle", draft.angle],
+    ["Focus", draft.focus],
+    ["Camera movement", draft.movement],
+    ["Camera intensity", draft.intensity],
+    ["Starts", draft.startState],
+    ["Happens", draft.primaryAction],
+    ["Ends", draft.endState],
+    ["Ambient", draft.ambient],
   ];
+  const problems = required.filter(([, text]) => empty(text)).map(([label]) => `${label} cannot be empty.`);
+  for (const character of draft.characters) {
+    const missing = [
+      ["expression", character.expression],
+      ["pose", character.pose],
+      ["gaze", character.gaze],
+    ].filter(([, text]) => empty(text));
+    if (missing.length > 0) {
+      problems.push(`${nameOf(character.id)}: write the ${missing.map(([label]) => label).join(", ")}.`);
+    }
+  }
+  if ((staging !== null || innerPlace !== null) && draft.view === "") {
+    problems.push("Choose the view behind the shot.");
+  }
   const keys = draft.environment.map((row) => row.key.trim());
-  return (
-    (staging === null || draft.view !== "") &&
-    (innerPlace === null || draft.view !== "") &&
-    required.every((text) => text.trim() !== "") &&
-    keys.every((key) => STATE_KEY.test(key)) &&
-    new Set(keys).size === keys.length &&
-    draft.environment.every(
-      (row) => typeof row.value === "boolean" || row.value.trim() !== "",
-    )
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Stack gap={6}>
-      <Text size="xs" fw={600} c="dimmed" tt="uppercase">
-        {title}
-      </Text>
-      {children}
-    </Stack>
-  );
+  keys.forEach((key, index) => {
+    if (key === "") {
+      problems.push(`Environment entry ${index + 1} needs a key.`);
+    } else if (!STATE_KEY.test(key)) {
+      problems.push(`The environment key “${key}” must be lower_case_with_underscores.`);
+    } else if (keys.indexOf(key) !== index) {
+      problems.push(`The environment key “${key}” is used twice.`);
+    }
+  });
+  draft.environment.forEach((row, index) => {
+    if (typeof row.value === "string" && empty(row.value)) {
+      problems.push(`Environment entry ${row.key.trim() || index + 1} needs a value.`);
+    }
+  });
+  return problems;
 }
 
 type TextFieldProps = {
@@ -261,13 +274,16 @@ export function ShotDefinitionEditor({
   saving,
   error,
   onSave,
-  onCancel,
 }: ShotDefinitionEditorProps) {
-  const [draft, setDraft] = useState<Draft>(toDraft(initial));
+  // The draft keeps its changes when a newer specification arrives (a repair, another tab), and
+  // offers to load it (§4.15); leaving with changes asks first.
+  const form = useFormDraft<Draft>(toDraft(initial));
+  const draft = form.draft;
   const [adding, setAdding] = useState<string | null>(null);
 
-  const change = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
+  const change = (patch: Partial<Draft>) => form.update((current) => ({ ...current, ...patch }));
   const nameOf = (id: string) => characterNames[id] ?? id;
+  const problems = definitionProblems(draft, staging, innerPlace, nameOf);
 
   // The characters the scene has, plus any the specification already names.
   const knownIds = [
@@ -296,15 +312,28 @@ export function ShotDefinitionEditor({
     });
 
   return (
-    <Stack gap="md">
-      <TextField
-        label="Visual story"
-        value={draft.visualStory}
-        maxLength={LIMIT.visualStory}
-        onChange={(value) => change({ visualStory: value })}
-      />
+    <FormShell
+      dirty={form.dirty}
+      saving={saving}
+      problems={problems}
+      error={error ? describeError(error) : null}
+      onLoadNewer={form.hasNewer ? form.loadNewer : null}
+      onSave={() => {
+        const saved = draft;
+        onSave(toInput(saved), () => form.acceptSaved(saved));
+      }}
+      onDiscard={form.discard}
+    >
+      <FormSection title="What it shows">
+        <TextField
+          label="Visual story"
+          value={draft.visualStory}
+          maxLength={LIMIT.visualStory}
+          onChange={(value) => change({ visualStory: value })}
+        />
+      </FormSection>
 
-      <Section title="Characters on screen">
+      <FormSection title="Characters on screen">
         {draft.characters.length === 0 && (
           <Text size="sm" c="dimmed">
             Nobody is visible.
@@ -363,7 +392,7 @@ export function ShotDefinitionEditor({
               data={addable.map((id) => ({ value: id, label: nameOf(id) }))}
               value={adding}
               onChange={setAdding}
-              w={260}
+              maw={260}
             />
             <Button
               size="xs"
@@ -385,9 +414,9 @@ export function ShotDefinitionEditor({
             </Button>
           </Group>
         )}
-      </Section>
+      </FormSection>
 
-      <Section title="Composition and camera">
+      <FormSection title="Composition and camera">
         <Select
           label="Shot size"
           size="xs"
@@ -402,7 +431,7 @@ export function ShotDefinitionEditor({
               change({ shotSize: value });
             }
           }}
-          w={260}
+          maw={260}
         />
         <TextField
           label="Angle"
@@ -427,7 +456,7 @@ export function ShotDefinitionEditor({
             }))}
             value={draft.view === "" ? null : draft.view}
             onChange={(value) => change({ view: value ?? "" })}
-            w={360}
+            maw={360}
           />
         )}
         {staging !== null && (
@@ -441,7 +470,7 @@ export function ShotDefinitionEditor({
             }))}
             value={draft.view === "" ? null : draft.view}
             onChange={(value) => change({ view: value ?? "" })}
-            w={360}
+            maw={360}
           />
         )}
         <TextField
@@ -456,9 +485,9 @@ export function ShotDefinitionEditor({
           maxLength={LIMIT.camera}
           onChange={(value) => change({ intensity: value })}
         />
-      </Section>
+      </FormSection>
 
-      <Section title="Action">
+      <FormSection title="Action">
         <TextField
           label="Starts"
           value={draft.startState}
@@ -477,13 +506,12 @@ export function ShotDefinitionEditor({
           maxLength={LIMIT.action}
           onChange={(value) => change({ endState: value })}
         />
-      </Section>
+      </FormSection>
 
-      <Section title="Environment state">
-        <Text size="xs" c="dimmed">
-          One entry per aspect of the place, such as lighting. A key is
-          lower_case_with_underscores.
-        </Text>
+      <FormSection
+        title="Environment state"
+        description="One entry per aspect of the place, such as lighting. A key is lower_case_with_underscores."
+      >
         {draft.environment.map((row, index) => (
           <Group key={index} gap="xs" wrap="nowrap" align="flex-start">
             <TextInput
@@ -498,7 +526,7 @@ export function ShotDefinitionEditor({
               onChange={(event) =>
                 changeState(index, { key: event.currentTarget.value })
               }
-              w={200}
+              w={150}
             />
             {typeof row.value === "boolean" ? (
               <Checkbox
@@ -553,13 +581,12 @@ export function ShotDefinitionEditor({
             Add an entry
           </Button>
         </Group>
-      </Section>
+      </FormSection>
 
-      <Section title="Continuity">
-        <Text size="xs" c="dimmed">
-          How each character looks where the shot starts and ends. Leave a note
-          empty to track nothing for that character.
-        </Text>
+      <FormSection
+        title="Continuity"
+        description="How each character looks where the shot starts and ends. Leave a note empty to track nothing."
+      >
         {knownIds.map((id) => (
           <Group key={id} gap="xs" align="flex-start" grow>
             <TextField
@@ -584,9 +611,9 @@ export function ShotDefinitionEditor({
             />
           </Group>
         ))}
-      </Section>
+      </FormSection>
 
-      <Section title="Audio intent">
+      <FormSection title="Audio intent" description="The length and the dialogue come from the timeline and cannot be changed here.">
         <TextField
           label="Ambient"
           value={draft.ambient}
@@ -602,11 +629,7 @@ export function ShotDefinitionEditor({
             change({ soundEvents: values.slice(0, MAX_SOUND_EVENTS) })
           }
         />
-        <Text size="xs" c="dimmed">
-          The length and the dialogue come from the timeline and cannot be
-          changed here.
-        </Text>
-      </Section>
+      </FormSection>
 
       <Text size="xs" c="dimmed">
         Saving adds a new specification written by you. The pictures, the
@@ -614,14 +637,6 @@ export function ShotDefinitionEditor({
         except any you wrote yourself, which stay as they are and say they are
         out of date.
       </Text>
-      <EditorActions
-        saving={saving}
-        error={error}
-        errorTitle="Could not save the shot definition"
-        canSave={isComplete(draft, staging, innerPlace)}
-        onSave={() => onSave(toInput(draft))}
-        onCancel={onCancel}
-      />
-    </Stack>
+    </FormShell>
   );
 }

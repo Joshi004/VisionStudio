@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
-import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import { Button, Group, Stack, Text } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { LAB_UPLOAD_MAX_MB, useLabUpload } from "../../api/imageLab";
 import { ACCEPT, LibraryPicker, ProjectPicker, Thumb } from "../imageLab/ReferenceTray";
 import { referenceFromImage, type ReferenceItem } from "../imageLab/labView";
@@ -46,7 +45,7 @@ export function FirstFramePicker({
     try {
       onChange(referenceFromImage(await upload.mutateAsync(file)));
     } catch {
-      // The error is shown from the mutation state below.
+      // The failure is an error toast.
     }
   }
 
@@ -133,11 +132,6 @@ export function FirstFramePicker({
       <Text size="xs" c="dimmed">
         PNG, JPEG or WebP, up to {LAB_UPLOAD_MAX_MB} MB.
       </Text>
-      {upload.isError && (
-        <Alert color="red" title="The image was not uploaded">
-          {describeError(upload.error)}
-        </Alert>
-      )}
 
       <LibraryPicker
         opened={picker === "library"}

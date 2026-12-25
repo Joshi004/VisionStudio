@@ -1,5 +1,4 @@
 import {
-  Alert,
   Badge,
   Button,
   CopyButton,
@@ -11,10 +10,9 @@ import {
   Stack,
   Table,
   Text,
-  Title,
 } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
+import { ErrorState } from "../../ui/ErrorState";
 import {
   useGraphicsTrial,
   useGraphicsTrials,
@@ -25,10 +23,13 @@ import { ORIENTATION_LABELS, snippet, stateText } from "./graphicsLabView";
 import {
   measureRows,
   NUMBERS_NOTE,
-  OUTCOME_COLORS,
-  OUTCOME_LABELS,
+  trialOutcome,
   trialMarkdown,
 } from "./graphicsTrialView";
+import { BackLink } from "../../ui/BackLink";
+import { TimeAgo } from "../../ui/TimeAgo";
+import { StatusBadge } from "../../ui/status";
+import { SectionHeader } from "../../ui/PageHeader";
 
 type GraphicsTrialSummaryProps = {
   setNo: number;
@@ -75,9 +76,7 @@ function OutcomeBadge({ run, engineKey }: { run: GraphicTrialRun; engineKey: str
   }
   return (
     <Stack gap={2} align="flex-start">
-      <Badge color={OUTCOME_COLORS[outcome.kind]} variant="light">
-        {OUTCOME_LABELS[outcome.kind]}
-      </Badge>
+      <StatusBadge {...trialOutcome(outcome.kind)} />
       {outcome.kind === "video" && (
         <Text size="xs" c="dimmed">
           {outcome.verdict ?? "not judged"}
@@ -169,9 +168,7 @@ export function GraphicsTrialSummary({
   return (
     <Stack gap="md">
       <Group justify="space-between">
-        <Button variant="subtle" size="compact-sm" onClick={onBack}>
-          ← All runs
-        </Button>
+        <BackLink onClick={onBack}>All trial sets</BackLink>
         {sets.length > 1 && (
           <Select
             size="xs"
@@ -187,21 +184,27 @@ export function GraphicsTrialSummary({
 
       {trial.isLoading && <Loader size="sm" />}
       {trial.isError && (
-        <Alert color="red" title="Could not load the trial">
-          {describeError(trial.error)}
-        </Alert>
+        <ErrorState
+          size="sm"
+          title="Could not load the trial"
+          error={trial.error}
+          onRetry={trial.refetch}
+          retrying={trial.isRefetching}
+        />
       )}
 
       {summary && (
         <>
           <Group justify="space-between" align="flex-start">
-            <Stack gap={2}>
-              <Title order={4}>Trial set {summary.set_no}</Title>
-              <Text size="xs" c="dimmed">
-                {new Date(summary.created_at).toLocaleString()} ·{" "}
-                {summary.with_voice ? "with a voice" : "no voice"} · {summary.runs.length} runs
-              </Text>
-            </Stack>
+            <SectionHeader
+              title={`Trial set ${summary.set_no}`}
+              description={
+                <Text span size="xs" c="dimmed">
+                  <TimeAgo time={summary.created_at} size="xs" c="inherit" /> ·{" "}
+                  {summary.with_voice ? "with a voice" : "no voice"} · {summary.runs.length} runs
+                </Text>
+              }
+            />
             <Group gap="xs">
               {summary.active && (
                 <Group gap={6}>
@@ -221,7 +224,7 @@ export function GraphicsTrialSummary({
             </Group>
           </Group>
 
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Stack gap="xs">
               <Text size="sm" fw={600}>
                 Each engine over the set
@@ -229,12 +232,12 @@ export function GraphicsTrialSummary({
               <EngineTable summary={summary} />
               <Text size="xs" c="dimmed">
                 A render that was made again does not change these counts: they read the newest
-                attempt that is not a Render again, which is the one you judge. {NUMBERS_NOTE}
+                attempt that is not a repeat render, which is the one you judge. {NUMBERS_NOTE}
               </Text>
             </Stack>
           </Paper>
 
-          <Paper withBorder p="md" radius="md">
+          <Paper withBorder p="md">
             <Stack gap="xs">
               <Text size="sm" fw={600}>
                 Each run

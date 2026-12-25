@@ -32,6 +32,7 @@ from app.services import (
     render_music,
     story_render_plan,
     story_renders,
+    take_warnings,
 )
 
 JOB_TYPE: Final = "preview_music_mix"
@@ -182,12 +183,14 @@ async def _source_with_take(
             music_placement.reuse_choices(first, newest.content if newest is not None else None),
         )
     mixes = await render_music.cue_mix(session, gathered.inputs)
+    posts = await render_music.cue_posts(session, gathered.inputs)
     source = story_render_plan.MusicSource(
         placement_id=newest.id if newest is not None else 0,
         placement_version=newest.version if newest is not None else 0,
         content=final.content,
         cue_mix=mixes,
         ambience=project.ambience_enabled,
+        posts=posts,
     )
     return gathered.sources, source
 
@@ -244,6 +247,7 @@ async def build(session: AsyncSession, project: Project, target: Target) -> Prev
             height=project.out_height,
             mix=mix,
             music=source,
+            hold_short_clips=take_warnings.warns_only(project),
         )
     except (music_placement.MusicPlacementError, story_render_plan.RenderPlanError) as exc:
         raise MusicPreviewError(str(exc)) from exc

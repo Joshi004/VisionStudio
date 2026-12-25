@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Alert, Button, Group, Paper, SegmentedControl, Select, Stack, Text, Textarea } from "@mantine/core";
 
-import { describeError } from "../../api/errors";
 import { useJob } from "../../api/jobs";
 import { isJobActive } from "../../api/polling";
 import { useCreatePromptDraft } from "../../api/videoLab";
@@ -10,6 +9,8 @@ import { H3_MODEL, type LabVideoModel } from "../../videoModels";
 import { elapsedText } from "../jobs/jobFormat";
 import { JobStatusBadge } from "../jobs/JobStatusBadge";
 import { H3_MAX_SHOTS, H3_MIN_SHOTS, MAX_SHOTS, MIN_SHOTS } from "./labPromptHints";
+import { tokens } from "../../ui/theme";
+import { PaidButton } from "../../ui/PaidButton";
 
 type PromptFormat = "ltx" | "h3";
 
@@ -95,7 +96,7 @@ export function PromptHelper({ durationS, hasFirstFrame, models, onUse }: Prompt
   }
 
   return (
-    <Paper withBorder p="sm" radius="md" bg="var(--mantine-color-gray-0)">
+    <Paper withBorder p="sm" bg={tokens.canvas}>
       <Stack gap="sm">
         <Stack gap={2}>
           <Text size="sm" fw={600}>
@@ -165,9 +166,19 @@ export function PromptHelper({ durationS, hasFirstFrame, models, onUse }: Prompt
           )}
         </Group>
         <Group gap="sm">
-          <Button onClick={write} disabled={!canWrite} loading={draft.isPending}>
-            Write the prompt
-          </Button>
+          <PaidButton
+            cost={{ paidCalls: 1 }}
+            confirm={{
+              title: "Generate the prompt?",
+              body: "The language model writes the prompt from your idea. It shows here, and you decide whether to use it.",
+              confirmLabel: "Generate",
+            }}
+            onConfirm={write}
+            disabled={!canWrite}
+            loading={draft.isPending}
+          >
+            Generate the prompt
+          </PaidButton>
           {current && (
             <Group gap="xs">
               <JobStatusBadge job={current} />
@@ -178,11 +189,6 @@ export function PromptHelper({ durationS, hasFirstFrame, models, onUse }: Prompt
           )}
         </Group>
 
-        {draft.isError && (
-          <Alert color="red" title="The prompt was not started">
-            {describeError(draft.error)}
-          </Alert>
-        )}
         {current?.status === "failed" && current.error && (
           <Alert color="red" title="The prompt could not be written">
             <Text size="sm" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
@@ -197,26 +203,25 @@ export function PromptHelper({ durationS, hasFirstFrame, models, onUse }: Prompt
               size="sm"
               p="xs"
               style={{
-                border: "1px solid var(--mantine-color-gray-3)",
+                border: `1px solid ${tokens.border}`,
                 borderRadius: 6,
-                background: "white",
+                background: tokens.surface,
                 whiteSpace: "pre-wrap",
               }}
             >
               {result.prompt}
             </Text>
             {result.warnings.map((warning) => (
-              <Text key={warning} size="xs" c="orange.8">
+              <Text key={warning} size="xs" c="orange">
                 {warning}
               </Text>
             ))}
             <Group gap="sm">
               <Button size="compact-sm" onClick={() => onUse(result.prompt)}>
-                Use this prompt
+                Use this
               </Button>
               <Text size="xs" c="dimmed">
-                It replaces the prompt in the form. Pressing Write the prompt again makes a new
-                one.
+                It replaces the prompt in the form. Generating again makes a new one.
               </Text>
             </Group>
           </Stack>
