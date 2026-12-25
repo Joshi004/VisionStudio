@@ -1,0 +1,107 @@
+What's actually inside ChatGPT? Or Claude, or Gemini? If you could open one up, what would you find?
+
+Numbers. Billions of them. No rules, no dictionary, no database of facts. Just numbers.
+
+So how does a pile of numbers write an essay, or answer your questions? That's what I want to show you. And we're going to start with a straight line, the simplest equation you learned at school, and add 1 small idea at a time. None of it is hard, I promise.
+
+Here it is. y equals x.
+
+You put a number in, and you get the same number back. Put in 3, you get 3. Put in 10, you get 10.
+
+Draw it, and you get a straight line going up at an angle. That drawing tells you everything the equation does. Pick any x along the bottom, go up until you hit the line, and there's your y.
+
+So a number goes in, something happens to it, and a number comes out. Believe it or not, that's ChatGPT too. Your words go in, its words come out. There's just a lot more going on in the middle.
+
+Now let's change it a little. y equals 2x.
+
+Put in 3, and now you get 6. Look at this line here. It's steeper. Swap the 2 for 0.5, and it gets flatter. Make it minus 1, and it tips over and heads downwards.
+
+So that little number in front of x decides how the whole line behaves.And in AI, this number is called a parameter. Some people call it a weight. When you hear that an AI model has 8 billion parameters, this is what they mean. 8 billion numbers, each one doing a little job, like this 2.
+
+Let's add another one. y equals 2x plus 1. The plus 1 lifts the whole line up a bit. And with just these 2 numbers, you can make pretty much any straight line you like. The first one tilts it, and the second one slides it up and down.
+
+Okay, now a little puzzle for you. I'll give you some pairs of numbers, and you have to find the rule. 1 goes to 3. 2 goes to 5. 3 goes to 7.
+
+Got it? It's y equals 2x plus 1. Most people spot it in a few seconds.
+
+But a computer is dumb; it doesn't think as we do. So how would a computer find those 2 numbers?
+
+It starts with a guess. Any guess. Say it guesses y equals 0.5x. Then it checks. Put in 2, and the guess says 1. But the answer should have been 5. So it's off by 4.
+
+Now, what if we make that 0.5 a little bigger? Say, 0.6. Now 2 gives you 1.2. Off by 3.8. A bit closer, you see?. So that was the right direction. Keep going that way.
+
+Do the same with the other number. Check all 3 pairs again, nudge again, and again. Every nudge moves the line a tiny bit closer to the dots. After a few hundred of these little nudges, it lands right on all 3 of them. y equals 2x plus 1.
+
+Nobody told the computer the answer. It found the 2 and the 1 by itself, just from examples. Guess, see how wrong you are, nudge, go again. That's what people mean when they say an AI learns. Honestly, that's it.
+
+Now you understand: with 2 numbers, you can fiddle with them one at a time. If you know basic algebra, you would know with 8 billion it's next to impossible. But there's a beautiful bit of maths called backpropagation. In one go, it tells you, for every single number, which way to nudge it, and by how much. That one trick is behind pretty much every AI model you've heard of. I know backpropagation sounds scary, and trust me that's also very simple, but out of scope for this video. For your curiosity, I can say backpropagation is nothing but basic differential equations from high school maths if you want  me to simplify that in separete  video, lets me know in the comments 
+
+So far, so good. Now let's make the puzzle harder. 1 goes to 1. 2 goes to 4. 3 goes to 9. That's y equals x squared. And when you draw it, it isn't a line anymore. It's a curve.
+
+But if you look here, our formula is stuck. Whatever numbers you pick, it only ever makes a straight line. It can tilt, it can slide, but it can't bend.
+
+You might think, fine, just add a few lines together. But that doesn't work. 2x plus 3x is just 5x. Another straight line. Add 1,000 of them, and you still get a straight line.
+
+So we add something new, and it's almost silly how simple it is. After you multiply and add, look at the answer. If it's below 0, make it 0. That's all. It even has a funny name: ReLU.
+
+Draw that, and you get a line that lies flat, then suddenly bends and heads up. A line with a kink in it.
+
+Now take a few of these kinked lines, give each one its own numbers so the kinks land in different places, and add them together. 2 of them give you a V. 10 of them can follow our curve really closely, with 11 short straight pieces. Use 100, and you'd never see the joins.
+
+Now here is a funny thing: that little combination, multiply, add, then bend, is what people call a neuron. Which sounds very grand, for something you could do on a calculator.
+
+And mathematicians have proved that with enough of them, you can match any smooth curve as closely as you like. That's why bigger models can do more. Every neuron you add is 1 more place where the shape can bend.
+
+Now, so far, only 1 number goes in. Let's give it 2. Each one gets its own weight, and what happens if you stack lines together in a plane? You get a flat sheet, tilted in space. Add the bend, and the sheet folds along a crease. Add more neurons, and you can shape it into hills and valleys.
+
+With 3 inputs, we can't draw it anymore. With 1,000, nobody can even picture it. But the maths doesn't care. It's exactly the same. Multiply each input by its weight, add it all up, and bend.
+
+And then you stack them. A row of neurons takes the inputs, and whatever comes out becomes the input for the next row. Each row is called a layer. And because every layer bends what the layer before it already bent, the shapes get complicated very fast. That's the "deep" in deep learning. It just means lots of layers.
+
+This is also where the numbers get big. If a layer takes 1,000 inputs and has 1,000 neurons, every input connects to every neuron, each with its own weight. 1,000 times 1,000. That's a million parameters, in a single layer.
+
+Now, all of this works on numbers. But ChatGPT reads words. So how do you convert a word into a number?
+
+From here on, let's use a real model, so you can see real numbers. Qwen3-8B. We will call it just Qwen3  hereafter It's a free model from Alibaba that anyone can download, so we know exactly what's inside it.
+
+First, your text is chopped into little pieces called tokens. Usually a whole word, sometimes part of one. Qwen3 has a fixed list of about 152,000 of them.
+
+Then each token gets swapped for a list of numbers. In Qwen3, that's 4,096 numbers for every token. And this is the lovely bit. Nobody decides those numbers either. They start out random, and get nudged during training, just like our 2. And over time, words that get used in similar ways end up with similar lists. Nobody planned that. It just happens.
+
+So now your sentence is a stack of these lists, and they go up through the layers, just like before.
+
+At the very top, the model does the opposite. It gives a score to every token on its list, all 152,000 of them. Those scores get turned into probabilities, and 1 token gets picked. Usually one of the likely ones, but with a bit of randomness. That's why you can ask the same question twice and get 2 different answers.
+
+So how does it learn all this? The same way as our line. With examples.
+
+Remember, 1 goes to 3, 2 goes to 5? For a language model, an example looks like this. "My sister lives in Tokyo, so she speaks fluent". And the answer is whatever came next. "Japanese".
+
+At the start, the numbers are random, so the model has no clue. "Japanese" gets the same tiny chance as every other token. About 1 in 150,000. So every number in the model gets nudged, just a little, in whichever direction makes "Japanese" a bit more likely next time.
+
+Then it does the same with the next word. And the next. Every word in every book, article and web page it learns from is another example. Qwen3 learned from about 36 trillion tokens. That's 36 trillion words it guesses, and every one of them helps nudge the numbers.
+
+And here's the part that still amazes me. Nobody ever teaches it grammar. Nobody gives it a list of facts. All it's ever asked to do is guess the next word. But to get really good at that, across all that text, it has to pick up grammar. And facts. And how code works, and how an argument goes. Because all of that helps you guess what comes next.
+
+The chatbot you actually talk to then gets some extra training on top, with examples of good answers, and feedback on its replies. That's what makes it answer you, instead of just carrying on your sentence. But it's the same trick. Guess, check, nudge.
+
+We're still missing something, though. Look at that Tokyo sentence again. To guess "Japanese", the word "fluent" on its own isn't enough. The model needs "Tokyo", from further back.
+
+So in every layer, before the neurons do their thing, each token gets to look back at all the tokens before it. For each earlier token, the model works out a score: how useful is that one, right now? And it works that out with the same multiply and add. The higher the score, the more of that token's numbers get mixed in. So by the time the model reaches "fluent", a bit of "Tokyo" has flowed into it.
+
+That's called attention. And how does the model know where to look? You can probably guess by now. More numbers. They started out random, and got nudged into place.
+
+And that's every piece. Let's put them together.
+
+When you type a question into ChatGPT, here's what's actually happening.
+
+Your words are chopped into tokens. Each token becomes a list of numbers. Those lists travel up through the layers. A model like Qwen3-8B has 36 of them. In every layer, each token looks back at the ones before it, and then goes through the neurons. Multiply, add, bend. At the top, a score comes out for every possible next token, and one of them gets picked.
+
+And then the whole thing runs again, with that new token added on the end. 1 token at a time. So when you watch a chatbot type out its answer bit by bit, that's not just a typing effect. Every little piece really is the whole model running once.
+
+And every number it used along the way was found exactly how we found the 2 in our equation  y equals 2x. A guess. A miss. A nudge.  Over and over again. Its that simple 
+
+Qwen3-8B has 8.2 billion of those numbers. Download it, and that's what you get. About 16GB of numbers. No grammar book. No list of facts. Just numbers.
+
+So next time you hear that a model has 70 billion parameters, you'll know exactly what that means. 70 billion little numbers, each one just like the 2 in y equals 2x. Nobody wrote a single one of them. They were all nudged into place.
+
+And that's how a straight line learned to talk.
