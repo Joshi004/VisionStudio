@@ -202,6 +202,10 @@ Then open Claude Code in this repository and type `/vision-visuals <project id>`
 
 The research sessions need the `claude` command on the PATH, or `CLAUDE_BIN` set to its full path. Without it, the skill stops after the briefs and gives you the round folders to run by hand.
 
+## Agentic Studio
+
+`agentic-studio/` holds the tools with which an agent makes one film end to end, from phone clips and a voice recording to a finished video. It is made for travel films and one-off ideas that do not fit the app's fixed steps. It is separate from the app: no container, no shared code. Start with [agentic-studio/README.md](agentic-studio/README.md); agents start with [agentic-studio/AGENTS.md](agentic-studio/AGENTS.md).
+
 ## Where the data lives
 
 The database is always on the named volume `vision-ai-std_data`:

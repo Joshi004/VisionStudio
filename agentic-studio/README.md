@@ -1,0 +1,78 @@
+# Agentic Studio
+
+Tools with which an agent (or a person) makes **one video end to end**: from phone clips and a voice recording to a finished film with sound, cards and subtitles. Made for travel films, but nothing in it is tied to travel.
+
+## Agentic Studio or the app?
+
+| | Vision AI STD app | Agentic Studio |
+|---|---|---|
+| Who drives | You, in the browser, through fixed steps | An agent, which decides everything film by film |
+| Result | Consistent videos | Every film can look and sound different |
+| Starts from | A story or script | Real clips and a voice recording |
+| Good for | Explainers, series | Travel films, Shorts, one-off ideas |
+
+They share this repository and nothing else: neither uses the other's code.
+
+## How it works
+
+A **film** is a small folder of its own, outside this repository, for example in `~/Documents/MovieSpace/`:
+
+```
+my-film/
+  film.py     settings: where the clips and the recording are, size, narration lines
+  edit.py     the timeline: what is seen and heard, and when
+  sounds/     music and sound files you add
+  work/       everything the tools make (can be deleted and made again)
+```
+
+`edit.py` is the whole edit, written in a few plain words:
+
+```python
+vo("hello", 0.3)                                     # a narration line at 0.3 s
+shot(0, 3, "IMG_0001", 4.0)                          # film seconds 0 to 3 show this clip, from its second 4 on
+mark("stamp", 1.5, 3, 700, 440, text="NO", size=190) # a stamp on top
+song("music", 0, 3)
+done(3)
+```
+
+The tools read these two files and draw the picture, mix the sound and write the subtitles.
+
+## Set up once
+
+Needs a Mac with an Apple chip, [uv](https://docs.astral.sh/uv/) and ffmpeg (`brew install uv ffmpeg`).
+
+```bash
+cd agentic-studio
+uv sync --all-extras     # about 1.2 GB. Plain "uv sync" leaves out the speech tools
+```
+
+The first use of the speech tools also downloads their models (about 3 GB in all).
+
+## Make a film
+
+Open Claude Code or Cursor in this folder and say what you want, for example: *"Make a 3-minute film from the clips in ~/Movies/Bangkok. Talk the story through with me first."* The agent follows [AGENTS.md](AGENTS.md).
+
+By hand: follow the same steps in AGENTS.md yourself.
+
+## What is where
+
+| | |
+|---|---|
+| [AGENTS.md](AGENTS.md) | The steps from raw clips to finished film, and the house rules |
+| [docs/tools.md](docs/tools.md) | Every tool: purpose, command, what it reads and writes, limits |
+| [docs/timeline.md](docs/timeline.md) | Every word `edit.py` can use |
+| [docs/lessons.md](docs/lessons.md) | Mistakes already made once |
+| [film-template/](film-template/) | Copy this to start a film |
+| `src/agentic_studio/project/` | Finds the film; the words of the timeline |
+| `src/agentic_studio/footage/` | Looks at clips, steadies them, makes stills |
+| `src/agentic_studio/speech/` | Writes down speech, cuts narration, separates voices |
+| `src/agentic_studio/picture/` | Draws the film, cards, subtitles, thumbnails |
+| `src/agentic_studio/sound/` | Mixes the sound |
+| `src/agentic_studio/delivery/` | Subtitle file and last check |
+
+## What it cannot do yet
+
+- Clips must be wide. Upright films are cut out of wide clips; clips filmed upright are not supported.
+- It makes no music. Put music and extra sounds into the film's `sounds/` folder.
+- Word times (`align_words`) work for English only.
+- It runs on a Mac only: it uses the Mac's video decoder, fonts and graphics chip.
