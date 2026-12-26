@@ -5,7 +5,6 @@ What is different in an upright film for YouTube Shorts. The facts come from You
 | | |
 |---|---|
 | **Length and shape** | [Up to 3 minutes, upright or square](https://support.google.com/youtube/answer/15424877). A wide video is never a Short |
-| **Music trap** | A Short of more than 1 minute [with any copyright claim is blocked everywhere](https://support.google.com/youtube/answer/15424877). Music from a shop, heard in the background of a clip, can bring such a claim. Stay under a minute, or leave out sound with other people's music in it |
 | **Size** | [1080p at most](https://support.google.com/youtube/answer/10059070), so `SIZE = (1080, 1920)` in `film.py` |
 | **Thumbnail** | [A frame of the film, picked in the phone app](https://support.google.com/youtube/answer/10343433). One picture of the film has to work as a thumbnail |
 

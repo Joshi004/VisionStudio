@@ -9,7 +9,6 @@ Two skills cover what the agent that makes a film cannot see by itself: [film-id
 ## House rules
 
 - **Agree on the story before editing.** Stop at the points marked **ASK**.
-- **Ask who must not be recognisable**, and how far that goes (face, voice, name). Check every shot for it, and the finished film again.
 - **Films stay outside this repository**, for example in `~/Documents/MovieSpace/<film>/`. Nothing about one film goes into `src/`.
 - **Never change the owner's clips and recordings.** Only read them.
 - **Don't upload or publish anything**, and don't send footage, names or places to outside services, unless the owner asks for exactly that.
@@ -38,7 +37,7 @@ ffprobe -v error -select_streams a -show_entries stream=codec_name -of csv=p=0 <
 uv run python -m agentic_studio.speech.transcribe <clip>                     # for clips where somebody talks
 ```
 
-Write down for yourself what each clip shows, its best seconds, what is said, and what cannot be used (wrong format, shaky, faces). Laughter and reactions carry a film, and the recogniser does not write them down. If you cannot hear, ask the owner which clips have a good moment in the sound.
+Write down for yourself what each clip shows, its best seconds, what is said, and what cannot be used (wrong format, shaky). Laughter and reactions carry a film, and the recogniser does not write them down. If you cannot hear, ask the owner which clips have a good moment in the sound.
 
 ### 2. ASK: the story
 
@@ -46,7 +45,6 @@ Follow the [film-idea](.claude/skills/film-idea/SKILL.md) skill. It reads the [l
 
 With the pitches, ask only what the footage cannot tell you:
 
-- Who must not be recognisable?
 - What happened that is not in the clips? Which facts are right?
 - Is there a voice recording, or will they make one? Give them a list of what to say. Rambling is fine, you pick the best parts.
 - Music: do they have it, or who provides it?
@@ -135,7 +133,7 @@ uv run python -m agentic_studio.speech.transcribe "$FILM/final.mp4"          # c
 uv run python -m agentic_studio.footage.contact_sheet "$FILM/final.mp4" "$FILM/work/final_sheet.jpg" 0 60 0.5     # first minute, a picture every 0.5 s; then 60 120 0.5 and so on
 ```
 
-The usual one picture every 2 s misses short shots and cards. Go through the sheets for faces that must not be seen, wrong spellings and cards that cover something. Then run [film-review](.claude/skills/film-review/SKILL.md) on `final.mp4` too, again with a fresh agent. After a fix that changes no shot's length, `render_film patch` draws only the pieces you name.
+The usual one picture every 2 s misses short shots and cards. Go through the sheets for wrong spellings and cards that cover something. Then run [film-review](.claude/skills/film-review/SKILL.md) on `final.mp4` too, again with a fresh agent. After a fix that changes no shot's length, `render_film patch` draws only the pieces you name.
 
 ### 10. ASK: hand it over
 

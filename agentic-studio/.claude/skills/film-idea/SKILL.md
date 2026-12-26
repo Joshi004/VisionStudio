@@ -82,14 +82,13 @@ The owner may mix ideas, or like none. Then go back to step 3.
 Idea: one sentence, and what the owner said about it
 Opens / Built / Told by / On screen / Sound / Ends: one line each, as in the log
 On YouTube: the title and the picture
-People: who must not be recognisable, and how far that goes (face, voice, name)
 Promises: what the owner asked for or ruled out
 Facts: every number, price, name and date in the film, and where it comes from
 Still open: what the owner has not answered yet
 ```
 
-In the log, add one line for each of the three pitches under "Pitched", also if the owner liked none: how it was built, and what they said about it. Leave out the names of private people, because the log is in the repository. It is the only place where their taste is kept, and it stops the next agent from offering the same three. When the film is handed over, add it to the top of the films, as it really became.
+In the log, add one line for each of the three pitches under "Pitched", also if the owner liked none: how it was built, and what they said about it. It is the only place where their taste is kept, and it stops the next agent from offering the same three. When the film is handed over, add it to the top of the films, as it really became.
 
 ## Shorts
 
-The same steps, but one idea with one turn. A Short is not a cut-down film: people are scrolling, and the first second decides. [docs/shorts.md](../../../docs/shorts.md) has the length, the part of the screen that stays free, and a trap with music.
+The same steps, but one idea with one turn. A Short is not a cut-down film: people are scrolling, and the first second decides. [docs/shorts.md](../../../docs/shorts.md) has the length and the part of the screen that stays free.

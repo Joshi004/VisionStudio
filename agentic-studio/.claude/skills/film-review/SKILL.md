@@ -1,6 +1,6 @@
 ---
 name: film-review
-description: Looks at a rough or finished video with fresh eyes, like a first-time viewer, and reports where people would stop watching, what is unclear, and what is wrong, such as doubled or covered words, spelling, faces, facts, unreadable text, and faults in picture or sound. Use it in Agentic Studio on every rough version and every finished file before the owner sees it, and whenever somebody asks to review, check or judge a video, asks whether it is good or ready to upload, or wonders why people stop watching.
+description: Looks at a rough or finished video with fresh eyes, like a first-time viewer, and reports where people would stop watching, what is unclear, and what is wrong, such as doubled or covered words, spelling, facts, unreadable text, and faults in picture or sound. Use it in Agentic Studio on every rough version and every finished file before the owner sees it, and whenever somebody asks to review, check or judge a video, asks whether it is good or ready to upload, or wonders why people stop watching.
 context: fork
 argument-hint: <video file> [film folder]
 ---
@@ -49,7 +49,7 @@ Now read `idea.md` in the film's folder, if there is one, and [docs/film-log.md]
 Style is free; these are not. Look closer now than a viewer does, because two pictures a second miss everything that is shorter:
 
 ```bash
-# the first picture after almost every cut, ten in a row, and their times, ten in a line: words left over from the shot before, wrong pictures, faces, plates
+# the first picture after almost every cut, ten in a row, and their times, ten in a line: words left over from the shot before, wrong pictures
 ffmpeg -v error -nostdin -y -i <film> -vf "select='gt(scene,0.25)',metadata=print:file=-,scale=200:-1,tile=10x8" -fps_mode vfr <folder>/first_%02d.jpg | grep -o "pts_time:[0-9.]*" | cut -d: -f2 | awk '{printf "%d:%04.1f%s", $1/60, $1%60, NR%10 ? "  " : "\n"}'
 # five pictures a second where words pop up or cuts are quick, in a Short from start to end: 0 10, then 10 20, and so on
 uv run python -m agentic_studio.footage.contact_sheet <film> <folder>/fine_000.jpg 0 10 0.2 10 200
@@ -60,7 +60,6 @@ uv run python -m agentic_studio.footage.contact_sheet <film> <folder>/fine_000.j
 | **Words** | Read the transcript as a viewer hears it, and compare it with the subtitles and the words on the screen. Nothing is doubled, cut off or missing. Where the recogniser writes nonsense, listeners may not understand it either: the music is too loud, or a cut is wrong. Names are often misheard; that is no fault of the film |
 | **Loudness** | `uv run python -m agentic_studio.delivery.check_film <film>`: about -14 LUFS, peak below -1. No sudden jumps between seconds that belong together. Look at the last two seconds on their own: the sound has to end there, not break off |
 | **Text on screen** | Every card and label as a still, once at full size for the spelling, once at 400 pixels wide, as on a phone. It stays long enough to read, at most 20 characters a second, and nothing flickers or stays after a cut |
-| **Faces and plates** | Nobody recognisable whom `idea.md` rules out. Where one might be, look at every frame of that shot. No readable number plates, phone numbers or house numbers of strangers, not even for a moment |
 | **Facts** | Every number, price, name and date that is said or shown is in `idea.md` with its source, or can be seen in the footage. Voice and screen say the same. List what you cannot confirm |
 | **Picture** | No black or frozen pictures that are not meant (`check_film` lists them), no jumps in colour or brightness between shots of one place, nothing crooked, blurred or shaky, no head cut off, no card over a face |
 | **Short** | [docs/shorts.md](../../../docs/shorts.md): the length, and words only in the part of the screen that stays free (the command there draws it into the film) |

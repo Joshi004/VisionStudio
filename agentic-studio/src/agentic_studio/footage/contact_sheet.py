@@ -1,6 +1,6 @@
 """Puts many small pictures of a clip or film on one sheet, each with its time.
 
-When:     to get to know footage without watching it, or to look for something that must not be seen in the finished film.
+When:     to get to know footage without watching it, or to look through a finished film.
 Run:      uv run python -m agentic_studio.footage.contact_sheet <video> <out.jpg> [from] [to] [seconds between pictures] [columns] [width of one picture]
           Without the last five: the whole video, one picture every 2 s, 6 columns, 320 pixels wide.
 Reads:    the video (full path). Works on any file; no film folder needed.
