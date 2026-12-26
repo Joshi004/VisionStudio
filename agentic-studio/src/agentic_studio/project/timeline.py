@@ -15,7 +15,7 @@ FPS = 30
 STORE = WORK / "vo/lines.json"
 LINES = json.loads(STORE.read_text()) if STORE.exists() else {}  # made by speech/cut_narration.py
 TEXT = setting("TEXT", {})
-shots, marks, subs, voice, live, effects, songs, captions = [], [], [], [], [], [], [], []
+shots, marks, subs, voice, live, effects, songs, dulls, captions = [], [], [], [], [], [], [], [], []
 unseen = set()  # start times of live lines that are not lettered into the picture
 YOU, THEM = "you", "them"
 LENGTH = FRAMES = None
@@ -30,7 +30,8 @@ class Shot(dict):
 def shot(a, b, clip, start, cam=None, **more):
     """Film seconds a to b show the clip (any part of its file name) from `start` on. cam: keyframes [when 0-1, x 0-1, y 0-1, zoom].
     More: speed (number or [[when, speed]]), calm (steadying, 0 = off), hold (freeze on this second of the clip), sharp, style ("west", "dusk", "grey", "only:<hue>"), look="home",
-    dim, bars (black bars 0-1), lower, enter ("whip", "zoom", "flash", "jump"), exit ("whip", "black"), marker."""
+    dim, stops (brightness before the highlights are lost, -1 = half the light), bars (black bars 0-1), lower, up (upright films: moves the picture up), enter ("whip", "zoom", "flash", "jump"), exit ("whip", "black"),
+    marker (over lines of a real sign), stick (a picture on something that moves, or hides something on it)."""
     s = Shot(kind="clip", a=a, b=b, clip=clip, **{"in": start}, **more)
     s["cam"] = [[*k, 1.0] if len(k) == 3 else list(k) for k in (cam or [[0, 0.5, 0.5, 1.0]])]
     shots.append(s)
@@ -79,8 +80,8 @@ def say(t, window, a, b, who, text, row=0, show=True, until=None, db=0.0, pan=0.
     return t + b - a
 
 
-def mark(kind, a, b, x, y, **more):
-    """Something laid over the picture: "sign", "price" (old, new, at), "stamp" (text, size), "tag" (text, big), "torn" (a sign that tears at `tear`), "dots" (steps)."""
+def mark(kind, a, b, x=None, y=None, **more):
+    """Something laid over the picture: "sign", "price" (old, new, at), "stamp" (text, size), "tag" (text, big), "torn" (a sign that tears at `tear`), "dots" (steps), "words" (say, steps, size), "picture" (file, wide)."""
     marks.append(dict(kind=kind, a=a, b=b, x=x, y=y, **more))
 
 
@@ -92,6 +93,11 @@ def fx(name, t, db=-16, **more):
 def song(name, a, b, at=0.0, db=0.0, up=0.02, down=0.3, stop=0.0):
     """Music from sounds/<name>.*, film seconds a to b, from second `at` of the song. stop: the tape slows down to nothing in that many seconds."""
     songs.append((name, a, b, at, db, up, down, stop))
+
+
+def dull(a, b, above=900, db=2.0, glide=(0.15, 0.05)):
+    """From film second a to b the music sounds as if somebody stood in front of it: the tones above this many Hz go. glide: seconds until it is dull, seconds until it is clear again at b."""
+    dulls.append((a, b, above, db, glide))
 
 
 def clock(t):

@@ -2,7 +2,7 @@
 
 When:     something in the picture must be readable but one frame is too soft. The detail is real: nothing is drawn or guessed.
 Run:      uv run python -m agentic_studio.footage.sharp_still <clip> <second> <x0> <y0> <x1> <y1> <out.png>
-          The box is in 1920x1080 pixels; the 40 frames start at that second.
+          The box is in 1920x1080 pixels, or 1080x1920 for a clip filmed upright; the 40 frames start at that second.
 Reads:    the clip (any part of its name, from CLIPS of film.py). Needs FILM.
 Writes:   the picture, three times the size of the box.
 Note:     the box needs a flat thing with visible texture. Too few matching frames and it stops with an error: move the second or enlarge the box.

@@ -15,15 +15,15 @@ If you made this film yourself, you cannot do this. Start a fresh agent or a new
 
 ## 1. Watch it once
 
-You cannot play a video, so put pictures, words and loudness next to each other. Run this from the `agentic-studio` folder, three folders above this file:
+You cannot play a video, so put pictures, words and sound next to each other. Run this from the `agentic-studio` folder, three folders above this file:
 
 ```bash
 # two pictures a second, 30 seconds on one sheet; then 30 60, and so on. For an upright film end with 0.5 12 200
 uv run python -m agentic_studio.footage.contact_sheet <film> <folder>/000.jpg 0 30 0.5 8 320
 # what is said, and when
 uv run python -m agentic_studio.speech.transcribe <film>
-# how loud every second is
-ffmpeg -v error -nostdin -i <film> -vn -af "aresample=48000,asetnsamples=48000,astats=metadata=1:reset=1,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level:file=-" -f null - | grep -o "RMS_level=.*" | cut -d= -f2 | awk '{printf "%d:%02d %.0f  ", (NR-1)/60, (NR-1)%60, $1}'
+# what it sounds like: how loud voice and music are, where the music stops or changes, where it covers words. Open the picture too
+uv run python -m agentic_studio.sound.sound_sheet <film> <folder>/sound.jpg
 ```
 
 Look at the sheets in order, one at a time. After each one, before you open the next, write down for about every ten seconds: what I see and hear, what I now want to know, whether I am still watching. Do not go back and correct it, because the first impression is all a viewer has.
@@ -57,8 +57,8 @@ uv run python -m agentic_studio.footage.contact_sheet <film> <folder>/fine_000.j
 
 | | Check |
 |---|---|
-| **Words** | Read the transcript as a viewer hears it, and compare it with the subtitles and the words on the screen. Nothing is doubled, cut off or missing. Where the recogniser writes nonsense, listeners may not understand it either: the music is too loud, or a cut is wrong. Names are often misheard; that is no fault of the film |
-| **Loudness** | `uv run python -m agentic_studio.delivery.check_film <film>`: about -14 LUFS, peak below -1. No sudden jumps between seconds that belong together. Look at the last two seconds on their own: the sound has to end there, not break off |
+| **Words** | Read the transcript as a viewer hears it, and compare it with the subtitles and the words on the screen. Nothing is doubled, cut off or missing. Where the recogniser writes nonsense, listeners may not understand it either: the music is too loud, or a cut is wrong. Names are often misheard; that is no fault of the film. If the sound sheet says `nobody talks or sings`, ignore the transcript: the recogniser invents words for music |
+| **Sound** | `uv run python -m agentic_studio.delivery.check_film <film>`: about -14 LUFS, peak below -1. On the sound sheet: no words covered by music, no hole and no sudden jump that is not meant, cuts on the beat or clearly away from it, not just beside it. Look at the last two seconds on their own (`sound_sheet <film> <folder>/end.jpg <from> <to>`): the sound has to end there. `stops` is a clean end, `dies away` a soft one, `breaks off` a fault. The list leaves out short things such as a single last note, so read the picture too |
 | **Text on screen** | Every card and label as a still, once at full size for the spelling, once at 400 pixels wide, as on a phone. It stays long enough to read, at most 20 characters a second, and nothing flickers or stays after a cut |
 | **Facts** | Every number, price, name and date that is said or shown is in `idea.md` with its source, or can be seen in the footage. Voice and screen say the same. List what you cannot confirm |
 | **Picture** | No black or frozen pictures that are not meant (`check_film` lists them), no jumps in colour or brightness between shots of one place, nothing crooked, blurred or shaky, no head cut off, no card over a face |

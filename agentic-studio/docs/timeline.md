@@ -18,8 +18,8 @@ done(3)
 | [`scene`](#scene) | A picture that is not one clip: strips, a move over a still, a memory |
 | [`vo`, `word`, `pop`](#narration) | A narration line; when one of its words is heard; its words lettered into the picture |
 | [`say`](#say) | A line of live sound, with its subtitle |
-| [`mark`](#mark) | A card on top: sign, price, stamp, tag, torn sign, dots |
-| [`fx`, `song`](#sound) | An effect; music |
+| [`mark`](#mark) | Something on top: a sign, price, stamp, tag, torn sign, dots, words, a picture of your own |
+| [`fx`, `song`, `dull`](#sound) | An effect; music; a stretch in which the music sounds covered |
 | [`done`](#done) | The end; also checks everything |
 
 ## shot
@@ -50,14 +50,17 @@ s = shot(6, 9, "IMG_0003", 20.0); fx("pop", s.at(21.4))                      # s
 | `sharp` | Sharpening | 0.5 |
 | `flow` | `True` or `False`: forces calculated in-between pictures on or off | by itself |
 | `rich` | Strength of colour | 1.07 |
+| `stops` | Brightness, before bright parts are lost: -1 takes half the light, so a burnt-out sign in an iPhone HDR clip can be read again; 0.5 makes a dark shot brighter | 0 |
 | `look="home"` | A little warmer and brighter, for rooms | |
 | `style` | Colour style, see below | |
 | `dim` | Darker, 0 to 1. A number or steps `[[when 0 to 1, amount], ...]` | 0 |
 | `bars` | Black bars, 0 to 1. A number or steps `[[seconds since the start of the shot, amount], ...]` | 0 |
 | `lower=True` | Moves the picture down below the upper bar, so no head is cut off | |
+| `up` | Upright films: moves the picture up by this part of the screen (0 to about 0.35), so that what matters is not under YouTube's own text. Where the clip ends, it fades into the dark | 0 |
 | `enter` | `"whip"` thrown in, `"zoom"` rushes in, `"flash"` white flash, `"jump"` small kick | hard cut |
 | `exit` | `"whip"` thrown out, `"black"` fades to black | hard cut |
 | `marker` | A yellow marker over lines of a real sign, see below | |
+| `stick` | A picture on something that moves, such as a print on a back, see below | |
 
 **Styles:** `"west"` (old western), `"dusk"` (a mild version of it), `"grey"`, `"only:53"` (all grey except the largest thing of one colour; the number is the hue from 0 to 360, 53 is yellow). To let a style fade out during the shot, give a list: `style=[["west", 6.0, 7.2]]` is on from the start of the shot and is gone at film second 7.2 (the first number is not used).
 
@@ -69,6 +72,21 @@ shot(10, 14, "IMG_0004", 5.0, marker=dict(
     box=[0.3, 0.2, 0.7, 0.8],                       # where the sign is then: left, top, right, bottom, 0 to 1
     rows=[[11.0, [620, 410], [1240, 405], 28]]))    # film second, left end, right end, half height; pixels of the clip at 1920x1080
 ```
+
+**Stick:** puts a picture with a see-through background onto a back, a box or an umbrella, as if it were printed there. It moves, bends and blurs with the thing and takes its light and folds.
+
+```python
+shot(14, 16, "IMG_0005", 8.0, calm=0, stick=dict(
+    file="pictures/print.png",                      # path inside the film folder
+    ref=8.6,                                        # a second of the clip in which the thing is seen sharp and from the front
+    on=[(900, 810), (1050, 810), (1180, 1050), (820, 1050)],         # outline of the cloth then: any number of points inside it, nothing of the background
+    place=[(850, 880), (1100, 880), (1110, 980), (850, 985)]))       # where the print goes: upper left, upper right, lower right, lower left
+```
+
+- Points are pixels of the clip at 1920x1080 (1080x1920 when it was filmed upright). Read them off a full-size picture of the second `ref`.
+- More options: `light=(0.88, 0.88, 0.88)` how bright white ink is there (red, green, blue), `folds=0.5` and `bend=1.2` how much of the folds shows, `since` the film second from which it is there.
+- `hide=True` instead of `file` does the opposite: the cloth grows over what is at `place`, for example a logo that disturbs. Several things on one shot: a list of `dict`s.
+- It works for about two seconds in which the thing stays in view and nobody passes in front of it. When it says "hard to follow", look at those seconds with `render_film still`.
 
 ## scene
 
@@ -146,7 +164,7 @@ A line break in `text` breaks the subtitle there.
 mark(kind, a, b, x, y, **options)
 ```
 
-Lays a card over the picture from `a` to `b`, with its middle at `x`, `y`. `turn` tilts it in degrees.
+Lays something over the picture from `a` to `b`, with its middle at `x`, `y`. `turn` tilts it in degrees.
 
 | Kind | Options |
 |---|---|
@@ -157,6 +175,7 @@ Lays a card over the picture from `a` to `b`, with its middle at `x`, `y`. `turn
 | `"torn"` | A sign that tears at `tear`: `caps`, `big`, `turn` (must be given) |
 | `"dots"` | `steps`: when each of three dots appears; somebody is about to speak |
 | `"words"` | Words that pop up one by one: `say`, `steps` (when each word appears), `size` (about 90). `/` starts a new line, `*word*` is yellow. For live lines in a Short, where `say()` sits too low |
+| `"picture"` | Any picture of the film folder, such as lettering you drew yourself: `file`, `wide` (its width; without it, as wide as the screen), `scale`, `enter="pop"` or `"slap"`, `fade=(0.1, 0.1)` (seconds in and out). Without `x` and `y` it sits in the middle |
 
 ```python
 mark("sign", 1, 3, 700, 440, caps="DISCOUNT", big="NO", small="not today", turn=-3)
@@ -166,13 +185,14 @@ mark("tag", 8, 10, 2300, 200, text="SHOPS", big="3")
 mark("torn", 11, 12.4, 800, 600, caps="NO", big="DEAL", tear=11.6, turn=1)
 mark("dots", 13, 14.4, 1280, 1200, steps=[13.1, 13.4, 13.7])
 mark("words", 15, 17, 624, 1500, say="Any *discount?* / Not today", steps=[15, 15.2, 16, 16.2], size=90)      # upright film
+mark("picture", 18, 20, 2000, 300, file="sign.png", wide=800, enter="pop")
 ```
 
 Stamps and slapped cards give the picture a small kick by themselves. Their sound is a separate `fx`.
 
 ## Graphics of your own
 
-The cards of `mark` were drawn for a film about a mall. For another look, draw your own graphics in the film's folder: a still for [`scene(..., "picture")`](#scene), or a video with a see-through background that is laid over the drawn film.
+The cards of `mark` were drawn for a film about a mall. For another look, draw your own graphics in the film's folder: a picture for [`mark("picture", ...)`](#mark) or [`scene(..., "picture")`](#scene), or a video with a see-through background that is laid over the drawn film.
 
 ```python
 # own.py in the film folder. Run: uv run python "$FILM/own.py"
@@ -205,11 +225,35 @@ fx("stamp", 7, -9)                                        # name, film second, d
 fx("crowd", 10, -20, start=0.1, long=0.6, hit=0.05)       # a file sounds/crowd.*
 song("music", 0, 45, at=12.0, db=-2, up=0.02, down=0.6)   # sounds/music.*, film seconds 0 to 45, from second 12 of the song
 song("music", 50, 70, stop=0.8)                           # the tape slows down to nothing in the last 0.8 s
+dull(30, 34)                                              # the music sounds as if somebody stood in front of it
 ```
 
 - Effects made without a file: `thump`, `pop` (also `pitch=1.2`), `whoosh`, `pen`, `tear`, `scratch`, `stamp`.
+- Every effect is first brought to the same peak, so `db` does not depend on how loud the file is. When `mix_sound` reports `peaks held back` by more than about 4 dB, an effect is too loud.
 - For a file: `start` and `long` cut a part out of it, `hit` is the second in that part that must fall on the given time.
+- `shot()` brings no sound with it. The real sound of a place makes a shot come alive: cut it out of the clip and lay it under the picture as an effect, for example `ffmpeg -ss 8 -t 6 -i <clip> -vn "$FILM/sounds/street.wav"` and `fx("street", 0, -20)`. For what people say, use [`say()`](#say).
 - Music gets quieter by itself while somebody talks. Options of `song` and their usual values: `at=0` (second of the song to start from), `db=0`, `up=0.02` and `down=0.3` (seconds of fading in and out), `stop=0`. For a soft ending set `down` to a second or more.
+- `dull(a, b, above=900, db=2.0)` takes away the tones above `above` Hz and makes up for it by `db`. A phone plays little below 300 Hz, so with less than about 900 nothing of the music is left there. `glide=(0.15, 0.05)`: seconds until it is dull, and until it is clear again at `b`.
+
+**Cuts on the beat.** [`sound_sheet`](tools.md#sound_sheet) prints the first bar of a song and the length of a bar. Write both down once and count in bars instead of seconds:
+
+```python
+BAR1, BAR = 0.42, 2.222                          # printed for this song
+bar = lambda n: BAR1 + n * BAR                   # film second of bar n, when the song starts with the film
+song("music", 0, bar(8))
+shot(bar(0), bar(2), "IMG_0001", 4.0)            # two bars long, from one bar line to another
+fx("stamp", bar(6), -9)
+```
+
+A song that starts later, or not from its beginning, has its bar lines at `a - at + bar(n)`. **A song that is too long** keeps its real ending when you leave out whole bars in the middle, four or eight at a time. Join just before a bar line, where both places sound alike (compare them on the sheet), and ask the owner to listen to the join:
+
+```python
+JOIN = bar(4) - 0.06                             # from here on it plays what comes four bars later
+song("music", 0, JOIN, down=0.02)
+song("music", JOIN, bar(8), at=JOIN + 4 * BAR, up=0.02)
+```
+
+Not every cut has to be on a beat. Put the ones there that should feel meant, and never just beside it: a tenth of a second off looks like a mistake.
 
 ## done
 

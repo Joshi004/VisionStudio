@@ -5,7 +5,8 @@ Run:      uv run python -m agentic_studio.picture.render_film still 12.5 40 ... 
           uv run python -m agentic_studio.picture.render_film film [out.mp4] [from] [to]  the whole film, or only the shots between two seconds
           uv run python -m agentic_studio.picture.render_film patch <out.mp4> <seconds>   draws only the pieces around these seconds again,
                                                                                           and joins the whole film; run film first
-          ROUGH=1 draws small and quickly, WORKERS=6 sets how many pieces are drawn at once (5), OUT=<folder> is where stills go (work/).
+          ROUGH=1 draws small and quickly, WORKERS=6 sets how many pieces are drawn at once (5), OUT=<folder> is where stills go (work/),
+          FREE=1 draws a red frame into the stills of a Short: what is outside can be covered by YouTube.
 Reads:    film.py, edit.py, the clips, work/vo/lines.json. Needs FILM.
 Writes:   work/picture.mp4 unless told otherwise, work/still_<second>.jpg, and the pieces in work/parts/ (work/rough/ with ROUGH=1).
 Note:     a rough and a full film both go to work/picture.mp4: give the rough one its own name.
@@ -22,8 +23,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from agentic_studio.footage.clip_camera import FPS, H, SH, SW, W, along, crisp, follow, live, plan, rate, read
+from agentic_studio.footage.clip_camera import FPS, H, W, along, crisp, follow, live, plan, rate, read, size
 from agentic_studio.picture import cards_and_subtitles as look
+from agentic_studio.picture import stick_on
 from agentic_studio.picture import word_captions as lettering
 from agentic_studio.picture.cards_and_subtitles import U, fade, put, spring
 from agentic_studio.project.film_folder import WORK, plan as timeline
@@ -158,8 +160,12 @@ def clip_frames(s, n):
         when = [int(round(v)) for v in plan(s, n)[0]]
         r = rate(s["clip"])
         where = follow(s["clip"], int(pen["ref"] * r), pen["box"], min(when), max(when))
+    specs = s.get("stick", [])
+    stuck = [stick_on.Stuck(s, spec, plan(s, n)[0]) for spec in ([specs] if isinstance(specs, dict) else specs)]
     for k, (pic, m) in enumerate(live(s, n)):
         f = base(pic, s.get("rich", 1.07), s.get("look"))
+        for one_ in stuck:
+            f = one_(f, m, k, (s["first"] + k) / FPS)
         if pen:
             f = highlight(f, m @ where[when[k] - min(when)], pen["rows"], (s["first"] + k) / FPS)
         yield k, f
@@ -256,6 +262,7 @@ del _y, _x
 def memory_frames(s, n):
     """A frozen moment, soft and bright like a memory, with up to three lines of words: top, name, dates, shown from the two times in lines."""
     pic = base(one(s["clip"], s["at"]), 1.05)
+    SW, SH = size(s["clip"])
     for k in range(n):
         t = (s["first"] + k) / FPS
         x, y, z = along(s["cam"], k / max(n - 1, 1), "line")
@@ -342,6 +349,15 @@ def draw_mark(m, t, f):
         n = sum(t >= q - 1e-6 for q in m["steps"])
         if n:
             put(f, look.dots(n), x, y, 1 + 0.12 * np.exp(-(t - m["steps"][n - 1]) * 16), alpha=np.clip(left / 0.12, 0, 1))
+    elif kind == "picture":  # any picture of the film's own
+        size, enter = m.get("scale", 1.0), m.get("enter")
+        if enter == "pop":
+            size *= 0.6 + 0.4 * spring(age + 1 / FPS, 20, 0.6)
+        if enter == "slap":
+            p = np.clip((age + 1 / FPS) / 0.10, 0, 1)
+            size, turn = size * (1.55 - 0.55 * p), turn + (1 - p) * 5
+        up, down = m.get("fade", (0, 0))
+        put(f, look.picture(m["file"], m.get("wide")), MID if x is None else x, LOW / 2 if y is None else y, size, turn, alpha=min((age + 1 / FPS) / max(up, 1e-3), left / max(down, 1e-3), 1))
     elif kind == "words":  # spoken words that pop up one by one
         size = int(m["size"] * U)
         size = int(size * min(1, 0.88 * W / lettering.font(size, lettering.HEAVY).getlength(m["say"])))
@@ -520,4 +536,7 @@ if __name__ == "__main__":
     else:
         out = Path(os.environ.get("OUT", WORK))
         for v in sys.argv[2:]:
-            cv2.imwrite(str(out / f"still_{float(v):07.2f}.jpg"), cv2.cvtColor(still(float(v)), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 90])
+            pic = cv2.cvtColor(still(float(v)), cv2.COLOR_RGB2BGR)
+            if os.environ.get("FREE") and W < H:  # the part of a Short that YouTube's buttons and text leave free, see docs/shorts.md
+                cv2.rectangle(pic, (round(64 * U), round(384 * U)), (round(1183 * U), round(1663 * U)), (0, 0, 255), max(round(5 * U), 2))
+            cv2.imwrite(str(out / f"still_{float(v):07.2f}.jpg"), pic, [cv2.IMWRITE_JPEG_QUALITY, 90])

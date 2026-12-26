@@ -169,7 +169,12 @@ def music():
         add(bed, ends(piece, up, down) * loud(db), a)
         print(f"   {song:9s} {a:7.2f} to {b:7.2f}  from {at:6.2f} s of the song")
     tone = Pedalboard([HighpassFilter(36), LowShelfFilter(110, 1.0), PeakFilter(2300, -3.0, 0.7)])
-    return tone(bed.T.astype(np.float32), SR).T.astype(np.float64)
+    bed = tone(bed.T.astype(np.float32), SR).T.astype(np.float64)
+    for a, b, above, db, (into, back) in edit.dulls:  # as if somebody stood in front of the music
+        t = np.arange(LENGTH) / SR
+        much = np.clip(np.minimum((t - a) / max(into, 1e-3), (b - t) / max(back, 1e-3)), 0, 1)[:, None]
+        bed = bed * (1 - much) + band(bed, None, above, 2) * loud(db) * much
+    return bed
 
 
 # ---- effects ---------------------------------------------------------------------------------------------------------------------

@@ -56,7 +56,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 2:
         rows = [(a, f"{clock(a)}-{clock(b)}  {dict(voice='NARRATOR (recorded later)', you='LIVE, you', them='LIVE, somebody else')[w]}: {t}") for a, b, t, w in sorted(edit.captions)]
         for m in edit.marks:
-            words = " | ".join(str(m[k]) for k in ("caps", "big", "old", "new", "text", "sub", "small", "left", "right") if m.get(k))
+            words = " | ".join(str(m[k]) for k in ("caps", "big", "old", "new", "text", "sub", "small", "left", "right", "say", "file") if m.get(k))
             rows.append((m["a"], f"{clock(m['a'])}-{clock(m['b'])}  CARD ON SCREEN ({m['kind']}): {words}"))
         for s in edit.shots:
             rows.append((s["a"], f"{clock(s['a'])}-{clock(s['b'])}  PICTURE: " + (f"clip {s['clip']} from {s['in']:.2f} s" if "in" in s else f"{s.get('kind', 'drawn')} scene")))

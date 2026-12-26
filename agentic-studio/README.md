@@ -21,7 +21,7 @@ A **film** is a small folder of its own, outside this repository, for example in
 my-film/
   film.py     settings: where the clips and the recording are, size, narration lines
   edit.py     the timeline: what is seen and heard, and when
-  sounds/     music and sound files you add
+  sounds/     music and sound files, your own or ordered ones
   work/       everything the tools make (can be deleted and made again)
 ```
 
@@ -43,7 +43,7 @@ Needs a Mac with an Apple chip, [uv](https://docs.astral.sh/uv/) and ffmpeg (`br
 
 ```bash
 cd agentic-studio
-uv sync --all-extras     # about 1.2 GB. Plain "uv sync" leaves out the speech tools
+uv sync --all-extras     # about 1.3 GB. Plain "uv sync" leaves out the speech tools
 ```
 
 The first use of the speech tools also downloads their models (about 3 GB in all).
@@ -69,16 +69,16 @@ By hand: follow the same steps in AGENTS.md yourself.
 | [docs/shorts.md](docs/shorts.md) | What is different in a Short |
 | [docs/lessons.md](docs/lessons.md) | Mistakes already made once |
 | [film-template/](film-template/) | Copy this to start a film |
-| `src/agentic_studio/project/` | Finds the film; the words of the timeline |
-| `src/agentic_studio/footage/` | Looks at clips, steadies them, makes stills |
+| `src/agentic_studio/project/` | Finds the film; the words of the timeline; talks to the GPU server |
+| `src/agentic_studio/footage/` | Looks at clips, steadies them, makes stills, finds memes |
 | `src/agentic_studio/speech/` | Writes down speech, cuts narration, separates voices |
 | `src/agentic_studio/picture/` | Draws the film, cards, subtitles, thumbnails |
-| `src/agentic_studio/sound/` | Mixes the sound |
+| `src/agentic_studio/sound/` | Shows sound as a picture, plays written notes, orders music and effects, mixes the sound |
 | `src/agentic_studio/delivery/` | Subtitle file and last check |
 
 ## What it cannot do yet
 
-- Clips must be wide. Upright films are cut out of wide clips; clips filmed upright are not supported.
-- It makes no music. Put music and extra sounds into the film's `sounds/` folder.
+- An agent cannot hear. It sees tempo, pauses, faulty takes and covered words in a picture of the sound, but whether music is good is for you to decide.
+- Music and effects are ordered from the owner's GPU server. Without it, put files of your own into the film's `sounds/` folder.
 - Word times (`align_words`) work for English only.
 - It runs on a Mac only: it uses the Mac's video decoder, fonts and graphics chip.

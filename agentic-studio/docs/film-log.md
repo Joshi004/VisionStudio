@@ -30,9 +30,27 @@ None of these is bad once. Add a habit when you see it in several films or pitch
 
 Every idea the owner was offered, newest first: the date, the title, how it was built, what they said.
 
-(none yet)
+**26 December 2026, a Short from a crowded Christmas evening in Dubai.** The owner chose none of the three and brought their own story instead.
+
+- "Find It Before We Do" (the favourite): the giant Christmas tree is in the picture twice before the travellers find it. The viewer is asked to spot it, and at the end the film goes back and shows where it was. **Owner said:** not convinced by a story about finding the celebration.
+- "But First, Coffee": strangers from behind lead us through the evening, first of all somebody whose hoodie says "But first, coffee". **Owner said:** only that the person is a stranger. The backs came back in their own story.
+- "Red Light, Green Light": the evening sorted by the colour of its lights, very fast, hardly a word. **Owner said:** nothing.
+- The owner's own story: the evening was not worth it. A long way through the traffic, the wrong place first, and then "the best I could see is the back of people". They want the film to say how it really was.
 
 ## Films
+
+### The Best Thing I Saw (upright, 0:53, December 2026)
+
+A crowded Christmas evening at Madinat Jumeirah in Dubai, and why it was not worth it.
+
+- **Opens:** with the answer. The back of a stranger in slow motion, a hoodie that says COFFEE, the title over it, and a huge Christmas orchestra.
+- **Built:** one joke in many forms: great expectations, small result. First the way there (the jam, the wrong place, "over there" and "no, no"), then the party, where something is always in front. Whatever is in front wears a print in the style of the hoodie: CHRISTMAS, BUT FIRST, MY BACK.
+- **Told by:** the travellers' own voices from the clips, in English and Hindi. No narrator.
+- **On screen:** worn prints that move with two backs, an umbrella and the owner's jacket; the spoken lines in white at the upper left; two yellow arrows drawn by hand; five memes.
+- **Sound:** an old carol, written as notes and played by a model orchestra, one bar a second. A badly played school recorder for the wrong boat. The music turns dull while backs are in front, and clear again with the punch.
+- **Ends:** the owner punches a machine and turns round, and the verdict is printed on their chest: NOT WORTH IT, MERRY CHRISTMAS. The music leads back to the first picture.
+- **Title and thumbnail:** "The best thing I saw on Christmas night in Dubai", and the hoodie under the title. The owner then asked for a second one, "How to ruin your Christmas evening": they look over their shoulder at us, the words on their jacket, and everybody behind them looks at the tree. With it goes the title "Step 1: don't listen to your wife".
+- **Owner said:** the story is their own, after three pitches that did not convince them. A storyboard and a ten-second test of the moving prints got the yes. They asked for memes, and took the rough version as it was.
 
 ### Any Discount? (wide, 4:30, December 2026)
 

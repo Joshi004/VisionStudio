@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from agentic_studio.footage.clip_camera import H, W
+from agentic_studio.project.film_folder import FILM
 
 U = min(W, H) / 1440  # everything below is laid out for a picture whose short side is 1440
 RED, INK, PAPER = (190, 18, 38), (28, 28, 32), (247, 247, 244)
@@ -223,6 +224,14 @@ def dots(n):
         x, y, r = (59 + 66 * i) * s, 65 * s, 16 * s
         d.ellipse([x - r, y - r, x + r, y + r], fill=THEM + (255,))
     return ready(im)
+
+
+@lru_cache(64)
+def picture(file, wide=None):
+    """A picture file from the film's folder: lettering of its own, a drawing, a photo. wide: its width, counted like all places here; without it, it fills the width of the screen."""
+    im = Image.open(FILM / file).convert("RGBA")
+    w = max(round((wide or W / U) * U), 1)
+    return ready(im.convert("RGBa").resize((w, max(round(im.height * w / im.width), 1)), Image.LANCZOS).convert("RGBA"))
 
 
 @lru_cache(128)

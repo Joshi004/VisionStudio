@@ -11,7 +11,7 @@ Two skills cover what the agent that makes a film cannot see by itself: [film-id
 - **Agree on the story before editing.** Stop at the points marked **ASK**.
 - **Films stay outside this repository**, for example in `~/Documents/MovieSpace/<film>/`. Nothing about one film goes into `src/`.
 - **Never change the owner's clips and recordings.** Only read them.
-- **Don't upload or publish anything**, and don't send footage, names or places to outside services, unless the owner asks for exactly that.
+- **Don't upload or publish anything**, and don't send footage, names or places to outside services, unless the owner asks for exactly that. The owner's own GPU server, which `make_sounds` uses, is not an outside service.
 - **Leave git alone.** No commit, add, push, branch or anything else that changes it, unless the owner asks for exactly that.
 - **Real footage first.** Generated pictures only if the owner wants them. Narration sounds like telling one friend, not like an advert.
 - **Don't invent facts.** Prices, names and dates come from the footage, the owner or a source you can name.
@@ -35,9 +35,10 @@ export FILM=~/Documents/MovieSpace/my-film
 uv run python -m agentic_studio.footage.contact_sheet <clip> <sheet.jpg>     # look at the sheet; do this for every clip
 ffprobe -v error -select_streams a -show_entries stream=codec_name -of csv=p=0 <clip>    # prints nothing if the clip has no sound
 uv run python -m agentic_studio.speech.transcribe <clip>                     # for clips where somebody talks
+uv run python -m agentic_studio.sound.sound_sheet <clip or song> <sound.jpg>  # what it sounds like: voices, music, beat, loud moments
 ```
 
-Write down for yourself what each clip shows, its best seconds, what is said, and what cannot be used (wrong format, shaky). Laughter and reactions carry a film, and the recogniser does not write them down. If you cannot hear, ask the owner which clips have a good moment in the sound.
+Write down for yourself what each clip shows, its best seconds, what is said, and what cannot be used (wrong format, shaky). Laughter and reactions carry a film, and the recogniser does not write them down. `sound_sheet` shows when something happens in a sound, but not whether it is funny or beautiful: ask the owner which clips have a good moment in the sound.
 
 ### 2. ASK: the story
 
@@ -47,7 +48,7 @@ With the pitches, ask only what the footage cannot tell you:
 
 - What happened that is not in the clips? Which facts are right?
 - Is there a voice recording, or will they make one? Give them a list of what to say. Rambling is fine, you pick the best parts.
-- Music: do they have it, or who provides it?
+- Music: do they have it, or should you order it? Then ask how it should feel, and for a song they know that goes in that direction.
 
 **Do not edit before they agree.**
 
@@ -58,6 +59,16 @@ mkdir -p "$FILM/sounds" && cp -R film-template/. "$FILM/"
 ```
 
 Write the agreed idea into `idea.md` there, as the skill describes. Set `CLIPS`, `RECORDING` and `SIZE` in `film.py`. Copy the music and any sound files into `sounds/`: `sounds/market.mp3` is then `song("market", ...)` in `edit.py`.
+
+Music and effects that nobody has are ordered from two models on the owner's GPU server. Do it now, because the cuts follow the music. Write them into `MUSIC` and `EFFECTS` in `film.py` ([how to describe a sound](docs/lessons.md#ordered-music-and-effects)), then:
+
+```bash
+uv run python -m agentic_studio.sound.make_sounds        # in the background; three takes of each, compared in work/takes.jpg
+```
+
+It names the faulty takes. Copy the best of the others to `sounds/` and work with it. Which one is *good* only the owner can hear: let them listen to two takes of the most important song. They hear everything else in the rough version.
+
+If the music has to stop, change or end at exact seconds, write the tune as notes with [play_tune](docs/tools.md#play_tune) and let `make_sounds` turn it into a real sound. If the owner wants memes, [find_memes](docs/tools.md#find_memes) finds pictures and sounds.
 
 ### 4. Narration
 
@@ -100,11 +111,20 @@ uv run python -m agentic_studio.picture.render_film still 0.5 12.5 40       # wr
 
 The first command reports gaps, overlaps, people talking over each other and subtitles that run over a cut. Fix all of them, unless one is meant.
 
+Let the music help you:
+
+```bash
+uv run python -m agentic_studio.sound.sound_sheet "$FILM/sounds/market.flac" "$FILM/work/market.jpg"
+```
+
+It shows where a song has its bars, where it changes and where it stops. [The timeline guide](docs/timeline.md#sound) shows how to put cuts and effects there.
+
 ### 7. Rough version
 
 ```bash
 ROUGH=1 uv run python -m agentic_studio.picture.render_film film "$FILM/work/rough.mp4"
 uv run python -m agentic_studio.sound.mix_sound
+uv run python -m agentic_studio.sound.sound_sheet        # then look at work/sound_sheet.jpg: covered words, holes, cuts just beside the beat
 ffmpeg -y -i "$FILM/work/rough.mp4" -i "$FILM/work/sound.wav" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 320k "$FILM/work/rough_with_sound.mp4"
 ```
 

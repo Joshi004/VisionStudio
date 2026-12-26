@@ -25,6 +25,11 @@ voices = [
     "torchaudio>=2.6",
     "torchcodec>=0.2",
 ]
+# sound/sound_sheet.py, together with "voices"
+music = [
+    "beat-this>=1.1",
+    "matplotlib>=3.10",
+]
 
 [build-system]
 requires = ["hatchling"]

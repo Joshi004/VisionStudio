@@ -2,7 +2,8 @@
 
 When:     never needed by hand: footage/clip_camera.py makes work/hdr.cube the first time a film uses an HDR clip.
           Run it to use the table elsewhere, for example in ffmpeg's lut3d filter.
-Run:      uv run python -m agentic_studio.footage.hdr_to_normal_colour <out.cube>
+Run:      uv run python -m agentic_studio.footage.hdr_to_normal_colour <out.cube> [stops]
+          stops: brighter or darker than usual, -1 takes half the light, so that a burnt-out sign or a bright sky can be read again
 Writes:   the table (.cube). EXPOSURE, KNEE and SATURATION at the top of this file set the look.
 """
 import sys
@@ -10,7 +11,7 @@ import sys
 import numpy as np
 
 N = 65
-EXPOSURE = 0.95
+EXPOSURE = 0.95 * 2 ** (float(sys.argv[2]) if len(sys.argv) > 2 else 0)
 KNEE = 0.55
 SATURATION = 0.94
 

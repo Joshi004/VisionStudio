@@ -25,13 +25,14 @@ def join(clip, start, end, keep):
         to_first.append(to_first[-1] @ cv2.findHomography(q[ok], p[ok], cv2.RANSAC, 2.0)[0])
     back = np.linalg.inv(to_first[int((keep - start) * r)])
     to_first = [back @ m for m in to_first]
-    box = np.float32([[0, 0], [1920, 0], [1920, 1080], [0, 1080]]).reshape(-1, 1, 2)
+    ph, pw = pics[0].shape[:2]
+    box = np.float32([[0, 0], [pw, 0], [pw, ph], [0, ph]]).reshape(-1, 1, 2)
     edge = np.concatenate([cv2.perspectiveTransform(box, m) for m in to_first]).reshape(-1, 2)
-    low, high = np.maximum(edge.min(0), [-700, -1600]), np.minimum(edge.max(0), [2700, 3200])
+    low, high = np.maximum(edge.min(0), [-700, -1600]), np.minimum(edge.max(0), [pw + 780, ph + 2120])
     w, h = (high - low).astype(int)
     move = np.array([[1, 0, -low[0]], [0, 1, -low[1]], [0, 0, 1.0]])
-    middle = np.minimum(np.arange(1080), np.arange(1080)[::-1]) / 540
-    side = np.clip(np.minimum(np.arange(1920), np.arange(1920)[::-1]) / 120, 0.004, 1)
+    middle = np.minimum(np.arange(ph), np.arange(ph)[::-1]) / (ph / 2)
+    side = np.clip(np.minimum(np.arange(pw), np.arange(pw)[::-1]) / 120, 0.004, 1)
     weight = (np.clip(middle, 0.002, 1)[:, None] * side[None]).astype(np.float32)
     clear = np.array([cv2.Laplacian(g, cv2.CV_32F).var() for g in grey])
     clear = clear / np.array([clear[max(i - 8, 0): i + 9].max() for i in range(len(clear))])
