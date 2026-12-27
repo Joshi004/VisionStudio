@@ -30,6 +30,13 @@ None of these is bad once. Add a habit when you see it in several films or pitch
 
 Every idea the owner was offered, newest first: the date, the title, how it was built, what they said.
 
+**26 December 2026, an evening in CentralWorld, a mall in Bangkok.** The owner chose the second idea, and asked for a tour of the mall as well.
+
+- "You Are Here. Again." (the favourite): the travellers come back to the same suitcase stand five times and never reach the Apple Store, told with the mall's own signs. **Owner said:** not true. The stand is simply the centre of the mall, they walked in all directions to see everything, and they did get to the Apple Store. The pattern was only in the clips. Ask first whether a story really happened.
+- "Soap Opera", a Short: the real talk at a soap stand of that name, played as an old television drama. **Owner said:** "I like the idea." About the first version, with thunder, violins and golden handwriting: the music "feels more like suspense thriller", they want it comic, funny and surprising for themselves, with memes. A parody that plays its music straight is heard as the real thing. In the second version the soaps are the opera company: they listen to the real talk and answer with songs and memes. About that one: "looks like very overdramatic". Dropped on 27 December after two versions. Faces, songs and memes in nearly every scene buried a small, real moment.
+- "This Suitcase Is Following Me", a Short: suitcases as in a horror film, with the seller from "Any Discount?". **Owner said:** nothing.
+- The owner's own wish: a tour of about five minutes, "explaining what all is there". Planned as "Eight Floors, No Pancakes" with a look test; dropped by the owner on 27 December.
+
 **26 December 2026, a Short from a crowded Christmas evening in Dubai.** The owner chose none of the three and brought their own story instead.
 
 - "Find It Before We Do" (the favourite): the giant Christmas tree is in the picture twice before the travellers find it. The viewer is asked to spot it, and at the end the film goes back and shows where it was. **Owner said:** not convinced by a story about finding the celebration.
