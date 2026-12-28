@@ -1811,6 +1811,8 @@ export interface components {
             provider: string;
             /** Model */
             model: string;
+            /** Label */
+            label: string;
             /** Unit Kind */
             unit_kind: string;
             /** Rates */
@@ -1837,6 +1839,10 @@ export interface components {
             created_at: string;
             /** In Use */
             in_use: boolean;
+            /** Current */
+            current: boolean;
+            /** Default Target */
+            default_target: boolean;
         };
         /** PriceOut */
         app__api__results__PriceOut: {

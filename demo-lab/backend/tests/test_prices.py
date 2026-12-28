@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db.types import utcnow
 from app.engine.price_list import PRICE_LIST
 from app.engine.pricing import call_usd, cost_of, rates_problem
 from tests.run_helpers import add_price, make_suite, run_body
@@ -76,15 +77,50 @@ def test_listed_prices_are_seeded_unconfirmed(client: TestClient) -> None:
     prices = client.get("/api/prices").json()
     assert len(prices) == len(PRICE_LIST)
     assert all(price["confirmed_at"] is None for price in prices)
-    by_model = {price["model"]: price for price in prices}
-    flash = by_model["deepseek-ai/DeepSeek-V4.1-Flash-1214"]
-    assert flash["rates"] == {
+    flash = {
+        price["valid_from"]: price
+        for price in prices
+        if price["model"] == "deepseek-ai/DeepSeek-V4.1-Flash-1214"
+    }
+    first = flash["2026-12-18"]
+    assert first["rates"] == {
         "input_per_m": 0.10,
         "cached_input_per_m": 0.002,
         "output_per_m": 0.40,
     }
-    assert flash["source_url"] == "https://www.bitdeer.ai/en/pricing/ai-models"
-    assert flash["read_on"] == "2026-12-18"
+    assert first["source_url"] == "https://www.bitdeer.ai/en/pricing/ai-models"
+    assert first["read_on"] == "2026-12-18"
+    # Read again on 2026-12-27, when the discount had grown: a second row, the first one kept.
+    assert flash["2026-12-27"]["rates"] == {
+        "input_per_m": 0.09,
+        "cached_input_per_m": 0.0018,
+        "output_per_m": 0.36,
+    }
+
+
+def test_every_listed_price_has_its_own_date() -> None:
+    keys = [(row.provider, row.model, row.valid_from) for row in PRICE_LIST]
+    assert len(set(keys)) == len(keys)  # a second row on one date would never be seeded
+
+
+def test_prices_say_which_is_current_and_which_models_a_run_starts_with(
+    client: TestClient,
+) -> None:
+    from app.engine.models import MVP_MODELS
+
+    today = utcnow().date()
+    old = add_price(MODEL, valid_from=today - timedelta(days=30))
+    now = add_price(MODEL, valid_from=today)
+    later = add_price(MODEL, valid_from=today + timedelta(days=1))
+    prices = client.get("/api/prices").json()
+    current = {price["id"]: price["current"] for price in prices if price["model"] == MODEL}
+    assert current == {old: False, now: True, later: False}
+
+    defaults = {price["model"] for price in prices if price["default_target"]}
+    assert defaults == {model.model for model in MVP_MODELS}
+    labels = {price["model"]: price["label"] for price in prices}
+    assert labels["zai-org/GLM-5.4"] == "GLM-5.4"
+    assert labels[MODEL] == MODEL  # a model the lab has no name for keeps its id
 
 
 def test_seeding_again_adds_nothing_and_keeps_an_edit(client: TestClient) -> None:

@@ -628,7 +628,7 @@ For each attempt, the family's `judge`:
   ```
 
 - **Which price:** a run uses the price valid on the run's date; each target records `price_id` and `priced_on`. **Re-price** (`POST /runs/{id}/reprice`, body `{prices_on, allow_unconfirmed_prices}`, CL-005) recalculates every attempt's cost with the prices valid on another date. It uses the token counts saved in each cost, keeps `estimated`, and updates each target's `price_id` and `priced_on` and the run's spend. Nothing else changes: tokens, verdicts, statuses and tries are the same. It is refused (409) while the run is running or stopping, and for a missing or unconfirmed price, with the same rules as creating a run. Possibly-billed estimates in `tries` stay as they were, since they are budget estimates. The results show which prices were used.
-- **Filling the table:** the builder fills the prices from Bitdeer's public price page, with the address and the date read. The owner confirms each row on the Prices screen. **Built (CL-004):** the rows are in `app/engine/price_list.py`, and missing ones are added at each start. The page's table comes from `POST https://www.bitdeer.ai/api/model/v1/ListPublicModelPricings`, which gives US cents (the page shows ÷ 100). A price a run uses never changes: a new dated row is added instead.
+- **Filling the table:** the builder fills the prices from Bitdeer's public price page, with the address and the date read. The owner confirms each row on the Prices screen. **Built (CL-004):** the rows are in `app/engine/price_list.py`, and missing ones are added at each start. The page's table comes from `POST https://www.bitdeer.ai/api/model/v1/ListPublicModelPricings`, which gives US cents (the page shows ÷ 100). A price a run uses never changes: a new dated row is added instead. **Read again on 2026-12-27 (CL-006):** two prices had changed, so DeepSeek 1214 and GLM-5.4 each have a second row, and the other five stayed as they were.
 - **The estimate** (CL-004): estimated prompt tokens (characters ÷ 4) × input price + estimated completion tokens × output price, per call. Completion tokens are 6,000 per call until a pilot exists. After that, the estimate uses the mean of at least 5 finished attempts with real `usage` for the same model on the same suite. A worst case at `max_tokens` is shown next to it.
 - **Later kinds of model** use the other `unit_kind` values and their own formula in `engine/pricing.py`, for example price per image × images.
 
@@ -711,19 +711,19 @@ The lab's frontend is the same stack as Vision AI STD's, with its own app shell.
 - Clicking an answer moves the viewer to its clause's page and highlights it.
 - **The deadline** shows its steps and the review note.
 
-**Prices.** One row per model: rates, valid from, source link, read on, confirmed. Rows can be edited, and the owner presses **Confirm**.
+**Prices.** One row per model with the price in force today: rates, valid from, source link, read on, note, and **Confirm**. Its other prices fold under it. **Edit** shows only while no run uses the price. **New price** adds a dated row, filled in from the old one.
 
-**New run:**
-- choices: targets (ticked), cases (quick 10 or all 100), repeats, cap, label;
-- **Estimate** shows the number of calls and the estimated cost, with its calculation;
-- **Start** is enabled only when the suite is frozen, every target has a confirmed price, and the estimate is under the cap.
+**New run** (a panel on `/runs`, address `?new=1`):
+- choices: targets (the five MVP models ticked, GLM-5.4 and Nemotron not), cases (quick 10 or all 100), repeats, cap, label;
+- **the estimate updates by itself** when a choice changes: the number of calls, the estimated cost and the worst case, with the calculation;
+- **Start** carries the estimated cost and is off while the estimate is loading or the run is refused, with each reason listed. It is enabled only when the suite is frozen, every target has a confirmed price, and the estimate is under the cap.
 
 **A run, progress:** attempts done of total, by target; spend against the cap (a bar); errors by kind; **Stop** and **Resume**.
 
 **A run, results.** It has a table and simple bars, but no chart library.
 
 ```
-Model           Fully right      Fields right  Cost/attempt  Cost per correct contract  Reasoning share  Median time
+Model           Fully right      Fields right  Cost/attempt  Cost/fully right answer    Reasoning share  Median time
 DeepSeek 1017   …% (…–… range)   …%            $…            $…                          …%               … s
 DeepSeek 1214   …
 GLM-5.3         …
@@ -733,7 +733,7 @@ GLM-5.3         …
 - **Breakdowns** follow by length bucket and by level, then the made-up answer rate, then a side-by-side of two chosen targets (1017 against 1214 by default).
 - **At the bottom:** the at-scale block.
 - **Buttons:** **Re-check**, **Re-price**, **Download CSV**.
-- **A filterable list of attempts** links to the proof views.
+- **A filterable list of attempts**, on its own tab, links to the proof views. Tabs, filters, the chosen pair and the open field are in the address, so a reload or Back keeps the place.
 
 **The proof view** (one attempt):
 
@@ -752,7 +752,7 @@ GLM-5.3         …
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Clicking an item row moves the PDF to that item's page and draws both boxes: green for the expected clause, blue for the model's quote.
+- Clicking an item row moves the PDF to that item's page and draws both boxes: green for the expected clause, blue for the model's quote. It opens on a page that has both when there is one. The page starts on the first item that isn't right.
 - When the model's quote is not in the contract, the row says so.
 - The deadline row also shows the expected calculation.
 - The page ends with links to the same case's other repeats and to the compare view.
@@ -810,7 +810,8 @@ All under `/api/` of the lab's backend, reached through the lab's nginx. The row
 - families, the import, tasks, suites and cases (CL-002);
 - page images, locate and freeze (CL-003);
 - prices, estimate, runs, progress, stop and resume (CL-004);
-- self-test, the label fix, re-check, re-price, results, attempts with verdicts, one attempt, compare and the CSV (CL-005).
+- self-test, the label fix, re-check, re-price, results, attempts with verdicts, one attempt, compare and the CSV (CL-005);
+- three more fields on a price, for the screens (CL-006).
 
 Story angles, pick and pack are settled in CL-008.
 
@@ -824,7 +825,7 @@ Story angles, pick and pack are settled in CL-008.
 | Cases (filters) and one case with its expected view | `GET /suites/{id}/cases?bucket=&quick=&item=&status=`, `GET /cases/{id}` (with its file addresses under `/files/`) |
 | A PDF page image; locate text | `GET /cases/{id}/pages/{n}?width=800\|1200\|1600` (PNG, pages from 1; 404 for no such page, 422 for another width, 503 without the data folder); `POST /cases/{id}/locate` with `{"texts": [...]}` (1–50 texts of at most 20,000 characters) → one `{locations, text_spans, exact, found: pdf\|text\|none}` per text |
 | Fix a label (owner, with a reason) | `PUT /cases/{id}/expected/{item}` with `{"status": "unlabelled", "reason": "…"}` (5–500 characters; the MVP allows `unlabelled` only, value edits come in CL-009) → the case. Frozen suites only: 409 for a draft ("fix a draft in `label_overrides.json` and import again") and for an item already unlabelled; 404 for an unknown case or item. Moves the suite's version on when a run used the current one (DATABASE.md, the version rule) |
-| Prices: list, add, change, confirm | `GET /prices?provider=&model=`, `POST /prices` (201; 409 for a second price on the same date), `PUT /prices/{id}` (clears the confirmation; 409 when a run uses it), `POST /prices/{id}/confirm` |
+| Prices: list, add, change, confirm | `GET /prices?provider=&model=` (each with `label`, `current`: the price in force today, UTC, and `default_target`: one of the five MVP models), `POST /prices` (201; 409 for a second price on the same date), `PUT /prices/{id}` (clears the confirmation; 409 when a run uses it), `POST /prices/{id}/confirm` |
 | Estimate, create a run | `POST /runs/estimate` (the calculation and `refusals`, nothing created), `POST /runs` (201, created `running`; 409 with the refusals as a sentence; 422 for bad input; 503 without the data folder). Body: `suite_id`, `targets[{provider, model, settings}]`, `cases` (`"quick"`, `"all"` or case ids), `repeats` 1–5, `cap_usd`, `label`, `allow_unconfirmed_prices` |
 | Runs, one run's progress | `GET /runs`, `GET /runs/{id}` (with `progress`: counts overall and per target, spend, cap, `possibly_billed_usd`, in flight, errors by kind, the stop sentence) |
 | Stop, resume, re-check, re-price | `POST /runs/{id}/stop`, `/resume` (body optional: `cap_usd` not lower than the old cap, `retry_failed` for transport failures), `/recheck` (202 and the task; 409 with the running task; 503 without the data folder), `/reprice` (`{prices_on, allow_unconfirmed_prices}` → the run; 409 while running, or for a missing or unconfirmed price) |
@@ -851,7 +852,7 @@ Story angles, pick and pack are settled in CL-008.
 
 ## 5. Phase overview
 
-**Progress snapshot:** Completed: CL-001, CL-002, CL-003 (test set frozen 2026-12-19), CL-004 (one-call check passed 2026-12-19), CL-005 (judge and results, 2026-12-19; the test set is at version 1.1 after 5 label fixes). Waiting for the owner: Q-C9, 4 more party labels. Ready next: CL-006.
+**Progress snapshot:** Completed: CL-001, CL-002, CL-003 (test set frozen 2026-12-19), CL-004 (one-call check passed 2026-12-19), CL-005 (judge and results, 2026-12-19; the test set is at version 1.1 after 5 label fixes, and 4 more on 2026-12-27). In progress: CL-006, built and checked; **waiting for the owner to confirm the prices** at http://localhost:5490/prices. Next: CL-007.
 
 | Phase | Title | Kind | Who | Depends on | Status |
 |---|---|---|---|---|---|
@@ -860,7 +861,7 @@ Story angles, pick and pack are settled in CL-008.
 | CL-003 | Test set screens | frontend + page endpoints | builder; **owner approves the test set** | CL-002 | Completed |
 | CL-004 | Provider, prices and the worker | backend | builder | CL-002 | Completed |
 | CL-005 | Judging and results | backend | builder | CL-002 | Completed |
-| CL-006 | Run screens and the proof view | frontend | builder; **owner confirms prices** | CL-003, CL-004, CL-005 | Not Started |
+| CL-006 | Run screens and the proof view | frontend | builder; **owner confirms prices** | CL-003, CL-004, CL-005 | In Progress (waiting for the owner's price check) |
 | CL-007 | Pilot and full run | **Owner** | owner (builder prepares) | CL-006 | Not Started |
 | CL-008 | Story angles and the video pack | backend + frontend | builder; **owner picks the story** | CL-007 | Not Started |
 | CL-009 | Fresh contract check (after the video) | backend + frontend | owner labels; builder | CL-008 | Not Started |
@@ -1359,7 +1360,7 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 
   - All 5 were marked `unlabelled` through the endpoint on 2026-12-19. The suite is now at **version 1.1**: the one-call check's runs used version 1.
   - The same 5 are in `label_overrides.json`. Import again on the real stack said "nothing changed", with the 5 fixes applied and none unused.
-- **Found while scanning the suite, waiting for the owner (Q-C9):**
+- **Found while scanning the suite (Q-C9; settled in CL-006):**
   - **4 more cases have party entries that are not names**, so a right answer scores "Missing party":
     - `cuad-046`: "Transporter and Shipper shall collectively be referred to herein as the "Parties".";
     - `cuad-054`: `"FRANCHISOR")`, a fragment of Pretzel Time's defined term;
@@ -1407,7 +1408,7 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 
 ### CL-006 — Run screens and the proof view
 
-**Status:** Not Started
+**Status:** In Progress (built and checked 2026-12-27; waiting for the owner to confirm the prices)
 
 **Objective.** The owner can confirm prices, start and watch a run, read the results, and open the proof of any answer, with every number's calculation.
 
@@ -1443,13 +1444,54 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 - The standard checks pass.
 
 **Completion checklist.**
-- [ ] Prices screen and confirmation
-- [ ] Runs, New run, estimate
-- [ ] Run page: progress, results, calculations, breakdowns, attempts
-- [ ] Proof view, compare view, self-test button
-- [ ] Owner confirms prices, standard checks
+- [x] Prices screen and confirmation
+- [x] Runs, New run, estimate
+- [x] Run page: progress, results, calculations, breakdowns, attempts
+- [x] Proof view, compare view, self-test button
+- [ ] Owner confirms prices (standard checks: pass)
 
-**Completion notes.** —
+**Completion notes.**
+
+- **Backend** (no migration):
+  - `app/api/prices.py`: `PriceOut` gains `label`, `current` and `default_target`.
+  - `app/engine/price_list.py`: two new dated rows, added unconfirmed at the next start. The old rows stay, because run 1 uses 1214's.
+
+    | Model | Valid from | Input | Output | Cached input | Before |
+    |---|---|---|---|---|---|
+    | DeepSeek V4.1 Flash 1214 | 2026-12-27 | $0.09 | $0.36 | $0.0018 | $0.10 / $0.40 / $0.002 |
+    | GLM-5.4 | 2026-12-27 | $1.12 | $4.40 | $0.18 | $1.40 / $4.40 / $0.18 |
+
+- **Frontend** (`demo-lab/frontend/src`):
+  - API: `api/prices.ts`, `api/runs.ts`, `api/tasks.ts` (`useLatestTask`, now also used by the import) and `api/client.ts` (`errorText`, `fail`).
+  - Pages: `PricesPage`, `RunsPage`, `RunPage`, `AttemptPage`, `ComparePage`, and `pages/runs/` (`NewRunPanel`, `ProgressCard`, `RunActions`, `ResultsTab`, `AttemptsTab`). `SuitePage` has the **Self-test** panel. `ComingSoonPage` is deleted.
+  - Components: `Calculation` (a number that opens "How this was worked out"), `Bar`, `CaseViewer` (PDF or text, shared by the case, proof and compare screens), `ResultMark`, `RunStatusBadge`, `TaskState`, `ExpectedDetail`, `Crumbs`.
+- **How it behaves:**
+  - **Nothing is recalculated in the browser.** Every number, formula and input comes from the API. `format.ts` rounds the same way as `engine/measures.py`.
+  - **Polling:** progress every 2 s and results every 10 s (every 2 s until the first answer) while a run is running or stopping, then it stops.
+  - **The cap:** when the spend passes the cap, the run page says why (calls already in flight were allowed to finish, §4.9).
+  - **Resume** refuses a cap below the current one and keeps the typed number on screen.
+- **Q-C9:** `parties` is `unlabelled` on `cuad-046`, `cuad-054`, `cuad-072` and `cuad-088`, in the database and in `label_overrides.json`. The suite is still at 1.1, and runs 1 and 2 need no Re-check. The self-test passed on the real suite afterwards.
+- **Checks run** (no model calls, no spend):
+  - **Standard:** ruff, 475 pytest tests; frontend lint, typecheck and build.
+  - **With fake data**, on a temporary database with a fake Bitdeer, driven by a browser script (30 checks):
+    - confirm, edit and add prices; estimate; refusals for an unconfirmed price and for the cap;
+    - start, stop, resume, stop at the cap, send failed calls again;
+    - Re-check, Re-price, CSV, filters, self-test;
+    - all 112 numbers on CL-005's hand-worked run appear in their own calculation line.
+  - **Every address** opens directly (24 tried, about 1.2 s each, including a run of 1,500 attempts). A wrong id gives a sentence.
+  - **The proof view by hand on 3 real attempts:** boxes on the right clauses, every why matches the two answers, and each cost equals tokens × price:
+
+    | Attempt | Model and case | Cost |
+    |---|---|---|
+    | 6 | Qwen3.8 27B, `cuad-019` | $0.04391016 |
+    | 1 | DeepSeek 1017, `cuad-049` | $0.004169088 |
+    | 2 | DeepSeek 1214, `cuad-049` | $0.0019548 |
+
+  - **Vision AI STD** on 5480 is healthy and was not restarted.
+- **For CL-007:**
+  - **New run** starts with five models and 3 repeats, so for the pilot untick three models and choose 1 repeat.
+  - **Estimates on 2026-12-27:** the pilot (20 calls) $0.09; the full run (1,500 calls) $16.54, at most $33.32.
+  - **A label to look at in the spot-check:** on `cuad-019`, the clause CUAD marks for termination for convenience (page 37) is in a blank form attached to the contract ("[Party]", "[CERES/IGER]"). Qwen3.8 answered from the contract itself, so its "wrong" there is debatable.
 
 ---
 
@@ -1594,14 +1636,14 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 | ID | Question | Default until answered |
 |---|---|---|
 | Q-C1 | Is 1214 on Bitdeer as `deepseek-ai/DeepSeek-V4.1-Flash-1214`? | The owner says yes, and Artificial Analysis lists it on Bitdeer (read 2026-12-17). Bitdeer's catalog still does not, but its price page does, under that id (read 2026-12-18). **Settled (CL-004, 2026-12-19):** it answers under that id. |
-| Q-C2 | Bitdeer's price for each model | **Filled in CL-004** (read 2026-12-18; see its completion notes). The owner confirms them in CL-006. |
+| Q-C2 | Bitdeer's price for each model | **Filled in CL-004** (read 2026-12-18), and read again in CL-006 (2026-12-27: DeepSeek 1214 and GLM-5.4 had changed). The owner confirms them on the Prices screen. |
 | Q-C3 | Does every model accept `response_format: json_object`? | **Settled (CL-004, 2026-12-19):** yes. All five accepted it and answered in JSON with all ten fields, so every target keeps `json_object`. |
 | Q-C4 | Each model's context window on Bitdeer | **Partly settled (CL-002):** Bitdeer's own pages give no windows (developers.bitdeer.ai, read 2026-12-17). Artificial Analysis's Bitdeer page (artificialanalysis.ai/providers/bitdeer) gives 1M tokens for DeepSeek V4.1 Flash 1017 and 1214, GLM-5.3 and GLM-5.3 Flash. **Qwen3.8 27B is not listed: 131,072 is assumed.** So contracts over 111,072 estimated tokens are left out (none are: the longest CUAD contract is about 84,553). **CL-004's one-call check (2026-12-19)** sent the longest contract (`cuad-019`) to Qwen3.8: 83,739 prompt tokens and 15,501 completion tokens (99,240 in all) were accepted. So every contract in the suite fits. The full window is still unconfirmed, and 131,072 stays assumed. The figures are in `app/engine/models.py` and the suite's `settings.context_windows`. |
 | Q-C5 | Which video gets the results? | The follow-up to the DeepSeek 1214 short. |
 | Q-C6 | The lab's port and data folder | `5490` and `~/VisionAIStdData/demo-lab/`. |
 | Q-C7 | Does the root compose include the lab, or does `.env` list its compose file? | **Settled (CL-001):** the root `docker-compose.yml` has `include: [demo-lab/compose.yml]`. |
 | Q-C8 | Is `max_tokens` 16,000 enough for long contracts? | Qwen3.8 used 15,501 of the 16,000 (15,065 of them reasoning) on `cuad-019` in CL-004's one-call check, and still finished with `stop`. **Kept at 16,000 (CD-11).** An answer that ends with `length` is recorded as such. The pilot (CL-007) shows how often that happens, and the owner decides before the full run whether to raise it for every model. |
-| Q-C9 | Four more cases have party entries that are not names (`cuad-046`, `cuad-054`, `cuad-072`, `cuad-088`; CL-005's notes). Mark their parties `unlabelled`, as with the five fixed in CL-005? | Left as labelled: a right answer on these 4 scores "Missing party". No run has used version 1.1 yet, so fixing them before the pilot keeps the suite at 1.1. |
+| Q-C9 | Four more cases have party entries that are not names (`cuad-046`, `cuad-054`, `cuad-072`, `cuad-088`; CL-005's notes). Mark their parties `unlabelled`, as with the five fixed in CL-005? | **Settled (CL-006, 2026-12-27):** the owner chose to mark them `unlabelled`. Applied on the real stack and in `label_overrides.json`; the suite stays at 1.1. |
 
 ### 7.2 Risks
 
@@ -1635,3 +1677,4 @@ CL-001 ── CL-002 ──┬── CL-003 ──┐
 | 2026-12-19 | CL-004 | Completed | One-call check, after the owner's OK: 6 real calls, all done. 1214 answers under its id; all five accept `json_object`; costs recompute exactly; Qwen3.8 took the longest contract; restart and Resume worked on the real stack; key search 0. Spent $0.07 (plus at most $0.05 possibly billed). New Q-C8: `max_tokens` headroom on long contracts. |
 | 2026-12-19 | CL-005 | Started | Plan approved, with two owner decisions: fix broken labels now through a new endpoint (CD-22), and strict format (CD-21). |
 | 2026-12-19 | CL-005 | Completed | Judge, self-test, Re-check, Re-price, results with calculations, compare, CSV and the proof view's attempt built; 473 backend tests pass. On the real stack the self-test passed on all 100 cases, 5 labels were fixed (suite version 1.1), and Re-check of the one-call check matched the hand-worked verdicts. No model calls. New Q-C9: 4 more party labels for the owner. |
+| 2026-12-27 | CL-006 | Started | Plan approved, with one owner decision: the 4 party labels of Q-C9 become not scored. Prices, Runs, run page, proof view, compare view and self-test built and checked with fake data and on 3 real attempts; 475 backend tests pass. Two Bitdeer prices had changed and got new rows. No model calls. Waiting for the owner to confirm the prices. |

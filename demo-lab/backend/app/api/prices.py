@@ -6,6 +6,9 @@ unconfirmed until the owner confirms them (CL-006); a run refuses unconfirmed pr
 created with `allow_unconfirmed_prices`. A price a run or an attempt uses is never changed (409):
 a new row with a later `valid_from` is added instead, so old costs stay traceable. Changing a
 price clears its confirmation.
+
+`current` marks the row a run started today would use, and `default_target` the MVP's models
+(CD-10): the Prices and New run screens (CL-006) read both, so neither works them out itself.
 """
 
 from __future__ import annotations
@@ -20,16 +23,21 @@ from sqlalchemy import select
 from app.db.models import Price
 from app.db.session import SessionDep
 from app.db.types import utcnow
-from app.engine.pricing import price_in_use, rates_problem
+from app.engine.models import MVP_MODELS
+from app.engine.pricing import price_for, price_in_use, rates_problem
+from app.engine.runs import model_label
 from app.providers.registry import PROVIDERS
 
 router = APIRouter(tags=["prices"])
+
+_DEFAULT_TARGETS = {(model.provider, model.model) for model in MVP_MODELS}
 
 
 class PriceOut(BaseModel):
     id: int
     provider: str
     model: str
+    label: str
     unit_kind: str
     rates: dict[str, Any]
     valid_from: date
@@ -38,7 +46,9 @@ class PriceOut(BaseModel):
     note: str | None
     confirmed_at: datetime | None
     created_at: datetime
-    in_use: bool
+    in_use: bool  # a run or an attempt uses it, so it cannot change
+    current: bool  # the price a run started today would use
+    default_target: bool  # one of the models New run starts with
 
 
 class PriceIn(BaseModel):
@@ -61,10 +71,13 @@ class PriceChange(BaseModel):
 
 
 async def _price_out(session: SessionDep, row: Price) -> PriceOut:
+    # The same day and rule as the estimate (`engine/runs.py`).
+    today = await price_for(session, row.provider, row.model, utcnow().date())
     return PriceOut(
         id=row.id,
         provider=row.provider,
         model=row.model,
+        label=model_label(row.provider, row.model),
         unit_kind=row.unit_kind,
         rates=row.rates,
         valid_from=row.valid_from,
@@ -74,6 +87,8 @@ async def _price_out(session: SessionDep, row: Price) -> PriceOut:
         confirmed_at=row.confirmed_at,
         created_at=row.created_at,
         in_use=await price_in_use(session, row.id),
+        current=today is not None and today.id == row.id,
+        default_target=(row.provider, row.model) in _DEFAULT_TARGETS,
     )
 
 

@@ -20,14 +20,16 @@ import {
 } from "@mantine/core";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
+import { errorText } from "../api/client";
 import {
-  errorText,
   useCases,
   useFreeze,
+  useSelfTest,
   useSuite,
   type CaseFilters,
   type SuiteDetail,
 } from "../api/suites";
+import { Crumbs } from "../components/Crumbs";
 import { StatusBadge, SuiteStatusBadge } from "../components/StatusBadge";
 import { formatDate } from "../format";
 import { EXPECTED_STATUSES } from "../status";
@@ -58,15 +60,7 @@ function SuiteView({ suite }: { suite: SuiteDetail }) {
   const asOf = typeof suite.settings.as_of_date === "string" ? suite.settings.as_of_date : null;
   return (
     <Stack gap="md">
-      <Group gap="xs">
-        <Anchor component={Link} to="/suites" size="sm">
-          Test sets
-        </Anchor>
-        <Text size="sm" c="dimmed">
-          /
-        </Text>
-        <Text size="sm">{suite.key}</Text>
-      </Group>
+      <Crumbs items={[{ label: "Test sets", to: "/suites" }, { label: suite.key }]} />
       <Group justify="space-between" align="flex-start">
         <Stack gap={4}>
           <Group gap="sm">
@@ -84,6 +78,7 @@ function SuiteView({ suite }: { suite: SuiteDetail }) {
 
       <ItemCounts suite={suite} />
       <PromptPanel suite={suite} />
+      <SelfTestPanel suite={suite} />
       <CaseTable suite={suite} />
     </Stack>
   );
@@ -221,6 +216,75 @@ function PromptPanel({ suite }: { suite: SuiteDetail }) {
               </Code>
             </>
           )}
+        </Stack>
+      )}
+    </Card>
+  );
+}
+
+/** Proves the judge on this test set before its verdicts are trusted (CL-005). */
+function SelfTestPanel({ suite }: { suite: SuiteDetail }) {
+  const test = useSelfTest(suite.id);
+  const result = test.data;
+  return (
+    <Card withBorder>
+      <Group justify="space-between" align="flex-start" wrap="nowrap">
+        <Stack gap={0}>
+          <Text fw={600}>Self-test</Text>
+          <Text size="sm" c="dimmed">
+            Gives the judge the right answers of every case, then ten kinds of broken ones. The
+            right ones must all pass, and every broken one must be caught. Free: no model is
+            called.
+          </Text>
+        </Stack>
+        <Button
+          size="xs"
+          variant="light"
+          loading={test.isPending}
+          onClick={() => test.mutate()}
+          style={{ flexShrink: 0 }}
+        >
+          {result ? "Run again" : "Run the self-test"}
+        </Button>
+      </Group>
+      {test.isError && (
+        <Alert color="red" mt="sm">
+          {errorText(test.error, "The self-test did not run.")}
+        </Alert>
+      )}
+      {result && (
+        <Stack gap="xs" mt="sm">
+          <Alert color={result.passed ? "green" : "red"} p="xs">
+            {result.passed ? "✓ Passed" : "✗ Failed"}: judge version {result.judge_version} on
+            version {result.suite_version} of the test set.
+          </Alert>
+          <Table fz="sm">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Check</Table.Th>
+                <Table.Th>As it should be</Table.Th>
+                <Table.Th>Result</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {result.checks.map((check) => (
+                <Table.Tr key={check.key}>
+                  <Table.Td>
+                    {check.label}
+                    {check.failures.length > 0 && (
+                      <Code block mt={4}>
+                        {JSON.stringify(check.failures.slice(0, 5), null, 2)}
+                      </Code>
+                    )}
+                  </Table.Td>
+                  <Table.Td>
+                    {check.caught} of {check.cases} cases
+                  </Table.Td>
+                  <Table.Td>{check.passed ? "✓ Passed" : "✗ Failed"}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
         </Stack>
       )}
     </Card>

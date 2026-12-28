@@ -2,14 +2,17 @@ import { createBrowserRouter, Navigate } from "react-router";
 
 import { AppLayout } from "./components/AppLayout";
 import { RouteError } from "./components/RouteError";
+import { AttemptPage } from "./pages/AttemptPage";
 import { CasePage } from "./pages/CasePage";
-import { ComingSoonPage } from "./pages/ComingSoonPage";
+import { ComparePage } from "./pages/ComparePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { PricesPage } from "./pages/PricesPage";
+import { RunPage } from "./pages/RunPage";
+import { RunsPage } from "./pages/RunsPage";
 import { SuitePage } from "./pages/SuitePage";
 import { SuitesPage } from "./pages/SuitesPage";
 
-// The addresses of Demo_lab_mvp_implementation_phases.md §4.11. Later phases replace the
-// "coming soon" pages and add the detail addresses.
+// The addresses of Demo_lab_mvp_implementation_phases.md §4.11.
 export const router = createBrowserRouter([
   {
     path: "/",
@@ -20,26 +23,11 @@ export const router = createBrowserRouter([
       { path: "suites", element: <SuitesPage /> },
       { path: "suites/:suiteId", element: <SuitePage /> },
       { path: "suites/:suiteId/cases/:caseId", element: <CasePage /> },
-      {
-        path: "runs",
-        element: (
-          <ComingSoonPage
-            title="Runs"
-            phase="CL-006"
-            what="New run with its cost estimate, the progress, the results with every calculation, and the proof for every answer."
-          />
-        ),
-      },
-      {
-        path: "prices",
-        element: (
-          <ComingSoonPage
-            title="Prices"
-            phase="CL-006"
-            what="Each model's dated price per million tokens, with its source, for you to confirm."
-          />
-        ),
-      },
+      { path: "runs", element: <RunsPage /> },
+      { path: "runs/:runId", element: <RunPage /> },
+      { path: "runs/:runId/attempts/:attemptId", element: <AttemptPage /> },
+      { path: "runs/:runId/cases/:caseId", element: <ComparePage /> },
+      { path: "prices", element: <PricesPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

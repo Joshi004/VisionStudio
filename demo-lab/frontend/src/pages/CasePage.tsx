@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   Alert,
   Anchor,
@@ -6,10 +6,8 @@ import {
   Box,
   Grid,
   Group,
-  List,
   Loader,
   Paper,
-  SegmentedControl,
   Stack,
   Text,
   Title,
@@ -23,17 +21,17 @@ import {
   useLocate,
   type CaseDetail,
   type ExpectedOut,
+  type LocateOut,
 } from "../api/suites";
-import { PdfViewer, type Highlight } from "../components/PdfViewer";
+import { CaseViewer } from "../components/CaseViewer";
+import { Crumbs } from "../components/Crumbs";
+import { ExpectedDetail } from "../components/ExpectedDetail";
 import { StatusBadge } from "../components/StatusBadge";
-import { TextFallback } from "../components/TextFallback";
 
 /** What is selected: an answer, and optionally one of its clause passages. */
 type Selection = { item: string; passage: number | null };
-type View = "pdf" | "text";
-type LocateResult = NonNullable<ReturnType<typeof useLocate>["data"]>[number];
 
-const EXPECTED_COLOR = "green";
+const NOTHING_FOUND: LocateOut[] = [];
 
 /** One case: its PDF on the left, its expected answers on the right (§4.11). */
 export function CasePage() {
@@ -52,10 +50,6 @@ export function CasePage() {
 }
 
 function CaseView({ detail }: { detail: CaseDetail }) {
-  const meta = detail.meta as Record<string, unknown>;
-  const pages = Number(meta.pages) || 1;
-  const files = Object.fromEntries(detail.files.map((file) => [file.kind, file]));
-
   // The selected answer lives in the address (?item=…&passage=…), so a reload keeps it.
   const [params, setParams] = useSearchParams();
   const selectedItem = params.get("item");
@@ -77,70 +71,20 @@ function CaseView({ detail }: { detail: CaseDetail }) {
   }, [entry, passage]);
   const located = useLocate(detail.id, texts);
 
-  // The page and view follow the selection until the owner changes them.
-  const selectionKey = selection ? `${selection.item}:${selection.passage ?? "all"}` : "none";
-  const [pageChoice, setPageChoice] = useState<{ key: string; page: number } | null>(null);
-  const [viewChoice, setViewChoice] = useState<{ key: string; view: View } | null>(null);
-
-  const results = located.data ?? [];
-  const highlights: Highlight[] = results.flatMap((result) =>
-    result.locations.map((location) => ({
-      page: location.page,
-      boxes: location.boxes as Highlight["boxes"],
-      color: EXPECTED_COLOR,
-    })),
-  );
-  const firstPage = highlights[0]?.page ?? 1;
-  const onlyText = results.length > 0 && !results.some((result) => result.found === "pdf");
-  const page = pageChoice?.key === selectionKey ? pageChoice.page : firstPage;
-  const view: View =
-    viewChoice?.key === selectionKey ? viewChoice.view : onlyText ? "text" : "pdf";
-  const spans = results.flatMap((result) => result.text_spans as [number, number][]);
-
   return (
     <Stack gap="md">
       <CaseHeader detail={detail} />
       <Grid gap="md">
         <Grid.Col span={{ base: 12, md: 7 }}>
-          <Stack gap="xs">
-            <Group justify="space-between">
-              <SegmentedControl
-                size="xs"
-                value={view}
-                onChange={(value) => setViewChoice({ key: selectionKey, view: value as View })}
-                data={[
-                  { value: "pdf", label: "PDF" },
-                  { value: "text", label: "Text" },
-                ]}
-              />
-              <Group gap="md">
-                {files.pdf && (
-                  <Anchor href={files.pdf.url} target="_blank" size="sm">
-                    Open PDF ↗
-                  </Anchor>
-                )}
-                {detail.source_url && (
-                  <Anchor href={detail.source_url} target="_blank" size="sm">
-                    Public copy ↗
-                  </Anchor>
-                )}
-              </Group>
-            </Group>
-            <FindNote selection={selection} entry={entry} located={located} results={results} />
-            {view === "pdf" ? (
-              <PdfViewer
-                caseId={detail.id}
-                pages={pages}
-                page={Math.min(page, pages)}
-                onPage={(next) => setPageChoice({ key: selectionKey, page: next })}
-                highlights={highlights}
-              />
-            ) : files.text ? (
-              <TextFallback url={files.text.url} spans={spans} color={EXPECTED_COLOR} />
-            ) : (
-              <Alert color="orange">This case has no text file.</Alert>
-            )}
-          </Stack>
+          <CaseViewer
+            caseId={detail.id}
+            meta={detail.meta}
+            files={detail.files}
+            sourceUrl={detail.source_url}
+            selectionKey={selection ? `${selection.item}:${selection.passage ?? "all"}` : "none"}
+            expected={located.data ?? NOTHING_FOUND}
+            note={<FindNote entry={entry} located={located} />}
+          />
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 5 }}>
           <Stack gap="xs">
@@ -181,21 +125,13 @@ function CaseHeader({ detail }: { detail: CaseDetail }) {
   return (
     <Stack gap={4}>
       <Group justify="space-between">
-        <Group gap="xs">
-          <Anchor component={Link} to="/suites" size="sm">
-            Test sets
-          </Anchor>
-          <Text size="sm" c="dimmed">
-            /
-          </Text>
-          <Anchor component={Link} to={`/suites/${detail.suite_id}`} size="sm">
-            {detail.suite_key}
-          </Anchor>
-          <Text size="sm" c="dimmed">
-            /
-          </Text>
-          <Text size="sm">{detail.case_key}</Text>
-        </Group>
+        <Crumbs
+          items={[
+            { label: "Test sets", to: "/suites" },
+            { label: detail.suite_key, to: `/suites/${detail.suite_id}` },
+            { label: detail.case_key },
+          ]}
+        />
         <Group gap="md">
           {previous ? (
             <Anchor component={Link} to={`/suites/${detail.suite_id}/cases/${previous.id}`}>
@@ -228,19 +164,15 @@ function CaseHeader({ detail }: { detail: CaseDetail }) {
   );
 }
 
-/** What the viewer is showing for the selected answer, and why. */
+/** What is happening with the selected answer's clause. What was not found, the viewer says. */
 function FindNote({
-  selection,
   entry,
   located,
-  results,
 }: {
-  selection: Selection | null;
   entry: ExpectedOut | null;
   located: ReturnType<typeof useLocate>;
-  results: LocateResult[];
 }) {
-  if (!selection || !entry) return null;
+  if (!entry) return null;
   if (entry.passages.length === 0) {
     return (
       <Text size="sm" c="dimmed">
@@ -257,25 +189,7 @@ function FindNote({
     );
   }
   if (located.isError) return <Alert color="red">{located.error.message}</Alert>;
-
-  const inPdf = results.filter((result) => result.found === "pdf").length;
-  const inText = results.filter((result) => result.found === "text").length;
-  const nowhere = results.filter((result) => result.found === "none").length;
-  const partial = results.some((result) => result.found !== "none" && !result.exact);
-  const notes: string[] = [];
-  if (inText) {
-    notes.push(
-      `${inText === results.length ? "Not" : `${inText} passage(s) not`} found in the PDF's text layer; the Text view shows ${inText === 1 ? "it" : "them"}.`,
-    );
-  }
-  if (nowhere) notes.push(`${nowhere} passage(s) not found in the PDF or the text.`);
-  if (partial) notes.push("Only part of a passage was found, so its box covers its start.");
-  if (inPdf && notes.length === 0) return null;
-  return (
-    <Alert color={nowhere === results.length ? "red" : "yellow"} p="xs">
-      <Text size="sm">{notes.join(" ")}</Text>
-    </Alert>
-  );
+  return null;
 }
 
 function AnswerCard({
@@ -341,38 +255,7 @@ function AnswerDetail({
 }) {
   return (
     <Stack gap="xs" mt="xs">
-      {entry.sources.length > 0 && (
-        <Box>
-          <Text size="xs" fw={600} c="dimmed">
-            Where it comes from
-          </Text>
-          {entry.sources.map((source, index) => (
-            <Text key={index} size="xs" ff="monospace">
-              {source.label} = "{source.raw}"
-            </Text>
-          ))}
-        </Box>
-      )}
-      {entry.calculation && (
-        <Box>
-          <Text size="xs" fw={600} c="dimmed">
-            How the deadline is worked out
-          </Text>
-          <List size="xs" spacing={2}>
-            {entry.calculation.map((step, index) => (
-              <List.Item key={index}>{step}</List.Item>
-            ))}
-          </List>
-        </Box>
-      )}
-      {entry.review && (
-        <Text size="xs">
-          <Text span fw={600} size="xs">
-            Review:{" "}
-          </Text>
-          {entry.review}
-        </Text>
-      )}
+      <ExpectedDetail entry={entry} />
       {entry.passages.length > 0 && (
         <Box>
           <Text size="xs" fw={600} c="dimmed">

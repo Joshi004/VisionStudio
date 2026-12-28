@@ -5,7 +5,6 @@ import {
   Card,
   Group,
   Loader,
-  Progress,
   SimpleGrid,
   Stack,
   Text,
@@ -13,15 +12,11 @@ import {
 } from "@mantine/core";
 import { Link } from "react-router";
 
-import {
-  errorText,
-  useImportTask,
-  useStartImport,
-  useSuites,
-  type SuiteSummary,
-  type TaskOut,
-} from "../api/suites";
+import { errorText } from "../api/client";
+import { useImportTask, useStartImport, useSuites, type SuiteSummary } from "../api/suites";
+import { isActiveTask } from "../api/tasks";
 import { SuiteStatusBadge } from "../components/StatusBadge";
+import { TaskState } from "../components/TaskState";
 import { formatDate } from "../format";
 
 /** Test sets: one card per suite, and the CUAD import (Demo_lab_mvp_implementation_phases.md §4.11). */
@@ -32,7 +27,7 @@ export function SuitesPage() {
 
   const list = suites.data ?? [];
   const cuad = list.find((suite) => suite.key === "contracts_cuad_v1");
-  const running = task.data?.status === "queued" || task.data?.status === "running";
+  const running = isActiveTask(task.data);
   // Import while there is no suite, and again while it is a draft (after a label fix).
   const canImport = !cuad || cuad.status === "draft";
 
@@ -67,7 +62,7 @@ export function SuitesPage() {
             {start.isError && (
               <Alert color="red">{errorText(start.error, "The import did not start.")}</Alert>
             )}
-            {task.data && <TaskState task={task.data} />}
+            {task.data && <TaskState task={task.data} what="import" />}
           </Stack>
         </Card>
       )}
@@ -108,32 +103,5 @@ function SuiteCard({ suite }: { suite: SuiteSummary }) {
         </Text>
       </Stack>
     </Card>
-  );
-}
-
-function TaskState({ task }: { task: TaskOut }) {
-  if (task.status === "queued" || task.status === "running") {
-    const { done, total, step } = task.progress ?? { step: task.message ?? "Starting" };
-    return (
-      <Stack gap={4}>
-        <Text size="sm">
-          {step}
-          {total ? ` (${done ?? 0} of ${total})` : "…"}
-        </Text>
-        <Progress value={total ? ((done ?? 0) / total) * 100 : 100} animated={!total} />
-      </Stack>
-    );
-  }
-  if (task.status === "failed" || task.status === "interrupted") {
-    return (
-      <Alert color="red" title="The last import did not finish">
-        {task.error}
-      </Alert>
-    );
-  }
-  return (
-    <Text size="sm" c="dimmed">
-      Last import, {formatDate(task.finished_at ?? task.created_at)}: {task.message}
-    </Text>
   );
 }

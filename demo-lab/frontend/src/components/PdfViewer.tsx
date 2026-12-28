@@ -19,6 +19,8 @@ type PdfViewerProps = {
   page: number;
   onPage: (page: number) => void;
   highlights: Highlight[];
+  /** With a height, the page scrolls in a box of its own and the screen around it stays still. */
+  height?: string;
 };
 
 /** The narrowest rendered width that is at least as sharp as the screen needs. */
@@ -30,25 +32,46 @@ function renderWidth(shownWidth: number): number {
 /**
  * One page of a case's PDF as an image rendered by the backend, with boxes drawn over it
  * (Demo_lab_mvp_implementation_phases.md §4.12). Boxes are fractions of the page, so they fit
- * the image at any size. Generic: the case screen and the proof view (CL-006) both use it.
+ * the image at any size. Generic: the case screen, the proof view and the compare view use it
+ * (through `CaseViewer`).
  */
-export function PdfViewer({ caseId, pages, page, onPage, highlights }: PdfViewerProps) {
+export function PdfViewer({
+  caseId,
+  pages,
+  page,
+  onPage,
+  highlights,
+  height,
+}: PdfViewerProps) {
   const { ref: sizeRef, width: shownWidth } = useElementSize();
   const width = renderWidth(shownWidth || 800);
   const src = pageImageUrl(caseId, page, width);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const firstBox = useRef<HTMLDivElement | null>(null);
+  const scrollBox = useRef<HTMLDivElement | null>(null);
 
   const onPageBoxes = highlights.filter((highlight) => highlight.page === page);
   const loaded = loadedSrc === src;
+  // A quote often covers exactly the expected clause: each further colour is drawn a little
+  // outside the one before, so both boxes can be seen.
+  const colors = [...new Set(onPageBoxes.map((highlight) => highlight.color))];
 
   // Bring the first box into view once the page image is there.
   useEffect(() => {
-    if (loaded) {
-      firstBox.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (!loaded) return;
+    const mark = firstBox.current;
+    const box = scrollBox.current;
+    if (!height) {
+      mark?.scrollIntoView({ block: "center", behavior: "smooth" });
+    } else if (box) {
+      const offset = mark
+        ? mark.getBoundingClientRect().top - box.getBoundingClientRect().top
+        : -box.scrollTop;
+      const middle = mark ? box.clientHeight / 2 : 0;
+      box.scrollTo({ top: box.scrollTop + offset - middle, behavior: "smooth" });
     }
-  }, [loaded, highlights, page]);
+  }, [loaded, highlights, page, height]);
 
   let first = true;
   return (
@@ -78,63 +101,72 @@ export function PdfViewer({ caseId, pages, page, onPage, highlights }: PdfViewer
         <PageList highlights={highlights} page={page} onPage={onPage} />
       </Group>
       <Box
-        ref={sizeRef}
-        pos="relative"
-        style={{ border: "1px solid var(--mantine-color-gray-4)", minHeight: 200 }}
+        ref={scrollBox}
+        mah={height}
+        style={{
+          border: "1px solid var(--mantine-color-gray-4)",
+          overflowY: height ? "auto" : undefined,
+        }}
       >
-        {failedSrc === src ? (
-          <Alert color="orange" m="md" title="This page could not be shown">
-            The page image did not load. Switch to Text to read the contract.
-          </Alert>
-        ) : (
-          <>
-            <img
-              key={src}
-              src={src}
-              alt={`Page ${page}`}
-              style={{ display: "block", width: "100%", height: "auto" }}
-              onLoad={() => setLoadedSrc(src)}
-              onError={() => setFailedSrc(src)}
-            />
-            {!loaded && (
-              <Center pos="absolute" inset={0}>
-                <Loader size="sm" />
-              </Center>
-            )}
-            {loaded &&
-              onPageBoxes.flatMap((highlight, h) =>
-                highlight.boxes.map(([x0, y0, x1, y1], b) => {
-                  const isFirst = first;
-                  first = false;
-                  return (
-                    <div
-                      key={`${h}-${b}`}
-                      ref={isFirst ? firstBox : undefined}
-                      style={{
-                        position: "absolute",
-                        left: `${x0 * 100}%`,
-                        top: `${y0 * 100}%`,
-                        width: `${(x1 - x0) * 100}%`,
-                        height: `${(y1 - y0) * 100}%`,
-                        border: `2px solid var(--mantine-color-${highlight.color}-6)`,
-                        background: `color-mix(in srgb, var(--mantine-color-${highlight.color}-4) 25%, transparent)`,
-                        borderRadius: 2,
-                        pointerEvents: "none",
-                        boxSizing: "content-box",
-                        margin: -2,
-                      }}
-                    />
-                  );
-                }),
+        <Box ref={sizeRef} pos="relative" mih={200}>
+          {failedSrc === src ? (
+            <Alert color="orange" m="md" title="This page could not be shown">
+              The page image did not load. Switch to Text to read the contract.
+            </Alert>
+          ) : (
+            <>
+              <img
+                key={src}
+                src={src}
+                alt={`Page ${page}`}
+                style={{ display: "block", width: "100%", height: "auto" }}
+                onLoad={() => setLoadedSrc(src)}
+                onError={() => setFailedSrc(src)}
+              />
+              {!loaded && (
+                <Center pos="absolute" inset={0}>
+                  <Loader size="sm" />
+                </Center>
               )}
-          </>
-        )}
+              {loaded &&
+                onPageBoxes.flatMap((highlight, h) =>
+                  highlight.boxes.map(([x0, y0, x1, y1], b) => {
+                    const isFirst = first;
+                    first = false;
+                    return (
+                      <div
+                        key={`${h}-${b}`}
+                        ref={isFirst ? firstBox : undefined}
+                        style={{
+                          position: "absolute",
+                          left: `${x0 * 100}%`,
+                          top: `${y0 * 100}%`,
+                          width: `${(x1 - x0) * 100}%`,
+                          height: `${(y1 - y0) * 100}%`,
+                          border: `2px solid var(--mantine-color-${highlight.color}-6)`,
+                          background: `color-mix(in srgb, var(--mantine-color-${highlight.color}-4) 25%, transparent)`,
+                          borderRadius: 2,
+                          pointerEvents: "none",
+                          boxSizing: "content-box",
+                          margin: -2 - 4 * colors.indexOf(highlight.color),
+                          padding: 4 * colors.indexOf(highlight.color),
+                        }}
+                      />
+                    );
+                  }),
+                )}
+            </>
+          )}
+        </Box>
       </Box>
     </Box>
   );
 }
 
-/** Links to the pages that have boxes, when there are several. */
+/**
+ * Links to the pages that have boxes, when there are several, in the colour of the boxes. A page
+ * with a second colour has a ring in it.
+ */
 function PageList({
   highlights,
   page,
@@ -144,27 +176,34 @@ function PageList({
   page: number;
   onPage: (page: number) => void;
 }) {
-  const withBoxes = [...new Set(highlights.map((highlight) => highlight.page))].sort(
-    (a, b) => a - b,
-  );
-  if (withBoxes.length < 2) return null;
+  const colors = new Map<number, string[]>();
+  for (const { page: boxed, color } of highlights) {
+    const seen = colors.get(boxed) ?? [];
+    if (!seen.includes(color)) colors.set(boxed, [...seen, color]);
+  }
+  if (colors.size < 2) return null;
   return (
-    <Group gap={4}>
+    <Group gap={6}>
       <Text size="xs" c="dimmed">
         Boxed on
       </Text>
-      {withBoxes.map((boxed) => (
-        <ActionIcon
-          key={boxed}
-          size="sm"
-          variant={boxed === page ? "filled" : "light"}
-          color="green"
-          aria-label={`Page ${boxed}`}
-          onClick={() => onPage(boxed)}
-        >
-          <Text size="xs">{boxed}</Text>
-        </ActionIcon>
-      ))}
+      {[...colors.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([boxed, [color, second]]) => (
+          <ActionIcon
+            key={boxed}
+            size="sm"
+            variant={boxed === page ? "filled" : "light"}
+            color={color}
+            aria-label={`Page ${boxed}`}
+            style={
+              second ? { boxShadow: `0 0 0 2px var(--mantine-color-${second}-6)` } : undefined
+            }
+            onClick={() => onPage(boxed)}
+          >
+            <Text size="xs">{boxed}</Text>
+          </ActionIcon>
+        ))}
     </Group>
   );
 }

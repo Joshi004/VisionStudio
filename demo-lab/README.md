@@ -110,9 +110,15 @@ When a passage is not in the PDF's text layer, the viewer switches to **Text**: 
 
 ## Prices and runs (CL-004)
 
-The screens for these come in CL-006. Until then they are used through the API (`/api/docs`).
+**On the screens** (http://localhost:5490):
 
-**Prices** (`GET /api/prices`) are dated, per 1M tokens, with their source address and the date it was read. The lab starts with Bitdeer's public prices (`backend/app/engine/price_list.py`, read 2026-12-18 from https://www.bitdeer.ai/en/pricing/ai-models; GLM-5.4 on 2026-12-24). That page fills its table from `POST https://www.bitdeer.ai/api/model/v1/ListPublicModelPricings`, which gives US cents. Missing rows are added at every start, and an edit is never overwritten. Every price starts **unconfirmed**; the owner confirms it (`POST /api/prices/{id}/confirm`). A price a run uses never changes (409). When Bitdeer changes a price, add a new row with a later `valid_from` (`POST /api/prices`).
+1. **Prices:** compare each row with its **Price page**, then press **Confirm**. **New price** adds a dated row when Bitdeer changes one. **Edit** shows only while no run uses the price.
+2. **Runs → New run:** pick the models, the quick 10 or all 100 contracts, the repeats and the budget cap. The estimate updates by itself, and anything that stops the run is listed. **Start** shows the estimated cost and spends real money.
+3. **The run's page** shows the calls and the spend while it runs. **Stop** lets the calls in flight finish. **Resume** carries on, with a higher cap if needed. **Send failed calls again** appears when some failed.
+
+The rest of this section is the same through the API (`/api/docs`).
+
+**Prices** (`GET /api/prices`) are dated, per 1M tokens, with their source address and the date it was read. The lab starts with Bitdeer's public prices (`backend/app/engine/price_list.py`, read 2026-12-18 from https://www.bitdeer.ai/en/pricing/ai-models; GLM-5.4 on 2026-12-24; new rows for DeepSeek 1214 and GLM-5.4 on 2026-12-27). That page fills its table from `POST https://www.bitdeer.ai/api/model/v1/ListPublicModelPricings`, which gives US cents. Missing rows are added at every start, and an edit is never overwritten. Every price starts **unconfirmed**; the owner confirms it (`POST /api/prices/{id}/confirm`). A price a run uses never changes (409). When Bitdeer changes a price, add a new row with a later `valid_from` (`POST /api/prices`).
 
 **A run** is targets × cases × repeats:
 
@@ -136,7 +142,15 @@ GET  /api/runs/{id}/attempts?status=failed
 
 ## Judging and results (CL-005)
 
-The screens for these come in CL-006. Until then they are used through the API (`/api/docs`).
+**On the screens** (http://localhost:5490):
+
+- **Results** (on the run's page): click any number to see how it was worked out. Under each field's share, a link such as "3 wrong" lists those attempts.
+- **Attempts:** filter by model, contract, field and result, then open one.
+- **The proof view:** click a field to see its clause on the PDF page. Green is the clause CUAD marks, blue is the model's quote. Each field says why it is right or wrong. Below are the cost, the time, the raw answer and the reasoning.
+- **Compare every model** puts all the answers for one contract side by side.
+- **Re-check**, **Re-price** and **Download CSV** are at the top of the run's page. **Self-test** is on the test set's page.
+
+Filters, tabs and the open field are in the address, so a link or a reload shows the same thing. The rest of this section is the same through the API (`/api/docs`).
 
 **The judge** is code, not a model. Each answer is judged as soon as it is `done`. Each of the 10 items gets `right`, `wrong`, `made_up` (a value where the contract states none), `missed` (no value where it states one) or `skipped` (unlabelled), with a sentence saying why. The rules are in the phases doc §4.4 and §4.7. In short:
 - **Values must be in the asked form:** a date as `YYYY-MM-DD`, `true`/`false`, `{"months": 12}`. Any other form is not right, and is counted as a format problem.

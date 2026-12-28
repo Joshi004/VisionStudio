@@ -34,5 +34,33 @@
       "reason": "Two of CUAD's entries are lists of defined short names (\"Tel Online Limited . Skype, Online BVI and the Company\"; \"Skype, Online BVI, the Company, Skype Holding and Tom Holding\"), so a right answer would be scored as missing a party.",
       "fixed_on": "2026-12-19"
     }
+  },
+  "KENTUCKYUTILITIESCO_03_25_2003-EX-10.65-TRANSPORTATION AGREEMENT.PDF": {
+    "parties": {
+      "status": "unlabelled",
+      "reason": "One of CUAD's entries is a sentence, not a party ('Transporter and Shipper shall collectively be referred to herein as the \"Parties\".'), so a right answer would be scored as missing a party.",
+      "fixed_on": "2026-12-27"
+    }
+  },
+  "MRSFIELDSORIGINALCOOKIESINC_01_29_1998-EX-10-FRANCHISE AGREEMENT.PDF": {
+    "parties": {
+      "status": "unlabelled",
+      "reason": "One of CUAD's entries is a fragment of Pretzel Time's defined term, \"FRANCHISOR\", not a party, so a right answer would be scored as missing a party.",
+      "fixed_on": "2026-12-27"
+    }
+  },
+  "ReynoldsConsumerProductsInc_20200121_S-1A_EX-10.22_11948918_EX-10.22_Service Agreement.pdf": {
+    "parties": {
+      "status": "unlabelled",
+      "reason": "Two of CUAD's entries describe a role, not a party (\"Each Party or any of its Affiliates providing services hereunder\", and the same with \"receiving\"), so a right answer would be scored as missing a party.",
+      "fixed_on": "2026-12-27"
+    }
+  },
+  "VERTEXENERGYINC_08_14_2014-EX-10.24-OPERATION AND MAINTENANCE AGREEMENT.PDF": {
+    "parties": {
+      "status": "unlabelled",
+      "reason": "One of CUAD's entries is a definition, not a party ('Individually as \"Party\" and collectively as \"Parties\"'), so a right answer would be scored as missing a party.",
+      "fixed_on": "2026-12-27"
+    }
   }
 }

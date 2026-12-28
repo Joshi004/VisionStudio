@@ -2,19 +2,56 @@ import { Fragment, useEffect, useRef } from "react";
 import { Alert, Box, Center, Loader, ScrollArea } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 
+/** A passage to mark: from `start` to `end`, in a colour. */
+export type TextMark = { start: number; end: number; color: string };
+
 type TextFallbackProps = {
   /** The text file's address under /files/. */
   url: string;
-  /** Spans (start, end) of the text to mark. */
-  spans: [number, number][];
-  color?: string;
+  marks: TextMark[];
+  height?: string;
 };
+
+type Part = { text: string; colors: string[] };
+
+/**
+ * Cuts the text where any mark starts or ends. Marks may overlap: a model's quote is often
+ * inside the expected clause, and that part then carries both colours.
+ */
+function partsOf(text: string, marks: TextMark[]): Part[] {
+  const cuts = new Set([0, text.length]);
+  for (const mark of marks) {
+    cuts.add(Math.min(mark.start, text.length));
+    cuts.add(Math.min(mark.end, text.length));
+  }
+  const at = [...cuts].sort((a, b) => a - b);
+  return at.slice(0, -1).map((start, index) => {
+    const end = at[index + 1];
+    const covering = marks.filter((mark) => mark.start <= start && mark.end >= end);
+    return {
+      text: text.slice(start, end),
+      colors: [...new Set(covering.map((mark) => mark.color))],
+    };
+  });
+}
+
+/** The first colour fills the background; every further one is a line under the words. */
+function markStyle(colors: string[]) {
+  return {
+    color: "inherit",
+    background: `var(--mantine-color-${colors[0]}-2)`,
+    boxShadow: colors
+      .slice(1)
+      .map((color, index) => `inset 0 -${2 * (index + 1)}px var(--mantine-color-${color}-6)`)
+      .join(", "),
+  };
+}
 
 /**
  * The contract's text with passages marked: shown when the PDF has no match for a passage,
  * or on request (Demo_lab_mvp_implementation_phases.md §4.12).
  */
-export function TextFallback({ url, spans, color = "green" }: TextFallbackProps) {
+export function TextFallback({ url, marks, height = "75vh" }: TextFallbackProps) {
   const text = useQuery({
     queryKey: ["file-text", url],
     queryFn: async () => {
@@ -34,7 +71,7 @@ export function TextFallback({ url, spans, color = "green" }: TextFallbackProps)
     if (!mark || !box) return;
     const offset = mark.getBoundingClientRect().top - box.getBoundingClientRect().top;
     box.scrollTo({ top: box.scrollTop + offset - box.clientHeight / 3 });
-  }, [text.data, spans]);
+  }, [text.data, marks]);
 
   if (text.isPending) {
     return (
@@ -47,20 +84,11 @@ export function TextFallback({ url, spans, color = "green" }: TextFallbackProps)
     return <Alert color="red">{text.error.message}</Alert>;
   }
 
-  const parts: { text: string; marked: boolean }[] = [];
-  let at = 0;
-  for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
-    if (start < at) continue;
-    if (start > at) parts.push({ text: text.data.slice(at, start), marked: false });
-    parts.push({ text: text.data.slice(start, end), marked: true });
-    at = end;
-  }
-  parts.push({ text: text.data.slice(at), marked: false });
-
-  let first = true;
+  const parts = partsOf(text.data, marks);
+  const firstAt = parts.findIndex((part) => part.colors.length > 0);
   return (
     <ScrollArea
-      h="75vh"
+      h={height}
       viewportRef={viewport}
       style={{ border: "1px solid var(--mantine-color-gray-4)" }}
     >
@@ -71,20 +99,19 @@ export function TextFallback({ url, spans, color = "green" }: TextFallbackProps)
         style={{ whiteSpace: "pre-wrap", fontFamily: "var(--mantine-font-family-monospace)" }}
         fz="xs"
       >
-        {parts.map((part, index) => {
-          if (!part.marked) return <Fragment key={index}>{part.text}</Fragment>;
-          const isFirst = first;
-          first = false;
-          return (
+        {parts.map((part, index) =>
+          part.colors.length === 0 ? (
+            <Fragment key={index}>{part.text}</Fragment>
+          ) : (
             <mark
               key={index}
-              ref={isFirst ? firstMark : undefined}
-              style={{ background: `var(--mantine-color-${color}-2)` }}
+              ref={index === firstAt ? firstMark : undefined}
+              style={markStyle(part.colors)}
             >
               {part.text}
             </mark>
-          );
-        })}
+          ),
+        )}
       </Box>
     </ScrollArea>
   );

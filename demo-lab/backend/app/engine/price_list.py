@@ -10,6 +10,9 @@ table from `POST https://www.bitdeer.ai/api/model/v1/ListPublicModelPricings` wi
 endpoint gives US **cents** per 1M tokens; the page's own code shows `$` + value ÷ 100. The values
 below are in dollars. Most are discounts, and the note keeps the full price, so a change when a
 discount ends can be seen. A row read on another day carries its own dates (GLM-5.4: 2026-12-24).
+
+**Read again on 2026-12-27 (CL-006):** two prices had changed, DeepSeek 1214 and GLM-5.4, so each
+has a second row. The other five were the same.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from datetime import date
 
 BITDEER_PRICES_URL = "https://www.bitdeer.ai/en/pricing/ai-models"
 READ_ON = date(2026, 12, 18)
+READ_AGAIN_ON = date(2026, 12, 27)
 
 
 @dataclass(frozen=True)
@@ -63,6 +67,17 @@ PRICE_LIST: tuple[ListedPrice, ...] = (
     ),
     ListedPrice(
         "bitdeer",
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        0.09,
+        0.36,
+        0.0018,
+        "70% off the full price ($0.30 in, $1.20 out, $0.006 cached); it was 67% off on "
+        "2026-12-18.",
+        valid_from=READ_AGAIN_ON,
+        read_on=READ_AGAIN_ON,
+    ),
+    ListedPrice(
+        "bitdeer",
         "zai-org/GLM-5.3",
         0.63,
         1.98,
@@ -78,6 +93,17 @@ PRICE_LIST: tuple[ListedPrice, ...] = (
         "Full price in and out; cached is 31% off ($0.26). An optional extra model.",
         valid_from=date(2026, 12, 24),
         read_on=date(2026, 12, 24),
+    ),
+    ListedPrice(
+        "bitdeer",
+        "zai-org/GLM-5.4",
+        1.12,
+        4.40,
+        0.18,
+        "20% off the full price in ($1.40), full price out; cached is 31% off ($0.26). An "
+        "optional extra model.",
+        valid_from=READ_AGAIN_ON,
+        read_on=READ_AGAIN_ON,
     ),
     ListedPrice(
         "bitdeer",

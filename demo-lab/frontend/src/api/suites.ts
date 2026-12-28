@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api } from "./client";
+import { api, fail } from "./client";
 import type { components } from "./schema";
+import { useLatestTask } from "./tasks";
 
 export type SuiteSummary = components["schemas"]["SuiteSummary"];
 export type SuiteDetail = components["schemas"]["SuiteDetail"];
@@ -10,30 +10,13 @@ export type CaseRow = components["schemas"]["CaseRow"];
 export type CaseDetail = components["schemas"]["CaseDetail"];
 export type ExpectedOut = components["schemas"]["ExpectedOut"];
 export type LocateOut = components["schemas"]["LocateOut"];
-export type TaskOut = components["schemas"]["TaskOut"];
+export type SelfTestOut = components["schemas"]["SelfTestOut"];
 export type Box = [number, number, number, number];
 
 /** The one importer of the MVP (Demo_lab_mvp_implementation_phases.md §4.14). */
 export const CUAD_FAMILY = "legal_contracts";
 export const CUAD_IMPORTER = "cuad_v1";
 const IMPORT_TASK_KEY = `import:${CUAD_FAMILY}/${CUAD_IMPORTER}`;
-
-/** How often a running import is asked about. */
-const TASK_POLL_MS = 1_500;
-
-/** The readable sentence the backend puts in `detail`, or a fallback. */
-export function errorText(error: unknown, fallback: string): string {
-  if (error instanceof Error) return error.message;
-  if (error && typeof error === "object" && "detail" in error) {
-    const detail = (error as { detail: unknown }).detail;
-    if (typeof detail === "string") return detail;
-  }
-  return fallback;
-}
-
-function fail(error: unknown, status: number): never {
-  throw new Error(errorText(error, `The lab answered ${status}.`));
-}
 
 export function useSuites() {
   return useQuery({
@@ -105,50 +88,21 @@ export function useLocate(caseId: number, texts: string[]) {
         body: { texts },
       });
       if (!data) fail(error, response.status);
-      return data;
+      return data as LocateOut[]; // openapi-fetch widens the boxes from tuples to lists
     },
     enabled: texts.length > 0,
     staleTime: Infinity,
   });
 }
 
-function isActive(task: TaskOut | null | undefined): boolean {
-  return task?.status === "queued" || task?.status === "running";
-}
-
-/**
- * The latest CUAD import, polled while it runs, so a reload finds it again. When it finishes,
- * the test sets are read again.
- */
+/** The latest CUAD import. When it finishes, the test sets are read again. */
 export function useImportTask() {
   const queryClient = useQueryClient();
-  const query = useQuery({
-    queryKey: ["task", IMPORT_TASK_KEY],
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/api/tasks", {
-        params: { query: { kind: "import", key: IMPORT_TASK_KEY, limit: 1 } },
-      });
-      if (!data) fail(error, response.status);
-      return data[0] ?? null;
-    },
-    refetchInterval: (q) => (isActive(q.state.data) ? TASK_POLL_MS : false),
-    staleTime: 0,
-  });
-
-  const active = isActive(query.data);
-  const wasActive = useRef(active);
-  useEffect(() => {
-    if (wasActive.current && !active) {
-      void queryClient.invalidateQueries({ queryKey: ["suites"] });
-      void queryClient.invalidateQueries({ queryKey: ["suite"] });
-      void queryClient.invalidateQueries({ queryKey: ["cases"] });
-      void queryClient.invalidateQueries({ queryKey: ["case"] });
-      void queryClient.invalidateQueries({ queryKey: ["locate"] });
+  return useLatestTask("import", IMPORT_TASK_KEY, () => {
+    for (const key of ["suites", "suite", "cases", "case", "locate"]) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
     }
-    wasActive.current = active;
-  }, [active, queryClient]);
-
-  return query;
+  });
 }
 
 export function useStartImport() {
@@ -181,6 +135,19 @@ export function useFreeze(suiteId: number) {
     onSuccess: (suite) => {
       queryClient.setQueryData(["suite", suiteId], suite);
       void queryClient.invalidateQueries({ queryKey: ["suites"] });
+    },
+  });
+}
+
+/** Proves the judge on the suite's own answers. Free, and nothing is saved. */
+export function useSelfTest(suiteId: number) {
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await api.POST("/api/suites/{suite_id}/selftest", {
+        params: { path: { suite_id: suiteId } },
+      });
+      if (!data) fail(error, response.status);
+      return data;
     },
   });
 }
